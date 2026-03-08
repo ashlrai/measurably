@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=300" />
+  <title>PromptTrackr</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup">
+    <!-- Header -->
+    <header class="header">
+      <div class="header-left">
+        <img src="../icons/icon48.png" alt="" class="logo" width="24" height="24" />
+        <h1>PromptTrackr</h1>
+      </div>
+      <div class="header-right">
+        <span id="auth-indicator" class="auth-dot offline" title="Not logged in"></span>
+      </div>
+    </header>
+
+    <!-- Demo Mode Banner (shown when not logged in) -->
+    <div id="demo-banner" class="demo-banner hidden">
+      <span class="demo-dot"></span>
+      <span>Demo Mode — <a href="#" id="demo-login-link">Sign in</a> to sync data</span>
+    </div>
+
+    <!-- Motivational Message -->
+    <div id="motivation" class="motivation hidden"></div>
+
+    <!-- Main Content (hidden until loaded) -->
+    <main id="main-content" class="main-content loading">
+      <!-- Today's Stats -->
+      <section class="card">
+        <h2>Today</h2>
+        <div class="stat-row">
+          <div class="stat">
+            <span class="stat-value" id="today-count">--</span>
+            <span class="stat-label">Prompts</span>
+          </div>
+          <div class="stat">
+            <span class="stat-value" id="today-avg">--</span>
+            <span class="stat-label">Avg PES</span>
+          </div>
+          <div class="stat">
+            <span class="stat-value" id="today-best">--</span>
+            <span class="stat-label">Best</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Current Session -->
+      <section class="card">
+        <h2>Current Session</h2>
+        <div id="session-info" class="session-info">
+          <span class="session-tool" id="session-tool">--</span>
+          <span class="session-detail" id="session-detail">No active session</span>
+        </div>
+      </section>
+
+      <!-- Weekly Trend (sparkline) -->
+      <section class="card">
+        <h2>7-Day Trend</h2>
+        <canvas id="sparkline" width="260" height="48"></canvas>
+      </section>
+
+      <!-- Dimension Breakdown -->
+      <section class="card">
+        <h2>Dimensions</h2>
+        <div class="dimensions" id="dimensions">
+          <div class="dim-row"><span class="dim-label">Specificity</span><div class="dim-bar-track"><div class="dim-bar" id="dim-specificity"></div></div></div>
+          <div class="dim-row"><span class="dim-label">Context</span><div class="dim-bar-track"><div class="dim-bar" id="dim-contextEngineering"></div></div></div>
+          <div class="dim-row"><span class="dim-label">Decomposition</span><div class="dim-bar-track"><div class="dim-bar" id="dim-taskDecomposition"></div></div></div>
+          <div class="dim-row"><span class="dim-label">Iteration</span><div class="dim-bar-track"><div class="dim-bar" id="dim-iterationQuality"></div></div></div>
+          <div class="dim-row"><span class="dim-label">Efficiency</span><div class="dim-bar-track"><div class="dim-bar" id="dim-tokenEfficiency"></div></div></div>
+          <div class="dim-row"><span class="dim-label">Output Spec</span><div class="dim-bar-track"><div class="dim-bar" id="dim-outputSpecification"></div></div></div>
+        </div>
+      </section>
+
+      <!-- Footer Links -->
+      <div class="footer-links">
+        <a href="#" id="open-dashboard">Open Dashboard</a>
+        <a href="#" id="auth-link">Login</a>
+      </div>
+    </main>
+
+    <!-- Auth Panel (hidden by default) -->
+    <div id="auth-panel" class="auth-panel hidden">
+      <h2>Login</h2>
+      <form id="login-form">
+        <input type="email" id="login-email" placeholder="Email" required autocomplete="email" />
+        <input type="password" id="login-password" placeholder="Password" required autocomplete="current-password" />
+        <button type="submit" class="btn-primary">Sign In</button>
+        <p id="login-error" class="error-text hidden"></p>
+      </form>
+      <div id="logged-in-state" class="hidden">
+        <p class="auth-email" id="auth-email-display"></p>
+        <button id="logout-btn" class="btn-secondary">Logout</button>
+      </div>
+      <a href="#" id="back-to-main" class="back-link">Back</a>
+    </div>
+  </div>
+
+  <script src="popup-auth.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

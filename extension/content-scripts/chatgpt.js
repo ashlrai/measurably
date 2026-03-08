@@ -1,0 +1,437 @@
+/**
+ * PromptTrackr Content Script — ChatGPT
+ *
+ * Watches for prompt submissions on chat.openai.com / chatgpt.com,
+ * scores them locally via the scoring engine, and injects a small
+ * tooltip badge near the input area.
+ *
+ * Privacy: raw prompt text never leaves the page context.
+ */
+
+(function () {
+  "use strict";
+
+  const TAG = "[PromptTrackr][ChatGPT]";
+
+  // ---------------------------------------------------------------------------
+  // DOM Selector Adapter — centralised so selectors are easy to update
+  // ---------------------------------------------------------------------------
+
+  const Selectors = {
+    // The main prompt input (contenteditable div)
+    promptInput: () =>
+      document.querySelector("#prompt-textarea") ||
+      document.querySelector('[contenteditable="true"][data-id="root"]') ||
+      document.querySelector("textarea[data-id]") ||
+      document.querySelector('div[contenteditable="true"]'),
+
+    // The form / container that wraps the input
+    form: () =>
+      document.querySelector("form") ||
+      (Selectors.promptInput() && Selectors.promptInput().closest("form")),
+
+    // Send button
+    sendButton: () =>
+      document.querySelector('button[data-testid="send-button"]') ||
+      document.querySelector('button[aria-label="Send prompt"]') ||
+      document.querySelector('form button[type="submit"]') ||
+      document.querySelector('form button:has(svg)'),
+
+    // Container to anchor the tooltip badge near
+    inputContainer: () =>
+      Selectors.promptInput() &&
+      (Selectors.promptInput().closest("div.relative") ||
+        Selectors.promptInput().parentElement),
+  };
+
+  // ---------------------------------------------------------------------------
+  // Tooltip Badge
+  // ---------------------------------------------------------------------------
+
+  let badgeEl = null;
+  let fadeTimer = null;
+
+  function ensureBadgeStyles() {
+    if (document.getElementById("prompttrackr-badge-styles")) return;
+    const style = document.createElement("style");
+    style.id = "prompttrackr-badge-styles";
+    style.textContent = `
+      .prompttrackr-badge {
+        position: absolute;
+        top: -110px;
+        right: 8px;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        font-size: 13px;
+        line-height: 1.4;
+        color: #e2e8f0;
+        background: rgba(30, 30, 46, 0.97);
+        border: 1px solid rgba(99, 102, 241, 0.4);
+        box-shadow: 0 8px 24px rgba(0,0,0,0.4), 0 0 0 1px rgba(99,102,241,0.1);
+        backdrop-filter: blur(12px);
+        opacity: 0;
+        transform: translateY(8px) scale(0.96);
+        transition: opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+                    transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+        pointer-events: none;
+        max-width: 280px;
+        min-width: 220px;
+        cursor: pointer;
+      }
+      .prompttrackr-badge.visible {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        pointer-events: auto;
+      }
+      .prompttrackr-badge-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .prompttrackr-badge-score {
+        font-weight: 800;
+        font-size: 22px;
+        min-width: 36px;
+        text-align: center;
+        line-height: 1;
+      }
+      .prompttrackr-badge-label {
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #94a3b8;
+        font-weight: 600;
+      }
+      .prompttrackr-badge-close {
+        font-size: 14px;
+        color: #64748b;
+        cursor: pointer;
+        padding: 2px 4px;
+        border-radius: 4px;
+        line-height: 1;
+        transition: color 0.15s ease, background 0.15s ease;
+        border: none;
+        background: none;
+        font-family: inherit;
+      }
+      .prompttrackr-badge-close:hover {
+        color: #e2e8f0;
+        background: rgba(255,255,255,0.1);
+      }
+      .prompttrackr-badge-top-dim {
+        font-size: 11px;
+        color: #94a3b8;
+        padding: 4px 8px;
+        background: rgba(255,255,255,0.05);
+        border-radius: 6px;
+      }
+      .prompttrackr-badge-top-dim strong {
+        color: #a5b4fc;
+      }
+      .prompttrackr-badge-tip {
+        color: #cbd5e1;
+        font-size: 12px;
+        line-height: 1.4;
+      }
+      .prompttrackr-badge-footer {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 2px;
+      }
+      .prompttrackr-badge-link {
+        font-size: 11px;
+        color: #6366f1;
+        text-decoration: none;
+        font-weight: 600;
+        transition: color 0.15s ease;
+        cursor: pointer;
+      }
+      .prompttrackr-badge-link:hover {
+        color: #a5b4fc;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function getScoreColor(score) {
+    if (score >= 75) return "#34d399";
+    if (score >= 50) return "#fbbf24";
+    return "#f87171";
+  }
+
+  function getTopDimension(scoreResult) {
+    if (!scoreResult.dimensions) return null;
+    let best = null;
+    let bestScore = -1;
+    for (const [key, val] of Object.entries(scoreResult.dimensions)) {
+      const score = typeof val === "object" ? val.score : val;
+      if (score > bestScore) {
+        bestScore = score;
+        best = key;
+      }
+    }
+    return best;
+  }
+
+  function formatDimensionName(key) {
+    const names = {
+      specificity: "Specificity",
+      contextEngineering: "Context Engineering",
+      taskDecomposition: "Task Decomposition",
+      iterationQuality: "Iteration Quality",
+      tokenEfficiency: "Token Efficiency",
+      outputSpecification: "Output Specification",
+    };
+    return names[key] || key;
+  }
+
+  function dismissBadge() {
+    if (badgeEl) {
+      badgeEl.classList.remove("visible");
+    }
+    clearTimeout(fadeTimer);
+  }
+
+  function showBadge(scoreResult) {
+    try {
+      ensureBadgeStyles();
+
+      const container = Selectors.inputContainer();
+      if (!container) {
+        console.warn(TAG, "Could not find input container for badge.");
+        return;
+      }
+
+      // Ensure container is positioned
+      const pos = getComputedStyle(container).position;
+      if (pos === "static") {
+        container.style.position = "relative";
+      }
+
+      if (!badgeEl) {
+        badgeEl = document.createElement("div");
+        badgeEl.className = "prompttrackr-badge";
+        container.appendChild(badgeEl);
+      }
+
+      const tip = self.PromptScorer
+        ? self.PromptScorer.getQuickTip(scoreResult)
+        : "";
+
+      const topDim = getTopDimension(scoreResult);
+      const topDimName = topDim ? formatDimensionName(topDim) : "";
+      const topDimScore = topDim && scoreResult.dimensions[topDim]
+        ? (typeof scoreResult.dimensions[topDim] === "object"
+            ? scoreResult.dimensions[topDim].score
+            : scoreResult.dimensions[topDim])
+        : "";
+
+      badgeEl.innerHTML = `
+        <div class="prompttrackr-badge-header">
+          <div>
+            <span class="prompttrackr-badge-label">Prompt Score</span>
+            <span class="prompttrackr-badge-score" style="color:${getScoreColor(scoreResult.overall)}">${scoreResult.overall}</span>
+          </div>
+          <button class="prompttrackr-badge-close" title="Dismiss">&times;</button>
+        </div>
+        ${topDim ? `<div class="prompttrackr-badge-top-dim">Top: <strong>${topDimName}</strong> (${topDimScore})</div>` : ""}
+        ${tip ? `<div class="prompttrackr-badge-tip">${tip}</div>` : ""}
+        <div class="prompttrackr-badge-footer">
+          <span class="prompttrackr-badge-link" data-action="dashboard">View Dashboard</span>
+        </div>
+      `;
+
+      // Close button handler
+      const closeBtn = badgeEl.querySelector(".prompttrackr-badge-close");
+      if (closeBtn) {
+        closeBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          dismissBadge();
+        });
+      }
+
+      // Dashboard link handler
+      const dashLink = badgeEl.querySelector('[data-action="dashboard"]');
+      if (dashLink) {
+        dashLink.addEventListener("click", (e) => {
+          e.stopPropagation();
+          chrome.runtime.sendMessage({ type: "OPEN_DASHBOARD" });
+        });
+      }
+
+      // Show with animation
+      requestAnimationFrame(() => {
+        badgeEl.classList.add("visible");
+      });
+
+      // Auto-hide after 8 seconds
+      clearTimeout(fadeTimer);
+      fadeTimer = setTimeout(() => {
+        if (badgeEl) badgeEl.classList.remove("visible");
+      }, 8000);
+    } catch (err) {
+      console.error(TAG, "Error showing badge:", err);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Prompt Extraction & Scoring
+  // ---------------------------------------------------------------------------
+
+  function extractPromptText(inputEl) {
+    try {
+      if (!inputEl) return "";
+      // contenteditable div
+      if (inputEl.getAttribute("contenteditable") === "true") {
+        return inputEl.innerText.trim();
+      }
+      // textarea fallback
+      if (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT") {
+        return inputEl.value.trim();
+      }
+      return inputEl.textContent.trim();
+    } catch (err) {
+      console.error(TAG, "Error extracting prompt text:", err);
+      return "";
+    }
+  }
+
+  function handlePromptSubmission(text) {
+    if (!text || text.length < 2) return;
+
+    console.log(TAG, `Prompt captured (${text.length} chars). Scoring locally...`);
+
+    try {
+      if (!self.PromptScorer) {
+        console.warn(TAG, "Scoring engine not loaded.");
+        return;
+      }
+
+      const scoreResult = self.PromptScorer.scorePrompt(text);
+      console.log(TAG, "Score:", scoreResult.overall, scoreResult);
+
+      showBadge(scoreResult);
+
+      // Send scored data (NOT the raw prompt) to the background service worker
+      chrome.runtime.sendMessage({
+        type: "PROMPT_SCORED",
+        payload: {
+          tool: "chatgpt",
+          score: scoreResult.overall,
+          dimensions: Object.fromEntries(
+            Object.entries(scoreResult.dimensions).map(([k, v]) => [k, v.score])
+          ),
+          promptLength: scoreResult.promptLength,
+          estimatedTokens: scoreResult.estimatedTokens,
+          timestamp: scoreResult.timestamp,
+        },
+      });
+    } catch (err) {
+      console.error(TAG, "Error scoring prompt:", err);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Event Listeners
+  // ---------------------------------------------------------------------------
+
+  let lastCapturedText = "";
+
+  function onSubmit() {
+    try {
+      const input = Selectors.promptInput();
+      const text = extractPromptText(input);
+      if (text && text !== lastCapturedText) {
+        lastCapturedText = text;
+        handlePromptSubmission(text);
+      }
+    } catch (err) {
+      console.error(TAG, "Error in onSubmit:", err);
+    }
+  }
+
+  function attachListeners() {
+    try {
+      // Watch the form for submit events
+      const form = Selectors.form();
+      if (form && !form.dataset.prompttrackrBound) {
+        form.addEventListener("submit", () => {
+          // Small delay to capture text before it clears
+          setTimeout(onSubmit, 0);
+        });
+        form.dataset.prompttrackrBound = "true";
+        console.log(TAG, "Attached form submit listener.");
+      }
+
+      // Watch for Enter key on the input
+      const input = Selectors.promptInput();
+      if (input && !input.dataset.prompttrackrBound) {
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            // Capture text before it's cleared on submit
+            const text = extractPromptText(input);
+            if (text && text.length >= 2) {
+              lastCapturedText = text;
+              // Score after a tick so the submit goes through
+              setTimeout(() => handlePromptSubmission(text), 50);
+            }
+          }
+        });
+        input.dataset.prompttrackrBound = "true";
+        console.log(TAG, "Attached keydown listener to input.");
+      }
+
+      // Watch the send button for clicks
+      const sendBtn = Selectors.sendButton();
+      if (sendBtn && !sendBtn.dataset.prompttrackrBound) {
+        sendBtn.addEventListener("click", () => {
+          setTimeout(onSubmit, 0);
+        });
+        sendBtn.dataset.prompttrackrBound = "true";
+        console.log(TAG, "Attached click listener to send button.");
+      }
+    } catch (err) {
+      console.error(TAG, "Error attaching listeners:", err);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // MutationObserver — re-attach if DOM changes (ChatGPT re-renders often)
+  // ---------------------------------------------------------------------------
+
+  function startObserver() {
+    const observer = new MutationObserver(() => {
+      attachListeners();
+    });
+
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+
+    console.log(TAG, "MutationObserver started.");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Init
+  // ---------------------------------------------------------------------------
+
+  function init() {
+    console.log(TAG, "Initializing...");
+    attachListeners();
+    startObserver();
+    console.log(TAG, "Ready.");
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();

@@ -1,0 +1,148 @@
+export type DimensionsJson = {
+  specificity: number;
+  contextEngineering: number;
+  taskDecomposition: number;
+  iterationQuality: number;
+  tokenEfficiency: number;
+  outputSpecification: number;
+};
+
+export type ToolBreakdown = Record<string, { count: number; avg_pes: number }>;
+export type DimensionAverages = Record<string, number>;
+export type ToolType = 'chatgpt' | 'claude' | 'copilot' | 'cursor' | 'other';
+export type SubscriptionTier = 'free' | 'pro' | 'team' | 'enterprise';
+
+export interface Database {
+  public: {
+    Tables: {
+      users: {
+        Row: {
+          id: string;
+          email: string;
+          created_at: string;
+          subscription_tier: SubscriptionTier;
+          display_name: string | null;
+          avatar_url: string | null;
+        };
+        Insert: {
+          id: string;
+          email: string;
+          subscription_tier?: SubscriptionTier;
+          display_name?: string | null;
+          avatar_url?: string | null;
+        };
+        Update: {
+          email?: string;
+          subscription_tier?: SubscriptionTier;
+          display_name?: string | null;
+          avatar_url?: string | null;
+        };
+      };
+      sessions: {
+        Row: {
+          id: string;
+          user_id: string;
+          tool: ToolType;
+          started_at: string;
+          ended_at: string | null;
+          prompt_count: number;
+          avg_pes: number;
+        };
+        Insert: {
+          user_id: string;
+          tool: ToolType;
+          started_at?: string;
+          ended_at?: string | null;
+          prompt_count?: number;
+          avg_pes?: number;
+        };
+        Update: {
+          tool?: ToolType;
+          started_at?: string;
+          ended_at?: string | null;
+          prompt_count?: number;
+          avg_pes?: number;
+        };
+      };
+      interactions: {
+        Row: {
+          id: string;
+          session_id: string;
+          user_id: string;
+          timestamp: string;
+          tool: string;
+          prompt_score: number;
+          token_count: number;
+          dimensions_json: DimensionsJson;
+          metadata: Record<string, unknown> | null;
+        };
+        Insert: {
+          session_id: string;
+          user_id: string;
+          tool: string;
+          prompt_score: number;
+          token_count?: number;
+          dimensions_json: DimensionsJson;
+          metadata?: Record<string, unknown> | null;
+        };
+        Update: {
+          tool?: string;
+          prompt_score?: number;
+          token_count?: number;
+          dimensions_json?: DimensionsJson;
+          metadata?: Record<string, unknown> | null;
+        };
+      };
+      daily_metrics: {
+        Row: {
+          id: string;
+          user_id: string;
+          date: string;
+          total_prompts: number;
+          avg_pes: number;
+          total_tokens: number;
+          tool_breakdown: ToolBreakdown;
+          dimension_averages: DimensionAverages;
+        };
+        Insert: {
+          user_id: string;
+          date: string;
+          total_prompts?: number;
+          avg_pes?: number;
+          total_tokens?: number;
+          tool_breakdown?: ToolBreakdown;
+          dimension_averages?: DimensionAverages;
+        };
+        Update: {
+          total_prompts?: number;
+          avg_pes?: number;
+          total_tokens?: number;
+          tool_breakdown?: ToolBreakdown;
+          dimension_averages?: DimensionAverages;
+        };
+      };
+      improvement_trends: {
+        Row: {
+          id: string;
+          user_id: string;
+          week: string;
+          pes_delta: number;
+          top_improving_dimension: string;
+          insight_text: string;
+        };
+        Insert: {
+          user_id: string;
+          week: string;
+          pes_delta?: number;
+          top_improving_dimension: string;
+          insight_text: string;
+        };
+        Update: {
+          pes_delta?: number;
+          top_improving_dimension?: string;
+          insight_text?: string;
+        };
+      };
+    };
+  };
+}

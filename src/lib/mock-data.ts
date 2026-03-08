@@ -1,0 +1,250 @@
+// Mock data for dashboard development
+// Realistic demo data for PromptTrackr dashboard
+
+export type DailyMetric = {
+  date: string;
+  avgPes: number;
+  promptCount: number;
+  tokenUsage: number;
+  costEstimate: number;
+};
+
+export type Interaction = {
+  id: string;
+  time: string;
+  tool: "chatgpt" | "claude";
+  pesScore: number;
+  topDimension: string;
+  tip: string;
+  prompt: string;
+  tokenCount: number;
+};
+
+export type Session = {
+  id: string;
+  date: string;
+  tool: "chatgpt" | "claude";
+  startTime: string;
+  endTime: string;
+  promptCount: number;
+  avgPes: number;
+  dimensions: DimensionScores;
+  interactions: Interaction[];
+};
+
+export type DimensionScores = {
+  specificity: number;
+  contextEngineering: number;
+  taskDecomposition: number;
+  iterationQuality: number;
+  tokenEfficiency: number;
+  outputSpecification: number;
+};
+
+export type WeeklyInsight = {
+  summary: string;
+  topPatterns: string[];
+  growthOpportunities: { area: string; tip: string; percentile: number }[];
+  comparisons: { dimension: string; percentile: number; trend: "up" | "down" | "stable" }[];
+};
+
+// Generate 30 days of daily metrics with slight upward trend
+function generateDailyMetrics(): DailyMetric[] {
+  const metrics: DailyMetric[] = [];
+  const today = new Date();
+  for (let i = 29; i >= 0; i--) {
+    const date = new Date(today);
+    date.setDate(date.getDate() - i);
+    const base = 48 + (29 - i) * 0.8; // trending upward from ~48 to ~72
+    const noise = (Math.sin(i * 1.7) * 8) + (Math.cos(i * 0.9) * 5);
+    const avgPes = Math.round(Math.min(95, Math.max(35, base + noise)));
+    const promptCount = Math.round(12 + Math.sin(i * 0.8) * 8 + Math.random() * 5);
+    const tokenUsage = promptCount * (280 + Math.round(Math.random() * 180));
+    metrics.push({
+      date: date.toISOString().split("T")[0],
+      avgPes,
+      promptCount,
+      tokenUsage,
+      costEstimate: Math.round(tokenUsage * 0.003 * 100) / 100,
+    });
+  }
+  return metrics;
+}
+
+export const dailyMetrics: DailyMetric[] = generateDailyMetrics();
+
+export const todayMetrics = {
+  pesScore: dailyMetrics[dailyMetrics.length - 1].avgPes,
+  totalPrompts: dailyMetrics[dailyMetrics.length - 1].promptCount,
+  tokenEfficiency: 82,
+  weekOverWeekChange: 7,
+};
+
+export const dimensionScores: DimensionScores = {
+  specificity: 74,
+  contextEngineering: 68,
+  taskDecomposition: 55,
+  iterationQuality: 42,
+  tokenEfficiency: 71,
+  outputSpecification: 63,
+};
+
+export const dimensionLabels: Record<keyof DimensionScores, string> = {
+  specificity: "Specificity",
+  contextEngineering: "Context Engineering",
+  taskDecomposition: "Task Decomposition",
+  iterationQuality: "Iteration Quality",
+  tokenEfficiency: "Token Efficiency",
+  outputSpecification: "Output Specification",
+};
+
+const tools: ("chatgpt" | "claude")[] = ["chatgpt", "claude"];
+const dimensions = ["Specificity", "Context Engineering", "Task Decomposition", "Iteration Quality", "Token Efficiency", "Output Specification"];
+const tips = [
+  "Try specifying the exact output format you need",
+  "Add more context about your project goals",
+  "Include constraints like word count or tone",
+  "Provide an example of your desired output",
+  "Set a clear role for the AI assistant",
+  "Break complex requests into smaller steps",
+  "Mention what you've already tried",
+  "Specify the audience for the output",
+  "Include success criteria in your prompt",
+  "Reference specific frameworks or methodologies",
+];
+
+export const recentInteractions: Interaction[] = Array.from({ length: 10 }, (_, i) => {
+  const time = new Date();
+  time.setMinutes(time.getMinutes() - i * 23 - Math.round(Math.random() * 15));
+  const score = Math.round(40 + Math.random() * 45);
+  return {
+    id: `int-${i}`,
+    time: time.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }),
+    tool: tools[i % 2],
+    pesScore: score,
+    topDimension: dimensions[i % 6],
+    tip: tips[i % tips.length],
+    prompt: `Sample prompt interaction ${i + 1}`,
+    tokenCount: 180 + Math.round(Math.random() * 350),
+  };
+});
+
+// Sessions grouped by day
+function generateSessions(): Session[] {
+  const sessions: Session[] = [];
+  const today = new Date();
+  for (let day = 0; day < 7; day++) {
+    const date = new Date(today);
+    date.setDate(date.getDate() - day);
+    const sessionsPerDay = day === 0 ? 3 : 1 + Math.round(Math.random() * 2);
+    for (let s = 0; s < sessionsPerDay; s++) {
+      const tool = tools[(day + s) % 2];
+      const promptCount = 3 + Math.round(Math.random() * 8);
+      const avgPes = Math.round(45 + Math.random() * 35);
+      const startHour = 8 + s * 3 + Math.round(Math.random() * 2);
+      const duration = 15 + Math.round(Math.random() * 45);
+      const interactions: Interaction[] = Array.from({ length: promptCount }, (_, pi) => ({
+        id: `sess-${day}-${s}-int-${pi}`,
+        time: `${startHour}:${String(pi * 5 + 10).padStart(2, "0")}`,
+        tool,
+        pesScore: Math.round(35 + Math.random() * 50),
+        topDimension: dimensions[pi % 6],
+        tip: tips[pi % tips.length],
+        prompt: `Prompt ${pi + 1} in session`,
+        tokenCount: 150 + Math.round(Math.random() * 400),
+      }));
+      sessions.push({
+        id: `sess-${day}-${s}`,
+        date: date.toISOString().split("T")[0],
+        tool,
+        startTime: `${startHour}:00`,
+        endTime: `${startHour}:${String(duration).padStart(2, "0")}`,
+        promptCount,
+        avgPes,
+        dimensions: {
+          specificity: Math.round(40 + Math.random() * 45),
+          contextEngineering: Math.round(40 + Math.random() * 45),
+          taskDecomposition: Math.round(30 + Math.random() * 45),
+          iterationQuality: Math.round(25 + Math.random() * 45),
+          tokenEfficiency: Math.round(45 + Math.random() * 40),
+          outputSpecification: Math.round(35 + Math.random() * 45),
+        },
+        interactions,
+      });
+    }
+  }
+  return sessions;
+}
+
+export const sessions: Session[] = generateSessions();
+
+export const weeklyInsight: WeeklyInsight = {
+  summary:
+    "Your specificity improved 12% this week. Try adding more output format specifications to push your PES above 75 consistently.",
+  topPatterns: [
+    "Strong role framing — you consistently set context for the AI",
+    "Good use of follow-up prompts to refine outputs",
+    "Effective at breaking complex tasks into steps",
+    "Above-average context inclusion in technical prompts",
+  ],
+  growthOpportunities: [
+    {
+      area: "Iteration Quality",
+      tip: "Include 1-2 concrete examples in your prompts. Users who provide examples score 23% higher on average.",
+      percentile: 35,
+    },
+    {
+      area: "Task Decomposition",
+      tip: "Add specific constraints like word count, format, or tone. This narrows the AI's output space dramatically.",
+      percentile: 42,
+    },
+    {
+      area: "Output Specification",
+      tip: "Specify whether you want bullet points, JSON, prose, tables, etc. Be explicit about structure.",
+      percentile: 48,
+    },
+  ],
+  comparisons: [
+    { dimension: "Specificity", percentile: 72, trend: "up" },
+    { dimension: "Context Engineering", percentile: 65, trend: "up" },
+    { dimension: "Task Decomposition", percentile: 42, trend: "stable" },
+    { dimension: "Iteration Quality", percentile: 35, trend: "down" },
+    { dimension: "Token Efficiency", percentile: 70, trend: "up" },
+    { dimension: "Output Specification", percentile: 48, trend: "stable" },
+  ],
+};
+
+export const toolComparison = {
+  chatgpt: {
+    avgPes: 62,
+    totalPrompts: 87,
+    avgTokens: 340,
+    topDimension: "Context Engineering",
+    weakDimension: "Iteration Quality",
+    trend: dailyMetrics.map((d, i) => ({
+      date: d.date,
+      value: Math.round(d.avgPes + (Math.sin(i * 0.5) * 6) - 3),
+    })),
+  },
+  claude: {
+    avgPes: 68,
+    totalPrompts: 64,
+    avgTokens: 290,
+    topDimension: "Specificity",
+    weakDimension: "Task Decomposition",
+    trend: dailyMetrics.map((d, i) => ({
+      date: d.date,
+      value: Math.round(d.avgPes + (Math.cos(i * 0.5) * 5) + 2),
+    })),
+  },
+};
+
+// Per-dimension trend data
+export const dimensionTrends: Record<string, { date: string; value: number }[]> = {
+  Specificity: dailyMetrics.map((d, i) => ({ date: d.date, value: Math.round(55 + i * 0.7 + Math.sin(i) * 8) })),
+  "Context Engineering": dailyMetrics.map((d, i) => ({ date: d.date, value: Math.round(50 + i * 0.5 + Math.cos(i * 0.8) * 7) })),
+  "Task Decomposition": dailyMetrics.map((d, i) => ({ date: d.date, value: Math.round(38 + i * 0.6 + Math.sin(i * 1.2) * 6) })),
+  "Iteration Quality": dailyMetrics.map((d, i) => ({ date: d.date, value: Math.round(30 + i * 0.4 + Math.cos(i * 0.6) * 8) })),
+  "Token Efficiency": dailyMetrics.map((d, i) => ({ date: d.date, value: Math.round(52 + i * 0.6 + Math.sin(i * 0.9) * 5) })),
+  "Output Specification": dailyMetrics.map((d, i) => ({ date: d.date, value: Math.round(42 + i * 0.5 + Math.cos(i * 1.1) * 7) })),
+};

@@ -1,0 +1,313 @@
+export type AchievementTier = "bronze" | "silver" | "gold" | "platinum";
+
+export interface Achievement {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  tier: AchievementTier;
+  unlockedAt?: string;
+  progress: number; // 0-100
+  requirement: string;
+}
+
+export interface AchievementDef {
+  id: string;
+  name: string;
+  description: string;
+  icon: string;
+  tier: AchievementTier;
+  requirement: string;
+  /** Return progress 0-100 given user stats */
+  check: (stats: UserStats) => number;
+}
+
+export interface UserStats {
+  currentStreak: number;
+  longestStreak: number;
+  totalPrompts: number;
+  currentPes: number;
+  highestPes: number;
+  dimensionScores: {
+    specificity: number;
+    contextEngineering: number;
+    taskDecomposition: number;
+    iterationQuality: number;
+    tokenEfficiency: number;
+    outputSpecification: number;
+  };
+  pesImprovement30d: number; // PES change in last 30 days
+  pesImprovementTotal: number;
+  toolsUsed: string[];
+  hasPerfect100: boolean;
+}
+
+const ACHIEVEMENTS: AchievementDef[] = [
+  // --- Streak achievements ---
+  {
+    id: "streak_3",
+    name: "Getting Started",
+    description: "3-day prompt streak",
+    icon: "Flame",
+    tier: "bronze",
+    requirement: "Maintain a 3-day streak (5+ scored prompts/day)",
+    check: (s) => Math.min(100, Math.round((s.longestStreak / 3) * 100)),
+  },
+  {
+    id: "streak_7",
+    name: "Week Warrior",
+    description: "7-day prompt streak",
+    icon: "Flame",
+    tier: "silver",
+    requirement: "Maintain a 7-day streak",
+    check: (s) => Math.min(100, Math.round((s.longestStreak / 7) * 100)),
+  },
+  {
+    id: "streak_30",
+    name: "Monthly Master",
+    description: "30-day prompt streak",
+    icon: "Flame",
+    tier: "gold",
+    requirement: "Maintain a 30-day streak",
+    check: (s) => Math.min(100, Math.round((s.longestStreak / 30) * 100)),
+  },
+  {
+    id: "streak_100",
+    name: "Centurion",
+    description: "100-day prompt streak",
+    icon: "Crown",
+    tier: "platinum",
+    requirement: "Maintain a 100-day streak",
+    check: (s) => Math.min(100, Math.round((s.longestStreak / 100) * 100)),
+  },
+
+  // --- Score achievements ---
+  {
+    id: "pes_50",
+    name: "Above Average",
+    description: "Reach PES score of 50",
+    icon: "TrendingUp",
+    tier: "bronze",
+    requirement: "Reach a PES score of 50",
+    check: (s) => Math.min(100, Math.round((s.highestPes / 50) * 100)),
+  },
+  {
+    id: "pes_70",
+    name: "Skilled Prompter",
+    description: "Reach PES score of 70",
+    icon: "Star",
+    tier: "silver",
+    requirement: "Reach a PES score of 70",
+    check: (s) => Math.min(100, Math.round((s.highestPes / 70) * 100)),
+  },
+  {
+    id: "pes_85",
+    name: "Prompt Architect",
+    description: "Reach PES score of 85",
+    icon: "Award",
+    tier: "gold",
+    requirement: "Reach a PES score of 85",
+    check: (s) => Math.min(100, Math.round((s.highestPes / 85) * 100)),
+  },
+  {
+    id: "pes_95",
+    name: "Prompt Grandmaster",
+    description: "Reach PES score of 95",
+    icon: "Crown",
+    tier: "platinum",
+    requirement: "Reach a PES score of 95",
+    check: (s) => Math.min(100, Math.round((s.highestPes / 95) * 100)),
+  },
+
+  // --- Volume achievements ---
+  {
+    id: "prompts_100",
+    name: "Centenarian",
+    description: "Score 100 prompts",
+    icon: "MessageSquare",
+    tier: "bronze",
+    requirement: "Score 100 total prompts",
+    check: (s) => Math.min(100, Math.round((s.totalPrompts / 100) * 100)),
+  },
+  {
+    id: "prompts_1000",
+    name: "Thousand Club",
+    description: "Score 1,000 prompts",
+    icon: "MessageSquare",
+    tier: "silver",
+    requirement: "Score 1,000 total prompts",
+    check: (s) => Math.min(100, Math.round((s.totalPrompts / 1000) * 100)),
+  },
+
+  // --- Dimension mastery ---
+  {
+    id: "dim_specificity_80",
+    name: "Sharp Shooter",
+    description: "Specificity score above 80",
+    icon: "Target",
+    tier: "silver",
+    requirement: "Achieve a Specificity dimension score above 80",
+    check: (s) =>
+      Math.min(100, Math.round((s.dimensionScores.specificity / 80) * 100)),
+  },
+  {
+    id: "dim_context_80",
+    name: "Context King",
+    description: "Context Engineering above 80",
+    icon: "Shield",
+    tier: "silver",
+    requirement: "Achieve a Context dimension score above 80",
+    check: (s) =>
+      Math.min(100, Math.round((s.dimensionScores.contextEngineering / 80) * 100)),
+  },
+  {
+    id: "dim_all_70",
+    name: "Well Rounded",
+    description: "All 6 dimensions above 70",
+    icon: "Sparkles",
+    tier: "gold",
+    requirement: "Score above 70 in all 6 prompt dimensions",
+    check: (s) => {
+      const dims = Object.values(s.dimensionScores);
+      const above70 = dims.filter((d) => d >= 70).length;
+      return Math.min(100, Math.round((above70 / 6) * 100));
+    },
+  },
+
+  // --- Improvement achievements ---
+  {
+    id: "improve_10",
+    name: "Growing",
+    description: "Improve PES by 10 points in a month",
+    icon: "TrendingUp",
+    tier: "silver",
+    requirement: "Improve your average PES by 10 points within 30 days",
+    check: (s) =>
+      Math.min(100, Math.round((Math.max(0, s.pesImprovement30d) / 10) * 100)),
+  },
+  {
+    id: "improve_25",
+    name: "Transformation",
+    description: "Improve PES by 25 points total",
+    icon: "Zap",
+    tier: "gold",
+    requirement: "Improve your all-time PES by 25 points from your starting score",
+    check: (s) =>
+      Math.min(
+        100,
+        Math.round((Math.max(0, s.pesImprovementTotal) / 25) * 100)
+      ),
+  },
+
+  // --- Tool diversity ---
+  {
+    id: "tools_3",
+    name: "Polyglot",
+    description: "Use 3+ AI tools tracked",
+    icon: "Medal",
+    tier: "silver",
+    requirement: "Track prompts from 3 or more different AI tools",
+    check: (s) => Math.min(100, Math.round((s.toolsUsed.length / 3) * 100)),
+  },
+  {
+    id: "tools_claude_code",
+    name: "Terminal Operator",
+    description: "Track prompts from Claude Code CLI",
+    icon: "Zap",
+    tier: "bronze",
+    requirement: "Score at least one prompt from the Claude Code CLI",
+    check: (s) =>
+      s.toolsUsed.some(
+        (t) => t === "claude-code" || t === "claude_code" || t === "cli"
+      )
+        ? 100
+        : 0,
+  },
+
+  // --- Special ---
+  {
+    id: "first_prompt",
+    name: "First Steps",
+    description: "Score your first prompt",
+    icon: "Star",
+    tier: "bronze",
+    requirement: "Score your very first prompt",
+    check: (s) => (s.totalPrompts >= 1 ? 100 : 0),
+  },
+  {
+    id: "perfect_100",
+    name: "Perfection",
+    description: "Score a perfect 100 PES",
+    icon: "Crown",
+    tier: "platinum",
+    requirement: "Achieve a perfect PES score of 100 on a single prompt",
+    check: (s) => (s.hasPerfect100 ? 100 : Math.min(99, s.highestPes)),
+  },
+];
+
+/**
+ * Evaluate all achievements against user stats and return their current state.
+ */
+export function checkAchievements(userStats: UserStats): Achievement[] {
+  return ACHIEVEMENTS.map((def) => {
+    const progress = def.check(userStats);
+    return {
+      id: def.id,
+      name: def.name,
+      description: def.description,
+      icon: def.icon,
+      tier: def.tier,
+      progress,
+      requirement: def.requirement,
+      unlockedAt: progress >= 100 ? new Date().toISOString() : undefined,
+    };
+  });
+}
+
+/**
+ * Compare two achievement snapshots and return newly-unlocked ones.
+ */
+export function getNewlyUnlocked(
+  before: Achievement[],
+  after: Achievement[]
+): Achievement[] {
+  const beforeUnlocked = new Set(
+    before.filter((a) => a.unlockedAt).map((a) => a.id)
+  );
+  return after.filter((a) => a.unlockedAt && !beforeUnlocked.has(a.id));
+}
+
+/** Get the total number of defined achievements */
+export function getTotalAchievementCount(): number {
+  return ACHIEVEMENTS.length;
+}
+
+/** Tier sort order for display */
+export const TIER_ORDER: Record<AchievementTier, number> = {
+  bronze: 0,
+  silver: 1,
+  gold: 2,
+  platinum: 3,
+};
+
+/** Tier colors for styling */
+export const TIER_COLORS: Record<AchievementTier, string> = {
+  bronze: "text-amber-600",
+  silver: "text-slate-300",
+  gold: "text-yellow-400",
+  platinum: "text-cyan-300",
+};
+
+export const TIER_BG: Record<AchievementTier, string> = {
+  bronze: "bg-amber-600/15",
+  silver: "bg-slate-300/15",
+  gold: "bg-yellow-400/15",
+  platinum: "bg-cyan-300/15",
+};
+
+export const TIER_BORDER: Record<AchievementTier, string> = {
+  bronze: "border-amber-600/30",
+  silver: "border-slate-300/30",
+  gold: "border-yellow-400/30",
+  platinum: "border-cyan-300/30",
+};

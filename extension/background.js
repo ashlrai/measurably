@@ -1,0 +1,409 @@
+/**
+ * PromptTrackr Background Service Worker (Manifest V3)
+ *
+ * Receives scored interaction data from content scripts, stores it locally,
+ * manages sessions, aggregates daily metrics, and syncs to the Supabase backend
+ * when authenticated.
+ */
+
+const TAG = "[PromptTrackr][BG]";
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+const SESSION_GAP_MS = 30 * 60 * 1000; // 30 minutes gap = new session
+const SYNC_INTERVAL_MS = 5 * 60 * 1000; // sync every 5 minutes
+
+// Hardcoded Supabase config — used as defaults and for auth
+const SUPABASE_URL = "https://tspsdaswrxhcdgwykblc.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRzcHNkYXN3cnhoY2Rnd3lrYmxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMwMDM2OTEsImV4cCI6MjA4ODU3OTY5MX0.QD1AnNQfkyteqRH_0BnfJUuTIqz-SCw6-X7VybkSxqs";
+
+const SUPABASE_URL_KEY = "supabase_url";
+const SUPABASE_ANON_KEY_KEY = "supabase_anon_key";
+const AUTH_TOKEN_KEY = "auth_token";
+const AUTH_EMAIL_KEY = "auth_email";
+
+// ---------------------------------------------------------------------------
+// Storage Helpers
+// ---------------------------------------------------------------------------
+
+async function getFromStorage(keys) {
+  return new Promise((resolve) => {
+    chrome.storage.local.get(keys, (result) => resolve(result));
+  });
+}
+
+async function setToStorage(data) {
+  return new Promise((resolve) => {
+    chrome.storage.local.set(data, () => resolve());
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Interaction Storage
+// ---------------------------------------------------------------------------
+
+async function storeInteraction(payload) {
+  try {
+    const { interactions = [] } = await getFromStorage(["interactions"]);
+
+    const interaction = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      tool: payload.tool,
+      score: payload.score,
+      dimensions: payload.dimensions,
+      promptLength: payload.promptLength,
+      estimatedTokens: payload.estimatedTokens,
+      timestamp: payload.timestamp,
+      synced: false,
+    };
+
+    interactions.push(interaction);
+
+    // Keep last 1000 interactions to avoid storage bloat
+    const trimmed = interactions.slice(-1000);
+    await setToStorage({ interactions: trimmed });
+
+    console.log(TAG, "Stored interaction:", interaction.id, "Score:", interaction.score);
+    return interaction;
+  } catch (err) {
+    console.error(TAG, "Error storing interaction:", err);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Session Management
+// ---------------------------------------------------------------------------
+
+async function updateSession(interaction) {
+  try {
+    const { sessions = [], currentSessionId = null } = await getFromStorage([
+      "sessions",
+      "currentSessionId",
+    ]);
+
+    const now = interaction.timestamp;
+    let session = null;
+
+    // Find or create a session
+    if (currentSessionId) {
+      session = sessions.find((s) => s.id === currentSessionId);
+    }
+
+    // Check if we need a new session (different tool or time gap)
+    const needsNew =
+      !session ||
+      session.tool !== interaction.tool ||
+      now - session.lastActivity > SESSION_GAP_MS;
+
+    if (needsNew) {
+      session = {
+        id: `session-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        tool: interaction.tool,
+        startTime: now,
+        lastActivity: now,
+        promptCount: 0,
+        totalScore: 0,
+        avgScore: 0,
+        scores: [],
+      };
+      sessions.push(session);
+    }
+
+    // Update session
+    session.lastActivity = now;
+    session.promptCount += 1;
+    session.totalScore += interaction.score;
+    session.scores.push(interaction.score);
+    session.avgScore = Math.round(session.totalScore / session.promptCount);
+
+    // Keep last 50 sessions
+    const trimmed = sessions.slice(-50);
+    await setToStorage({ sessions: trimmed, currentSessionId: session.id });
+
+    console.log(TAG, "Session updated:", session.id, "Prompts:", session.promptCount);
+    return session;
+  } catch (err) {
+    console.error(TAG, "Error updating session:", err);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Daily Metric Aggregation
+// ---------------------------------------------------------------------------
+
+function getDateKey(timestamp) {
+  const d = new Date(timestamp);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+async function updateDailyMetrics(interaction) {
+  try {
+    const { dailyMetrics = {} } = await getFromStorage(["dailyMetrics"]);
+    const dateKey = getDateKey(interaction.timestamp);
+
+    if (!dailyMetrics[dateKey]) {
+      dailyMetrics[dateKey] = {
+        date: dateKey,
+        promptCount: 0,
+        totalScore: 0,
+        avgScore: 0,
+        bestScore: 0,
+        dimensionTotals: {
+          specificity: 0,
+          contextEngineering: 0,
+          taskDecomposition: 0,
+          iterationQuality: 0,
+          tokenEfficiency: 0,
+          outputSpecification: 0,
+        },
+      };
+    }
+
+    const day = dailyMetrics[dateKey];
+    day.promptCount += 1;
+    day.totalScore += interaction.score;
+    day.avgScore = Math.round(day.totalScore / day.promptCount);
+    day.bestScore = Math.max(day.bestScore, interaction.score);
+
+    // Accumulate dimension scores
+    if (interaction.dimensions) {
+      for (const [key, value] of Object.entries(interaction.dimensions)) {
+        if (day.dimensionTotals[key] !== undefined) {
+          day.dimensionTotals[key] += value;
+        }
+      }
+    }
+
+    // Prune metrics older than 90 days
+    const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+    for (const key of Object.keys(dailyMetrics)) {
+      if (new Date(key).getTime() < cutoff) {
+        delete dailyMetrics[key];
+      }
+    }
+
+    await setToStorage({ dailyMetrics });
+    console.log(TAG, "Daily metrics updated for", dateKey);
+  } catch (err) {
+    console.error(TAG, "Error updating daily metrics:", err);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Supabase Sync
+// ---------------------------------------------------------------------------
+
+async function syncToBackend() {
+  try {
+    const { auth_token, interactions = [] } = await getFromStorage([
+      AUTH_TOKEN_KEY,
+      "interactions",
+    ]);
+
+    if (!auth_token) {
+      console.log(TAG, "Not authenticated, skipping sync.");
+      return;
+    }
+
+    const unsynced = interactions.filter((i) => !i.synced);
+    if (unsynced.length === 0) {
+      console.log(TAG, "No unsynced interactions.");
+      return;
+    }
+
+    // Get Supabase config — fall back to hardcoded defaults
+    const stored = await getFromStorage([SUPABASE_URL_KEY, SUPABASE_ANON_KEY_KEY]);
+    const supabase_url = stored.supabase_url || SUPABASE_URL;
+    const supabase_anon_key = stored.supabase_anon_key || SUPABASE_ANON_KEY;
+
+    console.log(TAG, `Syncing ${unsynced.length} interactions...`);
+
+    const payload = unsynced.map((i) => ({
+      tool: i.tool,
+      score: i.score,
+      dimensions: i.dimensions,
+      prompt_length: i.promptLength,
+      estimated_tokens: i.estimatedTokens,
+      scored_at: new Date(i.timestamp).toISOString(),
+    }));
+
+    const response = await fetch(`${supabase_url}/rest/v1/prompt_scores`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: supabase_anon_key,
+        Authorization: `Bearer ${auth_token}`,
+        Prefer: "return=minimal",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (response.ok) {
+      // Mark as synced
+      const syncedIds = new Set(unsynced.map((i) => i.id));
+      const updated = interactions.map((i) =>
+        syncedIds.has(i.id) ? { ...i, synced: true } : i
+      );
+      await setToStorage({ interactions: updated });
+      console.log(TAG, `Synced ${unsynced.length} interactions successfully.`);
+    } else {
+      console.error(TAG, "Sync failed:", response.status, await response.text());
+    }
+  } catch (err) {
+    console.error(TAG, "Error syncing to backend:", err);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Message Handlers
+// ---------------------------------------------------------------------------
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || !message.type) return;
+
+  switch (message.type) {
+    case "PROMPT_SCORED": {
+      const payload = message.payload;
+      (async () => {
+        const interaction = await storeInteraction(payload);
+        if (interaction) {
+          await updateSession(interaction);
+          await updateDailyMetrics(interaction);
+        }
+        sendResponse({ success: true });
+      })();
+      return true; // async response
+    }
+
+    case "GET_TODAY_STATS": {
+      (async () => {
+        const { dailyMetrics = {} } = await getFromStorage(["dailyMetrics"]);
+        const today = getDateKey(Date.now());
+        sendResponse({ stats: dailyMetrics[today] || null });
+      })();
+      return true;
+    }
+
+    case "GET_CURRENT_SESSION": {
+      (async () => {
+        const { sessions = [], currentSessionId } = await getFromStorage([
+          "sessions",
+          "currentSessionId",
+        ]);
+        const session = sessions.find((s) => s.id === currentSessionId) || null;
+        sendResponse({ session });
+      })();
+      return true;
+    }
+
+    case "GET_WEEKLY_TREND": {
+      (async () => {
+        const { dailyMetrics = {} } = await getFromStorage(["dailyMetrics"]);
+        const days = [];
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
+          const key = getDateKey(d.getTime());
+          days.push({
+            date: key,
+            avgScore: dailyMetrics[key] ? dailyMetrics[key].avgScore : 0,
+            promptCount: dailyMetrics[key] ? dailyMetrics[key].promptCount : 0,
+          });
+        }
+        sendResponse({ trend: days });
+      })();
+      return true;
+    }
+
+    case "GET_AUTH_STATUS": {
+      (async () => {
+        const { auth_token, auth_email } = await getFromStorage([
+          AUTH_TOKEN_KEY,
+          AUTH_EMAIL_KEY,
+        ]);
+        sendResponse({
+          authenticated: !!auth_token,
+          email: auth_email || null,
+        });
+      })();
+      return true;
+    }
+
+    case "SET_AUTH": {
+      (async () => {
+        await setToStorage({
+          [AUTH_TOKEN_KEY]: message.token,
+          [AUTH_EMAIL_KEY]: message.email,
+        });
+        sendResponse({ success: true });
+      })();
+      return true;
+    }
+
+    case "LOGOUT": {
+      (async () => {
+        await chrome.storage.local.remove([AUTH_TOKEN_KEY, AUTH_EMAIL_KEY]);
+        sendResponse({ success: true });
+      })();
+      return true;
+    }
+
+    case "SET_SUPABASE_CONFIG": {
+      (async () => {
+        await setToStorage({
+          [SUPABASE_URL_KEY]: message.url,
+          [SUPABASE_ANON_KEY_KEY]: message.anonKey,
+        });
+        sendResponse({ success: true });
+      })();
+      return true;
+    }
+
+    case "FORCE_SYNC": {
+      syncToBackend().then(() => sendResponse({ success: true }));
+      return true;
+    }
+
+    case "OPEN_DASHBOARD": {
+      chrome.tabs.create({ url: "https://prompttrackr.app/dashboard" });
+      sendResponse({ success: true });
+      return false;
+    }
+
+    default:
+      console.log(TAG, "Unknown message type:", message.type);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Periodic Sync via Alarm
+// ---------------------------------------------------------------------------
+
+chrome.alarms.create("sync-to-backend", { periodInMinutes: 5 });
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "sync-to-backend") {
+    syncToBackend();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Init
+// ---------------------------------------------------------------------------
+
+console.log(TAG, "Service worker started.");
+
+// Set default Supabase config on startup so auth and sync always work
+(async () => {
+  const stored = await getFromStorage([SUPABASE_URL_KEY, SUPABASE_ANON_KEY_KEY]);
+  if (!stored.supabase_url || !stored.supabase_anon_key) {
+    await setToStorage({
+      [SUPABASE_URL_KEY]: SUPABASE_URL,
+      [SUPABASE_ANON_KEY_KEY]: SUPABASE_ANON_KEY,
+    });
+    console.log(TAG, "Default Supabase config applied.");
+  }
+})();
+
+syncToBackend(); // attempt initial sync on load

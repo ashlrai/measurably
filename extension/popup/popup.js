@@ -1,0 +1,315 @@
+/**
+ * PromptTrackr Popup — Main UI Logic
+ */
+
+(function () {
+  "use strict";
+
+  const TAG = "[PromptTrackr][Popup]";
+
+  // ---------------------------------------------------------------------------
+  // Element Refs
+  // ---------------------------------------------------------------------------
+
+  const el = {
+    todayCount: document.getElementById("today-count"),
+    todayAvg: document.getElementById("today-avg"),
+    todayBest: document.getElementById("today-best"),
+    sessionTool: document.getElementById("session-tool"),
+    sessionDetail: document.getElementById("session-detail"),
+    sparkline: document.getElementById("sparkline"),
+    openDashboard: document.getElementById("open-dashboard"),
+    authIndicator: document.getElementById("auth-indicator"),
+    authLink: document.getElementById("auth-link"),
+    mainContent: document.getElementById("main-content"),
+    authPanel: document.getElementById("auth-panel"),
+    demoBanner: document.getElementById("demo-banner"),
+    demoLoginLink: document.getElementById("demo-login-link"),
+    motivation: document.getElementById("motivation"),
+  };
+
+  const dimKeys = [
+    "specificity",
+    "contextEngineering",
+    "taskDecomposition",
+    "iterationQuality",
+    "tokenEfficiency",
+    "outputSpecification",
+  ];
+
+  // ---------------------------------------------------------------------------
+  // Data Loading
+  // ---------------------------------------------------------------------------
+
+  async function loadTodayStats() {
+    try {
+      const response = await sendMessage({ type: "GET_TODAY_STATS" });
+      const stats = response && response.stats;
+
+      if (stats) {
+        el.todayCount.textContent = stats.promptCount || 0;
+        el.todayAvg.textContent = stats.avgScore || 0;
+        el.todayBest.textContent = stats.bestScore || 0;
+
+        // Color the avg score
+        el.todayAvg.style.color = getScoreColor(stats.avgScore || 0);
+        el.todayBest.style.color = getScoreColor(stats.bestScore || 0);
+
+        // Show motivational message based on avg score
+        showMotivation(stats.avgScore || 0);
+
+        // Update dimension bars
+        if (stats.dimensionTotals && stats.promptCount > 0) {
+          for (const key of dimKeys) {
+            const bar = document.getElementById(`dim-${key}`);
+            if (bar && stats.dimensionTotals[key] !== undefined) {
+              const avg = Math.round(stats.dimensionTotals[key] / stats.promptCount);
+              bar.style.width = `${avg}%`;
+              bar.style.background = getScoreColor(avg);
+            }
+          }
+        }
+      } else {
+        el.todayCount.textContent = "0";
+        el.todayAvg.textContent = "--";
+        el.todayBest.textContent = "--";
+        showMotivation(0);
+      }
+    } catch (err) {
+      console.error(TAG, "Error loading today stats:", err);
+    }
+  }
+
+  async function loadSession() {
+    try {
+      const response = await sendMessage({ type: "GET_CURRENT_SESSION" });
+      const session = response && response.session;
+
+      if (session) {
+        el.sessionTool.textContent = session.tool || "--";
+        el.sessionDetail.textContent = `${session.promptCount} prompts | Avg: ${session.avgScore}`;
+      } else {
+        el.sessionTool.textContent = "--";
+        el.sessionDetail.textContent = "No active session";
+      }
+    } catch (err) {
+      console.error(TAG, "Error loading session:", err);
+    }
+  }
+
+  async function loadWeeklyTrend() {
+    try {
+      const response = await sendMessage({ type: "GET_WEEKLY_TREND" });
+      const trend = response && response.trend;
+
+      if (trend && trend.length > 0) {
+        drawSparkline(trend);
+      }
+    } catch (err) {
+      console.error(TAG, "Error loading weekly trend:", err);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Sparkline Renderer
+  // ---------------------------------------------------------------------------
+
+  function drawSparkline(data) {
+    const canvas = el.sparkline;
+    if (!canvas) return;
+
+    const ctx = canvas.getContext("2d");
+    const dpr = window.devicePixelRatio || 1;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    ctx.scale(dpr, dpr);
+
+    ctx.clearRect(0, 0, w, h);
+
+    const scores = data.map((d) => d.avgScore);
+    const max = Math.max(...scores, 100);
+    const min = 0;
+    const range = max - min || 1;
+
+    const padding = 4;
+    const plotW = w - padding * 2;
+    const plotH = h - padding * 2;
+
+    // Draw area + line
+    ctx.beginPath();
+    ctx.moveTo(padding, h - padding);
+
+    const points = scores.map((s, i) => ({
+      x: padding + (i / (scores.length - 1)) * plotW,
+      y: padding + plotH - ((s - min) / range) * plotH,
+    }));
+
+    points.forEach((p, i) => {
+      if (i === 0) ctx.lineTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+
+    ctx.lineTo(padding + plotW, h - padding);
+    ctx.closePath();
+
+    const gradient = ctx.createLinearGradient(0, 0, 0, h);
+    gradient.addColorStop(0, "rgba(99, 102, 241, 0.3)");
+    gradient.addColorStop(1, "rgba(99, 102, 241, 0.02)");
+    ctx.fillStyle = gradient;
+    ctx.fill();
+
+    // Line
+    ctx.beginPath();
+    points.forEach((p, i) => {
+      if (i === 0) ctx.moveTo(p.x, p.y);
+      else ctx.lineTo(p.x, p.y);
+    });
+    ctx.strokeStyle = "#6366f1";
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+
+    // Dots
+    points.forEach((p) => {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+      ctx.fillStyle = "#6366f1";
+      ctx.fill();
+      ctx.strokeStyle = "#1e1e2e";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Helpers
+  // ---------------------------------------------------------------------------
+
+  function getScoreColor(score) {
+    if (score >= 75) return "#34d399";
+    if (score >= 50) return "#fbbf24";
+    return "#f87171";
+  }
+
+  function sendMessage(msg) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage(msg, (response) => {
+        resolve(response);
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Auth Status
+  // ---------------------------------------------------------------------------
+
+  async function checkAuthStatus() {
+    try {
+      const response = await sendMessage({ type: "GET_AUTH_STATUS" });
+      if (response && response.authenticated) {
+        el.authIndicator.classList.remove("offline");
+        el.authIndicator.classList.add("online");
+        el.authIndicator.title = `Logged in as ${response.email}`;
+        el.authLink.textContent = response.email;
+        // Hide demo banner when logged in
+        el.demoBanner.classList.add("hidden");
+      } else {
+        el.authIndicator.classList.remove("online");
+        el.authIndicator.classList.add("offline");
+        el.authIndicator.title = "Not logged in";
+        el.authLink.textContent = "Login";
+        // Show demo banner when not logged in
+        el.demoBanner.classList.remove("hidden");
+      }
+    } catch (err) {
+      console.error(TAG, "Error checking auth:", err);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Motivational Message
+  // ---------------------------------------------------------------------------
+
+  function showMotivation(avgScore) {
+    let message = "";
+    if (avgScore >= 80) {
+      message = "Outstanding prompting today! You are in the top tier.";
+    } else if (avgScore >= 65) {
+      message = "Solid work! Your prompts are well-crafted. Keep pushing for 80+.";
+    } else if (avgScore >= 45) {
+      message = "Good start! Try adding more context and specificity to level up.";
+    } else if (avgScore > 0) {
+      message = "Room to grow -- focus on one dimension at a time for quick wins.";
+    } else {
+      message = "Start prompting to see your score and track your progress!";
+    }
+    el.motivation.textContent = message;
+    el.motivation.classList.remove("hidden");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Navigation
+  // ---------------------------------------------------------------------------
+
+  function openAuthPanel() {
+    el.mainContent.classList.add("hidden");
+    el.demoBanner.classList.add("hidden");
+    el.motivation.classList.add("hidden");
+    el.authPanel.classList.remove("hidden");
+    // Let popup-auth.js handle the auth panel state
+    if (typeof window.refreshAuthPanel === "function") {
+      window.refreshAuthPanel();
+    }
+  }
+
+  el.authLink.addEventListener("click", (e) => {
+    e.preventDefault();
+    openAuthPanel();
+  });
+
+  // Demo banner login link
+  if (el.demoLoginLink) {
+    el.demoLoginLink.addEventListener("click", (e) => {
+      e.preventDefault();
+      openAuthPanel();
+    });
+  }
+
+  document.getElementById("back-to-main").addEventListener("click", (e) => {
+    e.preventDefault();
+    el.authPanel.classList.add("hidden");
+    el.mainContent.classList.remove("hidden");
+    el.motivation.classList.remove("hidden");
+    checkAuthStatus();
+  });
+
+  el.openDashboard.addEventListener("click", (e) => {
+    e.preventDefault();
+    // Open the full web dashboard - update URL as needed
+    chrome.tabs.create({ url: "https://prompttrackr.app/dashboard" });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Init
+  // ---------------------------------------------------------------------------
+
+  async function init() {
+    console.log(TAG, "Popup opened.");
+    await Promise.all([
+      loadTodayStats(),
+      loadSession(),
+      loadWeeklyTrend(),
+      checkAuthStatus(),
+    ]);
+
+    // Reveal content with smooth transition once data is loaded
+    el.mainContent.classList.remove("loading");
+    el.mainContent.classList.add("loaded");
+    console.log(TAG, "Data loaded.");
+  }
+
+  init();
+})();
