@@ -21,15 +21,14 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
-interface PromptScoreRow {
+interface InteractionRow {
   id: string;
   user_id: string;
   tool: string;
-  score: number;
-  dimensions: Record<string, number>;
-  prompt_length: number;
-  estimated_tokens: number;
-  scored_at: string;
+  prompt_score: number;
+  dimensions_json: Record<string, number>;
+  token_count: number;
+  timestamp: string;
 }
 
 interface ToolStats {
@@ -61,13 +60,13 @@ serve(async (req) => {
     );
 
     // -------------------------------------------------------------------
-    // 1. Get all prompt_scores for the target date
+    // 1. Get all interactions for the target date
     // -------------------------------------------------------------------
     const { data: scores, error: scoresError } = await supabase
-      .from("prompt_scores")
+      .from("interactions")
       .select("*")
-      .gte("scored_at", dayStart)
-      .lte("scored_at", dayEnd);
+      .gte("timestamp", dayStart)
+      .lte("timestamp", dayEnd);
 
     if (scoresError) throw scoresError;
 
@@ -88,10 +87,10 @@ serve(async (req) => {
     // -------------------------------------------------------------------
     // 2. Group scores by user
     // -------------------------------------------------------------------
-    const userScores = new Map<string, PromptScoreRow[]>();
+    const userScores = new Map<string, InteractionRow[]>();
     for (const score of scores) {
       const list = userScores.get(score.user_id) || [];
-      list.push(score as PromptScoreRow);
+      list.push(score as InteractionRow);
       userScores.set(score.user_id, list);
     }
 
@@ -112,17 +111,17 @@ serve(async (req) => {
         // 4. Calculate average PES and best PES
         // -----------------------------------------------------------------
         const totalScore = userEntries.reduce(
-          (sum, e) => sum + (e.score || 0),
+          (sum, e) => sum + (e.prompt_score || 0),
           0
         );
         const avgPes = Math.round(totalScore / promptCount);
-        const bestScore = Math.max(...userEntries.map((e) => e.score || 0));
+        const bestScore = Math.max(...userEntries.map((e) => e.prompt_score || 0));
 
         // -----------------------------------------------------------------
         // 5. Sum tokens
         // -----------------------------------------------------------------
         const totalTokens = userEntries.reduce(
-          (sum, e) => sum + (e.estimated_tokens || 0),
+          (sum, e) => sum + (e.token_count || 0),
           0
         );
 
@@ -139,7 +138,7 @@ serve(async (req) => {
             avgPes: 0,
           };
           existing.count += 1;
-          existing.totalPes += entry.score || 0;
+          existing.totalPes += entry.prompt_score || 0;
           toolMap.set(tool, existing);
         }
 
@@ -181,8 +180,8 @@ serve(async (req) => {
           let total = 0;
           let count = 0;
           for (const entry of userEntries) {
-            if (entry.dimensions && typeof entry.dimensions === "object") {
-              const val = entry.dimensions[dimKey];
+            if (entry.dimensions_json && typeof entry.dimensions_json === "object") {
+              const val = entry.dimensions_json[dimKey];
               if (typeof val === "number") {
                 total += val;
                 count += 1;
