@@ -1,0 +1,27 @@
+{
+  "name": "measurably-cli",
+  "version": "0.1.0",
+  "description": "Track your AI effectiveness from the terminal. Score prompts, sync data, and monitor Claude Code, Cursor, and Codex sessions.",
+  "bin": {
+    "measurably": "./bin/measurably.js"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "ai",
+    "prompt",
+    "scoring",
+    "effectiveness",
+    "claude",
+    "cursor",
+    "productivity"
+  ],
+  "author": "AshlrAI",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ashlar-inc/prompt-trackr"
+  }
+}
