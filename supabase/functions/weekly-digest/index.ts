@@ -3,8 +3,8 @@
  *
  * Generates rich weekly insight summaries for each active user by analysing
  * the last 7 days of daily_metrics against the previous week. Produces
- * smart, pattern-aware insight text and upserts results into
- * improvement_trends. Future: sends digest emails via Resend API.
+ * smart, pattern-aware insight text, upserts results into
+ * improvement_trends, and sends a weekly digest email via SendGrid.
  *
  * Invoked weekly via cron or manual HTTP call.
  */
@@ -56,6 +56,296 @@ const DIMENSION_MAP: Record<string, string> = {
 };
 
 const DIMENSION_KEYS = Object.keys(DIMENSION_MAP);
+
+// ---------------------------------------------------------------------------
+// Email template + sending (inline for Deno — mirrors src/lib/email/templates.ts style)
+// ---------------------------------------------------------------------------
+
+const APP_URL = Deno.env.get("NEXT_PUBLIC_APP_URL") || "https://measurably.dev";
+
+const COLORS = {
+  bg: "#0b0f1a",
+  cardBg: "#131928",
+  cardBorder: "#1e293b",
+  text: "#e2e8f0",
+  textMuted: "#94a3b8",
+  textDim: "#64748b",
+  primary: "#6366f1",
+  primaryLight: "#818cf8",
+  primaryDark: "#4f46e5",
+  accent: "#10b981",
+  accentLight: "#34d399",
+  warning: "#f59e0b",
+  white: "#ffffff",
+};
+
+interface DigestEmailData {
+  userName: string;
+  weekRange: string;
+  currentAes: number;
+  aesDelta: number | null;
+  totalPrompts: number;
+  bestScore: number;
+  bestDate: string;
+  topImprovingDimension: string | null;
+  topImprovingDelta: number | null;
+  insightText: string;
+}
+
+function buildDigestEmailHtml(data: DigestEmailData): string {
+  const hasPrevious = data.aesDelta !== null;
+  const trendArrow = hasPrevious
+    ? data.aesDelta! >= 0
+      ? "&#x2191;"
+      : "&#x2193;"
+    : "";
+  const trendColor = hasPrevious
+    ? data.aesDelta! >= 0
+      ? COLORS.accent
+      : "#ef4444"
+    : COLORS.textMuted;
+  const deltaDisplay = hasPrevious
+    ? data.aesDelta! >= 0
+      ? `+${data.aesDelta}`
+      : `${data.aesDelta}`
+    : "N/A";
+
+  const improvingSection = data.topImprovingDimension
+    ? `<tr>
+        <td style="padding:16px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.12);border-radius:10px;">
+          <div style="font-size:12px;color:${COLORS.accentLight};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px;">Top Improving</div>
+          <div style="font-size:15px;font-weight:600;color:${COLORS.white};">${data.topImprovingDimension} &mdash; +${data.topImprovingDelta} pts</div>
+        </td>
+      </tr>
+      <tr><td style="height:8px;"></td></tr>`
+    : "";
+
+  const content = `
+    <h1 style="margin:0 0 4px;font-size:22px;font-weight:700;color:${COLORS.white};">
+      Your Weekly AI Report
+    </h1>
+    <p style="margin:0 0 28px;font-size:13px;color:${COLORS.textDim};">${data.weekRange}</p>
+
+    <!-- AES Score hero -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+      <tr>
+        <td style="text-align:center;padding:28px 20px;background:linear-gradient(135deg,rgba(99,102,241,0.12),rgba(139,92,246,0.08));border:1px solid rgba(99,102,241,0.2);border-radius:14px;">
+          <div style="font-size:13px;color:${COLORS.textMuted};text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px;">AI Effectiveness Score</div>
+          <div style="font-size:48px;font-weight:800;color:${COLORS.primaryLight};line-height:1;">${data.currentAes}</div>
+          ${hasPrevious ? `<div style="margin-top:8px;font-size:14px;font-weight:600;color:${trendColor};">${trendArrow} ${deltaDisplay} from last week</div>` : `<div style="margin-top:8px;font-size:13px;color:${COLORS.textMuted};">Your first weekly report!</div>`}
+        </td>
+      </tr>
+    </table>
+
+    <!-- Stats row -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+      <tr>
+        <td style="text-align:center;padding:12px 8px;">
+          <div style="font-size:28px;font-weight:700;color:${COLORS.primaryLight};line-height:1.2;">${data.totalPrompts}</div>
+          <div style="font-size:12px;color:${COLORS.textMuted};margin-top:4px;text-transform:uppercase;letter-spacing:0.05em;">Prompts</div>
+        </td>
+        <td style="text-align:center;padding:12px 8px;">
+          <div style="font-size:28px;font-weight:700;color:${COLORS.accent};line-height:1.2;">${data.bestScore}</div>
+          <div style="font-size:12px;color:${COLORS.textMuted};margin-top:4px;text-transform:uppercase;letter-spacing:0.05em;">Best Score</div>
+        </td>
+      </tr>
+    </table>
+
+    <!-- Dimension highlight -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+      ${improvingSection}
+      <tr>
+        <td style="padding:16px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.12);border-radius:10px;">
+          <div style="font-size:12px;color:${COLORS.warning};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px;">Best Day</div>
+          <div style="font-size:15px;font-weight:600;color:${COLORS.white};">${data.bestDate} &mdash; AES ${data.bestScore}</div>
+        </td>
+      </tr>
+    </table>
+
+    <!-- Insight -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:8px;">
+      <tr>
+        <td style="padding:16px 20px;background:rgba(99,102,241,0.06);border-left:3px solid ${COLORS.primary};border-radius:0 10px 10px 0;">
+          <div style="font-size:12px;color:${COLORS.primaryLight};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">&#x1F4A1; Weekly Insight</div>
+          <div style="font-size:14px;color:${COLORS.text};line-height:1.6;">${data.insightText}</div>
+        </td>
+      </tr>
+    </table>
+
+    <!-- CTA -->
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:28px auto 0;">
+      <tr>
+        <td style="background:linear-gradient(135deg,${COLORS.primary},${COLORS.primaryDark});border-radius:10px;text-align:center;">
+          <a href="${APP_URL}/dashboard" style="display:inline-block;padding:14px 32px;color:${COLORS.white};font-size:15px;font-weight:600;text-decoration:none;letter-spacing:0.01em;">
+            View Full Dashboard
+          </a>
+        </td>
+      </tr>
+    </table>`;
+
+  const preheader = `Your AES is ${data.currentAes}${hasPrevious ? ` (${deltaDisplay})` : ""} — ${data.totalPrompts} prompts this week.`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge">
+  <title>Measurably</title>
+</head>
+<body style="margin:0;padding:0;background-color:${COLORS.bg};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${preheader}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:${COLORS.bg};">
+    <tr>
+      <td align="center" style="padding:40px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:${COLORS.cardBg};border:1px solid ${COLORS.cardBorder};border-radius:16px;overflow:hidden;">
+          <!-- Header -->
+          <tr>
+            <td style="padding:32px 40px 24px;text-align:center;border-bottom:1px solid ${COLORS.cardBorder};">
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;">
+                <tr>
+                  <td style="width:32px;height:32px;background:linear-gradient(135deg,${COLORS.primary},${COLORS.primaryLight});border-radius:8px;text-align:center;vertical-align:middle;">
+                    <span style="color:${COLORS.white};font-size:16px;font-weight:700;line-height:32px;">M</span>
+                  </td>
+                  <td style="padding-left:12px;">
+                    <span style="font-size:20px;font-weight:700;color:${COLORS.white};letter-spacing:-0.02em;">Measurably</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <!-- Body -->
+          <tr>
+            <td style="padding:32px 40px;">
+              ${content}
+            </td>
+          </tr>
+          <!-- Footer -->
+          <tr>
+            <td style="padding:24px 40px 32px;border-top:1px solid ${COLORS.cardBorder};text-align:center;">
+              <p style="margin:0 0 8px;font-size:12px;color:${COLORS.textDim};">
+                Measurably by <a href="https://ashlr.ai" style="color:${COLORS.primaryLight};text-decoration:none;">AshlrAI</a> &mdash; Strava for AI Usage
+              </p>
+              <p style="margin:0;font-size:11px;color:${COLORS.textDim};">
+                <a href="${APP_URL}/settings" style="color:${COLORS.textDim};text-decoration:underline;">Manage preferences</a>
+                &nbsp;&middot;&nbsp;
+                <a href="${APP_URL}" style="color:${COLORS.textDim};text-decoration:underline;">Open Measurably</a>
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+/**
+ * Send a weekly digest email via SendGrid using raw HTML content.
+ * Mirrors the pattern from src/lib/email/sendgrid.ts (sendHtmlEmail)
+ * but uses Deno.env and runs without Node dependencies.
+ */
+async function sendDigestEmail(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+  digestEmailData: DigestEmailData
+): Promise<{ success: boolean; error?: string }> {
+  const apiKey = Deno.env.get("SENDGRID_API_KEY");
+  if (!apiKey) {
+    console.warn("[Measurably][WeeklyDigest] SENDGRID_API_KEY not set — skipping email");
+    return { success: false, error: "SendGrid not configured" };
+  }
+
+  const fromEmail = Deno.env.get("SENDGRID_FROM_EMAIL") || "support@ashlr.ai";
+
+  // Resolve user email from auth
+  const { data: authData } = await supabase.auth.admin.getUserById(userId);
+  const userEmail = authData?.user?.email;
+  if (!userEmail) {
+    console.warn(`[Measurably][WeeklyDigest] No email for user ${userId}`);
+    return { success: false, error: "User email not found" };
+  }
+
+  // Check notification preferences (default to enabled)
+  const { data: prefs } = await supabase
+    .from("notification_preferences")
+    .select("weekly_digest_email")
+    .eq("user_id", userId)
+    .single();
+
+  if (prefs && prefs.weekly_digest_email === false) {
+    console.log(`[Measurably][WeeklyDigest] User ${userId} opted out of digest emails`);
+    return { success: true }; // Silently skip
+  }
+
+  const htmlContent = buildDigestEmailHtml(digestEmailData);
+  const subject = `Your Weekly AI Report — AES ${digestEmailData.currentAes}`;
+
+  // Log to email_logs (pending)
+  const { data: logRecord } = await supabase
+    .from("email_logs")
+    .insert({
+      user_id: userId,
+      email_type: "weekly_digest",
+      to_email: userEmail,
+      subject,
+      template_id: "inline-html",
+      status: "pending",
+      metadata: { aes: digestEmailData.currentAes, delta: digestEmailData.aesDelta },
+    })
+    .select()
+    .single();
+
+  try {
+    const response = await fetch("https://api.sendgrid.com/v3/mail/send", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        personalizations: [{ to: [{ email: userEmail }] }],
+        from: { email: fromEmail, name: "Measurably" },
+        subject,
+        content: [{ type: "text/html", value: htmlContent }],
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`SendGrid error: ${response.status} - ${errorText}`);
+    }
+
+    const messageId = response.headers.get("x-message-id") || undefined;
+
+    if (logRecord?.id) {
+      await supabase
+        .from("email_logs")
+        .update({
+          status: "sent",
+          sendgrid_message_id: messageId,
+          sent_at: new Date().toISOString(),
+        })
+        .eq("id", logRecord.id);
+    }
+
+    console.log(`[Measurably][WeeklyDigest] Email sent to ${userEmail}`);
+    return { success: true };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : "Unknown error";
+    console.error(`[Measurably][WeeklyDigest] Email failed for ${userId}:`, errorMessage);
+
+    if (logRecord?.id) {
+      await supabase
+        .from("email_logs")
+        .update({ status: "failed", error_message: errorMessage })
+        .eq("id", logRecord.id);
+    }
+
+    return { success: false, error: errorMessage };
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Insight generation helpers
@@ -296,6 +586,7 @@ serve(async (req) => {
       user_id: string;
       status: string;
       pesDelta?: number | null;
+      emailSent?: boolean;
     }> = [];
 
     for (const userId of uniqueUserIds) {
@@ -459,10 +750,38 @@ serve(async (req) => {
 
         if (upsertError) throw upsertError;
 
-        // TODO: Send email via Resend API
-        // await sendDigestEmail(userId, insightText, digestMetadata);
+        // ---------------------------------------------------------------
+        // 10. Send weekly digest email via SendGrid
+        // ---------------------------------------------------------------
+        const { data: authUser } = await supabase.auth.admin.getUserById(userId);
+        const userName =
+          authUser?.user?.user_metadata?.name ||
+          authUser?.user?.user_metadata?.full_name ||
+          authUser?.user?.email?.split("@")[0] ||
+          "there";
 
-        results.push({ user_id: userId, status: "ok", pesDelta });
+        const weekEnd = new Date().toISOString().slice(0, 10);
+        const weekRange = `${sevenDaysAgo} — ${weekEnd}`;
+
+        const emailResult = await sendDigestEmail(supabase, userId, {
+          userName,
+          weekRange,
+          currentAes: Math.round(thisWeekAvgPes),
+          aesDelta: pesDelta,
+          totalPrompts,
+          bestScore: Math.round((bestDay as DailyRow).avg_pes),
+          bestDate: bestDay.date,
+          topImprovingDimension: mostImproved?.delta > 0 ? mostImproved.label : null,
+          topImprovingDelta: mostImproved?.delta > 0 ? mostImproved.delta : null,
+          insightText,
+        });
+
+        results.push({
+          user_id: userId,
+          status: "ok",
+          pesDelta,
+          emailSent: emailResult.success,
+        });
       } catch (userErr) {
         console.error(
           `[Measurably][WeeklyDigest] Error for user ${userId}:`,

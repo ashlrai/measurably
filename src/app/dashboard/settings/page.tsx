@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   User,
   Bell,
@@ -17,20 +17,85 @@ import {
   Globe,
   AlertTriangle,
   Settings,
+  Loader2,
 } from "lucide-react";
+import { useAuth } from "@/components/auth-provider";
+import { createBrowserClient } from "@/lib/supabase/client";
+import Link from "next/link";
 
 export default function SettingsPage() {
-  const [name, setName] = useState("Mason Wyatt");
-  const [email] = useState("mason@example.com");
+  const { user } = useAuth();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [weeklyDigest, setWeeklyDigest] = useState(true);
+  const [scoreMilestones, setScoreMilestones] = useState(true);
+  const [streakUpdates, setStreakUpdates] = useState(true);
   const [scoringTooltips, setScoringTooltips] = useState(true);
   const [shareAnonymized, setShareAnonymized] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
-  function handleSave() {
+  // Load user data and notification preferences
+  useEffect(() => {
+    if (!user) return;
+    setName(
+      user.user_metadata?.full_name ||
+        user.user_metadata?.name ||
+        user.email?.split("@")[0] ||
+        ""
+    );
+    setEmail(user.email || "");
+
+    const supabase = createBrowserClient();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (supabase.from("notification_preferences") as any)
+      .select("*")
+      .eq("user_id", user.id)
+      .single()
+      .then(({ data }: { data: Record<string, unknown> | null }) => {
+        if (data) {
+          setWeeklyDigest((data.weekly_digest_email as boolean) ?? true);
+          setScoreMilestones((data.score_milestone_email as boolean) ?? true);
+          setStreakUpdates((data.streak_milestone_email as boolean) ?? true);
+          setScoringTooltips((data.coaching_tips_email as boolean) ?? true);
+          setShareAnonymized((data.share_anonymized as boolean) ?? false);
+        }
+        setLoaded(true);
+      });
+  }, [user]);
+
+  const handleSave = useCallback(async () => {
+    if (!user) return;
+    setSaving(true);
+    const supabase = createBrowserClient();
+
+    // Upsert notification preferences
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (supabase.from("notification_preferences") as any).upsert(
+      {
+        user_id: user.id,
+        weekly_digest_email: weeklyDigest,
+        score_milestone_email: scoreMilestones,
+        streak_milestone_email: streakUpdates,
+        coaching_tips_email: scoringTooltips,
+        share_anonymized: shareAnonymized,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" }
+    );
+
+    // Update display name in auth metadata
+    if (name !== (user.user_metadata?.full_name || user.user_metadata?.name)) {
+      await supabase.auth.updateUser({
+        data: { full_name: name },
+      });
+    }
+
+    setSaving(false);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
-  }
+  }, [user, name, weeklyDigest, scoreMilestones, streakUpdates, scoringTooltips, shareAnonymized]);
 
   return (
     <div className="space-y-8 max-w-3xl pb-20 lg:pb-0">
@@ -107,50 +172,35 @@ export default function SettingsPage() {
           </div>
         </div>
         <div className="space-y-4">
-          <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]/50 border border-[var(--border)]">
-            <div>
-              <div className="text-sm font-medium text-[var(--foreground)]">
-                Weekly Digest Email
+          {[
+            { label: "Weekly Digest Email", desc: "Receive a weekly summary of your AI effectiveness metrics", value: weeklyDigest, toggle: () => setWeeklyDigest(!weeklyDigest) },
+            { label: "Score Milestones", desc: "Get notified when you hit score milestones (50, 60, 70+)", value: scoreMilestones, toggle: () => setScoreMilestones(!scoreMilestones) },
+            { label: "Streak Updates", desc: "Celebrate streak milestones and get reminders to keep going", value: streakUpdates, toggle: () => setStreakUpdates(!streakUpdates) },
+            { label: "Coaching Tips", desc: "Receive personalized tips to improve your weakest dimensions", value: scoringTooltips, toggle: () => setScoringTooltips(!scoringTooltips) },
+          ].map((item) => (
+            <div key={item.label} className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]/50 border border-[var(--border)]">
+              <div>
+                <div className="text-sm font-medium text-[var(--foreground)]">
+                  {item.label}
+                </div>
+                <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
+                  {item.desc}
+                </div>
               </div>
-              <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                Receive a weekly summary of your AI effectiveness metrics
-              </div>
-            </div>
-            <button
-              onClick={() => setWeeklyDigest(!weeklyDigest)}
-              className={`relative w-12 h-7 rounded-full transition-colors duration-200 flex-shrink-0 ${
-                weeklyDigest ? "bg-indigo-500" : "bg-[var(--muted)]"
-              }`}
-            >
-              <span
-                className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                  weeklyDigest ? "translate-x-5" : ""
+              <button
+                onClick={item.toggle}
+                className={`relative w-12 h-7 rounded-full transition-colors duration-200 flex-shrink-0 ${
+                  item.value ? "bg-indigo-500" : "bg-[var(--muted)]"
                 }`}
-              />
-            </button>
-          </div>
-          <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]/50 border border-[var(--border)]">
-            <div>
-              <div className="text-sm font-medium text-[var(--foreground)]">
-                Scoring Tooltips
-              </div>
-              <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                Show score badges and tips in supported AI tools after each prompt
-              </div>
+              >
+                <span
+                  className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                    item.value ? "translate-x-5" : ""
+                  }`}
+                />
+              </button>
             </div>
-            <button
-              onClick={() => setScoringTooltips(!scoringTooltips)}
-              className={`relative w-12 h-7 rounded-full transition-colors duration-200 flex-shrink-0 ${
-                scoringTooltips ? "bg-indigo-500" : "bg-[var(--muted)]"
-              }`}
-            >
-              <span
-                className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                  scoringTooltips ? "translate-x-5" : ""
-                }`}
-              />
-            </button>
-          </div>
+          ))}
         </div>
       </section>
 
@@ -348,7 +398,7 @@ export default function SettingsPage() {
           </div>
         </div>
         <div className="space-y-3">
-          <button className="w-full flex items-center justify-between p-4 rounded-xl border border-[var(--border)] bg-[var(--secondary)]/30 hover:bg-[var(--secondary)]/60 transition-colors group">
+          <Link href="/dashboard/export" className="w-full flex items-center justify-between p-4 rounded-xl border border-[var(--border)] bg-[var(--secondary)]/30 hover:bg-[var(--secondary)]/60 transition-colors group">
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 rounded-lg bg-[var(--secondary)] flex items-center justify-center group-hover:bg-[var(--primary)]/10 transition-colors">
                 <Download className="w-4 h-4 text-[var(--muted-foreground)] group-hover:text-[var(--primary)] transition-colors" />
@@ -365,7 +415,7 @@ export default function SettingsPage() {
             <span className="text-xs text-[var(--muted-foreground)] group-hover:text-[var(--primary)] transition-colors">
               Download
             </span>
-          </button>
+          </Link>
 
           <div className="pt-3 border-t border-[var(--border)]">
             <button className="w-full flex items-center justify-between p-4 rounded-xl border border-red-500/20 bg-red-500/5 hover:bg-red-500/10 transition-colors group">
@@ -399,10 +449,17 @@ export default function SettingsPage() {
       <div className="flex justify-end pt-2">
         <button
           onClick={handleSave}
-          className="flex items-center gap-2 px-8 py-3 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white font-semibold hover:brightness-110 hover:shadow-lg hover:shadow-indigo-500/25 transition-all"
+          disabled={saving}
+          className="flex items-center gap-2 px-8 py-3 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white font-semibold hover:brightness-110 hover:shadow-lg hover:shadow-indigo-500/25 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          <Save className="w-4 h-4" />
-          {saved ? "Saved!" : "Save Changes"}
+          {saving ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : saved ? (
+            <Check className="w-4 h-4" />
+          ) : (
+            <Save className="w-4 h-4" />
+          )}
+          {saving ? "Saving..." : saved ? "Saved!" : "Save Changes"}
         </button>
       </div>
     </div>
