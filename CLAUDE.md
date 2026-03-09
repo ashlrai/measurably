@@ -1,7 +1,7 @@
-# PromptTrackr
+# Measurably
 
 ## Project Overview
-"Strava for AI Usage" — personal AI effectiveness tracking with a Prompt Effectiveness Score (PES).
+"Strava for AI Usage" — personal AI effectiveness tracking with a Prompt Effectiveness Score (AES).
 
 ## Tech Stack
 - **Frontend**: Next.js 16 (App Router, Turbopack) + Tailwind CSS v4
@@ -44,6 +44,6 @@ npm test             # Run tests
 Load unpacked from `extension/` directory in chrome://extensions with Developer Mode enabled.
 
 ## Database
-Supabase project: prompt-trackr (tspsdaswrxhcdgwykblc)
+Supabase project: measurably (tspsdaswrxhcdgwykblc)
 Region: us-east-2
 Migration: supabase/migrations/001_initial_schema.sql

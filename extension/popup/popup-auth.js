@@ -1,11 +1,11 @@
 /**
- * PromptTrackr Popup — Auth Handling
+ * Measurably Popup — Auth Handling
  */
 
 (function () {
   "use strict";
 
-  const TAG = "[PromptTrackr][Auth]";
+  const TAG = "[Measurably][Auth]";
 
   // Hardcoded Supabase config — always available even before storage is set
   const SUPABASE_URL = "https://tspsdaswrxhcdgwykblc.supabase.co";

@@ -36,7 +36,7 @@ export interface UserStats {
     tokenEfficiency: number;
     outputSpecification: number;
   };
-  pesImprovement30d: number; // PES change in last 30 days
+  pesImprovement30d: number; // AES change in last 30 days
   pesImprovementTotal: number;
   toolsUsed: string[];
   hasPerfect100: boolean;
@@ -85,37 +85,37 @@ const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: "pes_50",
     name: "Above Average",
-    description: "Reach PES score of 50",
+    description: "Reach AES score of 50",
     icon: "TrendingUp",
     tier: "bronze",
-    requirement: "Reach a PES score of 50",
+    requirement: "Reach an AES score of 50",
     check: (s) => Math.min(100, Math.round((s.highestPes / 50) * 100)),
   },
   {
     id: "pes_70",
     name: "Skilled Prompter",
-    description: "Reach PES score of 70",
+    description: "Reach AES score of 70",
     icon: "Star",
     tier: "silver",
-    requirement: "Reach a PES score of 70",
+    requirement: "Reach an AES score of 70",
     check: (s) => Math.min(100, Math.round((s.highestPes / 70) * 100)),
   },
   {
     id: "pes_85",
     name: "Prompt Architect",
-    description: "Reach PES score of 85",
+    description: "Reach AES score of 85",
     icon: "Award",
     tier: "gold",
-    requirement: "Reach a PES score of 85",
+    requirement: "Reach an AES score of 85",
     check: (s) => Math.min(100, Math.round((s.highestPes / 85) * 100)),
   },
   {
     id: "pes_95",
     name: "Prompt Grandmaster",
-    description: "Reach PES score of 95",
+    description: "Reach AES score of 95",
     icon: "Crown",
     tier: "platinum",
-    requirement: "Reach a PES score of 95",
+    requirement: "Reach an AES score of 95",
     check: (s) => Math.min(100, Math.round((s.highestPes / 95) * 100)),
   },
 
@@ -178,20 +178,20 @@ const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: "improve_10",
     name: "Growing",
-    description: "Improve PES by 10 points in a month",
+    description: "Improve AES by 10 points in a month",
     icon: "TrendingUp",
     tier: "silver",
-    requirement: "Improve your average PES by 10 points within 30 days",
+    requirement: "Improve your average AES by 10 points within 30 days",
     check: (s) =>
       Math.min(100, Math.round((Math.max(0, s.pesImprovement30d) / 10) * 100)),
   },
   {
     id: "improve_25",
     name: "Transformation",
-    description: "Improve PES by 25 points total",
+    description: "Improve AES by 25 points total",
     icon: "Zap",
     tier: "gold",
-    requirement: "Improve your all-time PES by 25 points from your starting score",
+    requirement: "Improve your all-time AES by 25 points from your starting score",
     check: (s) =>
       Math.min(
         100,
@@ -237,10 +237,10 @@ const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: "perfect_100",
     name: "Perfection",
-    description: "Score a perfect 100 PES",
+    description: "Score a perfect 100 AES",
     icon: "Crown",
     tier: "platinum",
-    requirement: "Achieve a perfect PES score of 100 on a single prompt",
+    requirement: "Achieve a perfect AES score of 100 on a single prompt",
     check: (s) => (s.hasPerfect100 ? 100 : Math.min(99, s.highestPes)),
   },
 ];

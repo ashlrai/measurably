@@ -70,10 +70,10 @@ export default function SignUpPage() {
         <div className="text-center mb-8">
           <Link href="/" className="inline-flex items-center gap-2 mb-6">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#6366f1] to-[#8b5cf6] flex items-center justify-center">
-              <span className="text-white font-bold text-lg">P</span>
+              <span className="text-white font-bold text-lg">M</span>
             </div>
             <span className="text-xl font-bold text-[var(--foreground)]">
-              PromptTrackr
+              Measurably
             </span>
           </Link>
           <h1 className="text-2xl font-bold text-[var(--foreground)]">

@@ -1,8 +1,8 @@
 /**
- * Auto-configure Claude Code hooks for PromptTrackr.
+ * Auto-configure Claude Code hooks for Measurably.
  *
  * Reads the user's ~/.claude/settings.json (or creates it),
- * adds a PostToolUse hook that sends prompt data to PromptTrackr,
+ * adds a PostToolUse hook that sends prompt data to Measurably,
  * and validates the configuration.
  */
 
@@ -34,14 +34,14 @@ interface HookEntry {
 // ---------------------------------------------------------------------------
 
 const CLAUDE_SETTINGS_PATH = path.join(os.homedir(), '.claude', 'settings.json');
-const HOOK_MARKER = 'prompttrackr'; // Used to identify our hooks
+const HOOK_MARKER = 'measurably'; // Used to identify our hooks
 
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
 /**
- * Install PromptTrackr hooks into Claude Code settings.
+ * Install Measurably hooks into Claude Code settings.
  *
  * @param hookScriptPath - Absolute path to the compiled hook handler script
  * @returns Object indicating success and any messages
@@ -93,7 +93,7 @@ export function installHooks(hookScriptPath?: string): { success: boolean; messa
     if (alreadyInstalled) {
       return {
         success: true,
-        message: 'PromptTrackr hooks are already installed in Claude Code settings.',
+        message: 'Measurably hooks are already installed in Claude Code settings.',
       };
     }
 
@@ -108,7 +108,7 @@ export function installHooks(hookScriptPath?: string): { success: boolean; messa
 
     return {
       success: true,
-      message: `PromptTrackr hook installed successfully.\nSettings updated: ${CLAUDE_SETTINGS_PATH}\nHook command: ${hookCommand}`,
+      message: `Measurably hook installed successfully.\nSettings updated: ${CLAUDE_SETTINGS_PATH}\nHook command: ${hookCommand}`,
     };
   } catch (err) {
     return {
@@ -119,7 +119,7 @@ export function installHooks(hookScriptPath?: string): { success: boolean; messa
 }
 
 /**
- * Remove PromptTrackr hooks from Claude Code settings.
+ * Remove Measurably hooks from Claude Code settings.
  */
 export function uninstallHooks(): { success: boolean; message: string } {
   if (!fs.existsSync(CLAUDE_SETTINGS_PATH)) {
@@ -141,7 +141,7 @@ export function uninstallHooks(): { success: boolean; message: string } {
       if (!Array.isArray(hooks)) continue;
 
       const filtered = hooks.filter(
-        (h) => !h.command.includes(HOOK_MARKER) && !h.command.includes('prompttrackr')
+        (h) => !h.command.includes(HOOK_MARKER) && !h.command.includes('measurably')
       );
       removed += hooks.length - filtered.length;
       settings.hooks[event] = filtered;
@@ -152,8 +152,8 @@ export function uninstallHooks(): { success: boolean; message: string } {
     return {
       success: true,
       message: removed > 0
-        ? `Removed ${removed} PromptTrackr hook(s) from Claude Code settings.`
-        : 'No PromptTrackr hooks found to remove.',
+        ? `Removed ${removed} Measurably hook(s) from Claude Code settings.`
+        : 'No Measurably hooks found to remove.',
     };
   } catch (err) {
     return {
@@ -170,7 +170,7 @@ export function validateHooks(): { valid: boolean; issues: string[] } {
   const issues: string[] = [];
 
   if (!fs.existsSync(CLAUDE_SETTINGS_PATH)) {
-    issues.push('Claude Code settings file not found. Run "prompttrackr setup" first.');
+    issues.push('Claude Code settings file not found. Run "measurably setup" first.');
     return { valid: false, issues };
   }
 
@@ -184,11 +184,11 @@ export function validateHooks(): { valid: boolean; issues: string[] } {
     }
 
     const ourHook = settings.hooks.PostToolUse.find(
-      (h) => h.command.includes(HOOK_MARKER) || h.command.includes('prompttrackr')
+      (h) => h.command.includes(HOOK_MARKER) || h.command.includes('measurably')
     );
 
     if (!ourHook) {
-      issues.push('PromptTrackr hook not found in PostToolUse hooks.');
+      issues.push('Measurably hook not found in PostToolUse hooks.');
       return { valid: false, issues };
     }
 
@@ -216,7 +216,7 @@ function resolveDefaultHookScript(): string | null {
     path.join(__dirname, '..', 'dist', 'cli', 'claude-code-hook.js'),
     path.join(__dirname, 'claude-code-hook.js'),
     path.join(process.cwd(), 'dist', 'cli', 'claude-code-hook.js'),
-    path.join(process.cwd(), 'node_modules', 'prompt-trackr', 'dist', 'cli', 'claude-code-hook.js'),
+    path.join(process.cwd(), 'node_modules', 'measurably', 'dist', 'cli', 'claude-code-hook.js'),
   ];
 
   for (const candidate of candidates) {

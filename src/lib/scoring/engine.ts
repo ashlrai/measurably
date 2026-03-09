@@ -25,11 +25,11 @@ function estimateTokens(text: string): number {
 }
 
 /**
- * Score a prompt across all 6 dimensions and produce a Prompt Effectiveness Score (PES).
+ * Score a prompt across all 6 dimensions and produce an AI Effectiveness Score (AES).
  *
  * @param prompt - The raw prompt text to analyze
  * @param config - Optional partial config to override default weights
- * @returns A full PromptScore with overall PES and per-dimension breakdowns
+ * @returns A full PromptScore with overall AES and per-dimension breakdowns
  */
 export function scorePrompt(prompt: string, config?: Partial<ScoringConfig>): PromptScore {
   const weights = { ...DEFAULT_WEIGHTS, ...config?.weights };

@@ -1,5 +1,5 @@
 // Mock data for dashboard development
-// Realistic demo data for PromptTrackr dashboard
+// Realistic demo data for Measurably dashboard
 
 export type DailyMetric = {
   date: string;
@@ -180,7 +180,7 @@ export const sessions: Session[] = generateSessions();
 
 export const weeklyInsight: WeeklyInsight = {
   summary:
-    "Your specificity improved 12% this week. Try adding more output format specifications to push your PES above 75 consistently.",
+    "Your specificity improved 12% this week. Try adding more output format specifications to push your AES above 75 consistently.",
   topPatterns: [
     "Strong role framing — you consistently set context for the AI",
     "Good use of follow-up prompts to refine outputs",

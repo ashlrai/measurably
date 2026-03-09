@@ -4,7 +4,6 @@ import {
   TrendingUp,
   BarChart3,
   Brain,
-  Target,
   ArrowRight,
   Check,
   Chrome,
@@ -65,7 +64,7 @@ const steps = [
     num: "03",
     icon: LineChart,
     title: "Improve",
-    desc: "Watch your PES score climb. Get personalized coaching tips and weekly insights.",
+    desc: "Watch your AES score climb. Get personalized coaching tips and weekly insights.",
   },
 ];
 
@@ -73,7 +72,7 @@ const features = [
   {
     icon: Activity,
     title: "Real-Time Scoring",
-    desc: "Every prompt scored instantly across 6 research-backed dimensions. See your PES after each interaction.",
+    desc: "Every prompt scored instantly across 6 research-backed dimensions. See your AES after each interaction.",
     accent: "#6366f1",
   },
   {
@@ -91,7 +90,7 @@ const features = [
   {
     icon: TrendingUp,
     title: "Trend Analysis",
-    desc: "Track your PES over days, weeks, and months. Identify which dimensions improve fastest and where you plateau.",
+    desc: "Track your AES over days, weeks, and months. Identify which dimensions improve fastest and where you plateau.",
     accent: "#a855f7",
   },
   {
@@ -113,7 +112,7 @@ const testimonials = [
     name: "Sarah Chen",
     role: "Staff Engineer, Fintech",
     quote:
-      "I went from a 52 to a 78 PES in three weeks. The dimension breakdown showed me I was wasting tokens on vague context — now every prompt is surgical.",
+      "I went from a 52 to a 78 AES in three weeks. The dimension breakdown showed me I was wasting tokens on vague context — now every prompt is surgical.",
     avatar: "SC",
   },
   {
@@ -139,11 +138,11 @@ const pricingPlans = [
     period: "forever",
     desc: "Start tracking your AI effectiveness today.",
     features: [
-      "PES scoring on every prompt",
+      "AES scoring on every prompt",
       "6-dimension breakdown",
       "7-day trend history",
-      "ChatGPT + Claude support",
-      "Weekly insight email",
+      "1 AI tool connected",
+      "Basic improvement tips",
     ],
     cta: "Get Started",
     href: "/auth",
@@ -151,17 +150,17 @@ const pricingPlans = [
   },
   {
     name: "Pro",
-    price: "$12",
+    price: "$9",
     period: "/month",
     desc: "Deep analytics for power users who take AI seriously.",
     features: [
       "Everything in Free",
       "Unlimited history",
-      "Per-tool & per-task analytics",
+      "All AI tools connected",
+      "Weekly insight digest",
       "AI coaching recommendations",
       "Exportable effectiveness reports",
-      "Token cost tracking",
-      "Priority support",
+      "Goals, streaks & achievements",
     ],
     cta: "Start Free Trial",
     href: "/auth",
@@ -169,7 +168,7 @@ const pricingPlans = [
   },
   {
     name: "Team",
-    price: "$20",
+    price: "$14",
     period: "/user/month",
     desc: "Measure and improve AI fluency across your engineering org.",
     features: [
@@ -205,11 +204,15 @@ export default function LandingPage() {
            style={{ background: "rgba(11,15,26,0.8)", backdropFilter: "blur(16px)" }}>
         <div className="max-w-7xl mx-auto flex items-center justify-between px-6 h-16">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#6366f1] to-[#a855f7] flex items-center justify-center">
-              <Target className="w-4 h-4 text-white" />
-            </div>
+            <svg width="28" height="28" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect width="32" height="32" rx="8" fill="url(#mg)"/>
+              <path d="M8 22V14l4-4 4 6 4-8 4 6v8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+              <circle cx="12" cy="10" r="1.5" fill="rgba(255,255,255,0.6)"/>
+              <circle cx="20" cy="8" r="1.5" fill="rgba(255,255,255,0.6)"/>
+              <defs><linearGradient id="mg" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#6366f1"/><stop offset="1" stopColor="#8b5cf6"/></linearGradient></defs>
+            </svg>
             <span className="text-lg font-semibold tracking-tight">
-              Prompt<span className="text-[var(--primary)]">Trackr</span>
+              Measurably
             </span>
           </Link>
           <div className="hidden md:flex items-center gap-8 text-sm text-[var(--muted-foreground)]">
@@ -270,8 +273,8 @@ export default function LandingPage() {
               </h1>
 
               <p className="text-lg text-[var(--muted-foreground)] leading-relaxed max-w-xl mb-8">
-                PromptTrackr scores every AI interaction across 6 research-backed
-                dimensions — privately, instantly, on-device. Track your Prompt
+                Measurably scores every AI interaction across 6 research-backed
+                dimensions — privately, instantly, on-device. Track your AI
                 Effectiveness Score over time and become measurably better.
               </p>
 
@@ -351,7 +354,7 @@ export default function LandingPage() {
                   <text x="100" y="115" textAnchor="middle"
                         fill="var(--muted-foreground)" fontSize="10"
                         letterSpacing="0.2em" fontFamily="var(--font-mono)">
-                    PES SCORE
+                    AES SCORE
                   </text>
                   <defs>
                     <linearGradient id="scoreGrad" x1="0" y1="0" x2="1" y2="1">
@@ -568,7 +571,7 @@ export default function LandingPage() {
                 </div>
                 <div className="mt-8 pt-6 border-t border-white/[0.04] flex items-center justify-between">
                   <div>
-                    <div className="text-xs text-[var(--muted-foreground)]">Overall PES</div>
+                    <div className="text-xs text-[var(--muted-foreground)]">Overall AES</div>
                     <div className="text-2xl font-bold text-gradient readout">78</div>
                   </div>
                   <div className="flex items-center gap-1.5 text-[#10b981] text-sm font-medium">
@@ -589,7 +592,7 @@ export default function LandingPage() {
                 <span className="text-gradient">A complete profile.</span>
               </h2>
               <p className="text-[var(--muted-foreground)] leading-relaxed mb-6">
-                Your PES isn&apos;t a black box. It&apos;s built from six research-backed dimensions
+                Your AES isn&apos;t a black box. It&apos;s built from six research-backed dimensions
                 that capture what separates expert AI users from novices. Each dimension is
                 independently tracked so you know exactly where to improve.
               </p>
@@ -851,11 +854,15 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-6">
           <div className="flex flex-col md:flex-row items-center justify-between gap-6">
             <div className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#6366f1] to-[#a855f7] flex items-center justify-center">
-                <Target className="w-3.5 h-3.5 text-white" />
-              </div>
+              <svg width="24" height="24" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect width="32" height="32" rx="8" fill="url(#mg-footer)"/>
+                <path d="M8 22V14l4-4 4 6 4-8 4 6v8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+                <circle cx="12" cy="10" r="1.5" fill="rgba(255,255,255,0.6)"/>
+                <circle cx="20" cy="8" r="1.5" fill="rgba(255,255,255,0.6)"/>
+                <defs><linearGradient id="mg-footer" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#6366f1"/><stop offset="1" stopColor="#8b5cf6"/></linearGradient></defs>
+              </svg>
               <span className="text-sm font-semibold">
-                Prompt<span className="text-[var(--primary)]">Trackr</span>
+                Measurably
               </span>
             </div>
             <div className="flex items-center gap-6 text-xs text-[var(--muted-foreground)]">
@@ -873,7 +880,7 @@ export default function LandingPage() {
               </a>
             </div>
             <div className="text-xs text-[var(--muted-foreground)]">
-              &copy; 2026 PromptTrackr. All rights reserved.
+              &copy; 2026 Measurably. All rights reserved.
             </div>
           </div>
         </div>

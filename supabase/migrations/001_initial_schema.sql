@@ -1,4 +1,4 @@
--- PromptTrackr Initial Schema
+-- Measurably Initial Schema
 -- Creates all tables, RLS policies, indexes, and triggers
 
 -- Enable UUID extension
@@ -30,7 +30,7 @@ create table public.sessions (
   avg_pes real not null default 0
 );
 
--- Interactions (individual prompt/response pairs scored by PES)
+-- Interactions (individual prompt/response pairs scored by AES)
 create table public.interactions (
   id uuid primary key default uuid_generate_v4(),
   session_id uuid not null references public.sessions(id) on delete cascade,

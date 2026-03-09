@@ -1,5 +1,5 @@
 /**
- * PES Score Badge — color-coded score indicator
+ * AES Score Badge — color-coded score indicator
  * 0-30: red, 31-50: orange, 51-70: yellow, 71-85: green, 86-100: emerald
  */
 

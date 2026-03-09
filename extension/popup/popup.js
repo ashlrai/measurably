@@ -1,11 +1,11 @@
 /**
- * PromptTrackr Popup — Main UI Logic
+ * Measurably Popup — Main UI Logic
  */
 
 (function () {
   "use strict";
 
-  const TAG = "[PromptTrackr][Popup]";
+  const TAG = "[Measurably][Popup]";
 
   // ---------------------------------------------------------------------------
   // Element Refs
@@ -289,7 +289,7 @@
   el.openDashboard.addEventListener("click", (e) => {
     e.preventDefault();
     // Open the full web dashboard - update URL as needed
-    chrome.tabs.create({ url: "https://prompttrackr.app/dashboard" });
+    chrome.tabs.create({ url: "https://measurably.dev/dashboard" });
   });
 
   // ---------------------------------------------------------------------------

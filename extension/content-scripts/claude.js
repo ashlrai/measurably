@@ -1,5 +1,5 @@
 /**
- * PromptTrackr Content Script — Claude.ai
+ * Measurably Content Script — Claude.ai
  *
  * Watches for prompt submissions on claude.ai, scores them locally
  * via the scoring engine, and injects a small tooltip badge near
@@ -11,7 +11,7 @@
 (function () {
   "use strict";
 
-  const TAG = "[PromptTrackr][Claude]";
+  const TAG = "[Measurably][Claude]";
 
   // ---------------------------------------------------------------------------
   // DOM Selector Adapter — centralised so selectors are easy to update
@@ -76,11 +76,11 @@
   let fadeTimer = null;
 
   function ensureBadgeStyles() {
-    if (document.getElementById("prompttrackr-badge-styles")) return;
+    if (document.getElementById("measurably-badge-styles")) return;
     const style = document.createElement("style");
-    style.id = "prompttrackr-badge-styles";
+    style.id = "measurably-badge-styles";
     style.textContent = `
-      .prompttrackr-badge {
+      .measurably-badge {
         position: absolute;
         top: -110px;
         right: 8px;
@@ -107,32 +107,32 @@
         min-width: 220px;
         cursor: pointer;
       }
-      .prompttrackr-badge.visible {
+      .measurably-badge.visible {
         opacity: 1;
         transform: translateY(0) scale(1);
         pointer-events: auto;
       }
-      .prompttrackr-badge-header {
+      .measurably-badge-header {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
       }
-      .prompttrackr-badge-score {
+      .measurably-badge-score {
         font-weight: 800;
         font-size: 22px;
         min-width: 36px;
         text-align: center;
         line-height: 1;
       }
-      .prompttrackr-badge-label {
+      .measurably-badge-label {
         font-size: 10px;
         text-transform: uppercase;
         letter-spacing: 0.06em;
         color: #94a3b8;
         font-weight: 600;
       }
-      .prompttrackr-badge-close {
+      .measurably-badge-close {
         font-size: 14px;
         color: #64748b;
         cursor: pointer;
@@ -144,31 +144,31 @@
         background: none;
         font-family: inherit;
       }
-      .prompttrackr-badge-close:hover {
+      .measurably-badge-close:hover {
         color: #e2e8f0;
         background: rgba(255,255,255,0.1);
       }
-      .prompttrackr-badge-top-dim {
+      .measurably-badge-top-dim {
         font-size: 11px;
         color: #94a3b8;
         padding: 4px 8px;
         background: rgba(255,255,255,0.05);
         border-radius: 6px;
       }
-      .prompttrackr-badge-top-dim strong {
+      .measurably-badge-top-dim strong {
         color: #a5b4fc;
       }
-      .prompttrackr-badge-tip {
+      .measurably-badge-tip {
         color: #cbd5e1;
         font-size: 12px;
         line-height: 1.4;
       }
-      .prompttrackr-badge-footer {
+      .measurably-badge-footer {
         display: flex;
         justify-content: flex-end;
         margin-top: 2px;
       }
-      .prompttrackr-badge-link {
+      .measurably-badge-link {
         font-size: 11px;
         color: #6366f1;
         text-decoration: none;
@@ -176,7 +176,7 @@
         transition: color 0.15s ease;
         cursor: pointer;
       }
-      .prompttrackr-badge-link:hover {
+      .measurably-badge-link:hover {
         color: #a5b4fc;
       }
     `;
@@ -240,7 +240,7 @@
 
       if (!badgeEl) {
         badgeEl = document.createElement("div");
-        badgeEl.className = "prompttrackr-badge";
+        badgeEl.className = "measurably-badge";
         container.appendChild(badgeEl);
       }
 
@@ -257,22 +257,22 @@
         : "";
 
       badgeEl.innerHTML = `
-        <div class="prompttrackr-badge-header">
+        <div class="measurably-badge-header">
           <div>
-            <span class="prompttrackr-badge-label">Prompt Score</span>
-            <span class="prompttrackr-badge-score" style="color:${getScoreColor(scoreResult.overall)}">${scoreResult.overall}</span>
+            <span class="measurably-badge-label">Prompt Score</span>
+            <span class="measurably-badge-score" style="color:${getScoreColor(scoreResult.overall)}">${scoreResult.overall}</span>
           </div>
-          <button class="prompttrackr-badge-close" title="Dismiss">&times;</button>
+          <button class="measurably-badge-close" title="Dismiss">&times;</button>
         </div>
-        ${topDim ? `<div class="prompttrackr-badge-top-dim">Top: <strong>${topDimName}</strong> (${topDimScore})</div>` : ""}
-        ${tip ? `<div class="prompttrackr-badge-tip">${tip}</div>` : ""}
-        <div class="prompttrackr-badge-footer">
-          <span class="prompttrackr-badge-link" data-action="dashboard">View Dashboard</span>
+        ${topDim ? `<div class="measurably-badge-top-dim">Top: <strong>${topDimName}</strong> (${topDimScore})</div>` : ""}
+        ${tip ? `<div class="measurably-badge-tip">${tip}</div>` : ""}
+        <div class="measurably-badge-footer">
+          <span class="measurably-badge-link" data-action="dashboard">View Dashboard</span>
         </div>
       `;
 
       // Close button handler
-      const closeBtn = badgeEl.querySelector(".prompttrackr-badge-close");
+      const closeBtn = badgeEl.querySelector(".measurably-badge-close");
       if (closeBtn) {
         closeBtn.addEventListener("click", (e) => {
           e.stopPropagation();
@@ -391,17 +391,17 @@
     try {
       // Watch the form for submit events
       const form = Selectors.form();
-      if (form && !form.dataset.prompttrackrBound) {
+      if (form && !form.dataset.measurablyBound) {
         form.addEventListener("submit", () => {
           setTimeout(onSubmit, 0);
         });
-        form.dataset.prompttrackrBound = "true";
+        form.dataset.measurablyBound = "true";
         console.log(TAG, "Attached form submit listener.");
       }
 
       // Watch for Enter key on the input
       const input = Selectors.promptInput();
-      if (input && !input.dataset.prompttrackrBound) {
+      if (input && !input.dataset.measurablyBound) {
         input.addEventListener("keydown", (e) => {
           if (e.key === "Enter" && !e.shiftKey) {
             const text = extractPromptText(input);
@@ -411,17 +411,17 @@
             }
           }
         });
-        input.dataset.prompttrackrBound = "true";
+        input.dataset.measurablyBound = "true";
         console.log(TAG, "Attached keydown listener to input.");
       }
 
       // Watch the send button for clicks
       const sendBtn = Selectors.sendButton();
-      if (sendBtn && !sendBtn.dataset.prompttrackrBound) {
+      if (sendBtn && !sendBtn.dataset.measurablyBound) {
         sendBtn.addEventListener("click", () => {
           setTimeout(onSubmit, 0);
         });
-        sendBtn.dataset.prompttrackrBound = "true";
+        sendBtn.dataset.measurablyBound = "true";
         console.log(TAG, "Attached click listener to send button.");
       }
     } catch (err) {

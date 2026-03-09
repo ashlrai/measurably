@@ -30,7 +30,7 @@ const CHALLENGE_POOL: ChallengeDef[] = [
   {
     id: "weekly_score_above_60",
     name: "Quality Week",
-    description: "Score 20 prompts above PES 60 this week",
+    description: "Score 20 prompts above AES 60 this week",
     type: "score",
     compute: (s) => ({
       target: 20,
@@ -98,7 +98,7 @@ const CHALLENGE_POOL: ChallengeDef[] = [
   {
     id: "weekly_pes_above_70",
     name: "High Standards",
-    description: "Score 10 prompts with PES above 70",
+    description: "Score 10 prompts with AES above 70",
     type: "score",
     compute: (s) => ({
       target: 10,

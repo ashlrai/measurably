@@ -71,7 +71,7 @@ Please output the component as a single .tsx file with proper TypeScript types. 
   },
   {
     label: "Great prompt",
-    text: `You are an expert TypeScript developer specializing in data visualization. I'm working on PromptTrackr, a Next.js 14 app using Tailwind CSS v4 with CSS custom properties for theming.
+    text: `You are an expert TypeScript developer specializing in data visualization. I'm working on Measurably, a Next.js 14 app using Tailwind CSS v4 with CSS custom properties for theming.
 
 Context: We need a radar chart component for displaying 6 scoring dimensions. The existing codebase uses:
 - CSS variables: --primary (#6366f1), --card, --foreground, --muted-foreground
@@ -93,6 +93,7 @@ Constraints:
 - Accessible: include proper ARIA labels and title element
 
 Output format: Single TypeScript React component file. Include the type definitions inline. No default export — use named export.`,
+
   },
 ];
 
@@ -376,10 +377,10 @@ export default function DemoPage() {
         <div className="flex items-center justify-between mb-8">
           <Link href="/" className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#6366f1] to-[#8b5cf6] flex items-center justify-center">
-              <span className="text-white font-bold text-sm">P</span>
+              <span className="text-white font-bold text-sm">M</span>
             </div>
             <span className="font-bold text-[var(--foreground)]">
-              PromptTrackr
+              Measurably
             </span>
           </Link>
           <div className="flex items-center gap-3">
@@ -399,7 +400,7 @@ export default function DemoPage() {
             Try the Prompt Scorer
           </h1>
           <p className="text-[var(--muted-foreground)]">
-            Paste any prompt below to see your Prompt Effectiveness Score
+            Paste any prompt below to see your AI Effectiveness Score
           </p>
         </div>
 
@@ -501,7 +502,7 @@ export default function DemoPage() {
                         {score.overall}
                       </span>
                       <span className="text-xs text-[var(--muted-foreground)]">
-                        PES
+                        AES
                       </span>
                     </div>
                   </div>

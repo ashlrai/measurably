@@ -500,7 +500,7 @@ export default function AchievementsPage() {
           Total prompts: <strong className="text-[var(--foreground)]">{stats.totalPrompts}</strong>
         </span>
         <span>
-          Highest PES: <strong className="text-[var(--foreground)]">{stats.highestPes}</strong>
+          Highest AES: <strong className="text-[var(--foreground)]">{stats.highestPes}</strong>
         </span>
         <span>
           Tools used: <strong className="text-[var(--foreground)]">{stats.toolsUsed.length}</strong>

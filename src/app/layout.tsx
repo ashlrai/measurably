@@ -14,9 +14,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PromptTrackr — Track & Improve Your AI Prompting Skills",
+  title: "Measurably — Track & Improve Your AI Effectiveness",
   description:
-    "Measure your AI effectiveness, track skill progression over time, and generate performance-review-ready reports. Strava for AI usage.",
+    "Measurably measures your AI effectiveness, tracks skill progression over time, and generates performance-review-ready reports. Strava for AI usage.",
   keywords: [
     "AI productivity",
     "prompt engineering",

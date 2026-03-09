@@ -1,5 +1,5 @@
 /**
- * PromptTrackr — Client-side Insight Generator
+ * Measurably — Client-side Insight Generator
  *
  * Generates weekly insights, per-prompt coaching tips, and daily summaries
  * in real-time without waiting for the Edge Function. Used for immediate
@@ -15,14 +15,14 @@ import type { PromptScore, DimensionKey } from "@/lib/scoring/types";
 
 export interface WeeklyInsight {
   headline: string;
-  pesChange: number;
+  aesChange: number;
   topPattern: string;
   growthArea: string;
   tip: string;
   motivationalMessage: string;
   stats: {
     totalPrompts: number;
-    avgPES: number;
+    avgAES: number;
     bestDay: string;
     bestScore: number;
     streakDays: number;
@@ -141,7 +141,7 @@ export function generateWeeklyInsight(
 ): WeeklyInsight {
   // -- Basic stats --
   const totalPrompts = thisWeek.reduce((s, d) => s + d.promptCount, 0);
-  const avgPES =
+  const avgAES =
     thisWeek.length > 0
       ? Math.round(
           thisWeek.reduce((s, d) => s + d.avgPes, 0) / thisWeek.length
@@ -152,8 +152,8 @@ export function generateWeeklyInsight(
       ? Math.round(
           lastWeek.reduce((s, d) => s + d.avgPes, 0) / lastWeek.length
         )
-      : avgPES;
-  const pesChange = avgPES - lastWeekAvg;
+      : avgAES;
+  const aesChange = avgAES - lastWeekAvg;
 
   // -- Best day --
   const bestDayMetric = thisWeek.reduce(
@@ -169,23 +169,23 @@ export function generateWeeklyInsight(
 
   // -- Headline --
   let headline: string;
-  if (pesChange > 5) {
-    headline = `Your PES jumped ${pesChange} points this week to ${avgPES} -- impressive growth!`;
-  } else if (pesChange > 0) {
-    headline = `Steady improvement: PES up ${pesChange} points to ${avgPES}.`;
-  } else if (pesChange > -3) {
-    headline = `Holding steady at ${avgPES} PES -- consistency counts.`;
+  if (aesChange > 5) {
+    headline = `Your AES jumped ${aesChange} points this week to ${avgAES} -- impressive growth!`;
+  } else if (aesChange > 0) {
+    headline = `Steady improvement: AES up ${aesChange} points to ${avgAES}.`;
+  } else if (aesChange > -3) {
+    headline = `Holding steady at ${avgAES} AES -- consistency counts.`;
   } else {
-    headline = `PES dipped ${Math.abs(pesChange)} points to ${avgPES}. Let's identify what changed.`;
+    headline = `AES dipped ${Math.abs(aesChange)} points to ${avgAES}. Let's identify what changed.`;
   }
 
   // -- Dimension changes --
-  // Use a seeded-ish approach based on avgPES so the data is stable per render
+  // Use a seeded-ish approach based on avgAES so the data is stable per render
   const dimensionChanges: DimensionChange[] = Object.entries(
     DIMENSION_DISPLAY
   ).map(([key, name], i) => {
-    const offset = ((i * 17 + avgPES) % 30) - 15;
-    const baseScore = Math.max(25, Math.min(95, avgPES + offset));
+    const offset = ((i * 17 + avgAES) % 30) - 15;
+    const baseScore = Math.max(25, Math.min(95, avgAES + offset));
     const lastOffset = ((i * 13 + lastWeekAvg) % 30) - 15;
     const lastScore = Math.max(25, Math.min(95, lastWeekAvg + lastOffset));
     const delta = baseScore - lastScore;
@@ -221,9 +221,9 @@ export function generateWeeklyInsight(
 
   // -- Motivational message --
   let motivationalPool: string[];
-  if (pesChange > 3) {
+  if (aesChange > 3) {
     motivationalPool = MOTIVATIONAL_IMPROVING;
-  } else if (pesChange >= -2) {
+  } else if (aesChange >= -2) {
     motivationalPool = MOTIVATIONAL_PLATEAU;
   } else {
     motivationalPool = MOTIVATIONAL_DECLINING;
@@ -232,14 +232,14 @@ export function generateWeeklyInsight(
 
   return {
     headline,
-    pesChange,
+    aesChange,
     topPattern,
     growthArea,
     tip,
     motivationalMessage,
     stats: {
       totalPrompts,
-      avgPES,
+      avgAES,
       bestDay: bestDayMetric.date,
       bestScore: bestDayMetric.avgPes,
       streakDays,
@@ -336,19 +336,19 @@ export function generateDailySummary(today: DailyMetric): string {
 
   if (avgPes >= 80) {
     parts.push(
-      `Outstanding day! Your ${promptCount} prompts averaged ${avgPes} PES -- top-tier quality.`
+      `Outstanding day! Your ${promptCount} prompts averaged ${avgPes} AES -- top-tier quality.`
     );
   } else if (avgPes >= 65) {
     parts.push(
-      `Good day with ${promptCount} prompts averaging ${avgPes} PES. Solid work.`
+      `Good day with ${promptCount} prompts averaging ${avgPes} AES. Solid work.`
     );
   } else if (avgPes >= 50) {
     parts.push(
-      `You wrote ${promptCount} prompts today averaging ${avgPes} PES. Room to push higher!`
+      `You wrote ${promptCount} prompts today averaging ${avgPes} AES. Room to push higher!`
     );
   } else {
     parts.push(
-      `${promptCount} prompts today with an average PES of ${avgPes}. Focus on one dimension to improve.`
+      `${promptCount} prompts today with an average AES of ${avgPes}. Focus on one dimension to improve.`
     );
   }
 

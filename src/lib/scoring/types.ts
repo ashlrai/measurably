@@ -6,7 +6,7 @@ export interface DimensionScore {
 }
 
 export interface PromptScore {
-  overall: number; // 0-100 PES
+  overall: number; // 0-100 AES
   dimensions: {
     specificity: DimensionScore;
     contextEngineering: DimensionScore;

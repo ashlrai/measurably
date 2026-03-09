@@ -167,9 +167,9 @@ export default function DashboardOverview() {
       ) : (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <MetricCard
-            label="Today's PES Score"
+            label="Today's AES"
             value={<ScoreBadge score={todayMetrics.pesScore} size="lg" />}
-            subtitle="Prompt Effectiveness Score"
+            subtitle="AI Effectiveness Score"
             icon={Zap}
             trend={{ value: 5, positive: true }}
           />
@@ -208,12 +208,12 @@ export default function DashboardOverview() {
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* PES Trend - 2/3 width */}
+          {/* AES Trend - 2/3 width */}
           <div className="lg:col-span-2 glass-card rounded-xl p-6 animate-fade-in">
             <h3 className="text-sm font-semibold text-[var(--foreground)] mb-4">
-              PES Trend — Last 30 Days
+              AES Trend — Last 30 Days
             </h3>
-            <TrendChart data={trendData} height={220} label="Daily Average PES" />
+            <TrendChart data={trendData} height={220} label="Daily Average AES" />
           </div>
 
           {/* Dimension Radar - 1/3 width */}
@@ -254,7 +254,7 @@ export default function DashboardOverview() {
                   <tr className="text-left text-xs text-[var(--muted-foreground)] border-b border-[var(--border)]">
                     <th className="pb-3 font-medium">Time</th>
                     <th className="pb-3 font-medium">Tool</th>
-                    <th className="pb-3 font-medium">PES</th>
+                    <th className="pb-3 font-medium">AES</th>
                     <th className="pb-3 font-medium hidden sm:table-cell">Top Dimension</th>
                     <th className="pb-3 font-medium hidden md:table-cell">Tip</th>
                   </tr>

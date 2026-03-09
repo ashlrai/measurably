@@ -2,10 +2,10 @@
  * Claude Code Hook Handler
  *
  * This module reads JSON from stdin (provided by Claude Code hooks),
- * scores the user's prompt, and sends metrics to the PromptTrackr backend.
+ * scores the user's prompt, and sends metrics to the Measurably backend.
  *
  * Register in ~/.claude/settings.json under hooks.PostToolUse or hooks.Notification:
- *   { "command": "node /path/to/prompt-trackr/dist/cli/claude-code-hook.js" }
+ *   { "command": "node /path/to/measurably/dist/cli/claude-code-hook.js" }
  *
  * The hook receives JSON on stdin with fields:
  *   session_id, transcript_path, cwd, tool_name, tool_input, etc.
@@ -45,15 +45,15 @@ const CONFIG_PATH = getConfigPath();
 
 function getConfigPath(): string {
   const home = process.env.HOME || process.env.USERPROFILE || '';
-  return `${home}/.prompttrackr/config.json`;
+  return `${home}/.measurably/config.json`;
 }
 
-interface PromptTrackrConfig {
+interface MeasurablyConfig {
   apiUrl?: string;
   authToken?: string;
 }
 
-function loadConfig(): PromptTrackrConfig {
+function loadConfig(): MeasurablyConfig {
   try {
     if (fs.existsSync(CONFIG_PATH)) {
       return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf-8'));
@@ -111,15 +111,15 @@ function scoreLatestPrompt(transcriptPath: string): ScoredPrompt | null {
 }
 
 /**
- * Send scored data to the PromptTrackr API.
+ * Send scored data to the Measurably API.
  */
 async function syncToBackend(
   scoredPrompt: ScoredPrompt,
   sessionId: string,
-  config: PromptTrackrConfig
+  config: MeasurablyConfig
 ): Promise<boolean> {
-  const apiUrl = config.apiUrl || process.env.PROMPTTRACKR_API_URL;
-  const authToken = config.authToken || process.env.PROMPTTRACKR_AUTH_TOKEN;
+  const apiUrl = config.apiUrl || process.env.MEASURABLY_API_URL;
+  const authToken = config.authToken || process.env.MEASURABLY_AUTH_TOKEN;
 
   if (!apiUrl || !authToken) return false;
 

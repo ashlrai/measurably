@@ -1,10 +1,10 @@
 /**
- * PromptTrackr — Aggregate Daily Metrics Edge Function
+ * Measurably — Aggregate Daily Metrics Edge Function
  *
  * Runs daily via cron (or manual invocation). For each user with
  * prompt_scores recorded on the target date, aggregates:
  *   - Total prompt count
- *   - Average PES and best PES
+ *   - Average AES and best AES
  *   - Total tokens used
  *   - Tool breakdown: { chatgpt: { count: 5, avg_pes: 67 }, claude: { count: 3, avg_pes: 72 } }
  *   - Dimension averages across all 6 scoring dimensions
@@ -56,7 +56,7 @@ serve(async (req) => {
     const dayEnd = `${targetDate}T23:59:59.999Z`;
 
     console.log(
-      `[PromptTrackr][AggregateDaily] Aggregating for date: ${targetDate}`
+      `[Measurably][AggregateDaily] Aggregating for date: ${targetDate}`
     );
 
     // -------------------------------------------------------------------
@@ -95,7 +95,7 @@ serve(async (req) => {
     }
 
     console.log(
-      `[PromptTrackr][AggregateDaily] ${userScores.size} users with data`
+      `[Measurably][AggregateDaily] ${userScores.size} users with data`
     );
 
     const results: Array<{ user_id: string; status: string }> = [];
@@ -108,7 +108,7 @@ serve(async (req) => {
         const promptCount = userEntries.length;
 
         // -----------------------------------------------------------------
-        // 4. Calculate average PES and best PES
+        // 4. Calculate average AES and best AES
         // -----------------------------------------------------------------
         const totalScore = userEntries.reduce(
           (sum, e) => sum + (e.prompt_score || 0),
@@ -226,7 +226,7 @@ serve(async (req) => {
         results.push({ user_id: userId, status: "ok" });
       } catch (userErr) {
         console.error(
-          `[PromptTrackr][AggregateDaily] Error for user ${userId}:`,
+          `[Measurably][AggregateDaily] Error for user ${userId}:`,
           userErr
         );
         results.push({
@@ -249,7 +249,7 @@ serve(async (req) => {
       }
     );
   } catch (err) {
-    console.error("[PromptTrackr][AggregateDaily] Fatal error:", err);
+    console.error("[Measurably][AggregateDaily] Fatal error:", err);
     return new Response(
       JSON.stringify({ success: false, error: (err as Error).message }),
       {

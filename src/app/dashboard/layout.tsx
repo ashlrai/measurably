@@ -73,7 +73,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[var(--primary)] to-[var(--primary-dark)] flex items-center justify-center">
             <Zap className="h-4 w-4 text-white" />
           </div>
-          <span className="text-lg font-bold text-[var(--foreground)]">PromptTrackr</span>
+          <span className="text-lg font-bold text-[var(--foreground)]">Measurably</span>
         </div>
 
         {/* Nav links */}
@@ -120,7 +120,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[var(--primary)] to-[var(--primary-dark)] flex items-center justify-center">
                   <Zap className="h-4 w-4 text-white" />
                 </div>
-                <span className="text-lg font-bold text-[var(--foreground)]">PromptTrackr</span>
+                <span className="text-lg font-bold text-[var(--foreground)]">Measurably</span>
               </div>
               <button onClick={() => setSidebarOpen(false)}>
                 <X className="h-5 w-5 text-[var(--muted-foreground)]" />
@@ -163,9 +163,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-4">
-            {/* PES Score badge */}
+            {/* AES Score badge */}
             <div className="flex items-center gap-2">
-              <span className="text-xs text-[var(--muted-foreground)] hidden sm:inline">Current PES</span>
+              <span className="text-xs text-[var(--muted-foreground)] hidden sm:inline">Current AES</span>
               <ScoreBadge score={68} size="md" />
             </div>
 

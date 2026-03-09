@@ -306,7 +306,7 @@ export default function InsightsPage() {
               </h2>
             </div>
             <p className="text-xs text-[var(--muted-foreground)] mb-5">
-              Your ranking among all PromptTrackr users
+              Your ranking among all Measurably users
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {weeklyInsight.comparisons.map((comp) => (
@@ -351,8 +351,8 @@ export default function InsightsPage() {
                 </h3>
                 <p className="text-sm text-[var(--foreground)] mt-1 leading-relaxed">
                   You&apos;re in the{" "}
-                  <span className="font-bold text-[var(--primary)]">top 30%</span> of PromptTrackr
-                  users for Specificity. Users who also rank highly in Examples see an average PES
+                  <span className="font-bold text-[var(--primary)]">top 30%</span> of Measurably
+                  users for Specificity. Users who also rank highly in Examples see an average AES
                   boost of <span className="font-bold text-emerald-400">+18 points</span>. Try
                   including one concrete example in your next 5 prompts.
                 </p>

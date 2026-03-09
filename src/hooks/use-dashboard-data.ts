@@ -6,7 +6,7 @@ import { createBrowserClient } from "@/lib/supabase/client";
 import {
   getDailyMetrics,
   getRecentInteractions,
-  getCurrentPES,
+  getCurrentAES,
   getToolBreakdown,
   getSessions,
   getInteractionsForSessions,
@@ -73,7 +73,7 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
       try {
         const [metrics, pes, interactions, trends] = await Promise.all([
           getDailyMetrics(supabase, user!.id, 30),
-          getCurrentPES(supabase, user!.id),
+          getCurrentAES(supabase, user!.id),
           getRecentInteractions(supabase, user!.id, 10),
           getImprovementTrends(supabase, user!.id, 4),
         ]);

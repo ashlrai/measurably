@@ -1,8 +1,8 @@
 /**
- * PromptTrackr Scoring Engine (Vanilla JS)
+ * Measurably Scoring Engine (Vanilla JS)
  *
  * Runs entirely on-device inside the extension context.
- * Scores prompts across 6 dimensions and returns a PES (Prompt Effectiveness Score).
+ * Scores prompts across 6 dimensions and returns an AES (AI Effectiveness Score).
  *
  * Dimensions:
  *   1. Specificity          – How precise and unambiguous is the prompt?

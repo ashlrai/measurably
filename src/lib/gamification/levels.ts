@@ -36,7 +36,7 @@ const LEVEL_TITLES = [
  * Calculate XP earned for a single scored prompt.
  *
  * Base: 5 XP per prompt
- * Bonus: PES / 10 extra XP (a PES 80 prompt earns 5 + 8 = 13 XP)
+ * Bonus: AES / 10 extra XP (an AES 80 prompt earns 5 + 8 = 13 XP)
  * Streak multiplier: 1.5x if streak > 7 days
  */
 export function xpForScore(pes: number, streakDays: number = 0): number {
@@ -79,7 +79,7 @@ export function calculateLevel(totalXp: number): LevelData {
 
 /**
  * Estimate total XP from historical daily metrics.
- * Each prompt earns XP based on the day's average PES.
+ * Each prompt earns XP based on the day's average AES.
  */
 export function estimateTotalXp(
   dailyMetrics: { avgPes: number; promptCount: number }[],
@@ -87,7 +87,7 @@ export function estimateTotalXp(
 ): number {
   let total = 0;
   for (const day of dailyMetrics) {
-    // Use the day's average PES for all prompts that day
+    // Use the day's average AES for all prompts that day
     const perPrompt = xpForScore(day.avgPes, currentStreak);
     total += perPrompt * day.promptCount;
   }

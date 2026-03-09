@@ -187,7 +187,7 @@ export default function SettingsPage() {
         <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]">
           <div>
             <div className="text-sm font-medium text-[var(--foreground)]">
-              PromptTrackr Extension v0.1.0
+              Measurably Extension v0.1.0
             </div>
             <div className="text-xs text-[var(--muted-foreground)]">
               Connected and tracking

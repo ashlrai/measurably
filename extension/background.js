@@ -1,12 +1,12 @@
 /**
- * PromptTrackr Background Service Worker (Manifest V3)
+ * Measurably Background Service Worker (Manifest V3)
  *
  * Receives scored interaction data from content scripts, stores it locally,
  * manages sessions, aggregates daily metrics, and syncs to the Supabase backend
  * when authenticated.
  */
 
-const TAG = "[PromptTrackr][BG]";
+const TAG = "[Measurably][BG]";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -366,7 +366,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     case "OPEN_DASHBOARD": {
-      chrome.tabs.create({ url: "https://prompttrackr.app/dashboard" });
+      chrome.tabs.create({ url: "https://measurably.dev/dashboard" });
       sendResponse({ success: true });
       return false;
     }

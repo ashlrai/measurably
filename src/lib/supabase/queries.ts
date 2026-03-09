@@ -82,8 +82,8 @@ export async function getInteractionsForSessions(
   return (data ?? []) as InteractionRow[];
 }
 
-/** Get current PES — today's average or latest interaction score */
-export async function getCurrentPES(
+/** Get current AES — today's average or latest interaction score */
+export async function getCurrentAES(
   client: Client,
   userId: string
 ): Promise<{ pesScore: number | null; totalPrompts: number }> {
@@ -211,7 +211,7 @@ export async function getToolBreakdown(
     value: Math.round((d.total_tokens ?? 0) / 100),
   }));
 
-  // Daily PES trend data
+  // Daily AES trend data
   const pesTrend = rows.map((d) => ({
     date: d.date,
     value: d.avg_pes,

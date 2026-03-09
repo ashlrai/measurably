@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "PromptTrackr",
+  "name": "Measurably",
   "version": "0.1.0",
   "description": "Track and improve your AI prompting skills. Privacy-first: prompts never leave your device.",
   "permissions": ["storage", "activeTab", "tabs"],

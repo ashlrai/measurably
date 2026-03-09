@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 
 /**
- * PromptTrackr CLI
+ * Measurably CLI
  *
  * Usage:
- *   prompttrackr scan     — Scan local Claude Code transcripts and score all prompts
- *   prompttrackr watch    — Watch for new prompts in real-time
- *   prompttrackr sync     — Sync scored data to the cloud
- *   prompttrackr setup    — Configure Claude Code hooks for automatic tracking
- *   prompttrackr status   — Show today's PES score and recent activity
+ *   measurably scan     — Scan local Claude Code transcripts and score all prompts
+ *   measurably watch    — Watch for new prompts in real-time
+ *   measurably sync     — Sync scored data to the cloud
+ *   measurably setup    — Configure Claude Code hooks for automatic tracking
+ *   measurably status   — Show today's AES score and recent activity
  */
 
 import * as fs from 'fs';
@@ -28,7 +28,7 @@ import { installHooks, uninstallHooks, validateHooks } from './setup-hooks';
 // Config
 // ---------------------------------------------------------------------------
 
-const CONFIG_DIR = path.join(os.homedir(), '.prompttrackr');
+const CONFIG_DIR = path.join(os.homedir(), '.measurably');
 const CONFIG_PATH = path.join(CONFIG_DIR, 'config.json');
 const CACHE_PATH = path.join(CONFIG_DIR, 'scan-cache.json');
 
@@ -135,7 +135,7 @@ async function cmdScan(args: string[]): Promise<void> {
     console.log(`--- Session: ${session.sessionId.substring(0, 12)}... ---`);
     console.log(`  Project: ${session.projectPath || 'unknown'}`);
     console.log(`  Time: ${session.startTime}`);
-    console.log(`  Prompts: ${session.promptCount} | Avg PES: ${formatScore(avgScore)}`);
+    console.log(`  Prompts: ${session.promptCount} | Avg AES: ${formatScore(avgScore)}`);
 
     for (const s of scores.slice(0, 5)) {
       console.log(`    [${formatScore(s.overall)}] ${truncate(s.text)}`);
@@ -156,7 +156,7 @@ async function cmdScan(args: string[]): Promise<void> {
   console.log(`=== Summary ===`);
   console.log(`Total sessions: ${scored.length}`);
   console.log(`Total prompts scored: ${totalPrompts}`);
-  console.log(`Overall average PES: ${formatScore(overallAvg)}`);
+  console.log(`Overall average AES: ${formatScore(overallAvg)}`);
 
   // Find weakest area across all prompts
   if (totalPrompts > 0) {
@@ -182,7 +182,7 @@ async function cmdWatch(): Promise<void> {
       const latest = scores[scores.length - 1];
       if (latest) {
         console.log(
-          `[${new Date().toLocaleTimeString()}] New prompt in ${s.projectPath || s.sessionId.substring(0, 12)}: PES ${formatScore(latest.overall)} — ${truncate(latest.text, 60)}`
+          `[${new Date().toLocaleTimeString()}] New prompt in ${s.projectPath || s.sessionId.substring(0, 12)}: AES ${formatScore(latest.overall)} — ${truncate(latest.text, 60)}`
         );
         console.log(`  Tip: ${latest.tip}\n`);
       }
@@ -204,11 +204,11 @@ async function cmdSync(): Promise<void> {
   const config = loadConfig();
 
   if (!config.apiUrl || !config.authToken) {
-    console.log('\nSync not configured. Run "prompttrackr setup" first to set your API URL and auth token.');
-    console.log('Or set PROMPTTRACKR_API_URL and PROMPTTRACKR_AUTH_TOKEN environment variables.\n');
+    console.log('\nSync not configured. Run "measurably setup" first to set your API URL and auth token.');
+    console.log('Or set MEASURABLY_API_URL and MEASURABLY_AUTH_TOKEN environment variables.\n');
 
-    const apiUrl = config.apiUrl || process.env.PROMPTTRACKR_API_URL;
-    const authToken = config.authToken || process.env.PROMPTTRACKR_AUTH_TOKEN;
+    const apiUrl = config.apiUrl || process.env.MEASURABLY_API_URL;
+    const authToken = config.authToken || process.env.MEASURABLY_AUTH_TOKEN;
 
     if (!apiUrl || !authToken) return;
 
@@ -271,11 +271,11 @@ async function cmdSync(): Promise<void> {
     }
   }
 
-  console.log(`\nSync complete. ${totalSynced} prompt(s) synced to PromptTrackr.\n`);
+  console.log(`\nSync complete. ${totalSynced} prompt(s) synced to Measurably.\n`);
 }
 
 async function cmdSetup(): Promise<void> {
-  console.log('\n=== PromptTrackr Setup ===\n');
+  console.log('\n=== Measurably Setup ===\n');
 
   // Step 1: Detect Claude Code
   const projects = findClaudeProjects();
@@ -294,10 +294,10 @@ async function cmdSetup(): Promise<void> {
   // Step 3: Create/update config
   const config = loadConfig();
   if (!config.apiUrl) {
-    config.apiUrl = process.env.PROMPTTRACKR_API_URL || 'https://prompttrackr.vercel.app';
+    config.apiUrl = process.env.MEASURABLY_API_URL || 'https://measurably.dev';
   }
   if (!config.authToken) {
-    config.authToken = process.env.PROMPTTRACKR_AUTH_TOKEN || '';
+    config.authToken = process.env.MEASURABLY_AUTH_TOKEN || '';
   }
   saveConfig(config);
 
@@ -305,9 +305,9 @@ async function cmdSetup(): Promise<void> {
 
   if (!config.authToken) {
     console.log('\nNote: No auth token configured. To enable cloud sync:');
-    console.log('  1. Log into PromptTrackr and get your API token from Settings');
+    console.log('  1. Log into Measurably and get your API token from Settings');
     console.log(`  2. Add it to ${CONFIG_PATH} under "authToken"`);
-    console.log('  Or set the PROMPTTRACKR_AUTH_TOKEN environment variable.');
+    console.log('  Or set the MEASURABLY_AUTH_TOKEN environment variable.');
   }
 
   // Step 4: Validate
@@ -323,16 +323,16 @@ async function cmdSetup(): Promise<void> {
     console.log('');
   }
 
-  console.log('Setup complete. PromptTrackr will now score your prompts automatically.\n');
+  console.log('Setup complete. Measurably will now score your prompts automatically.\n');
   console.log('Try these commands:');
-  console.log('  prompttrackr scan    — Score recent prompts');
-  console.log('  prompttrackr watch   — Watch for new prompts in real-time');
-  console.log('  prompttrackr status  — See your current PES score');
-  console.log('  prompttrackr sync    — Sync scores to the cloud\n');
+  console.log('  measurably scan    — Score recent prompts');
+  console.log('  measurably watch   — Watch for new prompts in real-time');
+  console.log('  measurably status  — See your current AES score');
+  console.log('  measurably sync    — Sync scores to the cloud\n');
 }
 
 async function cmdStatus(): Promise<void> {
-  console.log('\n=== PromptTrackr Status ===\n');
+  console.log('\n=== Measurably Status ===\n');
 
   // Detect available tools
   const tracker = new UniversalTracker();
@@ -366,7 +366,7 @@ async function cmdStatus(): Promise<void> {
 
   console.log(`Sessions: ${scored.length}`);
   console.log(`Prompts scored: ${totalPrompts}`);
-  console.log(`Average PES: ${formatScore(overallAvg)}`);
+  console.log(`Average AES: ${formatScore(overallAvg)}`);
 
   // Recent prompts
   const recentScores = scored
@@ -378,7 +378,7 @@ async function cmdStatus(): Promise<void> {
     console.log('\nRecent prompts:');
     for (const s of recentScores) {
       const time = new Date(s.timestamp).toLocaleTimeString();
-      console.log(`  [${time}] PES ${formatScore(s.overall)} — ${truncate(s.text, 60)}`);
+      console.log(`  [${time}] AES ${formatScore(s.overall)} — ${truncate(s.text, 60)}`);
     }
   }
 
@@ -395,23 +395,23 @@ async function cmdStatus(): Promise<void> {
 
 function showHelp(): void {
   console.log(`
-PromptTrackr CLI — Track and score your AI prompts
+Measurably CLI — Track and score your AI prompts
 
-Usage: prompttrackr <command> [options]
+Usage: measurably <command> [options]
 
 Commands:
   scan [days]    Scan local transcripts and score prompts (default: 7 days)
   watch          Watch for new prompts in real-time
-  sync           Sync scored data to PromptTrackr cloud
+  sync           Sync scored data to Measurably cloud
   setup          Configure Claude Code hooks for automatic tracking
-  status         Show today's PES score and recent activity
+  status         Show today's AES score and recent activity
   help           Show this help message
 
 Configuration:
-  Config file: ~/.prompttrackr/config.json
+  Config file: ~/.measurably/config.json
   Environment variables:
-    PROMPTTRACKR_API_URL     — API endpoint URL
-    PROMPTTRACKR_AUTH_TOKEN   — Authentication token for cloud sync
+    MEASURABLY_API_URL     — API endpoint URL
+    MEASURABLY_AUTH_TOKEN   — Authentication token for cloud sync
 `);
 }
 

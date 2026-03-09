@@ -64,7 +64,7 @@ const defaultDimensionChanges = [
 
 const defaultAchievements = [
   "7-Day Streak",
-  "PES 80+ on 3 prompts",
+  "AES 80+ on 3 prompts",
   "Top 30% Specificity",
 ];
 
@@ -218,7 +218,7 @@ export default function WeeklyReport({
   dimensionChanges = defaultDimensionChanges,
   weeklyTrend = defaultWeeklyTrend,
   achievements = defaultAchievements,
-  headline = "Your PES jumped 7 points this week — your best improvement yet!",
+  headline = "Your AES jumped 7 points this week — your best improvement yet!",
   motivationalMessage = "Real progress! Keep this momentum and you'll be in the top tier soon.",
 }: WeeklyReportProps) {
   const cardRef = useRef<HTMLDivElement>(null);
@@ -231,11 +231,11 @@ export default function WeeklyReport({
     // fallback to copying text summary
     try {
       const text = [
-        `PromptTrackr Weekly Report: ${weekStart} - ${weekEnd}`,
-        `Average PES: ${avgPES} (${pesChange >= 0 ? "+" : ""}${pesChange})`,
+        `Measurably Weekly Report: ${weekStart} - ${weekEnd}`,
+        `Average AES: ${avgPES} (${pesChange >= 0 ? "+" : ""}${pesChange})`,
         `Total Prompts: ${totalPrompts}`,
         `Streak: ${streakDays} days`,
-        `Best Day: ${bestDay} (PES ${bestScore})`,
+        `Best Day: ${bestDay} (AES ${bestScore})`,
         "",
         "Dimensions:",
         ...dimensionChanges.map(
@@ -247,7 +247,7 @@ export default function WeeklyReport({
           ? `Achievements: ${achievements.join(", ")}`
           : "",
         "",
-        "Track your AI effectiveness at prompttrackr.com",
+        "Track your AI effectiveness at measurably.dev",
       ]
         .filter(Boolean)
         .join("\n");
@@ -333,10 +333,10 @@ export default function WeeklyReport({
 
         {/* Key metrics row */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-          {/* Avg PES */}
+          {/* Avg AES */}
           <div className="bg-white/5 rounded-xl p-3 border border-white/5">
             <p className="text-[10px] uppercase tracking-wider text-white/40 mb-1">
-              Avg PES
+              Avg AES
             </p>
             <div className="flex items-end gap-1.5">
               <span className="text-2xl font-bold text-white">{avgPES}</span>
@@ -404,7 +404,7 @@ export default function WeeklyReport({
           {/* Mini trend chart */}
           <div className="bg-white/5 rounded-xl p-4 border border-white/5">
             <p className="text-[10px] uppercase tracking-wider text-white/40 mb-3">
-              4-Week PES Trend
+              4-Week AES Trend
             </p>
             <div className="h-16">
               <MiniTrendChart data={weeklyTrend} />
@@ -467,11 +467,11 @@ export default function WeeklyReport({
               <Zap className="h-3 w-3 text-white" />
             </div>
             <span className="text-xs font-semibold text-white/60">
-              PromptTrackr
+              Measurably
             </span>
           </div>
           <span className="text-[10px] text-white/30">
-            prompttrackr.com
+            measurably.dev
           </span>
         </div>
       </div>

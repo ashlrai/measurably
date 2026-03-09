@@ -1,5 +1,5 @@
 /**
- * PromptTrackr — Weekly Digest Edge Function
+ * Measurably — Weekly Digest Edge Function
  *
  * Generates rich weekly insight summaries for each active user by analysing
  * the last 7 days of daily_metrics against the previous week. Produces
@@ -142,24 +142,24 @@ function generateSmartInsight(
 
     if (pesDelta > 5) {
       lines.push(
-        `Great week! Your average PES climbed ${absDelta} points to ${Math.round(thisWeekAvgPes)} — that's a ${percentChange}% improvement.`
+        `Great week! Your average AES climbed ${absDelta} points to ${Math.round(thisWeekAvgPes)} — that's a ${percentChange}% improvement.`
       );
     } else if (pesDelta > 0) {
       lines.push(
-        `Solid progress — your average PES nudged up ${absDelta} points to ${Math.round(thisWeekAvgPes)}.`
+        `Solid progress — your average AES nudged up ${absDelta} points to ${Math.round(thisWeekAvgPes)}.`
       );
     } else if (pesDelta > -3) {
       lines.push(
-        `Your average PES held steady at ${Math.round(thisWeekAvgPes)} this week. Consistency is underrated!`
+        `Your average AES held steady at ${Math.round(thisWeekAvgPes)} this week. Consistency is underrated!`
       );
     } else {
       lines.push(
-        `Your average PES dipped ${absDelta} points to ${Math.round(thisWeekAvgPes)} this week. Let's get it back up.`
+        `Your average AES dipped ${absDelta} points to ${Math.round(thisWeekAvgPes)} this week. Let's get it back up.`
       );
     }
   } else {
     lines.push(
-      `Welcome to your first weekly digest! You averaged a PES of ${Math.round(thisWeekAvgPes)} across ${totalPrompts} prompts.`
+      `Welcome to your first weekly digest! You averaged a AES of ${Math.round(thisWeekAvgPes)} across ${totalPrompts} prompts.`
     );
   }
 
@@ -212,7 +212,7 @@ function generateSmartInsight(
       );
       if (volumeChange < -30 && pesDelta !== null && pesDelta > 0) {
         lines.push(
-          `You wrote ${Math.abs(volumeChange)}% fewer prompts but your average PES was higher — quality over quantity!`
+          `You wrote ${Math.abs(volumeChange)}% fewer prompts but your average AES was higher — quality over quantity!`
         );
       } else if (volumeChange > 30) {
         lines.push(
@@ -239,14 +239,14 @@ function generateSmartInsight(
 
   // -- Best day callout --
   lines.push(
-    `Best day: ${bestDay.date} with an average PES of ${Math.round(bestDay.avg_pes)}.`
+    `Best day: ${bestDay.date} with an average AES of ${Math.round(bestDay.avg_pes)}.`
   );
 
   // -- Tool usage --
   const toolNames = Object.keys(toolSummary);
   if (toolNames.length > 1) {
     const toolParts = toolNames.map(
-      (t) => `${t} (${toolSummary[t].count} prompts, avg PES ${toolSummary[t].avgPes})`
+      (t) => `${t} (${toolSummary[t].count} prompts, avg AES ${toolSummary[t].avgPes})`
     );
     lines.push(`Tool usage: ${toolParts.join(" | ")}.`);
   }
@@ -289,7 +289,7 @@ serve(async (req) => {
       ...new Set((users || []).map((r: { user_id: string }) => r.user_id)),
     ];
     console.log(
-      `[PromptTrackr][WeeklyDigest] Processing ${uniqueUserIds.length} users`
+      `[Measurably][WeeklyDigest] Processing ${uniqueUserIds.length} users`
     );
 
     const results: Array<{
@@ -465,7 +465,7 @@ serve(async (req) => {
         results.push({ user_id: userId, status: "ok", pesDelta });
       } catch (userErr) {
         console.error(
-          `[PromptTrackr][WeeklyDigest] Error for user ${userId}:`,
+          `[Measurably][WeeklyDigest] Error for user ${userId}:`,
           userErr
         );
         results.push({
@@ -487,7 +487,7 @@ serve(async (req) => {
       }
     );
   } catch (err) {
-    console.error("[PromptTrackr][WeeklyDigest] Fatal error:", err);
+    console.error("[Measurably][WeeklyDigest] Fatal error:", err);
     return new Response(
       JSON.stringify({ success: false, error: (err as Error).message }),
       {
