@@ -29,42 +29,39 @@ function getSystemTheme(): "light" | "dark" {
     : "light";
 }
 
-function applyTheme(theme: Theme) {
-  const resolved = theme === "system" ? getSystemTheme() : theme;
-  document.documentElement.setAttribute("data-theme", resolved);
-  return resolved;
+function getInitialTheme(): Theme {
+  if (typeof window === "undefined") return "system";
+  const stored = localStorage.getItem(STORAGE_KEY) as Theme | null;
+  return stored && ["light", "dark", "system"].includes(stored)
+    ? stored
+    : "system";
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("system");
-  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("dark");
+  const [theme, setThemeState] = useState<Theme>(getInitialTheme);
+  const [systemTheme, setSystemTheme] = useState<"light" | "dark">(getSystemTheme);
 
-  // Initialize from localStorage on mount
+  // Compute resolved theme from current state (no effect needed)
+  const resolvedTheme = theme === "system" ? systemTheme : theme;
+
+  // Apply data-theme attribute to DOM whenever resolvedTheme changes
   useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY) as Theme | null;
-    const initial = stored && ["light", "dark", "system"].includes(stored)
-      ? stored
-      : "system";
-    setThemeState(initial);
-    setResolvedTheme(applyTheme(initial));
-  }, []);
+    document.documentElement.setAttribute("data-theme", resolvedTheme);
+  }, [resolvedTheme]);
 
-  // Listen for system theme changes when in "system" mode
+  // Listen for system theme changes
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     function handler() {
-      if (theme === "system") {
-        setResolvedTheme(applyTheme("system"));
-      }
+      setSystemTheme(mq.matches ? "dark" : "light");
     }
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
-  }, [theme]);
+  }, []);
 
   const setTheme = useCallback((t: Theme) => {
     setThemeState(t);
     localStorage.setItem(STORAGE_KEY, t);
-    setResolvedTheme(applyTheme(t));
   }, []);
 
   const cycleTheme = useCallback(() => {

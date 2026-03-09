@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, Cpu, TrendingUp, TrendingDown, Minus, ChevronDown, DollarSign, Coins } from "lucide-react";
+import { TrendingUp, TrendingDown, Minus, ChevronDown, DollarSign, Coins } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
 import TrendChart from "@/components/ui/trend-chart";
 import { Skeleton } from "@/components/ui/skeleton";

@@ -10,13 +10,11 @@ import {
   Users,
   Sparkles,
   GraduationCap,
-  ArrowRight,
   ArrowUp,
   AlertTriangle,
   CheckCircle2,
   Circle,
 } from "lucide-react";
-import ScoreBadge from "@/components/ui/score-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
 import { useInsights } from "@/hooks/use-dashboard-data";
@@ -203,8 +201,6 @@ function PriorityBadge({ priority }: { priority: "high" | "medium" | "low" }) {
       dot: "bg-blue-400",
     },
   }[priority];
-
-  const IconComp = config.icon;
 
   return (
     <span

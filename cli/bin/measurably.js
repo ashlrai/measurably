@@ -12,7 +12,6 @@
  *   help            Show this help message
  */
 
-import { readFileSync } from "fs";
 import { scorePrompt } from "../lib/scoring-engine.js";
 import { loadConfig, setToken, getApiUrl } from "../lib/config.js";
 import { syncScore } from "../lib/api.js";

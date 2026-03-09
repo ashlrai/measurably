@@ -15,14 +15,6 @@ type ShareScoreCardProps = {
 
 /* ── Helpers ───────────────────────────────────────────────── */
 
-function scoreColor(score: number): string {
-  if (score <= 30) return "#ef4444";
-  if (score <= 50) return "#f97316";
-  if (score <= 70) return "#eab308";
-  if (score <= 85) return "#22c55e";
-  return "#10b981";
-}
-
 function scoreGradient(score: number): [string, string] {
   if (score <= 30) return ["#ef4444", "#f87171"];
   if (score <= 50) return ["#f97316", "#fb923c"];

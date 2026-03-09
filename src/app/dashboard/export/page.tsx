@@ -150,7 +150,7 @@ function scoreBg(score: number): string {
 function generateCSV(
   reportData: ReturnType<typeof useReportData>,
   dims: DimensionScores,
-  days: number
+  _days: number
 ) {
   const header =
     "date,prompts,avg_score,tokens,specificity,context_engineering,task_decomposition,iteration_quality,token_efficiency,output_specification";

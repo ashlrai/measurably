@@ -294,16 +294,22 @@ function AnimatedAESRing({ animate }: { animate: boolean }) {
    CELEBRATION PARTICLES
    ──────────────────────────────────────────── */
 
+const CELEBRATION_PARTICLES = Array.from({ length: 24 }, (_, i) => {
+  const angle = (i / 24) * 360;
+  // Deterministic pseudo-random based on index
+  const seed1 = ((i * 7 + 13) % 24) / 24;
+  const seed2 = ((i * 11 + 5) % 24) / 24;
+  const seed3 = ((i * 3 + 17) % 24) / 24;
+  const distance = 60 + seed1 * 100;
+  const size = 4 + seed2 * 6;
+  const colors = ["#0d9488", "#14b8a6", "#22d3ee", "#10b981", "#f59e0b", "#ec4899"];
+  const color = colors[i % colors.length];
+  const delay = seed3 * 0.5;
+  return { angle, distance, size, color, delay };
+});
+
 function CelebrationParticles() {
-  const particles = Array.from({ length: 24 }, (_, i) => {
-    const angle = (i / 24) * 360;
-    const distance = 60 + Math.random() * 100;
-    const size = 4 + Math.random() * 6;
-    const colors = ["#0d9488", "#14b8a6", "#22d3ee", "#10b981", "#f59e0b", "#ec4899"];
-    const color = colors[i % colors.length];
-    const delay = Math.random() * 0.5;
-    return { angle, distance, size, color, delay };
-  });
+  const particles = CELEBRATION_PARTICLES;
 
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden">
@@ -409,9 +415,8 @@ export default function OnboardingPage() {
     if (step === 3) {
       const timer = setTimeout(() => setShowCelebration(true), 300);
       return () => clearTimeout(timer);
-    } else {
-      setShowCelebration(false);
     }
+    return () => setShowCelebration(false);
   }, [step]);
 
   const goTo = useCallback(

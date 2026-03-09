@@ -25,11 +25,6 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
-  // Public routes that don't require authentication
-  const publicRoutes = ['/', '/demo', '/auth/callback'];
-  const isPublicRoute = publicRoutes.some(
-    (route) => pathname === route || pathname.startsWith('/auth/callback')
-  );
   const isAuthRoute = pathname.startsWith('/auth/');
   const isDashboardRoute = pathname.startsWith('/dashboard');
 

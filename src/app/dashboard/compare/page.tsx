@@ -9,7 +9,6 @@ import {
   Zap,
   Target,
   Crown,
-  Users,
   Flame,
   ChevronRight,
   BarChart3,

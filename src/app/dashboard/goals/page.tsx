@@ -57,8 +57,8 @@ const TYPE_DESCRIPTIONS = {
 };
 
 export default function GoalsPage() {
-  const { user } = useAuth();
-  const { data, loading, isDemo } = useDashboardOverview();
+  useAuth();
+  const { loading, isDemo } = useDashboardOverview();
 
   const stats: UserStats = useMemo(() => {
     // Always use mock stats for goals — the hook doesn't expose UserStats fields.

@@ -36,7 +36,6 @@ import {
   findNewUnlocks,
   TIER_COLORS,
   TIER_BG,
-  TIER_BORDER,
   TIER_ORDER,
 } from "@/lib/gamification";
 import type {
@@ -69,10 +68,6 @@ const ICON_MAP: Record<string, React.ElementType> = {
   MessageSquare,
 };
 
-function getIcon(name: string): React.ElementType {
-  return ICON_MAP[name] ?? Star;
-}
-
 /** Tier-specific glow box-shadows for unlocked achievement cards */
 const TIER_GLOW: Record<AchievementTier, string> = {
   bronze: "0 0 20px rgba(205,127,50,0.2), 0 0 40px rgba(205,127,50,0.08)",
@@ -90,35 +85,6 @@ const TIER_BORDER_SOLID: Record<AchievementTier, string> = {
 };
 
 // ---------------------------------------------------------------------------
-// Build mock UserStats from demo data
-// ---------------------------------------------------------------------------
-function buildMockUserStats(): UserStats {
-  const totalPrompts = mockDailyMetrics.reduce(
-    (sum, d) => sum + d.promptCount,
-    0
-  );
-  const pesValues = mockDailyMetrics.map((d) => d.avgPes);
-  const highestPes = Math.max(...pesValues);
-  const first7Avg =
-    pesValues.slice(0, 7).reduce((a, b) => a + b, 0) / 7;
-  const last7Avg =
-    pesValues.slice(-7).reduce((a, b) => a + b, 0) / 7;
-
-  return {
-    currentStreak: 5,
-    longestStreak: 12,
-    totalPrompts,
-    currentPes: pesValues[pesValues.length - 1],
-    highestPes,
-    dimensionScores: mockDimensionScores,
-    pesImprovement30d: Math.round(last7Avg - first7Avg),
-    pesImprovementTotal: Math.round(last7Avg - first7Avg),
-    toolsUsed: ["chatgpt", "claude"],
-    hasPerfect100: false,
-  };
-}
-
-// ---------------------------------------------------------------------------
 // Celebration toast component
 // ---------------------------------------------------------------------------
 
@@ -129,7 +95,7 @@ function CelebrationToast({
   achievement: Achievement;
   onDismiss: () => void;
 }) {
-  const Icon = getIcon(achievement.icon);
+  const Icon = ICON_MAP[achievement.icon] ?? Star;
 
   useEffect(() => {
     const timer = setTimeout(onDismiss, 5000);
@@ -397,7 +363,7 @@ function AchievementCard({
   index: number;
   isNew?: boolean;
 }) {
-  const Icon = getIcon(achievement.icon);
+  const Icon = ICON_MAP[achievement.icon] ?? Star;
   const unlocked = achievement.progress >= 100;
   const delayClass =
     index < 3
@@ -570,11 +536,12 @@ function ChallengeCard({
     (challenge.current / challenge.target) * 100
   );
   const complete = challenge.current >= challenge.target;
+  const [now] = useState(() => Date.now());
   const deadline = new Date(challenge.deadline);
   const daysLeft = Math.max(
     0,
     Math.ceil(
-      (deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+      (deadline.getTime() - now) / (1000 * 60 * 60 * 24)
     )
   );
   const delayClass = ["delay-100", "delay-200", "delay-300"][index] ?? "delay-400";
@@ -708,17 +675,18 @@ export default function AchievementsPage() {
   // Load persisted achievements from DB on mount
   useEffect(() => {
     if (!user || isDemo) {
-      setDbLoaded(true);
+      queueMicrotask(() => setDbLoaded(true));
       return;
     }
 
     const supabase = createBrowserClient();
-    (supabase.from("achievements") as any)
+    supabase
+      .from("achievements")
       .select("*")
       .eq("user_id", user.id)
-      .then(({ data: rows, error }: { data: AchievementRow[] | null; error: unknown }) => {
-        if (!error && rows) {
-          setDbRows(rows);
+      .then((res: { data: Record<string, unknown>[] | null; error: unknown }) => {
+        if (!res.error && res.data) {
+          setDbRows(res.data as unknown as AchievementRow[]);
         }
         setDbLoaded(true);
       });
@@ -813,10 +781,13 @@ export default function AchievementsPage() {
       progress: 100,
     }));
 
-    (supabase.from("achievements") as any)
-      .upsert(inserts, { onConflict: "user_id,achievement_id" })
+    supabase
+      .from("achievements")
+      .upsert(inserts as never[], { onConflict: "user_id,achievement_id" })
       .select()
-      .then(({ data: rows, error }: { data: AchievementRow[] | null; error: unknown }) => {
+      .then((res: { data: Record<string, unknown>[] | null; error: unknown }) => {
+        const rows = res.data as unknown as AchievementRow[] | null;
+        const error = res.error;
         if (!error && rows) {
           setDbRows((prev) => [...prev, ...rows]);
           // Show celebration for each new unlock
@@ -830,9 +801,12 @@ export default function AchievementsPage() {
   // Process celebration queue one at a time
   useEffect(() => {
     if (currentCelebration || celebrationQueue.length === 0) return;
-    const [next, ...rest] = celebrationQueue;
-    setCurrentCelebration(next);
-    setCelebrationQueue(rest);
+    const timer = setTimeout(() => {
+      const [next, ...rest] = celebrationQueue;
+      setCurrentCelebration(next);
+      setCelebrationQueue(rest);
+    }, 0);
+    return () => clearTimeout(timer);
   }, [celebrationQueue, currentCelebration]);
 
   const dismissCelebration = useCallback(() => {

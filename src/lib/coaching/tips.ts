@@ -1,5 +1,5 @@
 import { PromptScore, DimensionKey } from '../scoring/types';
-import { CoachingTip, ScoreTier, TierDefinition, DimensionTips } from './types';
+import { CoachingTip, TierDefinition, DimensionTips } from './types';
 
 // ---------------------------------------------------------------------------
 // Tier definitions

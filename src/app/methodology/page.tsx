@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Activity, Target, Layers, RefreshCw, Coins, FileOutput } from "lucide-react";
+import { Target, Layers, RefreshCw, Coins, FileOutput } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "AES Methodology — The 6 Dimensions of AI Effectiveness",
@@ -175,7 +175,7 @@ export default function MethodologyPage() {
             The 6 Dimensions of<br />AI Effectiveness
           </h1>
           <p className="text-lg text-[var(--muted-foreground)] max-w-2xl leading-relaxed">
-            The AI Effectiveness Score (AES) is a composite metric from 0-100 that measures how effectively you interact with AI tools. It's calculated from 6 research-backed dimensions, each capturing a distinct skill that separates power users from beginners.
+            The AI Effectiveness Score (AES) is a composite metric from 0-100 that measures how effectively you interact with AI tools. It&apos;s calculated from 6 research-backed dimensions, each capturing a distinct skill that separates power users from beginners.
           </p>
         </div>
 
@@ -196,7 +196,7 @@ export default function MethodologyPage() {
             ))}
           </div>
           <p className="text-xs text-[var(--muted-foreground)] mt-4">
-            Weights reflect each dimension's impact on AI output quality based on empirical testing across ChatGPT, Claude, Gemini, and other tools.
+            Weights reflect each dimension&apos;s impact on AI output quality based on empirical testing across ChatGPT, Claude, Gemini, and other tools.
           </p>
         </div>
 

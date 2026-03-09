@@ -14,7 +14,6 @@ const DEBUG = false;
 // ---------------------------------------------------------------------------
 
 const SESSION_GAP_MS = 30 * 60 * 1000; // 30 minutes gap = new session
-const SYNC_INTERVAL_MS = 5 * 60 * 1000; // sync every 5 minutes
 
 // API base URL for sync (Vercel deployment)
 const API_BASE_URL = "https://measurably.dev";

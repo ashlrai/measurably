@@ -183,7 +183,7 @@ export function generateWeeklyInsight(
   // Use a seeded-ish approach based on avgAES so the data is stable per render
   const dimensionChanges: DimensionChange[] = Object.entries(
     DIMENSION_DISPLAY
-  ).map(([key, name], i) => {
+  ).map(([_key, name], i) => {
     const offset = ((i * 17 + avgAES) % 30) - 15;
     const baseScore = Math.max(25, Math.min(95, avgAES + offset));
     const lastOffset = ((i * 13 + lastWeekAvg) % 30) - 15;

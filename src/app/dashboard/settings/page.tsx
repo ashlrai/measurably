@@ -13,7 +13,6 @@ import {
   Check,
   Zap,
   BarChart3,
-  Brain,
   Globe,
   AlertTriangle,
   Settings,
