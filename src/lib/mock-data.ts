@@ -250,3 +250,141 @@ export const dimensionTrends: Record<string, { date: string; value: number }[]> 
   "Token Efficiency": dailyMetrics.map((d, i) => ({ date: d.date, value: Math.round(52 + i * 0.6 + Math.sin(i * 0.9) * 5) })),
   "Output Specification": dailyMetrics.map((d, i) => ({ date: d.date, value: Math.round(42 + i * 0.5 + Math.cos(i * 1.1) * 7) })),
 };
+
+// Mock goals — mix of completed and in-progress
+import type { Goal } from "@/lib/gamification/goals";
+
+function mockDailyDeadline(): string {
+  const d = new Date();
+  d.setHours(23, 59, 59, 999);
+  return d.toISOString();
+}
+
+function mockWeeklyDeadline(): string {
+  const now = new Date();
+  const dayOfWeek = now.getDay();
+  const daysUntilSunday = dayOfWeek === 0 ? 0 : 7 - dayOfWeek;
+  const sunday = new Date(now);
+  sunday.setDate(sunday.getDate() + daysUntilSunday);
+  sunday.setHours(23, 59, 59, 999);
+  return sunday.toISOString();
+}
+
+export const mockGoals: Goal[] = [
+  // Daily — completed
+  {
+    id: "daily_score_3",
+    type: "daily",
+    title: "Score 3 prompts today",
+    description: "Submit and score at least 3 prompts in a single day.",
+    target: 3,
+    current: 3,
+    unit: "prompts",
+    deadline: mockDailyDeadline(),
+    reward: "+5 Bonus XP",
+  },
+  // Daily — in progress
+  {
+    id: "daily_aes_70",
+    type: "daily",
+    title: "Achieve AES 70+ on a prompt",
+    description: "Score at least one prompt with an AES of 70 or higher today.",
+    target: 70,
+    current: 62,
+    unit: "AES",
+    deadline: mockDailyDeadline(),
+    reward: "Quality Star",
+  },
+  // Daily — in progress
+  {
+    id: "daily_tools_2",
+    type: "daily",
+    title: "Use 2 different AI tools",
+    description: "Score prompts from at least 2 different AI tools today.",
+    target: 2,
+    current: 1,
+    unit: "tools",
+    deadline: mockDailyDeadline(),
+    reward: "+3 Bonus XP",
+  },
+  // Weekly — in progress
+  {
+    id: "weekly_avg_65",
+    type: "weekly",
+    title: "Average AES above 65",
+    description: "Maintain a weekly average AES score above 65 across all prompts.",
+    target: 65,
+    current: 58,
+    unit: "AES",
+    deadline: mockWeeklyDeadline(),
+    reward: "Consistency Badge",
+  },
+  // Weekly — nearly complete
+  {
+    id: "weekly_prompts_20",
+    type: "weekly",
+    title: "Score 20 prompts",
+    description: "Score 20 total prompts within the current week.",
+    target: 20,
+    current: 17,
+    unit: "prompts",
+    deadline: mockWeeklyDeadline(),
+    reward: "+15 Bonus XP",
+  },
+  // Weekly — completed
+  {
+    id: "weekly_improve_weakest",
+    type: "weekly",
+    title: "Improve weakest dimension by 5 points",
+    description: "Raise your lowest-scoring dimension by at least 5 points this week.",
+    target: 5,
+    current: 5,
+    unit: "points",
+    deadline: mockWeeklyDeadline(),
+    reward: "Growth Badge",
+  },
+  // Milestone — in progress
+  {
+    id: "milestone_aes_80",
+    type: "milestone",
+    title: "Hit AES 80 for the first time",
+    description: "Achieve an AES score of 80 or higher on any single prompt.",
+    target: 80,
+    current: 74,
+    unit: "AES",
+    reward: "Gold Star Achievement",
+  },
+  // Milestone — completed
+  {
+    id: "milestone_streak_7",
+    type: "milestone",
+    title: "7-day streak",
+    description: "Maintain an active scoring streak for 7 consecutive days.",
+    target: 7,
+    current: 7,
+    unit: "days",
+    reward: "Streak Freeze + 50 XP",
+  },
+  // Milestone — in progress
+  {
+    id: "milestone_prompts_100",
+    type: "milestone",
+    title: "Score 100 prompts total",
+    description: "Reach a lifetime total of 100 scored prompts.",
+    target: 100,
+    current: 64,
+    unit: "prompts",
+    reward: "Centenarian Badge",
+  },
+  // Milestone — early progress
+  {
+    id: "milestone_all_tools",
+    type: "milestone",
+    title: "Try all supported tools",
+    description: "Score at least one prompt from every supported AI tool.",
+    target: 6,
+    current: 3,
+    unit: "tools",
+    reward: "Polyglot Badge",
+  },
+];

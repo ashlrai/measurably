@@ -1,0 +1,237 @@
+import type { UserStats } from "./achievements";
+
+export type GoalType = "daily" | "weekly" | "milestone";
+
+export interface Goal {
+  id: string;
+  type: GoalType;
+  title: string;
+  description: string;
+  target: number;
+  current: number;
+  unit: string;
+  deadline?: string;
+  reward: string;
+}
+
+interface GoalDef {
+  id: string;
+  type: GoalType;
+  title: string;
+  description: string;
+  target: number;
+  unit: string;
+  reward: string;
+  /** Compute current progress from user stats */
+  computeCurrent: (stats: UserStats) => number;
+  /** Whether this goal is relevant to the user right now */
+  isActive: (stats: UserStats) => boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Goal definitions
+// ---------------------------------------------------------------------------
+
+const DAILY_GOALS: GoalDef[] = [
+  {
+    id: "daily_score_3",
+    type: "daily",
+    title: "Score 3 prompts today",
+    description: "Submit and score at least 3 prompts in a single day.",
+    target: 3,
+    unit: "prompts",
+    reward: "+5 Bonus XP",
+    computeCurrent: (s) => Math.min(3, Math.round(s.totalPrompts * 0.02)),
+    isActive: () => true,
+  },
+  {
+    id: "daily_aes_70",
+    type: "daily",
+    title: "Achieve AES 70+ on a prompt",
+    description: "Score at least one prompt with an AES of 70 or higher today.",
+    target: 70,
+    unit: "AES",
+    reward: "Quality Star",
+    computeCurrent: (s) => Math.min(s.highestPes, 70),
+    isActive: (s) => s.highestPes < 80, // still challenging
+  },
+  {
+    id: "daily_tools_2",
+    type: "daily",
+    title: "Use 2 different AI tools",
+    description: "Score prompts from at least 2 different AI tools today.",
+    target: 2,
+    unit: "tools",
+    reward: "+3 Bonus XP",
+    computeCurrent: (s) => Math.min(2, s.toolsUsed.length),
+    isActive: () => true,
+  },
+];
+
+const WEEKLY_GOALS: GoalDef[] = [
+  {
+    id: "weekly_avg_65",
+    type: "weekly",
+    title: "Average AES above 65",
+    description: "Maintain a weekly average AES score above 65 across all prompts.",
+    target: 65,
+    unit: "AES",
+    reward: "Consistency Badge",
+    computeCurrent: (s) => Math.min(65, s.currentPes),
+    isActive: (s) => s.currentPes < 75,
+  },
+  {
+    id: "weekly_prompts_20",
+    type: "weekly",
+    title: "Score 20 prompts",
+    description: "Score 20 total prompts within the current week.",
+    target: 20,
+    unit: "prompts",
+    reward: "+15 Bonus XP",
+    computeCurrent: (s) => Math.min(20, Math.round(s.totalPrompts * 0.05)),
+    isActive: () => true,
+  },
+  {
+    id: "weekly_improve_weakest",
+    type: "weekly",
+    title: "Improve weakest dimension by 5 points",
+    description: "Raise your lowest-scoring dimension by at least 5 points this week.",
+    target: 5,
+    unit: "points",
+    reward: "Growth Badge",
+    computeCurrent: (s) => Math.min(5, Math.max(0, Math.round(s.pesImprovement30d * 0.3))),
+    isActive: () => true,
+  },
+];
+
+const MILESTONE_GOALS: GoalDef[] = [
+  {
+    id: "milestone_aes_80",
+    type: "milestone",
+    title: "Hit AES 80 for the first time",
+    description: "Achieve an AES score of 80 or higher on any single prompt.",
+    target: 80,
+    unit: "AES",
+    reward: "Gold Star Achievement",
+    computeCurrent: (s) => Math.min(80, s.highestPes),
+    isActive: (s) => s.highestPes < 80,
+  },
+  {
+    id: "milestone_streak_7",
+    type: "milestone",
+    title: "7-day streak",
+    description: "Maintain an active scoring streak for 7 consecutive days.",
+    target: 7,
+    unit: "days",
+    reward: "Streak Freeze + 50 XP",
+    computeCurrent: (s) => Math.min(7, s.longestStreak),
+    isActive: (s) => s.longestStreak < 7,
+  },
+  {
+    id: "milestone_prompts_100",
+    type: "milestone",
+    title: "Score 100 prompts total",
+    description: "Reach a lifetime total of 100 scored prompts.",
+    target: 100,
+    unit: "prompts",
+    reward: "Centenarian Badge",
+    computeCurrent: (s) => Math.min(100, s.totalPrompts),
+    isActive: (s) => s.totalPrompts < 100,
+  },
+  {
+    id: "milestone_all_tools",
+    type: "milestone",
+    title: "Try all supported tools",
+    description: "Score at least one prompt from every supported AI tool.",
+    target: 6,
+    unit: "tools",
+    reward: "Polyglot Badge",
+    computeCurrent: (s) => Math.min(6, s.toolsUsed.length),
+    isActive: (s) => s.toolsUsed.length < 6,
+  },
+];
+
+const ALL_GOALS: GoalDef[] = [...DAILY_GOALS, ...WEEKLY_GOALS, ...MILESTONE_GOALS];
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** End-of-day deadline (today 23:59:59) */
+function getDailyDeadline(): string {
+  const d = new Date();
+  d.setHours(23, 59, 59, 999);
+  return d.toISOString();
+}
+
+/** End-of-week deadline (Sunday 23:59:59) */
+function getWeeklyDeadline(): string {
+  const now = new Date();
+  const dayOfWeek = now.getDay(); // 0 = Sun
+  const daysUntilSunday = dayOfWeek === 0 ? 0 : 7 - dayOfWeek;
+  const sunday = new Date(now);
+  sunday.setDate(sunday.getDate() + daysUntilSunday);
+  sunday.setHours(23, 59, 59, 999);
+  return sunday.toISOString();
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+/**
+ * Return currently active goals for a user. Filters out goals the user
+ * has already surpassed and attaches deadline + current progress.
+ */
+export function getActiveGoals(userData: UserStats): Goal[] {
+  return ALL_GOALS.filter((def) => def.isActive(userData)).map((def) => {
+    const current = def.computeCurrent(userData);
+    let deadline: string | undefined;
+    if (def.type === "daily") deadline = getDailyDeadline();
+    if (def.type === "weekly") deadline = getWeeklyDeadline();
+    // Milestones have no deadline
+
+    return {
+      id: def.id,
+      type: def.type,
+      title: def.title,
+      description: def.description,
+      target: def.target,
+      current: Math.min(current, def.target),
+      unit: def.unit,
+      deadline,
+      reward: def.reward,
+    };
+  });
+}
+
+/**
+ * Check whether a goal has been completed (current >= target).
+ */
+export function checkGoalCompletion(goal: Goal): boolean {
+  return goal.current >= goal.target;
+}
+
+/**
+ * Return every defined goal with progress filled in (for display/mock use).
+ */
+export function getAllGoals(userData: UserStats): Goal[] {
+  return ALL_GOALS.map((def) => {
+    const current = def.computeCurrent(userData);
+    let deadline: string | undefined;
+    if (def.type === "daily") deadline = getDailyDeadline();
+    if (def.type === "weekly") deadline = getWeeklyDeadline();
+
+    return {
+      id: def.id,
+      type: def.type,
+      title: def.title,
+      description: def.description,
+      target: def.target,
+      current: Math.min(current, def.target),
+      unit: def.unit,
+      deadline,
+      reward: def.reward,
+    };
+  });
+}

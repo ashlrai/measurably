@@ -17,3 +17,6 @@ export type { Challenge } from "./challenges";
 
 export { xpForScore, calculateLevel, estimateTotalXp } from "./levels";
 export type { LevelData } from "./levels";
+
+export { getActiveGoals, getAllGoals, checkGoalCompletion } from "./goals";
+export type { Goal, GoalType } from "./goals";

@@ -9,6 +9,7 @@ import {
   MessageSquare,
   Lightbulb,
   Trophy,
+  Share2,
   Settings,
   LogOut,
   Bell,
@@ -24,6 +25,7 @@ const navItems = [
   { href: "/dashboard/sessions", label: "Sessions", icon: MessageSquare },
   { href: "/dashboard/insights", label: "Insights", icon: Lightbulb },
   { href: "/dashboard/achievements", label: "Achievements", icon: Trophy },
+  { href: "/dashboard/share", label: "Share", icon: Share2 },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
