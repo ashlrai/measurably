@@ -17,6 +17,8 @@ Built by AshlrAI. Live at https://measurably.dev
 src/
   app/              # Next.js pages (landing, auth, dashboard, demo, onboarding)
   components/       # Reusable UI components (notifications, share-card, goal-card, streak, challenge)
+    workflow/       # Scroll-driven workflow animation phases (typing, scoring, improvement)
+    tool-icons.tsx  # AI tool brand SVG icons (Simple Icons, BoxIcons, Remix Icon sources)
   hooks/            # Custom React hooks for data fetching
   lib/
     scoring/        # Prompt scoring engine (6 dimensions)
@@ -28,6 +30,7 @@ src/
     rate-limit.ts   # In-memory API rate limiter
     stripe/         # Stripe client, config, tier gates
 extension/          # Chrome Extension (content scripts for 9 AI tools, popup, background)
+remotion/           # Standalone Remotion project for 30s demo video (separate tsconfig/package.json)
 supabase/
   functions/        # Edge Functions (weekly-digest, aggregate-daily)
   migrations/       # Database migrations
@@ -43,12 +46,24 @@ supabase/
 - Auth state managed via AuthProvider context + useAuth() hook
 - Email: fetch-based SendGrid (same pattern as koala/probe), logs to email_logs table
 - Extension syncs via /api/sync and /api/sessions endpoints
+- Use `overflow-x: clip` (not `overflow-x: hidden`) on containers that need sticky children
+- Landing page animations use `motion/react` (v12.35.1) — extract useTransform into separate components when used in .map() loops
+- Remotion project is excluded from Next.js TypeScript compilation via tsconfig `exclude: ["remotion"]` and scoped `include: ["src/**/*.ts"]`
 
 ## Development
 ```bash
 npm run dev          # Start Next.js dev server
 npm run build        # Production build
 npm test             # Run tests
+```
+
+## Remotion Video
+Standalone project in `remotion/` with its own `package.json` and `tsconfig.json`. Renders to `public/video/`.
+```bash
+cd remotion && npm install
+npx remotion preview                              # Preview in browser
+npx remotion render MeasurablyDemo out/demo.mp4   # Render MP4
+npx remotion render MeasurablyDemo out/demo.webm --codec=vp8  # Render WebM
 ```
 
 ## Extension Development
