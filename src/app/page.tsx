@@ -5,35 +5,31 @@ import {
   BarChart3,
   Brain,
   ArrowRight,
-  Check,
   Chrome,
   Eye,
   Lock,
-  Sparkles,
   LineChart,
   ChevronRight,
   Star,
-  Users,
-  Terminal,
   Activity,
   Layers,
-  Timer,
   MessageSquare,
   Code2,
 } from "lucide-react";
 import Link from "next/link";
+import { PricingSection } from "@/components/pricing-section";
 
 /* ────────────────────────────────────────────
    DATA
    ──────────────────────────────────────────── */
 
 const dimensions = [
-  { name: "Specificity", short: "SPEC", value: 88, color: "#6366f1" },
-  { name: "Context Engineering", short: "CNTX", value: 72, color: "#818cf8" },
-  { name: "Task Decomposition", short: "DCMP", value: 81, color: "#a5b4fc" },
-  { name: "Iteration Quality", short: "ITER", value: 65, color: "#c7d2fe" },
-  { name: "Token Efficiency", short: "TOKN", value: 90, color: "#818cf8" },
-  { name: "Output Specification", short: "OUTP", value: 77, color: "#6366f1" },
+  { name: "Specificity", short: "SPEC", value: 88, color: "#0d9488" },
+  { name: "Context Engineering", short: "CNTX", value: 72, color: "#14b8a6" },
+  { name: "Task Decomposition", short: "DCMP", value: 81, color: "#99f6e4" },
+  { name: "Iteration Quality", short: "ITER", value: 65, color: "#5eead4" },
+  { name: "Token Efficiency", short: "TOKN", value: 90, color: "#14b8a6" },
+  { name: "Output Specification", short: "OUTP", value: 77, color: "#0d9488" },
 ];
 
 const logos = [
@@ -73,7 +69,7 @@ const features = [
     icon: Activity,
     title: "Real-Time Scoring",
     desc: "Every prompt scored instantly across 6 research-backed dimensions. See your AES after each interaction.",
-    accent: "#6366f1",
+    accent: "#0d9488",
   },
   {
     icon: Lock,
@@ -85,13 +81,13 @@ const features = [
     icon: Layers,
     title: "Cross-Tool Tracking",
     desc: "One dashboard for ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, Cursor, and Copilot. See which tool you're most effective with.",
-    accent: "#818cf8",
+    accent: "#14b8a6",
   },
   {
     icon: TrendingUp,
     title: "Trend Analysis",
     desc: "Track your AES over days, weeks, and months. Identify which dimensions improve fastest and where you plateau.",
-    accent: "#a855f7",
+    accent: "#22d3ee",
   },
   {
     icon: MessageSquare,
@@ -131,59 +127,6 @@ const testimonials = [
   },
 ];
 
-const pricingPlans = [
-  {
-    name: "Free",
-    price: "$0",
-    period: "forever",
-    desc: "Start tracking your AI effectiveness today.",
-    features: [
-      "AES scoring on every prompt",
-      "6-dimension breakdown",
-      "7-day trend history",
-      "1 AI tool connected",
-      "Basic improvement tips",
-    ],
-    cta: "Get Started",
-    href: "/auth",
-    highlighted: false,
-  },
-  {
-    name: "Pro",
-    price: "$9",
-    period: "/month",
-    desc: "Deep analytics for power users who take AI seriously.",
-    features: [
-      "Everything in Free",
-      "Unlimited history",
-      "All AI tools connected",
-      "Weekly insight digest",
-      "AI coaching recommendations",
-      "Exportable effectiveness reports",
-      "Goals, streaks & achievements",
-    ],
-    cta: "Start Free Trial",
-    href: "/auth",
-    highlighted: true,
-  },
-  {
-    name: "Team",
-    price: "$14",
-    period: "/user/month",
-    desc: "Measure and improve AI fluency across your organization.",
-    features: [
-      "Everything in Pro",
-      "Team dashboard & benchmarks",
-      "Best practice detection",
-      "Manager analytics view",
-      "SSO integration",
-      "Custom scoring dimensions",
-    ],
-    cta: "Contact Sales",
-    href: "/auth",
-    highlighted: false,
-  },
-];
 
 const stats = [
   { value: "6", label: "Scoring Dimensions" },
@@ -196,9 +139,117 @@ const stats = [
    COMPONENT
    ──────────────────────────────────────────── */
 
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebApplication",
+      "@id": "https://measurably.dev/#application",
+      name: "Measurably",
+      url: "https://measurably.dev",
+      description:
+        "AI effectiveness tracking tool that scores every AI interaction across 6 research-backed dimensions. Track your AI Effectiveness Score (AES) over time with privacy-first, on-device analysis.",
+      applicationCategory: "ProductivityApplication",
+      operatingSystem: "Web, Chrome",
+      browserRequirements: "Requires Chrome browser for extension",
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+        description: "Free tier with core tracking features",
+      },
+      featureList: [
+        "Real-time prompt scoring across 6 dimensions",
+        "Privacy-first on-device analysis",
+        "Cross-tool tracking (ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity)",
+        "AI Effectiveness Score (AES) trending",
+        "Personalized coaching tips",
+        "Weekly insight reports",
+      ],
+      creator: {
+        "@type": "Organization",
+        "@id": "https://measurably.dev/#organization",
+      },
+    },
+    {
+      "@type": "Organization",
+      "@id": "https://measurably.dev/#organization",
+      name: "Measurably",
+      legalName: "AshlrAI",
+      url: "https://measurably.dev",
+      logo: "https://measurably.dev/favicon.svg",
+      sameAs: ["https://github.com/Ashlar-inc/prompt-trackr"],
+      contactPoint: {
+        "@type": "ContactPoint",
+        email: "support@ashlr.ai",
+        contactType: "customer support",
+      },
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://measurably.dev/#website",
+      url: "https://measurably.dev",
+      name: "Measurably",
+      publisher: { "@id": "https://measurably.dev/#organization" },
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://measurably.dev/#faq",
+      mainEntity: [
+        {
+          "@type": "Question",
+          name: "What is an AI Effectiveness Score (AES)?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "The AI Effectiveness Score (AES) is a composite metric that measures how effectively you interact with AI tools across 6 research-backed dimensions: Specificity, Context Engineering, Task Decomposition, Iteration Quality, Token Efficiency, and Output Specification. Scores range from 0-100.",
+          },
+        },
+        {
+          "@type": "Question",
+          name: "Is my prompt data private?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "Yes. Measurably uses a privacy-first architecture where all prompt scoring happens entirely on your device. Raw prompts never leave your machine. Only numeric scores and anonymized metadata are synced to the cloud.",
+          },
+        },
+        {
+          "@type": "Question",
+          name: "Which AI tools does Measurably support?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "Measurably tracks interactions with ChatGPT, Claude, Gemini, Grok, DeepSeek, and Perplexity through a Chrome extension that scores prompts in real-time.",
+          },
+        },
+        {
+          "@type": "Question",
+          name: "How does Measurably differ from other AI productivity tools?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "Measurably is the only tool that quantifies your AI interaction quality with a standardized score. While other tools track usage volume or cost, Measurably measures effectiveness across 6 skill dimensions and provides personalized coaching to improve.",
+          },
+        },
+        {
+          "@type": "Question",
+          name: "Is Measurably free?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "Yes, Measurably offers a free tier with core tracking features including real-time scoring, dimension breakdown, and basic trend analysis. Pro and Team plans unlock advanced analytics, coaching, and team dashboards.",
+          },
+        },
+      ],
+    },
+  ],
+};
+
 export default function LandingPage() {
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] overflow-x-hidden">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+        }}
+      />
       {/* ═══ NAV ═══ */}
       <nav className="fixed top-0 inset-x-0 z-50 border-b border-white/[0.04]"
            style={{ background: "rgba(11,15,26,0.8)", backdropFilter: "blur(16px)" }}>
@@ -209,7 +260,7 @@ export default function LandingPage() {
               <path d="M8 22V14l4-4 4 6 4-8 4 6v8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
               <circle cx="12" cy="10" r="1.5" fill="rgba(255,255,255,0.6)"/>
               <circle cx="20" cy="8" r="1.5" fill="rgba(255,255,255,0.6)"/>
-              <defs><linearGradient id="mg" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#6366f1"/><stop offset="1" stopColor="#8b5cf6"/></linearGradient></defs>
+              <defs><linearGradient id="mg" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#0d9488"/><stop offset="1" stopColor="#06b6d4"/></linearGradient></defs>
             </svg>
             <span className="text-lg font-semibold tracking-tight">
               Measurably
@@ -221,6 +272,9 @@ export default function LandingPage() {
             </a>
             <a href="#features" className="hover:text-[var(--foreground)] transition-colors">
               Features
+            </a>
+            <a href="#faq" className="hover:text-[var(--foreground)] transition-colors">
+              FAQ
             </a>
             <a href="#pricing" className="hover:text-[var(--foreground)] transition-colors">
               Pricing
@@ -248,11 +302,11 @@ export default function LandingPage() {
       <section className="relative pt-32 pb-24 md:pt-44 md:pb-36 hero-atmos grid-pattern noise-overlay">
         {/* Floating particles */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-          <div className="absolute top-1/4 left-[15%] w-1.5 h-1.5 rounded-full bg-[#6366f1]/40 animate-particle-1" />
-          <div className="absolute top-1/3 right-[20%] w-1 h-1 rounded-full bg-[#a855f7]/30 animate-particle-2" />
+          <div className="absolute top-1/4 left-[15%] w-1.5 h-1.5 rounded-full bg-[#0d9488]/40 animate-particle-1" />
+          <div className="absolute top-1/3 right-[20%] w-1 h-1 rounded-full bg-[#22d3ee]/30 animate-particle-2" />
           <div className="absolute top-2/3 left-[60%] w-1.5 h-1.5 rounded-full bg-[#10b981]/30 animate-particle-3" />
-          <div className="absolute top-[45%] left-[80%] w-1 h-1 rounded-full bg-[#818cf8]/40 animate-particle-1" style={{ animationDelay: "4s" }} />
-          <div className="absolute top-[55%] left-[10%] w-1 h-1 rounded-full bg-[#6366f1]/25 animate-particle-2" style={{ animationDelay: "7s" }} />
+          <div className="absolute top-[45%] left-[80%] w-1 h-1 rounded-full bg-[#14b8a6]/40 animate-particle-1" style={{ animationDelay: "4s" }} />
+          <div className="absolute top-[55%] left-[10%] w-1 h-1 rounded-full bg-[#0d9488]/25 animate-particle-2" style={{ animationDelay: "7s" }} />
         </div>
 
         <div className="relative z-10 max-w-7xl mx-auto px-6">
@@ -313,7 +367,7 @@ export default function LandingPage() {
             {/* Right — Score Ring Visualization */}
             <div className="relative flex items-center justify-center animate-fade-in delay-300">
               {/* Outer glow */}
-              <div className="absolute w-72 h-72 rounded-full bg-[#6366f1]/[0.06] blur-3xl animate-beacon" />
+              <div className="absolute w-72 h-72 rounded-full bg-[#0d9488]/[0.06] blur-3xl animate-beacon" />
 
               {/* Score Ring SVG */}
               <div className="relative w-64 h-64 md:w-80 md:h-80 score-ring-glow">
@@ -358,8 +412,8 @@ export default function LandingPage() {
                   </text>
                   <defs>
                     <linearGradient id="scoreGrad" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#6366f1" />
-                      <stop offset="50%" stopColor="#a855f7" />
+                      <stop offset="0%" stopColor="#0d9488" />
+                      <stop offset="50%" stopColor="#22d3ee" />
                       <stop offset="100%" stopColor="#10b981" />
                     </linearGradient>
                   </defs>
@@ -498,8 +552,8 @@ export default function LandingPage() {
                 />
                 <defs>
                   <linearGradient id="lineGrad">
-                    <stop offset="0%" stopColor="#6366f1" stopOpacity="0.5" />
-                    <stop offset="50%" stopColor="#a855f7" stopOpacity="0.3" />
+                    <stop offset="0%" stopColor="#0d9488" stopOpacity="0.5" />
+                    <stop offset="50%" stopColor="#22d3ee" stopOpacity="0.3" />
                     <stop offset="100%" stopColor="#10b981" stopOpacity="0.5" />
                   </linearGradient>
                 </defs>
@@ -737,6 +791,64 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* ═══ FAQ ═══ */}
+      <section id="faq" className="py-24 md:py-32">
+        <div className="max-w-3xl mx-auto px-6">
+          <div className="text-center mb-12 animate-reveal-up">
+            <div className="text-xs readout uppercase tracking-[0.25em] text-[var(--primary)] mb-4">
+              FAQ
+            </div>
+            <h2 className="text-3xl md:text-4xl font-bold tracking-tight">
+              Common questions
+            </h2>
+          </div>
+          <div className="space-y-4 animate-reveal-up" style={{ animationDelay: "150ms" }}>
+            {[
+              {
+                q: "What is an AI Effectiveness Score (AES)?",
+                a: "The AI Effectiveness Score is a composite metric from 0-100 that measures how effectively you interact with AI tools across 6 research-backed dimensions: Specificity, Context Engineering, Task Decomposition, Iteration Quality, Token Efficiency, and Output Specification.",
+              },
+              {
+                q: "Is my prompt data private?",
+                a: "Yes. Measurably uses a privacy-first architecture where all prompt scoring happens entirely on your device via the Chrome extension. Raw prompts never leave your machine. Only numeric scores and anonymized metadata are synced to the cloud.",
+              },
+              {
+                q: "Which AI tools does Measurably support?",
+                a: "Measurably tracks interactions with ChatGPT, Claude, Gemini, Grok, DeepSeek, and Perplexity through a Chrome extension that scores prompts in real-time.",
+              },
+              {
+                q: "How does Measurably differ from other AI productivity tools?",
+                a: "Measurably is the only tool that quantifies your AI interaction quality with a standardized score. While other tools track usage volume or cost, Measurably measures effectiveness across 6 skill dimensions and provides personalized coaching to improve.",
+              },
+              {
+                q: "Is Measurably free?",
+                a: "Yes — the free tier includes real-time scoring, dimension breakdown, 7-day history, and the Chrome extension. Pro and Team plans unlock advanced analytics, unlimited history, coaching tips, data export, and team dashboards.",
+              },
+            ].map((item, i) => (
+              <details
+                key={i}
+                className="glass-card rounded-xl group overflow-hidden"
+              >
+                <summary className="flex items-center justify-between p-5 cursor-pointer list-none select-none text-sm font-medium text-[var(--foreground)]">
+                  {item.q}
+                  <ChevronRight className="h-4 w-4 text-[var(--muted-foreground)] transition-transform duration-200 group-open:rotate-90 shrink-0 ml-4" />
+                </summary>
+                <div className="px-5 pb-5 pt-0">
+                  <p className="text-sm text-[var(--muted-foreground)] leading-relaxed border-t border-[var(--border)]/40 pt-4">
+                    {item.a}
+                  </p>
+                </div>
+              </details>
+            ))}
+          </div>
+          <div className="text-center mt-8">
+            <Link href="/methodology" className="text-sm text-[var(--primary)] hover:underline">
+              Learn more about our scoring methodology &rarr;
+            </Link>
+          </div>
+        </div>
+      </section>
+
       {/* ═══ PRICING ═══ */}
       <section id="pricing" className="py-24 md:py-32 bg-[var(--card)]/40">
         <div className="max-w-7xl mx-auto px-6">
@@ -752,63 +864,7 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
-            {pricingPlans.map((plan, i) => (
-              <div
-                key={plan.name}
-                className={`rounded-2xl p-8 animate-reveal-up ${
-                  plan.highlighted
-                    ? "pro-card"
-                    : "glass-card border border-white/[0.04]"
-                }`}
-                style={{ animationDelay: `${i * 150}ms` }}
-              >
-                {plan.highlighted && (
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] text-[10px] font-semibold uppercase tracking-wider mb-4">
-                    <Sparkles className="w-3 h-3" />
-                    Most Popular
-                  </div>
-                )}
-                <div className="mb-1">
-                  <span className="text-sm font-medium text-[var(--muted-foreground)]">
-                    {plan.name}
-                  </span>
-                </div>
-                <div className="flex items-baseline gap-1 mb-2">
-                  <span className="text-4xl font-bold">{plan.price}</span>
-                  <span className="text-sm text-[var(--muted-foreground)]">
-                    {plan.period}
-                  </span>
-                </div>
-                <p className="text-sm text-[var(--muted-foreground)] mb-6">
-                  {plan.desc}
-                </p>
-
-                <Link
-                  href={plan.href}
-                  className={`w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all ${
-                    plan.highlighted
-                      ? "bg-[var(--primary)] text-white hover:brightness-110"
-                      : "border border-white/10 text-[var(--foreground)] hover:border-white/20 hover:bg-white/[0.02]"
-                  }`}
-                >
-                  {plan.cta}
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-
-                <div className="mt-6 pt-6 border-t border-white/[0.06] space-y-3">
-                  {plan.features.map((feat) => (
-                    <div key={feat} className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-[#10b981] mt-0.5 flex-shrink-0" />
-                      <span className="text-sm text-[var(--muted-foreground)]">
-                        {feat}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
+          <PricingSection />
         </div>
       </section>
 
@@ -859,23 +915,23 @@ export default function LandingPage() {
                 <path d="M8 22V14l4-4 4 6 4-8 4 6v8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
                 <circle cx="12" cy="10" r="1.5" fill="rgba(255,255,255,0.6)"/>
                 <circle cx="20" cy="8" r="1.5" fill="rgba(255,255,255,0.6)"/>
-                <defs><linearGradient id="mg-footer" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#6366f1"/><stop offset="1" stopColor="#8b5cf6"/></linearGradient></defs>
+                <defs><linearGradient id="mg-footer" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#0d9488"/><stop offset="1" stopColor="#06b6d4"/></linearGradient></defs>
               </svg>
               <span className="text-sm font-semibold">
                 Measurably
               </span>
             </div>
             <div className="flex items-center gap-6 text-xs text-[var(--muted-foreground)]">
-              <a href="#" className="hover:text-[var(--foreground)] transition-colors">
+              <a href="/privacy" className="hover:text-[var(--foreground)] transition-colors">
                 Privacy
               </a>
-              <a href="#" className="hover:text-[var(--foreground)] transition-colors">
+              <a href="/terms" className="hover:text-[var(--foreground)] transition-colors">
                 Terms
               </a>
-              <a href="#" className="hover:text-[var(--foreground)] transition-colors">
-                Documentation
+              <a href="/methodology" className="hover:text-[var(--foreground)] transition-colors">
+                Methodology
               </a>
-              <a href="#" className="hover:text-[var(--foreground)] transition-colors">
+              <a href="https://github.com/Ashlar-inc/prompt-trackr" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--foreground)] transition-colors">
                 GitHub
               </a>
             </div>

@@ -24,12 +24,12 @@ const TOOL_CONFIG: Record<string, { label: string; className: string; dot: strin
   grok: { label: "Grok", className: "tool-badge-grok", dot: "#1d9bf0" },
   deepseek: { label: "DeepSeek", className: "tool-badge-deepseek", dot: "#0066ff" },
   perplexity: { label: "Perplexity", className: "tool-badge-perplexity", dot: "#20b2aa" },
-  copilot: { label: "Copilot", className: "tool-badge-cursor", dot: "#818cf8" },
-  cursor: { label: "Cursor", className: "tool-badge-cursor", dot: "#818cf8" },
+  copilot: { label: "Copilot", className: "tool-badge-cursor", dot: "#14b8a6" },
+  cursor: { label: "Cursor", className: "tool-badge-cursor", dot: "#14b8a6" },
 };
 
 function ToolBadge({ tool }: { tool: string }) {
-  const config = TOOL_CONFIG[tool] || { label: tool, className: "tool-badge-cursor", dot: "#818cf8" };
+  const config = TOOL_CONFIG[tool] || { label: tool, className: "tool-badge-cursor", dot: "#14b8a6" };
   return (
     <span
       className={`${config.className} inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold`}
@@ -58,7 +58,7 @@ function MiniSparkline({ scores }: { scores: DimensionScores }) {
       <polyline
         points={points}
         fill="none"
-        stroke="#818cf8"
+        stroke="#14b8a6"
         strokeWidth={1.5}
         strokeLinecap="round"
         strokeLinejoin="round"

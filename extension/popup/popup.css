@@ -5,12 +5,12 @@
   --bg-card: #2a2a3d;
   --text: #e2e8f0;
   --text-muted: #94a3b8;
-  --accent: #6366f1;
-  --accent-light: #a5b4fc;
+  --accent: #0d9488;
+  --accent-light: #5eead4;
   --green: #34d399;
   --yellow: #fbbf24;
   --red: #f87171;
-  --border: rgba(99, 102, 241, 0.2);
+  --border: rgba(13, 148, 136, 0.2);
   --radius: 8px;
 }
 
@@ -247,7 +247,7 @@ body {
 }
 
 .btn-primary:hover {
-  background: #4f46e5;
+  background: #0f766e;
 }
 
 .btn-secondary {
@@ -329,8 +329,8 @@ body {
 .motivation {
   padding: 8px 10px;
   margin-bottom: 8px;
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(52, 211, 153, 0.08));
-  border: 1px solid rgba(99, 102, 241, 0.15);
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.12), rgba(52, 211, 153, 0.08));
+  border: 1px solid rgba(13, 148, 136, 0.15);
   border-radius: var(--radius);
   font-size: 12px;
   color: var(--text);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { Suspense, useState, useEffect, useCallback, useRef } from "react";
 import {
   User,
   Bell,
@@ -18,13 +18,27 @@ import {
   AlertTriangle,
   Settings,
   Loader2,
+  ExternalLink,
 } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { tiers, type SubscriptionTier } from "@/lib/stripe/config";
 
 export default function SettingsPage() {
+  return (
+    <Suspense>
+      <SettingsPageInner />
+    </Suspense>
+  );
+}
+
+function SettingsPageInner() {
   const { user } = useAuth();
+  const searchParams = useSearchParams();
+  const upgradeParam = searchParams.get("upgrade");
+  const autoUpgradeTriggered = useRef(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [weeklyDigest, setWeeklyDigest] = useState(true);
@@ -35,6 +49,9 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [subscriptionTier, setSubscriptionTier] = useState<SubscriptionTier>("free");
+  const [stripeCustomerId, setStripeCustomerId] = useState<string | null>(null);
+  const [upgrading, setUpgrading] = useState(false);
 
   // Load user data and notification preferences
   useEffect(() => {
@@ -63,7 +80,73 @@ export default function SettingsPage() {
         }
         setLoaded(true);
       });
+
+    // Fetch subscription tier
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (supabase.from("users") as any)
+      .select("subscription_tier, stripe_customer_id")
+      .eq("id", user.id)
+      .single()
+      .then(({ data }: { data: Record<string, unknown> | null }) => {
+        if (data) {
+          setSubscriptionTier((data.subscription_tier as SubscriptionTier) ?? "free");
+          setStripeCustomerId((data.stripe_customer_id as string) ?? null);
+        }
+      });
   }, [user]);
+
+  const handleUpgrade = useCallback(async () => {
+    if (!user) return;
+    setUpgrading(true);
+    try {
+      const supabase = createBrowserClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch("/api/stripe/checkout", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session?.access_token}`,
+        },
+        body: JSON.stringify({ priceId: tiers.pro.priceId }),
+      });
+      const { url, error } = await res.json();
+      if (error) throw new Error(error);
+      if (url) window.location.href = url;
+    } catch (err) {
+      console.error("Checkout error:", err);
+    } finally {
+      setUpgrading(false);
+    }
+  }, [user]);
+
+  const handleManageBilling = useCallback(async () => {
+    if (!user || !stripeCustomerId) return;
+    try {
+      const supabase = createBrowserClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch("/api/stripe/portal", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session?.access_token}`,
+        },
+        body: JSON.stringify({ customerId: stripeCustomerId }),
+      });
+      const { url, error } = await res.json();
+      if (error) throw new Error(error);
+      if (url) window.location.href = url;
+    } catch (err) {
+      console.error("Portal error:", err);
+    }
+  }, [user, stripeCustomerId]);
+
+  // Auto-trigger checkout when redirected from pricing with ?upgrade=pro
+  useEffect(() => {
+    if (upgradeParam && user && loaded && subscriptionTier === "free" && !autoUpgradeTriggered.current) {
+      autoUpgradeTriggered.current = true;
+      handleUpgrade();
+    }
+  }, [upgradeParam, user, loaded, subscriptionTier, handleUpgrade]);
 
   const handleSave = useCallback(async () => {
     if (!user) return;
@@ -115,8 +198,8 @@ export default function SettingsPage() {
       {/* Profile */}
       <section className="glass-card rounded-2xl p-6 animate-fade-in">
         <div className="flex items-center gap-3 mb-6">
-          <div className="h-10 w-10 rounded-xl bg-indigo-500/15 flex items-center justify-center">
-            <User className="w-5 h-5 text-indigo-400" />
+          <div className="h-10 w-10 rounded-xl bg-teal-500/15 flex items-center justify-center">
+            <User className="w-5 h-5 text-teal-400" />
           </div>
           <div>
             <h2 className="text-lg font-semibold text-[var(--foreground)]">
@@ -190,7 +273,7 @@ export default function SettingsPage() {
               <button
                 onClick={item.toggle}
                 className={`relative w-12 h-7 rounded-full transition-colors duration-200 flex-shrink-0 ${
-                  item.value ? "bg-indigo-500" : "bg-[var(--muted)]"
+                  item.value ? "bg-teal-500" : "bg-[var(--muted)]"
                 }`}
               >
                 <span
@@ -242,7 +325,7 @@ export default function SettingsPage() {
           <button
             onClick={() => setShareAnonymized(!shareAnonymized)}
             className={`relative w-12 h-7 rounded-full transition-colors duration-200 flex-shrink-0 ${
-              shareAnonymized ? "bg-indigo-500" : "bg-[var(--muted)]"
+              shareAnonymized ? "bg-teal-500" : "bg-[var(--muted)]"
             }`}
           >
             <span
@@ -257,8 +340,8 @@ export default function SettingsPage() {
       {/* Subscription */}
       <section className="glass-card rounded-2xl p-6 animate-fade-in">
         <div className="flex items-center gap-3 mb-6">
-          <div className="h-10 w-10 rounded-xl bg-purple-500/15 flex items-center justify-center">
-            <CreditCard className="w-5 h-5 text-purple-400" />
+          <div className="h-10 w-10 rounded-xl bg-cyan-500/15 flex items-center justify-center">
+            <CreditCard className="w-5 h-5 text-cyan-400" />
           </div>
           <div>
             <h2 className="text-lg font-semibold text-[var(--foreground)]">
@@ -276,68 +359,56 @@ export default function SettingsPage() {
             <div className="text-sm font-medium text-[var(--foreground)]">
               Current Plan
             </div>
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)]">
-              Free
+            <span className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full border ${
+              subscriptionTier === "free"
+                ? "bg-[var(--secondary)] text-[var(--muted-foreground)] border-[var(--border)]"
+                : "bg-gradient-to-r from-teal-500/20 to-cyan-500/20 text-cyan-400 border-cyan-500/20"
+            }`}>
+              {tiers[subscriptionTier].name}
             </span>
           </div>
-          <span className="text-xs text-[var(--muted-foreground)]">
-            Basic tracking and weekly insights
-          </span>
+          {stripeCustomerId && (
+            <button
+              onClick={handleManageBilling}
+              className="flex items-center gap-1.5 text-xs text-[var(--primary)] hover:text-[var(--primary-light)] transition-colors"
+            >
+              Manage Billing
+              <ExternalLink className="w-3 h-3" />
+            </button>
+          )}
         </div>
 
-        {/* Pro upgrade card */}
-        <div className="pro-card rounded-2xl p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <Zap className="w-5 h-5 text-purple-400" />
-            <h3 className="text-base font-bold text-[var(--foreground)]">
-              Upgrade to Pro
-            </h3>
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-gradient-to-r from-indigo-500/20 to-purple-500/20 text-purple-400 border border-purple-500/20">
-              Recommended
-            </span>
+        {/* Pro upgrade card — only show for free users */}
+        {subscriptionTier === "free" && (
+          <div className="pro-card rounded-2xl p-6">
+            <div className="flex items-center gap-2 mb-4">
+              <Zap className="w-5 h-5 text-cyan-400" />
+              <h3 className="text-base font-bold text-[var(--foreground)]">
+                Upgrade to Pro
+              </h3>
+              <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-gradient-to-r from-teal-500/20 to-cyan-500/20 text-cyan-400 border border-cyan-500/20">
+                Recommended
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+              {tiers.pro.features.map((feature) => (
+                <div key={feature} className="flex items-center gap-2.5 text-sm text-[var(--foreground)]">
+                  <div className="h-5 w-5 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
+                    <Check className="w-3 h-3 text-emerald-400" />
+                  </div>
+                  {feature}
+                </div>
+              ))}
+            </div>
+            <button
+              onClick={handleUpgrade}
+              disabled={upgrading}
+              className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white text-sm font-semibold hover:brightness-110 transition-all animate-pulse-glow disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {upgrading ? "Redirecting..." : "Upgrade to Pro — $9/mo"}
+            </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
-            <div className="flex items-center gap-2.5 text-sm text-[var(--foreground)]">
-              <div className="h-5 w-5 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
-                <Check className="w-3 h-3 text-emerald-400" />
-              </div>
-              Unlimited prompt history
-            </div>
-            <div className="flex items-center gap-2.5 text-sm text-[var(--foreground)]">
-              <div className="h-5 w-5 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
-                <Check className="w-3 h-3 text-emerald-400" />
-              </div>
-              Advanced analytics
-            </div>
-            <div className="flex items-center gap-2.5 text-sm text-[var(--foreground)]">
-              <div className="h-5 w-5 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
-                <Check className="w-3 h-3 text-emerald-400" />
-              </div>
-              AI coaching insights
-            </div>
-            <div className="flex items-center gap-2.5 text-sm text-[var(--foreground)]">
-              <div className="h-5 w-5 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
-                <Check className="w-3 h-3 text-emerald-400" />
-              </div>
-              Team benchmarks
-            </div>
-            <div className="flex items-center gap-2.5 text-sm text-[var(--foreground)]">
-              <div className="h-5 w-5 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
-                <Check className="w-3 h-3 text-emerald-400" />
-              </div>
-              Custom scoring dimensions
-            </div>
-            <div className="flex items-center gap-2.5 text-sm text-[var(--foreground)]">
-              <div className="h-5 w-5 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
-                <Check className="w-3 h-3 text-emerald-400" />
-              </div>
-              Priority support
-            </div>
-          </div>
-          <button className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white text-sm font-semibold hover:brightness-110 transition-all animate-pulse-glow">
-            Upgrade to Pro — $9/mo
-          </button>
-        </div>
+        )}
       </section>
 
       {/* Extension */}
@@ -450,7 +521,7 @@ export default function SettingsPage() {
         <button
           onClick={handleSave}
           disabled={saving}
-          className="flex items-center gap-2 px-8 py-3 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white font-semibold hover:brightness-110 hover:shadow-lg hover:shadow-indigo-500/25 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+          className="flex items-center gap-2 px-8 py-3 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white font-semibold hover:brightness-110 hover:shadow-lg hover:shadow-teal-500/25 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
         >
           {saving ? (
             <Loader2 className="w-4 h-4 animate-spin" />

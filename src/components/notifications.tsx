@@ -25,8 +25,8 @@ const typeConfig: Record<
   },
   score_milestone: {
     icon: Target,
-    color: "text-indigo-400",
-    bgColor: "bg-indigo-400/10",
+    color: "text-teal-400",
+    bgColor: "bg-teal-400/10",
   },
   streak_update: {
     icon: Flame,
@@ -40,8 +40,8 @@ const typeConfig: Record<
   },
   coaching_tip: {
     icon: Lightbulb,
-    color: "text-purple-400",
-    bgColor: "bg-purple-400/10",
+    color: "text-cyan-400",
+    bgColor: "bg-cyan-400/10",
   },
   goal_completed: {
     icon: CheckCircle2,

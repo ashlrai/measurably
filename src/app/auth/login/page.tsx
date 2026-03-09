@@ -1,13 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Mail, Lock, ArrowRight, Chrome } from "lucide-react";
 import { createBrowserClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
+  return (
+    <Suspense>
+      <LoginPageInner />
+    </Suspense>
+  );
+}
+
+function LoginPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const planParam = searchParams.get("plan");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -22,7 +32,7 @@ export default function LoginPage() {
       const supabase = createBrowserClient();
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
-      router.push("/dashboard");
+      router.push(planParam ? `/dashboard/settings?upgrade=${planParam}` : "/dashboard");
       router.refresh();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to sign in");
@@ -33,10 +43,13 @@ export default function LoginPage() {
 
   async function handleGoogleLogin() {
     const supabase = createBrowserClient();
+    const callbackUrl = planParam
+      ? `${window.location.origin}/auth/callback?plan=${planParam}`
+      : `${window.location.origin}/auth/callback`;
     await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: callbackUrl,
       },
     });
   }
@@ -48,8 +61,8 @@ export default function LoginPage() {
       <div className="absolute inset-0 grid-pattern opacity-30" />
 
       {/* Decorative glow orbs */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-[#6366f1]/10 rounded-full blur-3xl animate-drift pointer-events-none" />
-      <div className="absolute bottom-1/3 right-1/4 w-72 h-72 bg-[#8b5cf6]/8 rounded-full blur-3xl animate-drift pointer-events-none" style={{ animationDelay: '5s' }} />
+      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-[#0d9488]/10 rounded-full blur-3xl animate-drift pointer-events-none" />
+      <div className="absolute bottom-1/3 right-1/4 w-72 h-72 bg-[#06b6d4]/8 rounded-full blur-3xl animate-drift pointer-events-none" style={{ animationDelay: '5s' }} />
 
       <div className="relative w-full max-w-md animate-fade-in">
         <div className="text-center mb-8">
@@ -59,7 +72,7 @@ export default function LoginPage() {
               <path d="M8 22V14l4-4 4 6 4-8 4 6v8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
               <circle cx="12" cy="10" r="1.5" fill="rgba(255,255,255,0.6)"/>
               <circle cx="20" cy="8" r="1.5" fill="rgba(255,255,255,0.6)"/>
-              <defs><linearGradient id="mg-login" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#6366f1"/><stop offset="1" stopColor="#8b5cf6"/></linearGradient></defs>
+              <defs><linearGradient id="mg-login" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#0d9488"/><stop offset="1" stopColor="#06b6d4"/></linearGradient></defs>
             </svg>
             <span className="text-xl font-bold text-[var(--foreground)]">
               Measurably
@@ -76,10 +89,10 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <div className="glass-card rounded-2xl p-8 border border-white/10 shadow-xl shadow-indigo-500/5">
+        <div className="glass-card rounded-2xl p-8 border border-white/10 shadow-xl shadow-teal-500/5">
           <button
             onClick={handleGoogleLogin}
-            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] hover:border-[var(--primary)]/30 hover:shadow-lg hover:shadow-indigo-500/10 transition-all duration-200 text-[var(--foreground)] font-medium mb-6 group"
+            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] hover:border-[var(--primary)]/30 hover:shadow-lg hover:shadow-teal-500/10 transition-all duration-200 text-[var(--foreground)] font-medium mb-6 group"
           >
             <svg className="w-5 h-5 group-hover:scale-110 transition-transform" viewBox="0 0 24 24">
               <path
@@ -132,7 +145,7 @@ export default function LoginPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@company.com"
                   required
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500/50 transition-all"
+                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500/50 transition-all"
                 />
               </div>
             </div>
@@ -149,7 +162,7 @@ export default function LoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
                   required
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500/50 transition-all"
+                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500/50 transition-all"
                 />
               </div>
             </div>
@@ -175,7 +188,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white font-medium hover:shadow-lg hover:shadow-indigo-500/25 hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white font-medium hover:shadow-lg hover:shadow-teal-500/25 hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? (
                 <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />

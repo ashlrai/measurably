@@ -14,7 +14,7 @@ export function DemoBanner() {
       className="relative w-full rounded-xl overflow-hidden animate-fade-in"
       style={{
         background:
-          "linear-gradient(135deg, rgba(99,102,241,0.25) 0%, rgba(168,85,247,0.25) 50%, rgba(99,102,241,0.2) 100%)",
+          "linear-gradient(135deg, rgba(13,148,136,0.25) 0%, rgba(34,211,238,0.25) 50%, rgba(13,148,136,0.2) 100%)",
       }}
     >
       {/* Subtle top accent line */}
@@ -22,11 +22,11 @@ export function DemoBanner() {
         className="absolute top-0 left-0 right-0 h-[2px]"
         style={{
           background:
-            "linear-gradient(90deg, #6366f1, #a855f7, #6366f1)",
+            "linear-gradient(90deg, #0d9488, #22d3ee, #0d9488)",
         }}
       />
 
-      <div className="glass-card rounded-xl border border-indigo-500/20 p-5 sm:p-6">
+      <div className="glass-card rounded-xl border border-teal-500/20 p-5 sm:p-6">
         <button
           onClick={() => setDismissed(true)}
           className="absolute top-3 right-3 p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-white/5 transition-colors"
@@ -37,8 +37,8 @@ export function DemoBanner() {
 
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 pr-8 sm:pr-6">
           {/* Icon */}
-          <div className="h-11 w-11 rounded-full bg-indigo-500/20 shadow-[0_0_24px_rgba(99,102,241,0.2)] flex items-center justify-center flex-shrink-0">
-            <Chrome className="h-5.5 w-5.5 text-indigo-400" />
+          <div className="h-11 w-11 rounded-full bg-teal-500/20 shadow-[0_0_24px_rgba(13,148,136,0.2)] flex items-center justify-center flex-shrink-0">
+            <Chrome className="h-5.5 w-5.5 text-teal-400" />
           </div>
 
           {/* Message */}
@@ -63,8 +63,8 @@ export function DemoBanner() {
               href="/onboarding"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white transition-all duration-200 hover:brightness-110 hover:scale-[1.02]"
               style={{
-                background: "linear-gradient(135deg, #6366f1, #a855f7)",
-                boxShadow: "0 0 20px rgba(99,102,241,0.3)",
+                background: "linear-gradient(135deg, #0d9488, #22d3ee)",
+                boxShadow: "0 0 20px rgba(13,148,136,0.3)",
               }}
             >
               Get Started

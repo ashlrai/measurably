@@ -228,7 +228,7 @@ function LevelCard({ level }: { level: LevelData }) {
         className="absolute inset-0 animate-gradient"
         style={{
           background:
-            "linear-gradient(135deg, #4338ca, #6366f1, #7c3aed, #6366f1)",
+            "linear-gradient(135deg, #0f766e, #0d9488, #0891b2, #0d9488)",
           backgroundSize: "200% 200%",
         }}
       />
@@ -643,10 +643,10 @@ function ChallengeCard({
                 width: `${Math.min(100, progressPercent)}%`,
                 background: complete
                   ? "linear-gradient(90deg, #10b981, #34d399)"
-                  : "linear-gradient(90deg, #6366f1, #818cf8, #a855f7)",
+                  : "linear-gradient(90deg, #0d9488, #14b8a6, #06b6d4)",
                 boxShadow: complete
                   ? "0 0 8px rgba(16,185,129,0.4)"
-                  : "0 0 8px rgba(99,102,241,0.3)",
+                  : "0 0 8px rgba(13,148,136,0.3)",
               }}
             />
           </div>

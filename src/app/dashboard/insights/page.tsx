@@ -20,6 +20,7 @@ import ScoreBadge from "@/components/ui/score-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
 import { useInsights } from "@/hooks/use-dashboard-data";
+import { UpgradeGate } from "@/components/upgrade-gate";
 import WeeklyReport from "@/components/weekly-report";
 import { getTopCoachingTips } from "@/lib/coaching/tips";
 import type { PromptScore, DimensionKey } from "@/lib/scoring/types";
@@ -73,7 +74,7 @@ function PercentileBar({ percentile }: { percentile: number }) {
     percentile >= 70
       ? "linear-gradient(90deg, #34d399, #10b981, #059669)"
       : percentile >= 50
-      ? "linear-gradient(90deg, #818cf8, #6366f1, #4f46e5)"
+      ? "linear-gradient(90deg, #14b8a6, #0d9488, #0f766e)"
       : "linear-gradient(90deg, #fbbf24, #f59e0b, #d97706)";
 
   return (
@@ -340,6 +341,7 @@ export default function InsightsPage() {
   const { weeklyInsight } = data;
 
   return (
+    <UpgradeGate feature="coaching" featureLabel="AI Coaching Insights">
     <div className="space-y-8 pb-20 lg:pb-0">
       {/* Page header */}
       <div className="animate-fade-in">
@@ -404,7 +406,7 @@ export default function InsightsPage() {
                   const colors = [
                     "bg-emerald-500 text-white",
                     "bg-blue-500 text-white",
-                    "bg-purple-500 text-white",
+                    "bg-cyan-500 text-white",
                     "bg-amber-500 text-white",
                     "bg-rose-500 text-white",
                   ];
@@ -567,5 +569,6 @@ export default function InsightsPage() {
         </>
       )}
     </div>
+    </UpgradeGate>
   );
 }

@@ -14,7 +14,7 @@ type TrendChartProps = {
 export default function TrendChart({
   data,
   height = 200,
-  color = "#818cf8",
+  color = "#14b8a6",
   showDots = true,
   showArea = true,
   label,

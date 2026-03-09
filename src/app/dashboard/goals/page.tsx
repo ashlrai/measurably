@@ -116,7 +116,7 @@ export default function GoalsPage() {
             </span>
             <div className="w-24 h-2 rounded-full bg-white/10 overflow-hidden">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 transition-all duration-700"
+                className="h-full rounded-full bg-gradient-to-r from-teal-500 to-cyan-500 transition-all duration-700"
                 style={{ width: `${overallProgress}%` }}
               />
             </div>

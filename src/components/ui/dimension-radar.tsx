@@ -89,14 +89,14 @@ export default function DimensionRadar({ scores, size = 260 }: DimensionRadarPro
       <polygon
         points={dataPath}
         fill="rgba(99, 102, 241, 0.2)"
-        stroke="#818cf8"
+        stroke="#14b8a6"
         strokeWidth={2}
         className="animate-radar-pulse"
       />
 
       {/* Data dots */}
       {dataPoints.map((p, i) => (
-        <circle key={i} cx={p.x} cy={p.y} r={3.5} fill="#818cf8" stroke="#0b0f1a" strokeWidth={1.5} />
+        <circle key={i} cx={p.x} cy={p.y} r={3.5} fill="#14b8a6" stroke="#0b0f1a" strokeWidth={1.5} />
       ))}
 
       {/* Labels */}

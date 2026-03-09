@@ -33,7 +33,7 @@ supabase/
 
 ## Key Conventions
 - CSS uses custom properties (--primary, --card, --foreground, etc.) for theming
-- Primary color: #6366f1 (indigo)
+- Primary color: #0d9488 (teal) with #06b6d4 (cyan) gradient accent
 - All dashboard pages fall back to mock data when no real data exists
 - Privacy-first: raw prompts never leave the user's device
 - Supabase client created fresh per component/function (not singleton)

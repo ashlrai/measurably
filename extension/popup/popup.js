@@ -156,8 +156,8 @@
     ctx.closePath();
 
     const gradient = ctx.createLinearGradient(0, 0, 0, h);
-    gradient.addColorStop(0, "rgba(99, 102, 241, 0.3)");
-    gradient.addColorStop(1, "rgba(99, 102, 241, 0.02)");
+    gradient.addColorStop(0, "rgba(13, 148, 136, 0.3)");
+    gradient.addColorStop(1, "rgba(13, 148, 136, 0.02)");
     ctx.fillStyle = gradient;
     ctx.fill();
 
@@ -167,7 +167,7 @@
       if (i === 0) ctx.moveTo(p.x, p.y);
       else ctx.lineTo(p.x, p.y);
     });
-    ctx.strokeStyle = "#6366f1";
+    ctx.strokeStyle = "#0d9488";
     ctx.lineWidth = 2;
     ctx.lineJoin = "round";
     ctx.stroke();
@@ -176,7 +176,7 @@
     points.forEach((p) => {
       ctx.beginPath();
       ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
-      ctx.fillStyle = "#6366f1";
+      ctx.fillStyle = "#0d9488";
       ctx.fill();
       ctx.strokeStyle = "#1e1e2e";
       ctx.lineWidth = 1;

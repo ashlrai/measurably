@@ -60,7 +60,7 @@ export default function DailyChallengeCard({
       className={`glass-card rounded-xl p-5 border shadow-xl transition-all duration-300 relative overflow-hidden ${
         completed
           ? "border-emerald-500/40 ring-1 ring-emerald-500/20 shadow-emerald-500/10"
-          : "border-indigo-500/20 hover:border-indigo-500/30 shadow-indigo-500/5"
+          : "border-teal-500/20 hover:border-teal-500/30 shadow-teal-500/5"
       }`}
     >
       {/* Background glow */}
@@ -76,13 +76,13 @@ export default function DailyChallengeCard({
         </div>
       ) : (
         <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/5 via-transparent to-violet-500/3" />
+          <div className="absolute inset-0 bg-gradient-to-br from-teal-500/5 via-transparent to-cyan-500/3" />
         </div>
       )}
 
       {/* Header: badge + timer */}
       <div className="flex items-center justify-between mb-3 relative z-10">
-        <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium bg-indigo-500/15 text-indigo-400 border border-indigo-500/25">
+        <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium bg-teal-500/15 text-teal-400 border border-teal-500/25">
           <Zap className="w-3.5 h-3.5" />
           Daily Challenge
         </span>
@@ -128,7 +128,7 @@ export default function DailyChallengeCard({
       <p className="text-xs text-white/50 mb-1 relative z-10 leading-relaxed">
         {ch.description}
       </p>
-      <p className="text-[11px] text-indigo-400/60 mb-4 relative z-10">
+      <p className="text-[11px] text-teal-400/60 mb-4 relative z-10">
         {DIMENSION_LABELS[ch.dimension] ?? ch.dimension} &middot; Target: {ch.targetScore}+
       </p>
 
@@ -140,7 +140,7 @@ export default function DailyChallengeCard({
           </span>
           <span
             className={`font-semibold ${
-              completed ? "text-emerald-400" : "text-indigo-400"
+              completed ? "text-emerald-400" : "text-teal-400"
             }`}
           >
             {progressPercent}%
@@ -151,7 +151,7 @@ export default function DailyChallengeCard({
             className={`h-full rounded-full transition-all duration-1000 ease-out ${
               completed
                 ? "bg-gradient-to-r from-emerald-500 to-emerald-400"
-                : "bg-gradient-to-r from-indigo-500 via-violet-500 to-indigo-400"
+                : "bg-gradient-to-r from-teal-500 via-cyan-500 to-teal-400"
             }`}
             style={{ width: `${progressPercent}%` }}
           />

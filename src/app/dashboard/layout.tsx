@@ -51,8 +51,8 @@ function MeasurablyLogo({ id = "mg-sidebar" }: { id?: string }) {
       <circle cx="20" cy="8" r="1.5" fill="rgba(255,255,255,0.6)" />
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="32" y2="32">
-          <stop stopColor="#6366f1" />
-          <stop offset="1" stopColor="#8b5cf6" />
+          <stop stopColor="#0d9488" />
+          <stop offset="1" stopColor="#06b6d4" />
         </linearGradient>
       </defs>
     </svg>

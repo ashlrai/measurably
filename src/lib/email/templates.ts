@@ -1,7 +1,7 @@
 /**
  * HTML Email Templates for Measurably
  *
- * Beautiful dark-themed templates with indigo accent branding.
+ * Beautiful dark-themed templates with teal accent branding.
  * All templates use inline styles for maximum email client compatibility.
  */
 
@@ -15,9 +15,9 @@ const COLORS = {
   text: '#e2e8f0',
   textMuted: '#94a3b8',
   textDim: '#64748b',
-  primary: '#6366f1',
-  primaryLight: '#818cf8',
-  primaryDark: '#4f46e5',
+  primary: '#0d9488',
+  primaryLight: '#14b8a6',
+  primaryDark: '#0f766e',
   accent: '#10b981',
   accentLight: '#34d399',
   warning: '#f59e0b',
@@ -145,7 +145,7 @@ export function welcomeEmail(userName: string): string {
     <!-- Value props -->
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
       <tr>
-        <td style="padding:16px;background:rgba(99,102,241,0.08);border:1px solid rgba(99,102,241,0.15);border-radius:12px;margin-bottom:12px;">
+        <td style="padding:16px;background:rgba(13,148,136,0.08);border:1px solid rgba(13,148,136,0.15);border-radius:12px;margin-bottom:12px;">
           <table role="presentation" cellpadding="0" cellspacing="0">
             <tr>
               <td style="vertical-align:top;padding-right:12px;font-size:20px;">&#x1F4CA;</td>
@@ -229,7 +229,7 @@ export function weeklyDigestEmail(data: WeeklyDigestData): string {
     <!-- AES Score hero -->
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
       <tr>
-        <td style="text-align:center;padding:28px 20px;background:linear-gradient(135deg,rgba(99,102,241,0.12),rgba(139,92,246,0.08));border:1px solid rgba(99,102,241,0.2);border-radius:14px;">
+        <td style="text-align:center;padding:28px 20px;background:linear-gradient(135deg,rgba(13,148,136,0.12),rgba(6,182,212,0.08));border:1px solid rgba(13,148,136,0.2);border-radius:14px;">
           <div style="font-size:13px;color:${COLORS.textMuted};text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px;">AI Effectiveness Score</div>
           <div style="font-size:48px;font-weight:800;color:${COLORS.primaryLight};line-height:1;">${data.currentAes.toFixed(0)}</div>
           <div style="margin-top:8px;font-size:14px;font-weight:600;color:${trendColor};">
@@ -268,7 +268,7 @@ export function weeklyDigestEmail(data: WeeklyDigestData): string {
     <!-- Coaching tip -->
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:8px;">
       <tr>
-        <td style="padding:16px 20px;background:rgba(99,102,241,0.06);border-left:3px solid ${COLORS.primary};border-radius:0 10px 10px 0;">
+        <td style="padding:16px 20px;background:rgba(13,148,136,0.06);border-left:3px solid ${COLORS.primary};border-radius:0 10px 10px 0;">
           <div style="font-size:12px;color:${COLORS.primaryLight};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:6px;">&#x1F4A1; Coaching Tip</div>
           <div style="font-size:14px;color:${COLORS.text};line-height:1.6;">${data.coachingTip}</div>
         </td>
@@ -315,7 +315,7 @@ export function scoreMilestoneEmail(score: number, milestone: number): string {
     <!-- Score display -->
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:28px;">
       <tr>
-        <td style="text-align:center;padding:32px;background:linear-gradient(135deg,rgba(99,102,241,0.15),rgba(16,185,129,0.1));border:1px solid rgba(99,102,241,0.25);border-radius:14px;">
+        <td style="text-align:center;padding:32px;background:linear-gradient(135deg,rgba(13,148,136,0.15),rgba(16,185,129,0.1));border:1px solid rgba(13,148,136,0.25);border-radius:14px;">
           <div style="font-size:56px;font-weight:800;color:${COLORS.primaryLight};line-height:1;">${score.toFixed(0)}</div>
           <div style="margin-top:8px;font-size:13px;color:${COLORS.textMuted};text-transform:uppercase;letter-spacing:0.08em;">Current AES</div>
         </td>

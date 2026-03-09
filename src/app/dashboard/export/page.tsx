@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useMemo, useCallback } from "react";
+import { jsPDF } from "jspdf";
+import { UpgradeGate } from "@/components/upgrade-gate";
 import {
   FileDown,
   Calendar,
@@ -39,8 +41,8 @@ const dimensionMeta: {
   gradient: string;
   icon: typeof Target;
 }[] = [
-  { key: "specificity", label: "Specificity", gradient: "from-indigo-500 to-indigo-400", icon: Target },
-  { key: "contextEngineering", label: "Context Engineering", gradient: "from-violet-500 to-violet-400", icon: Sparkles },
+  { key: "specificity", label: "Specificity", gradient: "from-teal-500 to-teal-400", icon: Target },
+  { key: "contextEngineering", label: "Context Engineering", gradient: "from-cyan-500 to-cyan-400", icon: Sparkles },
   { key: "taskDecomposition", label: "Task Decomposition", gradient: "from-emerald-500 to-emerald-400", icon: BarChart3 },
   { key: "iterationQuality", label: "Iteration Quality", gradient: "from-amber-500 to-amber-400", icon: Zap },
   { key: "tokenEfficiency", label: "Token Efficiency", gradient: "from-blue-500 to-blue-400", icon: Coins },
@@ -244,14 +246,147 @@ export default function ExportPage() {
   }, [reportData, dims, days]);
 
   const handlePDF = useCallback(() => {
-    // PDF generation stub - would integrate with a PDF library
-    alert("PDF export coming soon! Use CSV or Copy to Clipboard for now.");
-  }, []);
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const pageW = doc.internal.pageSize.getWidth();
+    const margin = 20;
+    let y = 20;
 
-  const handleShare = useCallback(() => {
-    setShareStub(true);
-    setTimeout(() => setShareStub(false), 2500);
-  }, []);
+    // Header bar
+    doc.setFillColor(13, 148, 136); // #0d9488
+    doc.rect(0, 0, pageW, 14, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(11);
+    doc.setFont("helvetica", "bold");
+    doc.text("Measurably — AI Effectiveness Report", margin, 9);
+    doc.setFontSize(8);
+    doc.setFont("helvetica", "normal");
+    doc.text(
+      new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
+      pageW - margin,
+      9,
+      { align: "right" }
+    );
+
+    y = 26;
+
+    // Overall AES
+    doc.setTextColor(13, 148, 136);
+    doc.setFontSize(28);
+    doc.setFont("helvetica", "bold");
+    doc.text(`${avgAES}`, margin, y);
+    doc.setFontSize(10);
+    doc.setTextColor(100, 100, 100);
+    doc.text("/100  AES", margin + 20, y);
+    const trendStr = trendDelta > 0 ? `+${trendDelta}` : `${trendDelta}`;
+    doc.text(`Trend: ${trendStr}   |   ${totalPrompts.toLocaleString()} prompts   |   ${totalTokens >= 1000 ? `${(totalTokens / 1000).toFixed(1)}k` : totalTokens.toLocaleString()} tokens`, margin + 50, y);
+
+    y += 12;
+    doc.setDrawColor(220, 220, 220);
+    doc.line(margin, y, pageW - margin, y);
+    y += 8;
+
+    // Dimension Scores
+    doc.setTextColor(13, 148, 136);
+    doc.setFontSize(12);
+    doc.setFont("helvetica", "bold");
+    doc.text("Dimension Scores", margin, y);
+    y += 8;
+
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "normal");
+    dimensionMeta.forEach((dim) => {
+      const score = dims[dim.key];
+      doc.setTextColor(60, 60, 60);
+      doc.text(dim.label, margin, y);
+      doc.setTextColor(13, 148, 136);
+      doc.text(`${score}`, margin + 70, y);
+
+      // Mini bar
+      doc.setFillColor(235, 235, 235);
+      doc.roundedRect(margin + 80, y - 3, 80, 4, 2, 2, "F");
+      doc.setFillColor(13, 148, 136);
+      doc.roundedRect(margin + 80, y - 3, (score / 100) * 80, 4, 2, 2, "F");
+
+      y += 8;
+    });
+
+    y += 4;
+    doc.setDrawColor(220, 220, 220);
+    doc.line(margin, y, pageW - margin, y);
+    y += 8;
+
+    // Tool Usage
+    doc.setTextColor(13, 148, 136);
+    doc.setFontSize(12);
+    doc.setFont("helvetica", "bold");
+    doc.text("Tool Usage", margin, y);
+    y += 8;
+
+    doc.setFontSize(10);
+    doc.setFont("helvetica", "normal");
+    toolUsage.forEach((tool) => {
+      const pct = totalPrompts > 0 ? Math.round((tool.prompts / totalPrompts) * 100) : 0;
+      doc.setTextColor(60, 60, 60);
+      doc.text(tool.tool, margin, y);
+      doc.text(`${tool.prompts} prompts (${pct}%)`, margin + 40, y);
+      doc.setTextColor(13, 148, 136);
+      doc.text(`avg ${tool.avgScore}`, margin + 100, y);
+      y += 7;
+    });
+
+    y += 4;
+    doc.setDrawColor(220, 220, 220);
+    doc.line(margin, y, pageW - margin, y);
+    y += 8;
+
+    // Key Insights
+    if (topInsights.length > 0) {
+      doc.setTextColor(13, 148, 136);
+      doc.setFontSize(12);
+      doc.setFont("helvetica", "bold");
+      doc.text("Key Insights", margin, y);
+      y += 8;
+
+      doc.setFontSize(9);
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(60, 60, 60);
+      topInsights.forEach((insight, i) => {
+        const lines = doc.splitTextToSize(`${i + 1}. ${insight}`, pageW - margin * 2);
+        doc.text(lines, margin, y);
+        y += lines.length * 5 + 2;
+      });
+    }
+
+    // Footer
+    y = doc.internal.pageSize.getHeight() - 10;
+    doc.setFontSize(7);
+    doc.setTextColor(160, 160, 160);
+    doc.text("Generated by Measurably — measurably.dev", margin, y);
+    doc.text(`Last ${days} days`, pageW - margin, y, { align: "right" });
+
+    doc.save(`measurably-report-${days}d.pdf`);
+  }, [avgAES, trendDelta, totalPrompts, totalTokens, dims, toolUsage, topInsights, days]);
+
+  const handleShare = useCallback(async () => {
+    const shareData = {
+      title: "Measurably AI Effectiveness Report",
+      text: `My AI Effectiveness Score: ${avgAES}/100. Track yours at measurably.dev`,
+      url: "https://measurably.dev",
+    };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else {
+        await navigator.clipboard.writeText(
+          `${shareData.text}\n${shareData.url}`
+        );
+        setShareStub(true);
+        setTimeout(() => setShareStub(false), 2500);
+      }
+    } catch {
+      // User cancelled or share failed — ignore
+    }
+  }, [avgAES]);
 
   const TrendIcon =
     trendDelta > 0 ? TrendingUp : trendDelta < 0 ? TrendingDown : Minus;
@@ -263,6 +398,7 @@ export default function ExportPage() {
       : "text-[var(--muted-foreground)]";
 
   return (
+    <UpgradeGate feature="export" featureLabel="Data Export">
     <div className="max-w-5xl mx-auto space-y-8 animate-fade-in">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
@@ -301,7 +437,7 @@ export default function ExportPage() {
               onClick={() => setRange(opt.value)}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${
                 range === opt.value
-                  ? "bg-[var(--primary)] text-white shadow-md shadow-indigo-500/20"
+                  ? "bg-[var(--primary)] text-white shadow-md shadow-teal-500/20"
                   : "bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]/80"
               }`}
             >
@@ -355,7 +491,7 @@ export default function ExportPage() {
                 />
                 <defs>
                   <linearGradient id="aes-grad" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#6366f1" />
+                    <stop offset="0%" stopColor="#0d9488" />
                     <stop offset="100%" stopColor="#10b981" />
                   </linearGradient>
                 </defs>
@@ -577,7 +713,7 @@ export default function ExportPage() {
         <div className="flex flex-wrap gap-3">
           <button
             onClick={handlePDF}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)] transition-all duration-200 shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)] transition-all duration-200 shadow-md shadow-teal-500/20 hover:shadow-lg hover:shadow-teal-500/30"
           >
             <Download className="h-4 w-4" />
             Download PDF
@@ -602,16 +738,17 @@ export default function ExportPage() {
           </button>
           <button
             onClick={handleShare}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-gradient-to-r from-[var(--primary)] to-violet-500 text-white hover:opacity-90 transition-all duration-200 shadow-md shadow-purple-500/20"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-gradient-to-r from-[var(--primary)] to-cyan-500 text-white hover:opacity-90 transition-all duration-200 shadow-md shadow-cyan-500/20"
           >
             <Share2 className="h-4 w-4" />
             {shareStub ? "Link Copied!" : "Share Report"}
           </button>
         </div>
         <p className="mt-3 text-xs text-[var(--muted-foreground)]">
-          PDF and shareable link features are coming soon. CSV and clipboard export are available now.
+          Export your AI effectiveness data in PDF, CSV, or clipboard format.
         </p>
       </div>
     </div>
+    </UpgradeGate>
   );
 }

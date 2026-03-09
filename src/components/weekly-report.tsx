@@ -101,15 +101,15 @@ function MiniTrendChart({ data }: { data: { week: string; avgPes: number }[] }) 
     <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-full">
       <defs>
         <linearGradient id="weeklyTrendGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#818cf8" stopOpacity={0.4} />
-          <stop offset="100%" stopColor="#818cf8" stopOpacity={0.05} />
+          <stop offset="0%" stopColor="#14b8a6" stopOpacity={0.4} />
+          <stop offset="100%" stopColor="#14b8a6" stopOpacity={0.05} />
         </linearGradient>
       </defs>
       <path d={areaPath} fill="url(#weeklyTrendGrad)" />
       <path
         d={linePath}
         fill="none"
-        stroke="#818cf8"
+        stroke="#14b8a6"
         strokeWidth={2.5}
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -120,7 +120,7 @@ function MiniTrendChart({ data }: { data: { week: string; avgPes: number }[] }) 
           cx={p.x}
           cy={p.y}
           r={3}
-          fill={i === points.length - 1 ? "#818cf8" : "#6366f1"}
+          fill={i === points.length - 1 ? "#14b8a6" : "#0d9488"}
           stroke="rgba(17,17,27,0.8)"
           strokeWidth={2}
         />
@@ -168,7 +168,7 @@ function DimensionRow({
                 thisWeek >= 70
                   ? "linear-gradient(90deg, #34d399, #10b981)"
                   : thisWeek >= 50
-                  ? "linear-gradient(90deg, #818cf8, #6366f1)"
+                  ? "linear-gradient(90deg, #14b8a6, #0d9488)"
                   : "linear-gradient(90deg, #f59e0b, #d97706)",
             }}
           />
@@ -277,8 +277,8 @@ export default function WeeklyReport({
       className="relative overflow-hidden rounded-2xl animate-fade-in noise-overlay"
       style={{
         background:
-          "linear-gradient(135deg, rgba(99,102,241,0.18) 0%, rgba(17,17,27,0.95) 35%, rgba(17,17,27,0.98) 100%)",
-        border: "1px solid rgba(99,102,241,0.25)",
+          "linear-gradient(135deg, rgba(13,148,136,0.18) 0%, rgba(17,17,27,0.95) 35%, rgba(17,17,27,0.98) 100%)",
+        border: "1px solid rgba(13,148,136,0.25)",
       }}
     >
       {/* Grid pattern overlay */}
@@ -286,7 +286,7 @@ export default function WeeklyReport({
         className="absolute inset-0 pointer-events-none"
         style={{
           backgroundImage:
-            "linear-gradient(to right, rgba(129,140,248,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(129,140,248,0.04) 1px, transparent 1px)",
+            "linear-gradient(to right, rgba(20,184,166,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(20,184,166,0.04) 1px, transparent 1px)",
           backgroundSize: "40px 40px",
         }}
       />
@@ -295,7 +295,7 @@ export default function WeeklyReport({
         className="absolute top-0 right-0 w-80 h-80 opacity-15 pointer-events-none"
         style={{
           background:
-            "radial-gradient(circle, rgba(99,102,241,0.4) 0%, transparent 70%)",
+            "radial-gradient(circle, rgba(13,148,136,0.4) 0%, transparent 70%)",
         }}
       />
       <div
@@ -309,7 +309,7 @@ export default function WeeklyReport({
         className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 opacity-5 pointer-events-none"
         style={{
           background:
-            "radial-gradient(circle, rgba(168,85,247,0.3) 0%, transparent 60%)",
+            "radial-gradient(circle, rgba(34,211,238,0.3) 0%, transparent 60%)",
         }}
       />
 
@@ -318,8 +318,8 @@ export default function WeeklyReport({
         {/* Header */}
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-[#6366f1]/20 flex items-center justify-center">
-              <BarChart3 className="h-5 w-5 text-[#818cf8]" />
+            <div className="h-10 w-10 rounded-xl bg-[#0d9488]/20 flex items-center justify-center">
+              <BarChart3 className="h-5 w-5 text-[#14b8a6]" />
             </div>
             <div>
               <h2 className="text-base font-bold text-white">
@@ -335,7 +335,7 @@ export default function WeeklyReport({
           </div>
           <button
             onClick={handleShare}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#6366f1]/20 hover:bg-[#6366f1]/35 border border-[#6366f1]/30 hover:border-[#6366f1]/50 text-xs font-semibold text-white/90 hover:text-white transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-[#6366f1]/20"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0d9488]/20 hover:bg-[#0d9488]/35 border border-[#0d9488]/30 hover:border-[#0d9488]/50 text-xs font-semibold text-white/90 hover:text-white transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-[#0d9488]/20"
           >
             <Share2 className="h-4 w-4" />
             {copied ? "Copied!" : "Share Report"}
@@ -469,8 +469,8 @@ export default function WeeklyReport({
         )}
 
         {/* Motivational message */}
-        <div className="flex items-center gap-3 bg-[#6366f1]/10 rounded-lg px-4 py-3 border border-[#6366f1]/20 mb-4">
-          <Star className="h-4 w-4 text-[#818cf8] shrink-0" />
+        <div className="flex items-center gap-3 bg-[#0d9488]/10 rounded-lg px-4 py-3 border border-[#0d9488]/20 mb-4">
+          <Star className="h-4 w-4 text-[#14b8a6] shrink-0" />
           <p className="text-xs text-white/80 leading-relaxed">
             {motivationalMessage}
           </p>
@@ -479,7 +479,7 @@ export default function WeeklyReport({
         {/* Branding footer */}
         <div className="flex items-center justify-between pt-3 border-t border-white/5">
           <div className="flex items-center gap-2">
-            <div className="h-5 w-5 rounded bg-[#6366f1] flex items-center justify-center">
+            <div className="h-5 w-5 rounded bg-[#0d9488] flex items-center justify-center">
               <Zap className="h-3 w-3 text-white" />
             </div>
             <span className="text-xs font-semibold text-white/60">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useCallback } from "react";
+import html2canvas from "html2canvas-pro";
 import { Copy, Check, Twitter, Download } from "lucide-react";
 
 /* ── Types ─────────────────────────────────────────────────── */
@@ -39,8 +40,8 @@ function scoreLabel(score: number): string {
 }
 
 const DIMENSION_COLORS: Record<string, { bar: string; label: string }> = {
-  specificity: { bar: "linear-gradient(90deg, #6366f1, #818cf8)", label: "Specificity" },
-  contextEngineering: { bar: "linear-gradient(90deg, #8b5cf6, #a78bfa)", label: "Context Engineering" },
+  specificity: { bar: "linear-gradient(90deg, #0d9488, #14b8a6)", label: "Specificity" },
+  contextEngineering: { bar: "linear-gradient(90deg, #06b6d4, #5eead4)", label: "Context Engineering" },
   taskDecomposition: { bar: "linear-gradient(90deg, #10b981, #34d399)", label: "Task Decomposition" },
   iterationQuality: { bar: "linear-gradient(90deg, #f59e0b, #fbbf24)", label: "Iteration Quality" },
   tokenEfficiency: { bar: "linear-gradient(90deg, #3b82f6, #60a5fa)", label: "Token Efficiency" },
@@ -52,10 +53,10 @@ const TOOL_COLORS: Record<string, string> = {
   claude: "#f59e0b",
   gemini: "#4285f4",
   grok: "#1d9bf0",
-  cursor: "#818cf8",
+  cursor: "#14b8a6",
   deepseek: "#0066ff",
   perplexity: "#20b2aa",
-  copilot: "#818cf8",
+  copilot: "#14b8a6",
 };
 
 /* ── Logo (inline SVG) ─────────────────────────────────────── */
@@ -75,8 +76,8 @@ function MeasurablyLogo() {
       <circle cx="20" cy="8" r="1.5" fill="rgba(255,255,255,0.6)" />
       <defs>
         <linearGradient id="scg" x1="0" y1="0" x2="32" y2="32">
-          <stop stopColor="#6366f1" />
-          <stop offset="1" stopColor="#8b5cf6" />
+          <stop stopColor="#0d9488" />
+          <stop offset="1" stopColor="#06b6d4" />
         </linearGradient>
       </defs>
     </svg>
@@ -160,26 +161,56 @@ export default function ShareScoreCard({
   const cardRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
 
-  /* Copy card as image — stub with text clipboard fallback */
+  /* Copy card as image to clipboard */
   const handleCopyImage = useCallback(async () => {
+    if (!cardRef.current) return;
     try {
-      // Attempt html-to-canvas if available (stub for now)
-      // const html2canvas = (await import("html2canvas")).default;
-      // const canvas = await html2canvas(cardRef.current!);
-      // canvas.toBlob(async (blob) => { ... });
-
-      // Fallback: copy score summary as text
-      const dimText = Object.entries(dimensions)
-        .map(([k, v]) => `${DIMENSION_COLORS[k]?.label ?? k}: ${v}`)
-        .join(" | ");
-      const text = `My AI Effectiveness Score: ${score}/100\n${dimText}\n\nmeasurably.dev`;
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      const canvas = await html2canvas(cardRef.current, {
+        backgroundColor: "#0c1024",
+        scale: 2,
+        useCORS: true,
+      });
+      canvas.toBlob(async (blob) => {
+        if (!blob) return;
+        try {
+          await navigator.clipboard.write([
+            new ClipboardItem({ "image/png": blob }),
+          ]);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        } catch {
+          // Fallback: copy score summary as text
+          const dimText = Object.entries(dimensions)
+            .map(([k, v]) => `${DIMENSION_COLORS[k]?.label ?? k}: ${v}`)
+            .join(" | ");
+          const text = `My AI Effectiveness Score: ${score}/100\n${dimText}\n\nmeasurably.dev`;
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        }
+      }, "image/png");
     } catch {
-      // Silently fail if clipboard unavailable
+      // Silently fail if canvas or clipboard unavailable
     }
   }, [score, dimensions]);
+
+  /* Save card as PNG file */
+  const handleSave = useCallback(async () => {
+    if (!cardRef.current) return;
+    try {
+      const canvas = await html2canvas(cardRef.current, {
+        backgroundColor: "#0c1024",
+        scale: 2,
+        useCORS: true,
+      });
+      const link = document.createElement("a");
+      link.download = "measurably-score.png";
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    } catch {
+      // Silently fail
+    }
+  }, []);
 
   /* Share to Twitter / X */
   const handleShareTwitter = useCallback(() => {
@@ -206,14 +237,14 @@ export default function ShareScoreCard({
             "linear-gradient(145deg, #0c1024 0%, #131928 40%, #170f2e 70%, #0e1425 100%)",
           border: "1px solid rgba(255,255,255,0.06)",
           boxShadow:
-            "0 0 80px rgba(99,102,241,0.08), 0 30px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.04)",
+            "0 0 80px rgba(13,148,136,0.08), 0 30px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.04)",
         }}
       >
         {/* Gradient top accent */}
         <div
           className="h-[2px] w-full"
           style={{
-            background: "linear-gradient(90deg, #6366f1, #a855f7, #10b981, #818cf8, #6366f1)",
+            background: "linear-gradient(90deg, #0d9488, #22d3ee, #10b981, #14b8a6, #0d9488)",
             backgroundSize: "200% 100%",
             animation: "gradient-shift 4s ease-in-out infinite",
           }}
@@ -249,7 +280,7 @@ export default function ShareScoreCard({
           <div className="space-y-2.5 mb-6">
             {Object.entries(dimensions).map(([key, value]) => {
               const config = DIMENSION_COLORS[key] || {
-                bar: "linear-gradient(90deg, #6366f1, #818cf8)",
+                bar: "linear-gradient(90deg, #0d9488, #14b8a6)",
                 label: key,
               };
               return (
@@ -288,17 +319,17 @@ export default function ShareScoreCard({
                     key={tool}
                     className="flex items-center gap-1.5 px-2.5 py-1 rounded-full"
                     style={{
-                      background: `${TOOL_COLORS[tool] || "#818cf8"}12`,
-                      border: `1px solid ${TOOL_COLORS[tool] || "#818cf8"}25`,
+                      background: `${TOOL_COLORS[tool] || "#14b8a6"}12`,
+                      border: `1px solid ${TOOL_COLORS[tool] || "#14b8a6"}25`,
                     }}
                   >
                     <span
                       className="h-1.5 w-1.5 rounded-full"
-                      style={{ backgroundColor: TOOL_COLORS[tool] || "#818cf8" }}
+                      style={{ backgroundColor: TOOL_COLORS[tool] || "#14b8a6" }}
                     />
                     <span
                       className="text-[10px] font-bold uppercase tracking-wider"
-                      style={{ color: TOOL_COLORS[tool] || "#818cf8" }}
+                      style={{ color: TOOL_COLORS[tool] || "#14b8a6" }}
                     >
                       {tool}
                     </span>
@@ -352,13 +383,13 @@ export default function ShareScoreCard({
         </button>
 
         <button
-          onClick={handleCopyImage}
+          onClick={handleSave}
           className="group flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200
             bg-[rgba(255,255,255,0.04)] text-[var(--muted-foreground)] ring-1 ring-[rgba(255,255,255,0.08)]
             hover:bg-[rgba(255,255,255,0.08)] hover:text-[var(--foreground)] hover:scale-[1.02] active:scale-[0.98]"
         >
           <Download className="h-4 w-4 transition-transform group-hover:scale-110" />
-          Save
+          Save as PNG
         </button>
       </div>
     </div>

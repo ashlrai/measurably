@@ -14,16 +14,69 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Measurably — Track & Improve Your AI Effectiveness",
+  title: {
+    default: "Measurably — Track & Improve Your AI Effectiveness",
+    template: "%s | Measurably",
+  },
   description:
-    "Measurably measures your AI effectiveness, tracks skill progression over time, and generates performance-review-ready reports. Strava for AI usage.",
+    "Measurably scores every AI interaction across 6 research-backed dimensions — privately, on-device. Track your AI Effectiveness Score (AES), get coaching tips, and prove your improvement over time.",
   keywords: [
-    "AI productivity",
-    "prompt engineering",
-    "AI effectiveness",
-    "prompt scoring",
-    "AI fluency",
+    "AI effectiveness score",
+    "AI productivity tracking",
+    "prompt engineering metrics",
+    "AI fluency measurement",
+    "prompt scoring tool",
+    "ChatGPT effectiveness",
+    "Claude productivity",
+    "AI skill assessment",
+    "measure AI usage",
+    "prompt quality score",
   ],
+  metadataBase: new URL("https://measurably.dev"),
+  alternates: {
+    canonical: "https://measurably.dev",
+  },
+  openGraph: {
+    title: "Measurably — Track & Improve Your AI Effectiveness",
+    description:
+      "Stop guessing. Start measuring. Score every AI interaction across 6 dimensions, track your AES over time, and get personalized coaching.",
+    url: "https://measurably.dev",
+    siteName: "Measurably",
+    type: "website",
+    locale: "en_US",
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "Measurably — Track your AI Effectiveness Score across 6 dimensions",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Measurably — Track & Improve Your AI Effectiveness",
+    description:
+      "Score every AI interaction across 6 dimensions. Privacy-first, on-device analysis.",
+    images: ["/og-image.png"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "32x32" },
+    ],
+  },
 };
 
 export default function RootLayout({

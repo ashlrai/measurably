@@ -18,9 +18,9 @@ const TYPE_CONFIG: Record<
   weekly: {
     icon: CalendarDays,
     label: "Weekly",
-    accent: "text-violet-400",
-    bg: "bg-violet-500/15",
-    border: "border-violet-500/30",
+    accent: "text-teal-400",
+    bg: "bg-teal-500/15",
+    border: "border-teal-500/30",
   },
   milestone: {
     icon: Trophy,
@@ -43,7 +43,7 @@ export default function GoalCard({ goal }: GoalCardProps) {
 
   return (
     <div
-      className={`glass-card rounded-xl p-5 border shadow-xl shadow-indigo-500/5 transition-all duration-300 relative overflow-hidden ${
+      className={`glass-card rounded-xl p-5 border shadow-xl shadow-teal-500/5 transition-all duration-300 relative overflow-hidden ${
         completed
           ? "border-emerald-500/40 ring-1 ring-emerald-500/20"
           : `border-white/10 hover:border-white/20`
@@ -109,7 +109,7 @@ export default function GoalCard({ goal }: GoalCardProps) {
             className={`h-full rounded-full animate-bar-grow ${
               completed
                 ? "bg-gradient-to-r from-emerald-500 to-emerald-400"
-                : "bg-gradient-to-r from-indigo-500 to-violet-500"
+                : "bg-gradient-to-r from-teal-500 to-cyan-500"
             }`}
             style={{ width: `${progress}%` }}
           />

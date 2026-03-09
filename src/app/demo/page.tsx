@@ -54,8 +54,8 @@ const DIMENSION_LABELS: Record<string, string> = {
 };
 
 const DIMENSION_COLORS: Record<string, string> = {
-  specificity: "#6366f1",
-  contextEngineering: "#8b5cf6",
+  specificity: "#0d9488",
+  contextEngineering: "#06b6d4",
   taskDecomposition: "#10b981",
   iterationQuality: "#f59e0b",
   tokenEfficiency: "#3b82f6",
@@ -83,7 +83,7 @@ Please output the component as a single .tsx file with proper TypeScript types. 
     text: `You are an expert TypeScript developer specializing in data visualization. I'm working on Measurably, a Next.js 14 app using Tailwind CSS v4 with CSS custom properties for theming.
 
 Context: We need a radar chart component for displaying 6 scoring dimensions. The existing codebase uses:
-- CSS variables: --primary (#6366f1), --card, --foreground, --muted-foreground
+- CSS variables: --primary (#0d9488), --card, --foreground, --muted-foreground
 - Glass-morphism cards with .glass-card class
 - Lucide React for icons
 
@@ -384,8 +384,8 @@ export default function DemoPage() {
       <div className="absolute inset-0 grid-pattern opacity-30" />
 
       {/* Decorative glow orbs */}
-      <div className="absolute top-0 left-1/3 w-[500px] h-[500px] bg-[#6366f1]/8 rounded-full blur-3xl animate-drift pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-[#8b5cf6]/6 rounded-full blur-3xl animate-drift pointer-events-none" style={{ animationDelay: '7s' }} />
+      <div className="absolute top-0 left-1/3 w-[500px] h-[500px] bg-[#0d9488]/8 rounded-full blur-3xl animate-drift pointer-events-none" />
+      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-[#06b6d4]/6 rounded-full blur-3xl animate-drift pointer-events-none" style={{ animationDelay: '7s' }} />
       <div className="absolute top-1/2 left-0 w-64 h-64 bg-[#10b981]/5 rounded-full blur-3xl animate-drift pointer-events-none" style={{ animationDelay: '12s' }} />
 
       <div className="relative max-w-6xl mx-auto px-4 py-8">
@@ -397,7 +397,7 @@ export default function DemoPage() {
               <path d="M8 22V14l4-4 4 6 4-8 4 6v8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
               <circle cx="12" cy="10" r="1.5" fill="rgba(255,255,255,0.6)"/>
               <circle cx="20" cy="8" r="1.5" fill="rgba(255,255,255,0.6)"/>
-              <defs><linearGradient id="mg-demo" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#6366f1"/><stop offset="1" stopColor="#8b5cf6"/></linearGradient></defs>
+              <defs><linearGradient id="mg-demo" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#0d9488"/><stop offset="1" stopColor="#06b6d4"/></linearGradient></defs>
             </svg>
             <span className="font-bold text-[var(--foreground)]">
               Measurably
@@ -406,7 +406,7 @@ export default function DemoPage() {
           <div className="flex items-center gap-3">
             <Link
               href="/auth/signup"
-              className="px-4 py-2 rounded-lg bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white text-sm font-medium hover:shadow-lg hover:shadow-indigo-500/25 hover:brightness-110 transition-all"
+              className="px-4 py-2 rounded-lg bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white text-sm font-medium hover:shadow-lg hover:shadow-teal-500/25 hover:brightness-110 transition-all"
             >
               Sign Up Free
             </Link>
@@ -416,7 +416,7 @@ export default function DemoPage() {
         {/* Title */}
         <div className="text-center mb-8 animate-fade-in">
           <h1 className="text-3xl font-bold text-[var(--foreground)] mb-2">
-            <Sparkles className="inline-block w-7 h-7 text-[#6366f1] mr-2 -mt-1" />
+            <Sparkles className="inline-block w-7 h-7 text-[#0d9488] mr-2 -mt-1" />
             Try the Prompt Scorer
           </h1>
           <p className="text-[var(--muted-foreground)]">
@@ -430,7 +430,7 @@ export default function DemoPage() {
             <button
               key={ex.label}
               onClick={() => loadExample(ex.text)}
-              className="px-3 py-1.5 text-xs rounded-full border border-[var(--border)] bg-[var(--card)]/80 backdrop-blur-sm text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)] hover:shadow-md hover:shadow-indigo-500/10 transition-all"
+              className="px-3 py-1.5 text-xs rounded-full border border-[var(--border)] bg-[var(--card)]/80 backdrop-blur-sm text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)] hover:shadow-md hover:shadow-teal-500/10 transition-all"
             >
               {ex.label}
             </button>
@@ -440,7 +440,7 @@ export default function DemoPage() {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Input */}
           <div className="animate-fade-in">
-            <div className="glass-card rounded-2xl p-6 h-full flex flex-col border border-white/10 shadow-xl shadow-indigo-500/5">
+            <div className="glass-card rounded-2xl p-6 h-full flex flex-col border border-white/10 shadow-xl shadow-teal-500/5">
               <div className="flex items-center justify-between mb-3">
                 <label className="text-sm font-medium text-[var(--foreground)]">
                   Your Prompt
@@ -455,13 +455,13 @@ export default function DemoPage() {
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Paste or type a prompt here to see how it scores..."
-                className="flex-1 min-h-[300px] w-full p-4 rounded-xl border border-[var(--border)] bg-[var(--background)]/80 text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500/50 resize-none font-mono text-sm transition-all"
+                className="flex-1 min-h-[300px] w-full p-4 rounded-xl border border-[var(--border)] bg-[var(--background)]/80 text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500/50 resize-none font-mono text-sm transition-all"
               />
               <div className="flex gap-3 mt-4">
                 <button
                   onClick={handleScore}
                   disabled={!prompt.trim()}
-                  className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white font-medium hover:shadow-lg hover:shadow-indigo-500/25 hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white font-medium hover:shadow-lg hover:shadow-teal-500/25 hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Score This Prompt
                   <ArrowRight className="w-4 h-4" />
@@ -485,7 +485,7 @@ export default function DemoPage() {
           <div>
             {score ? (
               <div
-                className={`glass-card rounded-2xl p-6 border border-white/10 shadow-xl shadow-indigo-500/5 ${animateScore ? "animate-fade-in" : "opacity-0"}`}
+                className={`glass-card rounded-2xl p-6 border border-white/10 shadow-xl shadow-teal-500/5 ${animateScore ? "animate-fade-in" : "opacity-0"}`}
               >
                 {/* Overall Score */}
                 <div className="text-center mb-6">
@@ -581,7 +581,7 @@ export default function DemoPage() {
                     .slice(0, 3);
                   if (allTips.length === 0) return null;
                   return (
-                    <div className="mt-6 p-4 rounded-xl bg-[#6366f1]/5 border border-[#6366f1]/10 backdrop-blur-sm">
+                    <div className="mt-6 p-4 rounded-xl bg-[#0d9488]/5 border border-[#0d9488]/10 backdrop-blur-sm">
                       <h3 className="text-sm font-semibold text-[var(--foreground)] mb-2">
                         Top Tips to Improve
                       </h3>
@@ -591,7 +591,7 @@ export default function DemoPage() {
                             key={i}
                             className="text-xs text-[var(--muted-foreground)] flex items-start gap-2"
                           >
-                            <span className="text-[#6366f1] mt-0.5 font-bold">+</span>
+                            <span className="text-[#0d9488] mt-0.5 font-bold">+</span>
                             {tip}
                           </li>
                         ))}
@@ -607,7 +607,7 @@ export default function DemoPage() {
                   </p>
                   <Link
                     href="/auth/signup"
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white text-sm font-medium hover:shadow-lg hover:shadow-indigo-500/25 hover:brightness-110 transition-all"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white text-sm font-medium hover:shadow-lg hover:shadow-teal-500/25 hover:brightness-110 transition-all"
                   >
                     Sign Up & Install
                     <ArrowRight className="w-3 h-3" />
@@ -615,9 +615,9 @@ export default function DemoPage() {
                 </div>
               </div>
             ) : (
-              <div className="glass-card rounded-2xl p-6 h-full flex items-center justify-center border border-white/10 shadow-xl shadow-indigo-500/5 animate-fade-in">
+              <div className="glass-card rounded-2xl p-6 h-full flex items-center justify-center border border-white/10 shadow-xl shadow-teal-500/5 animate-fade-in">
                 <div className="text-center">
-                  <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-[#6366f1]/10 to-[#8b5cf6]/10 border border-[#6366f1]/10 flex items-center justify-center animate-float">
+                  <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-[#0d9488]/10 to-[#06b6d4]/10 border border-[#0d9488]/10 flex items-center justify-center animate-float">
                     <Target className="w-8 h-8 text-[var(--primary)]" />
                   </div>
                   <p className="text-[var(--muted-foreground)]">

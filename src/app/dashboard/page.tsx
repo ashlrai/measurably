@@ -34,9 +34,9 @@ import {
 
 const iconColors: Record<string, { bg: string; text: string; glow: string }> = {
   zap: {
-    bg: "bg-indigo-500/15",
-    text: "text-indigo-400",
-    glow: "shadow-[0_0_20px_rgba(99,102,241,0.15)]",
+    bg: "bg-teal-500/15",
+    text: "text-teal-400",
+    glow: "shadow-[0_0_20px_rgba(13,148,136,0.15)]",
   },
   message: {
     bg: "bg-sky-500/15",
@@ -49,9 +49,9 @@ const iconColors: Record<string, { bg: string; text: string; glow: string }> = {
     glow: "shadow-[0_0_20px_rgba(16,185,129,0.15)]",
   },
   arrow: {
-    bg: "bg-violet-500/15",
-    text: "text-violet-400",
-    glow: "shadow-[0_0_20px_rgba(139,92,246,0.15)]",
+    bg: "bg-cyan-500/15",
+    text: "text-cyan-400",
+    glow: "shadow-[0_0_20px_rgba(6,182,212,0.15)]",
   },
 };
 
@@ -141,12 +141,12 @@ const TOOL_CONFIG: Record<string, { label: string; className: string; dot: strin
   grok: { label: "Grok", className: "tool-badge-grok", dot: "#1d9bf0" },
   deepseek: { label: "DeepSeek", className: "tool-badge-deepseek", dot: "#0066ff" },
   perplexity: { label: "Perplexity", className: "tool-badge-perplexity", dot: "#20b2aa" },
-  copilot: { label: "Copilot", className: "tool-badge-cursor", dot: "#818cf8" },
-  cursor: { label: "Cursor", className: "tool-badge-cursor", dot: "#818cf8" },
+  copilot: { label: "Copilot", className: "tool-badge-cursor", dot: "#14b8a6" },
+  cursor: { label: "Cursor", className: "tool-badge-cursor", dot: "#14b8a6" },
 };
 
 function ToolBadge({ tool }: { tool: string }) {
-  const config = TOOL_CONFIG[tool] || { label: tool, className: "tool-badge-cursor", dot: "#818cf8" };
+  const config = TOOL_CONFIG[tool] || { label: tool, className: "tool-badge-cursor", dot: "#14b8a6" };
   return (
     <span
       className={`${config.className} inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider`}
@@ -413,7 +413,7 @@ export default function DashboardOverview() {
                 className="h-1"
                 style={{
                   background:
-                    "linear-gradient(90deg, #6366f1, #a855f7, #10b981, #6366f1)",
+                    "linear-gradient(90deg, #0d9488, #06b6d4, #10b981, #0d9488)",
                   backgroundSize: "200% 100%",
                   animation: "gradient-shift 4s ease-in-out infinite",
                 }}
@@ -448,13 +448,13 @@ export default function DashboardOverview() {
                       >
                         <ChevronRight
                           className={`h-3.5 w-3.5 mt-0.5 flex-shrink-0 ${
-                            idx === 0 ? "text-indigo-400" : "text-emerald-400"
+                            idx === 0 ? "text-teal-400" : "text-emerald-400"
                           }`}
                         />
                         <span>
                           <span
                             className={`font-semibold ${
-                              idx === 0 ? "text-indigo-400" : "text-emerald-400"
+                              idx === 0 ? "text-teal-400" : "text-emerald-400"
                             }`}
                           >
                             {opp.area}:
@@ -557,7 +557,7 @@ function ActiveGoalsWidget() {
                   className={`h-full rounded-full transition-all duration-500 ${
                     completed
                       ? "bg-gradient-to-r from-emerald-500 to-emerald-400"
-                      : "bg-gradient-to-r from-indigo-500 to-violet-500"
+                      : "bg-gradient-to-r from-teal-500 to-cyan-500"
                   }`}
                   style={{ width: `${progress}%` }}
                 />

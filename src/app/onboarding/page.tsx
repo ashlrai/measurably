@@ -28,12 +28,12 @@ import {
 const STEP_COUNT = 4;
 
 const dimensions = [
-  { name: "Specificity", short: "SPEC", value: 82, color: "#6366f1" },
-  { name: "Context", short: "CNTX", value: 68, color: "#818cf8" },
-  { name: "Decomposition", short: "DCMP", value: 75, color: "#a5b4fc" },
-  { name: "Iteration", short: "ITER", value: 59, color: "#c7d2fe" },
-  { name: "Efficiency", short: "TOKN", value: 88, color: "#818cf8" },
-  { name: "Output Spec", short: "OUTP", value: 71, color: "#6366f1" },
+  { name: "Specificity", short: "SPEC", value: 82, color: "#0d9488" },
+  { name: "Context", short: "CNTX", value: 68, color: "#14b8a6" },
+  { name: "Decomposition", short: "DCMP", value: 75, color: "#99f6e4" },
+  { name: "Iteration", short: "ITER", value: 59, color: "#5eead4" },
+  { name: "Efficiency", short: "TOKN", value: 88, color: "#14b8a6" },
+  { name: "Output Spec", short: "OUTP", value: 71, color: "#0d9488" },
 ];
 
 const aiTools = [
@@ -117,7 +117,7 @@ const presetGoals = [
     icon: TrendingUp,
     title: "Improve AES by 10 points",
     desc: "Level up your overall AI effectiveness score",
-    color: "#6366f1",
+    color: "#0d9488",
     timeframe: "This month",
   },
   {
@@ -133,7 +133,7 @@ const presetGoals = [
     icon: Layers,
     title: "Try 3 different tools",
     desc: "Explore and compare AI tools to find your best fit",
-    color: "#818cf8",
+    color: "#14b8a6",
     timeframe: "This week",
   },
   {
@@ -141,7 +141,7 @@ const presetGoals = [
     icon: Target,
     title: "Master Specificity",
     desc: "Reach 85+ on the Specificity dimension",
-    color: "#a855f7",
+    color: "#22d3ee",
     timeframe: "2 weeks",
   },
   {
@@ -253,8 +253,8 @@ function AnimatedAESRing({ animate }: { animate: boolean }) {
         </text>
         <defs>
           <linearGradient id="onboardScoreGrad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#6366f1" />
-            <stop offset="50%" stopColor="#a855f7" />
+            <stop offset="0%" stopColor="#0d9488" />
+            <stop offset="50%" stopColor="#22d3ee" />
             <stop offset="100%" stopColor="#10b981" />
           </linearGradient>
         </defs>
@@ -299,7 +299,7 @@ function CelebrationParticles() {
     const angle = (i / 24) * 360;
     const distance = 60 + Math.random() * 100;
     const size = 4 + Math.random() * 6;
-    const colors = ["#6366f1", "#818cf8", "#a855f7", "#10b981", "#f59e0b", "#ec4899"];
+    const colors = ["#0d9488", "#14b8a6", "#22d3ee", "#10b981", "#f59e0b", "#ec4899"];
     const color = colors[i % colors.length];
     const delay = Math.random() * 0.5;
     return { angle, distance, size, color, delay };
@@ -375,8 +375,8 @@ function MeasurablyLogo() {
       <circle cx="20" cy="8" r="1.5" fill="rgba(255,255,255,0.6)" />
       <defs>
         <linearGradient id="mg-onboard" x1="0" y1="0" x2="32" y2="32">
-          <stop stopColor="#6366f1" />
-          <stop offset="1" stopColor="#8b5cf6" />
+          <stop stopColor="#0d9488" />
+          <stop offset="1" stopColor="#06b6d4" />
         </linearGradient>
       </defs>
     </svg>
@@ -463,11 +463,11 @@ export default function OnboardingPage() {
         className="absolute inset-0 overflow-hidden pointer-events-none"
         aria-hidden="true"
       >
-        <div className="absolute top-1/4 left-[15%] w-1.5 h-1.5 rounded-full bg-[#6366f1]/30 animate-particle-1" />
-        <div className="absolute top-1/3 right-[20%] w-1 h-1 rounded-full bg-[#a855f7]/20 animate-particle-2" />
+        <div className="absolute top-1/4 left-[15%] w-1.5 h-1.5 rounded-full bg-[#0d9488]/30 animate-particle-1" />
+        <div className="absolute top-1/3 right-[20%] w-1 h-1 rounded-full bg-[#22d3ee]/20 animate-particle-2" />
         <div className="absolute top-2/3 left-[60%] w-1.5 h-1.5 rounded-full bg-[#10b981]/20 animate-particle-3" />
         <div
-          className="absolute top-[45%] left-[80%] w-1 h-1 rounded-full bg-[#818cf8]/30 animate-particle-1"
+          className="absolute top-[45%] left-[80%] w-1 h-1 rounded-full bg-[#14b8a6]/30 animate-particle-1"
           style={{ animationDelay: "4s" }}
         />
       </div>
@@ -497,7 +497,7 @@ export default function OnboardingPage() {
             style={{
               width: `${((step + 1) / STEP_COUNT) * 100}%`,
               background:
-                "linear-gradient(90deg, #6366f1, #a855f7, #10b981)",
+                "linear-gradient(90deg, #0d9488, #22d3ee, #10b981)",
             }}
           />
         </div>
@@ -805,7 +805,7 @@ export default function OnboardingPage() {
                             x2="1"
                             y2="1"
                           >
-                            <stop offset="0%" stopColor="#6366f1" />
+                            <stop offset="0%" stopColor="#0d9488" />
                             <stop offset="100%" stopColor="#10b981" />
                           </linearGradient>
                         </defs>
@@ -927,7 +927,7 @@ export default function OnboardingPage() {
           ) : (
             <Link
               href="/dashboard"
-              className="inline-flex items-center gap-2 px-8 py-3 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white font-medium hover:shadow-lg hover:shadow-indigo-500/25 hover:brightness-110 transition-all animate-pulse-glow"
+              className="inline-flex items-center gap-2 px-8 py-3 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white font-medium hover:shadow-lg hover:shadow-teal-500/25 hover:brightness-110 transition-all animate-pulse-glow"
             >
               Go to Dashboard
               <ChevronRight className="w-4 h-4" />

@@ -122,8 +122,8 @@
         line-height: 1.4;
         color: #e2e8f0;
         background: rgba(30, 30, 46, 0.97);
-        border: 1px solid rgba(99, 102, 241, 0.4);
-        box-shadow: 0 8px 24px rgba(0,0,0,0.4), 0 0 0 1px rgba(99,102,241,0.1);
+        border: 1px solid rgba(13, 148, 136, 0.4);
+        box-shadow: 0 8px 24px rgba(0,0,0,0.4), 0 0 0 1px rgba(13,148,136,0.1);
         backdrop-filter: blur(12px);
         opacity: 0;
         transform: translateY(8px) scale(0.96);
@@ -183,7 +183,7 @@
         border-radius: 6px;
       }
       .measurably-badge-top-dim strong {
-        color: #a5b4fc;
+        color: #5eead4;
       }
       .measurably-badge-tip {
         color: #cbd5e1;
@@ -197,14 +197,14 @@
       }
       .measurably-badge-link {
         font-size: 11px;
-        color: #6366f1;
+        color: #0d9488;
         text-decoration: none;
         font-weight: 600;
         transition: color 0.15s ease;
         cursor: pointer;
       }
       .measurably-badge-link:hover {
-        color: #a5b4fc;
+        color: #5eead4;
       }
     `;
     document.head.appendChild(style);

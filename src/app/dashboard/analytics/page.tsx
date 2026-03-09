@@ -6,6 +6,7 @@ import TrendChart from "@/components/ui/trend-chart";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
 import { useAnalytics } from "@/hooks/use-dashboard-data";
+import { UpgradeGate } from "@/components/upgrade-gate";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -213,6 +214,7 @@ export default function AnalyticsPage() {
   const dimensionDelays = ["delay-100", "delay-200", "delay-300", "delay-400", "delay-500", "delay-600"];
 
   return (
+    <UpgradeGate feature="analytics" featureLabel="Advanced Analytics">
     <div className="space-y-8 pb-20 lg:pb-0">
       {/* Page header */}
       <div className="animate-fade-in">
@@ -246,10 +248,10 @@ export default function AnalyticsPage() {
                 grok: { name: "Grok", color: "#1d9bf0", label: "Gr" },
                 deepseek: { name: "DeepSeek", color: "#0066ff", label: "D" },
                 perplexity: { name: "Perplexity", color: "#20b2aa", label: "P" },
-                copilot: { name: "Copilot", color: "#818cf8", label: "Co" },
-                cursor: { name: "Cursor", color: "#818cf8", label: "Cu" },
+                copilot: { name: "Copilot", color: "#14b8a6", label: "Co" },
+                cursor: { name: "Cursor", color: "#14b8a6", label: "Cu" },
               };
-              const meta = toolMeta[key] || { name: key, color: "#818cf8", label: key[0]?.toUpperCase() || "?" };
+              const meta = toolMeta[key] || { name: key, color: "#14b8a6", label: key[0]?.toUpperCase() || "?" };
               const delays = ["delay-100", "delay-200", "delay-300", "delay-400", "delay-500", "delay-600"];
               return (
                 <ToolCard
@@ -344,5 +346,6 @@ export default function AnalyticsPage() {
         )}
       </div>
     </div>
+    </UpgradeGate>
   );
 }
