@@ -10,6 +10,7 @@ import {
   Lightbulb,
   Trophy,
   Share2,
+  FileDown,
   Settings,
   LogOut,
   Menu,
@@ -27,6 +28,7 @@ const navItems = [
   { href: "/dashboard/insights", label: "Insights", icon: Lightbulb },
   { href: "/dashboard/achievements", label: "Achievements", icon: Trophy },
   { href: "/dashboard/share", label: "Share", icon: Share2 },
+  { href: "/dashboard/export", label: "Export", icon: FileDown },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 

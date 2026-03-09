@@ -1,5 +1,172 @@
 import type { UserStats } from "./achievements";
 
+export type ChallengeDifficulty = 1 | 2 | 3;
+
+export type ChallengeDimension =
+  | "specificity"
+  | "contextEngineering"
+  | "taskDecomposition"
+  | "iterationQuality"
+  | "tokenEfficiency"
+  | "outputSpecification"
+  | "overall";
+
+export interface DailyChallenge {
+  id: string;
+  title: string;
+  description: string;
+  dimension: ChallengeDimension;
+  targetScore: number;
+  reward: string;
+  difficulty: ChallengeDifficulty;
+}
+
+// ---------------------------------------------------------------------------
+// 15 unique daily challenges
+// ---------------------------------------------------------------------------
+
+const DAILY_CHALLENGES: DailyChallenge[] = [
+  {
+    id: "ch_specificity_sprint",
+    title: "Specificity Sprint",
+    description: "Score 70+ on specificity in your next 3 prompts.",
+    dimension: "specificity",
+    targetScore: 70,
+    reward: "+10 XP & Precision Badge",
+    difficulty: 2,
+  },
+  {
+    id: "ch_context_master",
+    title: "Context Master",
+    description: "Provide background context in every prompt today.",
+    dimension: "contextEngineering",
+    targetScore: 75,
+    reward: "+15 XP & Context Crown",
+    difficulty: 2,
+  },
+  {
+    id: "ch_token_optimizer",
+    title: "Token Optimizer",
+    description: "Keep all prompts under 100 words while scoring 60+.",
+    dimension: "tokenEfficiency",
+    targetScore: 60,
+    reward: "+10 XP & Efficiency Star",
+    difficulty: 2,
+  },
+  {
+    id: "ch_multi_tool_day",
+    title: "Multi-Tool Day",
+    description: "Use 3 different AI tools today.",
+    dimension: "overall",
+    targetScore: 50,
+    reward: "+12 XP & Polyglot Shard",
+    difficulty: 1,
+  },
+  {
+    id: "ch_perfect_prompt",
+    title: "Perfect Prompt",
+    description: "Score 85+ overall on a single prompt.",
+    dimension: "overall",
+    targetScore: 85,
+    reward: "+25 XP & Diamond Prompt Badge",
+    difficulty: 3,
+  },
+  {
+    id: "ch_decomposition_drill",
+    title: "Decomposition Drill",
+    description: "Break a complex task into 3+ sub-prompts, each scoring 60+.",
+    dimension: "taskDecomposition",
+    targetScore: 60,
+    reward: "+12 XP & Architect Badge",
+    difficulty: 2,
+  },
+  {
+    id: "ch_iteration_master",
+    title: "Iteration Master",
+    description: "Refine a single prompt 3 times and improve by 15+ points.",
+    dimension: "iterationQuality",
+    targetScore: 65,
+    reward: "+15 XP & Refiner Badge",
+    difficulty: 2,
+  },
+  {
+    id: "ch_output_architect",
+    title: "Output Architect",
+    description: "Specify exact output format in every prompt today — JSON, tables, or markdown.",
+    dimension: "outputSpecification",
+    targetScore: 70,
+    reward: "+10 XP & Format Star",
+    difficulty: 1,
+  },
+  {
+    id: "ch_consistency_king",
+    title: "Consistency King",
+    description: "Score above 65 on all 6 dimensions in a single prompt.",
+    dimension: "overall",
+    targetScore: 65,
+    reward: "+20 XP & Balance Badge",
+    difficulty: 3,
+  },
+  {
+    id: "ch_five_alive",
+    title: "Five Alive",
+    description: "Score 5 prompts today, each above 55.",
+    dimension: "overall",
+    targetScore: 55,
+    reward: "+10 XP & Volume Badge",
+    difficulty: 1,
+  },
+  {
+    id: "ch_context_chain",
+    title: "Context Chain",
+    description: "Reference previous outputs in 3 consecutive prompts.",
+    dimension: "contextEngineering",
+    targetScore: 68,
+    reward: "+12 XP & Chain Link Badge",
+    difficulty: 2,
+  },
+  {
+    id: "ch_role_play",
+    title: "Role Play Pro",
+    description: "Assign a specific role or persona in every prompt today.",
+    dimension: "specificity",
+    targetScore: 72,
+    reward: "+10 XP & Director Badge",
+    difficulty: 1,
+  },
+  {
+    id: "ch_constraint_crafter",
+    title: "Constraint Crafter",
+    description: "Include at least 3 constraints (word count, tone, audience) per prompt.",
+    dimension: "outputSpecification",
+    targetScore: 74,
+    reward: "+15 XP & Boundary Badge",
+    difficulty: 2,
+  },
+  {
+    id: "ch_speed_demon",
+    title: "Speed Demon",
+    description: "Score 3 prompts above 60 within 30 minutes.",
+    dimension: "tokenEfficiency",
+    targetScore: 60,
+    reward: "+12 XP & Lightning Badge",
+    difficulty: 2,
+  },
+  {
+    id: "ch_grandmaster",
+    title: "Grandmaster",
+    description: "Achieve an average AES of 80+ across all prompts today (min 3).",
+    dimension: "overall",
+    targetScore: 80,
+    reward: "+30 XP & Grandmaster Crown",
+    difficulty: 3,
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Legacy weekly challenge support (kept for backward compatibility)
+// ---------------------------------------------------------------------------
+
 export interface Challenge {
   id: string;
   name: string;
@@ -16,17 +183,11 @@ interface ChallengeDef {
   name: string;
   description: string;
   type: Challenge["type"];
-  /** Compute target and current from user stats */
   compute: (stats: UserStats) => { target: number; current: number };
   reward: string;
 }
 
-/**
- * Pool of possible weekly challenges. A subset is selected each week
- * based on the user's current level and stats to keep things achievable
- * but not trivial.
- */
-const CHALLENGE_POOL: ChallengeDef[] = [
+const WEEKLY_CHALLENGE_POOL: ChallengeDef[] = [
   {
     id: "weekly_score_above_60",
     name: "Quality Week",
@@ -34,7 +195,6 @@ const CHALLENGE_POOL: ChallengeDef[] = [
     type: "score",
     compute: (s) => ({
       target: 20,
-      // Approximate: current prompts scaled by the ratio above 60
       current: s.currentPes >= 60 ? Math.min(20, Math.round(s.totalPrompts * 0.3)) : 0,
     }),
     reward: "Quality Badge",
@@ -57,7 +217,6 @@ const CHALLENGE_POOL: ChallengeDef[] = [
     type: "volume",
     compute: (s) => ({
       target: 50,
-      // Approximate current week prompts as a fraction of total
       current: Math.min(50, Math.round(s.totalPrompts * 0.08)),
     }),
     reward: "+25 Bonus XP",
@@ -122,12 +281,13 @@ const CHALLENGE_POOL: ChallengeDef[] = [
   },
 ];
 
-/**
- * Get the end-of-week deadline (Sunday 23:59:59) for the current week.
- */
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
 function getWeekDeadline(): string {
   const now = new Date();
-  const dayOfWeek = now.getDay(); // 0=Sun
+  const dayOfWeek = now.getDay();
   const daysUntilSunday = dayOfWeek === 0 ? 0 : 7 - dayOfWeek;
   const sunday = new Date(now);
   sunday.setDate(sunday.getDate() + daysUntilSunday);
@@ -135,11 +295,6 @@ function getWeekDeadline(): string {
   return sunday.toISOString();
 }
 
-/**
- * Deterministically select 3 challenges for the current week.
- * Uses the ISO week number as a seed so every user gets the same
- * rotation, but the set changes each Monday.
- */
 function getWeekSeed(): number {
   const now = new Date();
   const start = new Date(now.getFullYear(), 0, 1);
@@ -147,6 +302,53 @@ function getWeekSeed(): number {
   const oneWeek = 7 * 24 * 60 * 60 * 1000;
   return Math.floor(diff / oneWeek);
 }
+
+// ---------------------------------------------------------------------------
+// Public API — Daily Challenges
+// ---------------------------------------------------------------------------
+
+/**
+ * Deterministic challenge for a given date. Uses a simple hash of the
+ * date string so the same day always returns the same challenge.
+ */
+export function getTodayChallenge(date: Date = new Date()): DailyChallenge {
+  const dateStr = date.toISOString().split("T")[0];
+  let hash = 0;
+  for (let i = 0; i < dateStr.length; i++) {
+    hash = (hash * 31 + dateStr.charCodeAt(i)) | 0;
+  }
+  const index = Math.abs(hash) % DAILY_CHALLENGES.length;
+  return DAILY_CHALLENGES[index];
+}
+
+/**
+ * Return 7 challenges for the current week (Mon-Sun). Each day gets a
+ * deterministic pick.
+ */
+export function getWeekChallenges(referenceDate: Date = new Date()): DailyChallenge[] {
+  const day = referenceDate.getDay();
+  const monday = new Date(referenceDate);
+  monday.setDate(monday.getDate() - ((day + 6) % 7));
+
+  const week: DailyChallenge[] = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(d.getDate() + i);
+    week.push(getTodayChallenge(d));
+  }
+  return week;
+}
+
+/**
+ * Look up a challenge by its id.
+ */
+export function getChallengeById(id: string): DailyChallenge | undefined {
+  return DAILY_CHALLENGES.find((c) => c.id === id);
+}
+
+// ---------------------------------------------------------------------------
+// Public API — Weekly Challenges (legacy)
+// ---------------------------------------------------------------------------
 
 /**
  * Generate this week's challenges tailored to user stats.
@@ -157,11 +359,10 @@ export function getWeeklyChallenges(userStats: UserStats): Challenge[] {
   const deadline = getWeekDeadline();
   const count = 3;
 
-  // Select challenges by rotating through the pool
   const selected: Challenge[] = [];
   for (let i = 0; i < count; i++) {
-    const idx = (seed + i) % CHALLENGE_POOL.length;
-    const def = CHALLENGE_POOL[idx];
+    const idx = (seed + i) % WEEKLY_CHALLENGE_POOL.length;
+    const def = WEEKLY_CHALLENGE_POOL[idx];
     const { target, current } = def.compute(userStats);
     selected.push({
       id: def.id,

@@ -1,0 +1,617 @@
+"use client";
+
+import { useState, useMemo, useCallback } from "react";
+import {
+  FileDown,
+  Calendar,
+  TrendingUp,
+  TrendingDown,
+  Minus,
+  Copy,
+  Check,
+  Share2,
+  Download,
+  Sparkles,
+  Zap,
+  Target,
+  BarChart3,
+  MessageSquare,
+  Coins,
+} from "lucide-react";
+import { useDashboardOverview, useAnalytics } from "@/hooks/use-dashboard-data";
+import {
+  dailyMetrics as mockDailyMetrics,
+  dimensionScores as mockDimensionScores,
+  toolComparison as mockToolComparison,
+  weeklyInsight as mockWeeklyInsight,
+} from "@/lib/mock-data";
+import type { DimensionScores } from "@/lib/mock-data";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+type DateRange = "7" | "30" | "90" | "custom";
+
+const dimensionMeta: {
+  key: keyof DimensionScores;
+  label: string;
+  gradient: string;
+  icon: typeof Target;
+}[] = [
+  { key: "specificity", label: "Specificity", gradient: "from-indigo-500 to-indigo-400", icon: Target },
+  { key: "contextEngineering", label: "Context Engineering", gradient: "from-violet-500 to-violet-400", icon: Sparkles },
+  { key: "taskDecomposition", label: "Task Decomposition", gradient: "from-emerald-500 to-emerald-400", icon: BarChart3 },
+  { key: "iterationQuality", label: "Iteration Quality", gradient: "from-amber-500 to-amber-400", icon: Zap },
+  { key: "tokenEfficiency", label: "Token Efficiency", gradient: "from-blue-500 to-blue-400", icon: Coins },
+  { key: "outputSpecification", label: "Output Specification", gradient: "from-pink-500 to-pink-400", icon: MessageSquare },
+];
+
+// ---------------------------------------------------------------------------
+// Helper: compute report data from hooks
+// ---------------------------------------------------------------------------
+
+function useReportData(days: number) {
+  const { data: overview, isDemo: overviewDemo } = useDashboardOverview();
+  const { data: analytics, isDemo: analyticsDemo } = useAnalytics();
+
+  return useMemo(() => {
+    const isDemo = overviewDemo || analyticsDemo;
+
+    // Slice metrics to the selected range
+    const allMetrics = analytics.dailyMetrics.length > 0 ? analytics.dailyMetrics : mockDailyMetrics;
+    const metrics = allMetrics.slice(-days);
+
+    // Overall AES
+    const avgAES =
+      metrics.length > 0
+        ? Math.round(metrics.reduce((s, m) => s + m.avgPes, 0) / metrics.length)
+        : 0;
+
+    // Trend: compare first half vs second half
+    const half = Math.floor(metrics.length / 2);
+    const firstHalf = metrics.slice(0, half);
+    const secondHalf = metrics.slice(half);
+    const firstAvg =
+      firstHalf.length > 0
+        ? firstHalf.reduce((s, m) => s + m.avgPes, 0) / firstHalf.length
+        : 0;
+    const secondAvg =
+      secondHalf.length > 0
+        ? secondHalf.reduce((s, m) => s + m.avgPes, 0) / secondHalf.length
+        : 0;
+    const trendDelta = Math.round(secondAvg - firstAvg);
+
+    // Dimension scores
+    const dims: DimensionScores =
+      overview.dimensionScores.specificity > 0
+        ? overview.dimensionScores
+        : mockDimensionScores;
+
+    // Tool usage
+    const toolData = analytics.toolComparison ?? mockToolComparison;
+    const toolUsage = Object.entries(toolData).map(([tool, stats]) => ({
+      tool: tool.charAt(0).toUpperCase() + tool.slice(1),
+      prompts: stats.totalPrompts,
+      avgScore: stats.avgPes,
+    }));
+
+    // Totals
+    const totalPrompts = metrics.reduce((s, m) => s + m.promptCount, 0);
+    const totalTokens = metrics.reduce((s, m) => s + m.tokenUsage, 0);
+
+    // Insights
+    const insight = overview.weeklyInsight ?? mockWeeklyInsight;
+    const topInsights = [
+      insight.summary,
+      ...(insight.topPatterns ?? []).slice(0, 2),
+    ].filter(Boolean);
+
+    // Growth opportunities
+    const opportunities = (insight.growthOpportunities ?? []).slice(0, 3);
+
+    return {
+      isDemo,
+      avgAES,
+      trendDelta,
+      dims,
+      toolUsage,
+      totalPrompts,
+      totalTokens,
+      topInsights,
+      opportunities,
+      metrics,
+    };
+  }, [overview, analytics, days, overviewDemo, analyticsDemo]);
+}
+
+// ---------------------------------------------------------------------------
+// Score color helper
+// ---------------------------------------------------------------------------
+
+function scoreColor(score: number): string {
+  if (score >= 75) return "text-emerald-400";
+  if (score >= 55) return "text-amber-400";
+  return "text-red-400";
+}
+
+function scoreBg(score: number): string {
+  if (score >= 75) return "bg-emerald-500/10 border-emerald-500/20";
+  if (score >= 55) return "bg-amber-500/10 border-amber-500/20";
+  return "bg-red-500/10 border-red-500/20";
+}
+
+// ---------------------------------------------------------------------------
+// CSV generation
+// ---------------------------------------------------------------------------
+
+function generateCSV(
+  reportData: ReturnType<typeof useReportData>,
+  dims: DimensionScores,
+  days: number
+) {
+  const header =
+    "date,prompts,avg_score,tokens,specificity,context_engineering,task_decomposition,iteration_quality,token_efficiency,output_specification";
+  const rows = reportData.metrics.map((m) => {
+    return `${m.date},${m.promptCount},${m.avgPes},${m.tokenUsage},${dims.specificity},${dims.contextEngineering},${dims.taskDecomposition},${dims.iterationQuality},${dims.tokenEfficiency},${dims.outputSpecification}`;
+  });
+  return [header, ...rows].join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Clipboard text
+// ---------------------------------------------------------------------------
+
+function generateClipboardText(
+  reportData: ReturnType<typeof useReportData>,
+  days: number
+) {
+  const {
+    avgAES,
+    trendDelta,
+    dims,
+    toolUsage,
+    totalPrompts,
+    totalTokens,
+    topInsights,
+  } = reportData;
+  const trendStr = trendDelta > 0 ? `+${trendDelta}` : `${trendDelta}`;
+
+  const lines = [
+    `AI Effectiveness Report - Last ${days} Days`,
+    `Generated by Measurably`,
+    ``,
+    `Overall AES: ${avgAES}/100 (${trendStr} trend)`,
+    `Total Prompts: ${totalPrompts.toLocaleString()}`,
+    `Total Tokens: ${totalTokens.toLocaleString()}`,
+    ``,
+    `--- Dimension Scores ---`,
+    `Specificity: ${dims.specificity}`,
+    `Context Engineering: ${dims.contextEngineering}`,
+    `Task Decomposition: ${dims.taskDecomposition}`,
+    `Iteration Quality: ${dims.iterationQuality}`,
+    `Token Efficiency: ${dims.tokenEfficiency}`,
+    `Output Specification: ${dims.outputSpecification}`,
+    ``,
+    `--- Tool Usage ---`,
+    ...toolUsage.map((t) => `${t.tool}: ${t.prompts} prompts, avg ${t.avgScore}`),
+    ``,
+    `--- Key Insights ---`,
+    ...topInsights.map((ins, i) => `${i + 1}. ${ins}`),
+  ];
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Component
+// ---------------------------------------------------------------------------
+
+export default function ExportPage() {
+  const [range, setRange] = useState<DateRange>("30");
+  const [copied, setCopied] = useState(false);
+  const [shareStub, setShareStub] = useState(false);
+
+  const days = range === "custom" ? 30 : parseInt(range, 10);
+  const reportData = useReportData(days);
+  const {
+    isDemo,
+    avgAES,
+    trendDelta,
+    dims,
+    toolUsage,
+    totalPrompts,
+    totalTokens,
+    topInsights,
+    opportunities,
+  } = reportData;
+
+  const handleCopy = useCallback(async () => {
+    const text = generateClipboardText(reportData, days);
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }, [reportData, days]);
+
+  const handleCSV = useCallback(() => {
+    const csv = generateCSV(reportData, dims, days);
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `measurably-report-${days}d.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [reportData, dims, days]);
+
+  const handlePDF = useCallback(() => {
+    // PDF generation stub - would integrate with a PDF library
+    alert("PDF export coming soon! Use CSV or Copy to Clipboard for now.");
+  }, []);
+
+  const handleShare = useCallback(() => {
+    setShareStub(true);
+    setTimeout(() => setShareStub(false), 2500);
+  }, []);
+
+  const TrendIcon =
+    trendDelta > 0 ? TrendingUp : trendDelta < 0 ? TrendingDown : Minus;
+  const trendColor =
+    trendDelta > 0
+      ? "text-emerald-400"
+      : trendDelta < 0
+      ? "text-red-400"
+      : "text-[var(--muted-foreground)]";
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-8 animate-fade-in">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">
+            <span className="text-gradient">AI Effectiveness Report</span>
+          </h1>
+          <p className="mt-1 text-sm text-[var(--muted-foreground)]">
+            Generate a performance-review-ready summary of your AI usage
+          </p>
+        </div>
+        {isDemo && (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <Sparkles className="h-3 w-3" />
+            Demo Data
+          </span>
+        )}
+      </div>
+
+      {/* Date Range Picker */}
+      <div className="glass-card rounded-xl p-4 flex flex-wrap items-center gap-3">
+        <Calendar className="h-4 w-4 text-[var(--primary)]" />
+        <span className="text-sm font-medium text-[var(--foreground)]">
+          Time Range
+        </span>
+        <div className="flex gap-2">
+          {(
+            [
+              { value: "7", label: "7 Days" },
+              { value: "30", label: "30 Days" },
+              { value: "90", label: "90 Days" },
+            ] as { value: DateRange; label: string }[]
+          ).map((opt) => (
+            <button
+              key={opt.value}
+              onClick={() => setRange(opt.value)}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${
+                range === opt.value
+                  ? "bg-[var(--primary)] text-white shadow-md shadow-indigo-500/20"
+                  : "bg-[var(--secondary)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]/80"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Report Preview Card */}
+      <div className="gradient-border-card p-px">
+        <div className="bg-[var(--card)] rounded-[calc(1rem-1px)] p-6 sm:p-8 space-y-8">
+          {/* Report Header */}
+          <div className="flex items-center justify-between border-b border-[var(--border)] pb-6">
+            <div>
+              <p className="text-xs uppercase tracking-widest text-[var(--muted-foreground)] mb-1">
+                Measurably Report
+              </p>
+              <p className="text-lg font-semibold text-[var(--foreground)]">
+                AI Effectiveness Summary &mdash; Last {days} Days
+              </p>
+            </div>
+            <div className="text-right text-xs text-[var(--muted-foreground)]">
+              <p>Generated {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
+            </div>
+          </div>
+
+          {/* Overall AES Score - Hero Card */}
+          <div className="flex flex-col sm:flex-row items-center gap-6 sm:gap-10">
+            {/* Big score ring */}
+            <div className="relative flex-shrink-0">
+              <svg width="140" height="140" viewBox="0 0 140 140" className="transform -rotate-90">
+                <circle
+                  cx="70"
+                  cy="70"
+                  r="60"
+                  fill="none"
+                  stroke="rgba(255,255,255,0.04)"
+                  strokeWidth="10"
+                />
+                <circle
+                  cx="70"
+                  cy="70"
+                  r="60"
+                  fill="none"
+                  stroke="url(#aes-grad)"
+                  strokeWidth="10"
+                  strokeLinecap="round"
+                  strokeDasharray={`${(avgAES / 100) * 377} 377`}
+                  className="animate-score-fill"
+                />
+                <defs>
+                  <linearGradient id="aes-grad" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#6366f1" />
+                    <stop offset="100%" stopColor="#10b981" />
+                  </linearGradient>
+                </defs>
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="text-4xl font-bold text-[var(--foreground)] animate-score-count">
+                  {avgAES}
+                </span>
+                <span className="text-[10px] uppercase tracking-widest text-[var(--muted-foreground)]">
+                  AES
+                </span>
+              </div>
+            </div>
+
+            {/* Summary stats */}
+            <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 gap-4">
+              <div className="glass-card rounded-lg p-4 text-center">
+                <p className="text-2xl font-bold text-[var(--foreground)]">
+                  {totalPrompts.toLocaleString()}
+                </p>
+                <p className="text-[10px] uppercase tracking-widest text-[var(--muted-foreground)] mt-1">
+                  Total Prompts
+                </p>
+              </div>
+              <div className="glass-card rounded-lg p-4 text-center">
+                <p className="text-2xl font-bold text-[var(--foreground)]">
+                  {totalTokens >= 1000
+                    ? `${(totalTokens / 1000).toFixed(1)}k`
+                    : totalTokens.toLocaleString()}
+                </p>
+                <p className="text-[10px] uppercase tracking-widest text-[var(--muted-foreground)] mt-1">
+                  Tokens Used
+                </p>
+              </div>
+              <div className="glass-card rounded-lg p-4 text-center col-span-2 sm:col-span-1">
+                <div className={`flex items-center justify-center gap-1.5 text-2xl font-bold ${trendColor}`}>
+                  <TrendIcon className="h-5 w-5" />
+                  {trendDelta > 0 ? "+" : ""}
+                  {trendDelta}
+                </div>
+                <p className="text-[10px] uppercase tracking-widest text-[var(--muted-foreground)] mt-1">
+                  Score Trend
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Dimension Scores Grid */}
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
+              <Target className="h-4 w-4 text-[var(--primary)]" />
+              Dimension Breakdown
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {dimensionMeta.map((dim) => {
+                const score = dims[dim.key];
+                const Icon = dim.icon;
+                return (
+                  <div
+                    key={dim.key}
+                    className={`rounded-lg border p-4 transition-all duration-200 hover:scale-[1.02] ${scoreBg(score)}`}
+                  >
+                    <div className="flex items-center gap-2 mb-2">
+                      <Icon className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+                      <span className="text-xs text-[var(--muted-foreground)]">
+                        {dim.label}
+                      </span>
+                    </div>
+                    <div className="flex items-end gap-1.5">
+                      <span className={`text-2xl font-bold ${scoreColor(score)}`}>
+                        {score}
+                      </span>
+                      <span className="text-xs text-[var(--muted-foreground)] mb-0.5">
+                        /100
+                      </span>
+                    </div>
+                    {/* Mini bar */}
+                    <div className="mt-2 h-1 rounded-full bg-white/5 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full bg-gradient-to-r ${dim.gradient}`}
+                        style={{ width: `${score}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Tool Usage Breakdown */}
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
+              <Zap className="h-4 w-4 text-[var(--primary)]" />
+              Tool Usage
+            </h3>
+            <div className="space-y-3">
+              {toolUsage.map((tool) => {
+                const pct =
+                  totalPrompts > 0
+                    ? Math.round((tool.prompts / totalPrompts) * 100)
+                    : 0;
+                return (
+                  <div
+                    key={tool.tool}
+                    className="glass-card rounded-lg p-4 flex items-center gap-4"
+                  >
+                    <div
+                      className={`tool-badge-${tool.tool.toLowerCase()} px-2.5 py-1 rounded-md text-xs font-semibold`}
+                    >
+                      {tool.tool}
+                    </div>
+                    <div className="flex-1">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-sm text-[var(--foreground)]">
+                          {tool.prompts} prompts
+                        </span>
+                        <span className="text-xs text-[var(--muted-foreground)]">
+                          {pct}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-white/5 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[var(--primary)] to-[var(--primary-light)] transition-all duration-700"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <span className={`text-lg font-bold ${scoreColor(tool.avgScore)}`}>
+                        {tool.avgScore}
+                      </span>
+                      <p className="text-[10px] text-[var(--muted-foreground)]">
+                        avg
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Top Insights */}
+          <div>
+            <h3 className="text-sm font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[var(--primary)]" />
+              Key Insights
+            </h3>
+            <div className="space-y-2">
+              {topInsights.map((insight, i) => (
+                <div
+                  key={i}
+                  className="glass-card rounded-lg px-4 py-3 flex items-start gap-3"
+                >
+                  <span className="flex-shrink-0 w-5 h-5 rounded-full bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center text-[10px] font-bold mt-0.5">
+                    {i + 1}
+                  </span>
+                  <p className="text-sm text-[var(--foreground)] leading-relaxed">
+                    {insight}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Growth Opportunities */}
+          {opportunities.length > 0 && (
+            <div>
+              <h3 className="text-sm font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
+                <TrendingUp className="h-4 w-4 text-emerald-400" />
+                Growth Opportunities
+              </h3>
+              <div className="grid sm:grid-cols-3 gap-3">
+                {opportunities.map((opp, i) => (
+                  <div
+                    key={i}
+                    className="glass-card rounded-lg p-4 border-l-2 border-[var(--primary)]"
+                  >
+                    <p className="text-xs font-semibold text-[var(--primary)] mb-1">
+                      {opp.area}
+                    </p>
+                    <p className="text-xs text-[var(--muted-foreground)] leading-relaxed">
+                      {opp.tip}
+                    </p>
+                    <div className="mt-2 flex items-center gap-1.5">
+                      <div className="h-1 flex-1 rounded-full bg-white/5 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[var(--primary)]"
+                          style={{ width: `${opp.percentile}%` }}
+                        />
+                      </div>
+                      <span className="text-[10px] text-[var(--muted-foreground)]">
+                        {opp.percentile}th %ile
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Footer */}
+          <div className="pt-4 border-t border-[var(--border)] flex items-center justify-between">
+            <p className="text-[10px] text-[var(--muted-foreground)]">
+              Measurably &mdash; AI Effectiveness Tracking &mdash;{" "}
+              {new Date().getFullYear()}
+            </p>
+            <p className="text-[10px] text-[var(--muted-foreground)]">
+              measurably.app
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Export Actions */}
+      <div className="glass-card rounded-xl p-6">
+        <h3 className="text-sm font-semibold text-[var(--foreground)] mb-4">
+          Export Options
+        </h3>
+        <div className="flex flex-wrap gap-3">
+          <button
+            onClick={handlePDF}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)] transition-all duration-200 shadow-md shadow-indigo-500/20 hover:shadow-lg hover:shadow-indigo-500/30"
+          >
+            <Download className="h-4 w-4" />
+            Download PDF
+          </button>
+          <button
+            onClick={handleCSV}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--secondary)]/80 transition-all duration-200 border border-[var(--border)]"
+          >
+            <FileDown className="h-4 w-4" />
+            Download CSV
+          </button>
+          <button
+            onClick={handleCopy}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--secondary)]/80 transition-all duration-200 border border-[var(--border)]"
+          >
+            {copied ? (
+              <Check className="h-4 w-4 text-emerald-400" />
+            ) : (
+              <Copy className="h-4 w-4" />
+            )}
+            {copied ? "Copied!" : "Copy to Clipboard"}
+          </button>
+          <button
+            onClick={handleShare}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-gradient-to-r from-[var(--primary)] to-violet-500 text-white hover:opacity-90 transition-all duration-200 shadow-md shadow-purple-500/20"
+          >
+            <Share2 className="h-4 w-4" />
+            {shareStub ? "Link Copied!" : "Share Report"}
+          </button>
+        </div>
+        <p className="mt-3 text-xs text-[var(--muted-foreground)]">
+          PDF and shareable link features are coming soon. CSV and clipboard export are available now.
+        </p>
+      </div>
+    </div>
+  );
+}
