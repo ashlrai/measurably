@@ -4,7 +4,6 @@ import {
   TrendingUp,
   BarChart3,
   ArrowRight,
-  Chrome,
   Lock,
   ChevronRight,
   Activity,
@@ -17,7 +16,6 @@ import {
   ArrowUpRight,
   Terminal,
   Target,
-  Brain,
 } from "lucide-react";
 import Link from "next/link";
 import { PricingSection } from "@/components/pricing-section";
@@ -25,6 +23,7 @@ import { MobileNavToggle } from "@/components/mobile-nav";
 import { LivePromptScorer } from "@/components/live-prompt-scorer";
 import { HeroScoreDisplay } from "@/components/hero-score-display";
 import { toolIconMap } from "@/components/tool-icons";
+import { WorkflowAnimation } from "@/components/workflow-animation";
 
 /* ────────────────────────────────────────────
    DATA
@@ -37,30 +36,6 @@ const dimensions = [
   { name: "Iteration", short: "ITER", score: 59, color: "#22d3ee" },
   { name: "Efficiency", short: "TOKN", score: 88, color: "#10b981" },
   { name: "Output Spec", short: "OUTP", score: 75, color: "#f59e0b" },
-];
-
-const steps = [
-  {
-    num: "01",
-    icon: Chrome,
-    title: "Install the extension",
-    desc: "One click in the Chrome Web Store. Works silently alongside ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, Copilot, and more.",
-    color: "#0d9488",
-  },
-  {
-    num: "02",
-    icon: Activity,
-    title: "Prompt as usual",
-    desc: "Every prompt is scored on-device across 6 research-backed dimensions. Nothing is sent to the cloud — ever.",
-    color: "#06b6d4",
-  },
-  {
-    num: "03",
-    icon: TrendingUp,
-    title: "Get measurably better",
-    desc: "Watch your AES climb over weeks. Get personalized coaching tips, weekly digests, and proof of your improvement.",
-    color: "#10b981",
-  },
 ];
 
 const features = [
@@ -263,7 +238,7 @@ export default function LandingPage() {
                 className="animate-reveal-up animate-shimmer-once inline-block bg-clip-text text-transparent"
                 style={{
                   animationDelay: "150ms",
-                  backgroundImage: "linear-gradient(90deg, #0d9488, #06b6d4, #99f6e4, #06b6d4, #0d9488)",
+                  backgroundImage: "linear-gradient(90deg, #0d9488, #06b6d4, #0f766e, #06b6d4, #0d9488)",
                   backgroundSize: "400% 100%",
                 }}
               >
@@ -356,6 +331,25 @@ export default function LandingPage() {
               );
             })}
           </div>
+        </div>
+      </section>
+
+      {/* ═══════════════════════════════════════════
+          DEMO VIDEO
+         ═══════════════════════════════════════════ */}
+      <section className="py-16 px-4">
+        <div className="max-w-4xl mx-auto">
+          <video
+            autoPlay
+            muted
+            loop
+            playsInline
+            poster="/og-image.png"
+            className="w-full rounded-2xl shadow-2xl border border-[var(--border)]"
+          >
+            <source src="/video/measurably-demo.webm" type="video/webm" />
+            <source src="/video/measurably-demo.mp4" type="video/mp4" />
+          </video>
         </div>
       </section>
 
@@ -473,60 +467,9 @@ export default function LandingPage() {
       </section>
 
       {/* ═══════════════════════════════════════════
-          HOW IT WORKS
+          HOW IT WORKS — Scroll-driven animation
          ═══════════════════════════════════════════ */}
-      <section id="how-it-works" className="py-24 md:py-32">
-        <div className="max-w-6xl mx-auto px-5">
-          <div className="text-center max-w-2xl mx-auto mb-20 animate-reveal-up">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] readout uppercase tracking-[0.2em] text-[var(--primary)] mb-4" style={{ background: "rgba(13,148,136,0.06)", border: "1px solid rgba(13,148,136,0.1)" }}>
-              <Brain className="w-3 h-3" />
-              How It Works
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">
-              Three steps to measurable AI fluency
-            </h2>
-          </div>
-
-          <div className="relative max-w-4xl mx-auto">
-            {/* Connector line (desktop) */}
-            <div className="hidden md:block absolute top-[56px] left-[16%] right-[16%] h-px" style={{ background: "linear-gradient(90deg, transparent, #0d9488, #06b6d4, #10b981, transparent)", opacity: 0.3 }} />
-
-            <div className="grid md:grid-cols-3 gap-12">
-              {steps.map((s, i) => (
-                <div key={s.num} className="text-center animate-reveal-up" style={{ animationDelay: `${i * 150}ms` }}>
-                  {/* Step circle */}
-                  <div className="relative w-[112px] h-[112px] mx-auto mb-7">
-                    {/* Outer pulse ring */}
-                    <div className="absolute inset-0 rounded-full animate-beacon" style={{ background: `${s.color}06`, animationDelay: `${i * 600}ms` }} />
-                    {/* Middle ring */}
-                    <div className="absolute inset-2 rounded-full" style={{ border: `1px solid ${s.color}18` }} />
-                    {/* Inner circle */}
-                    <div
-                      className="absolute inset-4 rounded-full flex items-center justify-center"
-                      style={{
-                        background: "var(--card)",
-                        border: "1px solid var(--border)",
-                        boxShadow: `0 0 32px ${s.color}12, 0 4px 16px rgba(0,0,0,0.1)`,
-                      }}
-                    >
-                      <s.icon className="w-6 h-6" style={{ color: s.color }} />
-                    </div>
-                    {/* Step number badge */}
-                    <div
-                      className="absolute -top-1 -right-1 w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold text-white readout"
-                      style={{ background: `linear-gradient(135deg, ${s.color}, ${s.color}cc)`, boxShadow: `0 2px 12px ${s.color}50` }}
-                    >
-                      {s.num}
-                    </div>
-                  </div>
-                  <h3 className="text-lg font-semibold mb-2.5">{s.title}</h3>
-                  <p className="text-sm text-[var(--muted-foreground)] leading-relaxed max-w-xs mx-auto">{s.desc}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
+      <WorkflowAnimation />
 
       {/* ═══════════════════════════════════════════
           FEATURES — Premium glass cards
