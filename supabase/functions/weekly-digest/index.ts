@@ -736,16 +736,16 @@ serve(async (req) => {
           .upsert(
             {
               user_id: userId,
-              week_start: weekKey,
+              week: weekKey,
               avg_pes: Math.round(thisWeekAvgPes),
               pes_delta: pesDelta ?? 0,
-              top_dimension: mostImproved?.label || "Specificity",
+              top_improving_dimension: mostImproved?.label || "Specificity",
               prompt_count: totalPrompts,
               insight_text: insightText,
               metadata: digestMetadata,
               computed_at: new Date().toISOString(),
             },
-            { onConflict: "user_id,week_start" }
+            { onConflict: "user_id,week" }
           );
 
         if (upsertError) throw upsertError;
