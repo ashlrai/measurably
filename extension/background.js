@@ -15,6 +15,9 @@ const TAG = "[Measurably][BG]";
 const SESSION_GAP_MS = 30 * 60 * 1000; // 30 minutes gap = new session
 const SYNC_INTERVAL_MS = 5 * 60 * 1000; // sync every 5 minutes
 
+// API base URL for sync (Vercel deployment)
+const API_BASE_URL = "https://measurably.dev";
+
 // Hardcoded Supabase config — used as defaults and for auth
 const SUPABASE_URL = "https://tspsdaswrxhcdgwykblc.supabase.co";
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRzcHNkYXN3cnhoY2Rnd3lrYmxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMwMDM2OTEsImV4cCI6MjA4ODU3OTY5MX0.QD1AnNQfkyteqRH_0BnfJUuTIqz-SCw6-X7VybkSxqs";
@@ -23,6 +26,7 @@ const SUPABASE_URL_KEY = "supabase_url";
 const SUPABASE_ANON_KEY_KEY = "supabase_anon_key";
 const AUTH_TOKEN_KEY = "auth_token";
 const AUTH_EMAIL_KEY = "auth_email";
+const API_BASE_URL_KEY = "api_base_url";
 
 // ---------------------------------------------------------------------------
 // Storage Helpers
@@ -195,6 +199,42 @@ async function updateDailyMetrics(interaction) {
 // Supabase Sync
 // ---------------------------------------------------------------------------
 
+async function ensureBackendSession(tool, authToken, apiBaseUrl) {
+  // Check if we have a backend session for this tool, create one if not
+  const { backendSessions = {} } = await getFromStorage(["backendSessions"]);
+  const sessionKey = `${tool}-${getDateKey(Date.now())}`;
+
+  if (backendSessions[sessionKey]) {
+    return backendSessions[sessionKey];
+  }
+
+  // Create session in Supabase via API
+  try {
+    const response = await fetch(`${apiBaseUrl}/api/sessions`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify({ tool }),
+    });
+
+    if (response.ok) {
+      const data = await response.json();
+      backendSessions[sessionKey] = data.sessionId;
+      await setToStorage({ backendSessions });
+      console.log(TAG, "Created backend session:", data.sessionId);
+      return data.sessionId;
+    } else {
+      console.error(TAG, "Failed to create session:", response.status);
+      return null;
+    }
+  } catch (err) {
+    console.error(TAG, "Error creating session:", err);
+    return null;
+  }
+}
+
 async function syncToBackend() {
   try {
     const { auth_token, interactions = [] } = await getFromStorage([
@@ -213,43 +253,67 @@ async function syncToBackend() {
       return;
     }
 
-    // Get Supabase config — fall back to hardcoded defaults
-    const stored = await getFromStorage([SUPABASE_URL_KEY, SUPABASE_ANON_KEY_KEY]);
-    const supabase_url = stored.supabase_url || SUPABASE_URL;
-    const supabase_anon_key = stored.supabase_anon_key || SUPABASE_ANON_KEY;
+    // Get API base URL — fall back to hardcoded default
+    const stored = await getFromStorage([API_BASE_URL_KEY]);
+    const apiBaseUrl = stored[API_BASE_URL_KEY] || API_BASE_URL;
 
-    console.log(TAG, `Syncing ${unsynced.length} interactions...`);
+    console.log(TAG, `Syncing ${unsynced.length} interactions via /api/sync...`);
 
-    const payload = unsynced.map((i) => ({
-      tool: i.tool,
-      score: i.score,
-      dimensions: i.dimensions,
-      prompt_length: i.promptLength,
-      estimated_tokens: i.estimatedTokens,
-      scored_at: new Date(i.timestamp).toISOString(),
-    }));
+    let syncedCount = 0;
+    const syncedIds = new Set();
 
-    const response = await fetch(`${supabase_url}/rest/v1/prompt_scores`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: supabase_anon_key,
-        Authorization: `Bearer ${auth_token}`,
-        Prefer: "return=minimal",
-      },
-      body: JSON.stringify(payload),
-    });
+    for (const interaction of unsynced) {
+      try {
+        // Ensure we have a backend session for this tool
+        const sessionId = await ensureBackendSession(
+          interaction.tool,
+          auth_token,
+          apiBaseUrl
+        );
 
-    if (response.ok) {
-      // Mark as synced
-      const syncedIds = new Set(unsynced.map((i) => i.id));
+        if (!sessionId) {
+          console.warn(TAG, "No session ID, skipping interaction:", interaction.id);
+          continue;
+        }
+
+        const response = await fetch(`${apiBaseUrl}/api/sync`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${auth_token}`,
+          },
+          body: JSON.stringify({
+            sessionId,
+            tool: interaction.tool,
+            promptScore: interaction.score,
+            tokenCount: interaction.estimatedTokens || 0,
+            dimensionsJson: interaction.dimensions,
+          }),
+        });
+
+        if (response.ok) {
+          syncedIds.add(interaction.id);
+          syncedCount++;
+        } else if (response.status === 401) {
+          console.warn(TAG, "Auth token expired. Clearing auth.");
+          await chrome.storage.local.remove([AUTH_TOKEN_KEY, AUTH_EMAIL_KEY]);
+          return;
+        } else {
+          const errText = await response.text();
+          console.error(TAG, `Sync failed for ${interaction.id}:`, response.status, errText);
+        }
+      } catch (err) {
+        console.error(TAG, `Error syncing interaction ${interaction.id}:`, err);
+      }
+    }
+
+    // Mark synced interactions
+    if (syncedIds.size > 0) {
       const updated = interactions.map((i) =>
         syncedIds.has(i.id) ? { ...i, synced: true } : i
       );
       await setToStorage({ interactions: updated });
-      console.log(TAG, `Synced ${unsynced.length} interactions successfully.`);
-    } else {
-      console.error(TAG, "Sync failed:", response.status, await response.text());
+      console.log(TAG, `Synced ${syncedCount}/${unsynced.length} interactions successfully.`);
     }
   } catch (err) {
     console.error(TAG, "Error syncing to backend:", err);
@@ -355,6 +419,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           [SUPABASE_URL_KEY]: message.url,
           [SUPABASE_ANON_KEY_KEY]: message.anonKey,
         });
+        if (message.apiBaseUrl) {
+          await setToStorage({ [API_BASE_URL_KEY]: message.apiBaseUrl });
+        }
         sendResponse({ success: true });
       })();
       return true;
@@ -394,15 +461,19 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 console.log(TAG, "Service worker started.");
 
-// Set default Supabase config on startup so auth and sync always work
+// Set default config on startup so auth and sync always work
 (async () => {
-  const stored = await getFromStorage([SUPABASE_URL_KEY, SUPABASE_ANON_KEY_KEY]);
+  const stored = await getFromStorage([SUPABASE_URL_KEY, SUPABASE_ANON_KEY_KEY, API_BASE_URL_KEY]);
   if (!stored.supabase_url || !stored.supabase_anon_key) {
     await setToStorage({
       [SUPABASE_URL_KEY]: SUPABASE_URL,
       [SUPABASE_ANON_KEY_KEY]: SUPABASE_ANON_KEY,
     });
     console.log(TAG, "Default Supabase config applied.");
+  }
+  if (!stored[API_BASE_URL_KEY]) {
+    await setToStorage({ [API_BASE_URL_KEY]: API_BASE_URL });
+    console.log(TAG, "Default API base URL applied.");
   }
 })();
 

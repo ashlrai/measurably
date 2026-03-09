@@ -12,11 +12,12 @@ import {
   Share2,
   Settings,
   LogOut,
-  Bell,
   Menu,
   X,
 } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
+import NotificationsDropdown from "@/components/notifications";
+import { mockNotifications } from "@/lib/mock-data";
 import { useAuth } from "@/components/auth-provider";
 
 const navItems = [
@@ -226,13 +227,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
             </div>
 
-            {/* Notification bell with count badge */}
-            <button className="relative p-2 rounded-lg hover:bg-[var(--secondary)] transition-colors group">
-              <Bell className="h-[18px] w-[18px] text-[var(--muted-foreground)] transition-transform duration-200 group-hover:scale-110" />
-              <span className="absolute -top-0.5 -right-0.5 notification-badge bg-[var(--primary)] text-white shadow-lg shadow-[var(--primary)]/30">
-                3
-              </span>
-            </button>
+            {/* Notification dropdown */}
+            <NotificationsDropdown notifications={mockNotifications} />
 
             {/* Avatar */}
             <div className="flex items-center gap-2">

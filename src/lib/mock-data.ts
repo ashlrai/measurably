@@ -270,6 +270,119 @@ function mockWeeklyDeadline(): string {
   return sunday.toISOString();
 }
 
+// Notification types and mock data
+export type NotificationType =
+  | "achievement_unlocked"
+  | "score_milestone"
+  | "streak_update"
+  | "weekly_digest"
+  | "coaching_tip"
+  | "goal_completed";
+
+export type MockNotification = {
+  id: string;
+  type: NotificationType;
+  title: string;
+  message: string;
+  timestamp: string;
+  read: boolean;
+};
+
+function hoursAgo(h: number): string {
+  const d = new Date();
+  d.setHours(d.getHours() - h);
+  return d.toISOString();
+}
+
+function daysAgo(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  return d.toISOString();
+}
+
+export const mockNotifications: MockNotification[] = [
+  {
+    id: "notif-1",
+    type: "achievement_unlocked",
+    title: "Achievement Unlocked: 7-Day Streak",
+    message: "You've scored prompts for 7 consecutive days. Keep it going to earn the 14-day badge!",
+    timestamp: hoursAgo(1),
+    read: false,
+  },
+  {
+    id: "notif-2",
+    type: "score_milestone",
+    title: "New Personal Best: AES 82",
+    message: "Your prompt about API refactoring scored 82 — your highest yet. Strong specificity and context engineering.",
+    timestamp: hoursAgo(3),
+    read: false,
+  },
+  {
+    id: "notif-3",
+    type: "coaching_tip",
+    title: "Tip: Boost Your Output Specification",
+    message: "Your Output Specification score averages 48. Try specifying format (JSON, table, bullet points) to improve by ~20%.",
+    timestamp: hoursAgo(5),
+    read: false,
+  },
+  {
+    id: "notif-4",
+    type: "goal_completed",
+    title: "Goal Complete: Score 3 Prompts Today",
+    message: "You hit your daily goal with 4 scored prompts. +5 Bonus XP earned.",
+    timestamp: hoursAgo(8),
+    read: true,
+  },
+  {
+    id: "notif-5",
+    type: "streak_update",
+    title: "Streak at Risk Tomorrow",
+    message: "You haven't scored a prompt yet today. Log at least one to keep your 7-day streak alive.",
+    timestamp: hoursAgo(14),
+    read: true,
+  },
+  {
+    id: "notif-6",
+    type: "weekly_digest",
+    title: "Your Week in Review",
+    message: "17 prompts scored, avg AES 64 (+7 vs last week). Specificity improved 12%. Check Insights for the full breakdown.",
+    timestamp: daysAgo(1),
+    read: true,
+  },
+  {
+    id: "notif-7",
+    type: "achievement_unlocked",
+    title: "Achievement Unlocked: Polyglot",
+    message: "You've now scored prompts from 3 different AI tools. Try 3 more to earn the full Polyglot badge.",
+    timestamp: daysAgo(2),
+    read: true,
+  },
+  {
+    id: "notif-8",
+    type: "score_milestone",
+    title: "You Crossed the 50-Prompt Mark",
+    message: "Lifetime total: 64 scored prompts. You're 36 away from the Centenarian badge.",
+    timestamp: daysAgo(3),
+    read: true,
+  },
+  {
+    id: "notif-9",
+    type: "coaching_tip",
+    title: "Tip: Include Examples in Prompts",
+    message: "Users who include 1-2 concrete examples score 23% higher on Iteration Quality. Give it a try.",
+    timestamp: daysAgo(4),
+    read: true,
+  },
+  {
+    id: "notif-10",
+    type: "goal_completed",
+    title: "Goal Complete: Improve Weakest Dimension",
+    message: "Your Iteration Quality rose 5 points this week. Growth Badge earned!",
+    timestamp: daysAgo(5),
+    read: true,
+  },
+];
+
 export const mockGoals: Goal[] = [
   // Daily — completed
   {
