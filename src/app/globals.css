@@ -478,6 +478,43 @@ html {
 .animate-marquee { animation: marquee 40s linear infinite; }
 .animate-bar-grow { animation: bar-grow 1.2s cubic-bezier(0.16, 1, 0.3, 1) both; transform-origin: left; }
 
+/* Hero redesign animations */
+@keyframes shimmer-once {
+  0% { background-position: -200% center; }
+  60% { background-position: 200% center; }
+  100% { background-position: 200% center; }
+}
+
+@keyframes scale-in-smooth {
+  from { opacity: 0; transform: scale(0.96) translateY(12px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes glow-breathe {
+  0%, 100% { opacity: 0.4; transform: scale(1); }
+  50% { opacity: 0.7; transform: scale(1.02); }
+}
+
+@keyframes drift-up {
+  0% { transform: translateY(0) translateX(0); opacity: 0; }
+  10% { opacity: 0.4; }
+  90% { opacity: 0.4; }
+  100% { transform: translateY(-120px) translateX(20px); opacity: 0; }
+}
+
+.animate-shimmer-once {
+  background-size: 400% 100%;
+  animation: shimmer-once 2.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-scale-in-smooth {
+  animation: scale-in-smooth 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-glow-breathe {
+  animation: glow-breathe 4s ease-in-out infinite;
+}
+
 /* Stagger delays */
 .delay-100 { animation-delay: 100ms; }
 .delay-200 { animation-delay: 200ms; }

@@ -23,6 +23,7 @@ import Link from "next/link";
 import { PricingSection } from "@/components/pricing-section";
 import { MobileNavToggle } from "@/components/mobile-nav";
 import { LivePromptScorer } from "@/components/live-prompt-scorer";
+import { HeroScoreDisplay } from "@/components/hero-score-display";
 
 /* ────────────────────────────────────────────
    DATA
@@ -147,210 +148,6 @@ const jsonLd = {
 };
 
 /* ────────────────────────────────────────────
-   HERO VISUAL — Animated Dashboard Mockup
-   ──────────────────────────────────────────── */
-
-function HeroDashboardVisual() {
-  const trendPoints = [42, 48, 45, 55, 58, 62, 68, 65, 72, 74];
-  const maxY = 100;
-  const w = 280;
-  const h = 100;
-  const pathD = trendPoints
-    .map((v, i) => {
-      const x = (i / (trendPoints.length - 1)) * w;
-      const y = h - (v / maxY) * h;
-      return `${i === 0 ? "M" : "L"}${x},${y}`;
-    })
-    .join(" ");
-  const areaD = `${pathD} L${w},${h} L0,${h} Z`;
-
-  return (
-    <div className="relative w-full max-w-lg mx-auto lg:mx-0 animate-fade-in" style={{ animationDelay: "200ms" }}>
-      {/* Multi-layer glow backdrop */}
-      <div
-        className="absolute -inset-12 rounded-3xl"
-        style={{
-          background: "radial-gradient(ellipse at 50% 30%, rgba(13,148,136,0.2) 0%, rgba(6,182,212,0.08) 40%, transparent 70%)",
-          filter: "blur(60px)",
-        }}
-      />
-      <div
-        className="absolute -inset-20 rounded-3xl"
-        style={{
-          background: "radial-gradient(ellipse at 30% 60%, rgba(16,185,129,0.06) 0%, transparent 50%)",
-          filter: "blur(80px)",
-        }}
-      />
-
-      {/* Main card */}
-      <div
-        className="relative rounded-2xl overflow-hidden"
-        style={{
-          background: "linear-gradient(145deg, rgba(13,148,136,0.06) 0%, var(--card) 30%, var(--card) 70%, rgba(6,182,212,0.04) 100%)",
-          boxShadow: "0 40px 100px rgba(0,0,0,0.35), 0 0 0 1px rgba(13,148,136,0.12), inset 0 1px 0 rgba(255,255,255,0.06)",
-          backdropFilter: "blur(20px)",
-        }}
-      >
-        {/* Animated top border gradient */}
-        <div className="absolute top-0 left-0 right-0 h-px" style={{ background: "linear-gradient(90deg, transparent, #0d9488, #06b6d4, #10b981, transparent)" }} />
-
-        {/* Top bar */}
-        <div className="flex items-center gap-2 px-5 py-3 border-b border-[var(--border)]">
-          <div className="flex gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#f87171]/60" />
-            <span className="w-2.5 h-2.5 rounded-full bg-[#fbbf24]/60" />
-            <span className="w-2.5 h-2.5 rounded-full bg-[#34d399]/60" />
-          </div>
-          <span className="text-[10px] readout text-[var(--muted-foreground)] ml-2">measurably.dev/dashboard</span>
-          <div className="ml-auto flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#10b981] animate-pulse" />
-            <span className="text-[9px] readout text-[#10b981]">LIVE</span>
-          </div>
-        </div>
-
-        <div className="p-6">
-          {/* Score + Label row */}
-          <div className="flex items-center gap-6 mb-6">
-            {/* Score ring */}
-            <div className="relative flex-shrink-0">
-              <svg width="110" height="110" viewBox="0 0 110 110">
-                {/* Background ring */}
-                <circle cx="55" cy="55" r="44" fill="none" stroke="var(--border)" strokeWidth="3" opacity={0.3} />
-                {/* Tick marks */}
-                {Array.from({ length: 24 }).map((_, i) => {
-                  const angle = (i / 24) * 360 - 90;
-                  const rad = (angle * Math.PI) / 180;
-                  const inner = 38;
-                  const outer = i % 6 === 0 ? 36 : 37;
-                  return (
-                    <line
-                      key={i}
-                      x1={55 + Math.cos(rad) * outer}
-                      y1={55 + Math.sin(rad) * outer}
-                      x2={55 + Math.cos(rad) * inner}
-                      y2={55 + Math.sin(rad) * inner}
-                      stroke="var(--muted-foreground)"
-                      strokeWidth={i % 6 === 0 ? "1.5" : "0.5"}
-                      opacity={0.3}
-                    />
-                  );
-                })}
-                {/* Score arc */}
-                <circle
-                  cx="55" cy="55" r="44"
-                  fill="none"
-                  stroke="url(#heroRingGrad)"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  strokeDasharray={2 * Math.PI * 44}
-                  strokeDashoffset={2 * Math.PI * 44 * (1 - 0.74)}
-                  transform="rotate(-90 55 55)"
-                  className="animate-score-fill"
-                />
-                {/* End-cap glow */}
-                <circle
-                  cx={55 + 44 * Math.cos((0.74 * 360 - 90) * Math.PI / 180)}
-                  cy={55 + 44 * Math.sin((0.74 * 360 - 90) * Math.PI / 180)}
-                  r="6" fill="#06b6d4" opacity={0.2}
-                  className="animate-pulse"
-                />
-                <text x="55" y="50" textAnchor="middle" fill="var(--foreground)" fontSize="28" fontWeight="800" fontFamily="var(--font-mono), monospace">74</text>
-                <text x="55" y="66" textAnchor="middle" fill="var(--muted-foreground)" fontSize="9" letterSpacing="0.15em" fontFamily="var(--font-mono), monospace">AES</text>
-                <defs>
-                  <linearGradient id="heroRingGrad" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#0d9488" />
-                    <stop offset="50%" stopColor="#06b6d4" />
-                    <stop offset="100%" stopColor="#10b981" />
-                  </linearGradient>
-                </defs>
-              </svg>
-            </div>
-
-            {/* Right side info */}
-            <div className="flex-1 min-w-0">
-              <div className="text-[10px] readout uppercase tracking-[0.2em] text-[var(--muted-foreground)] mb-1.5">
-                This Week
-              </div>
-              <div className="flex items-baseline gap-2 mb-3">
-                <span className="text-xl font-bold text-[var(--foreground)]">+8 pts</span>
-                <span className="text-[10px] readout text-[#10b981] flex items-center gap-0.5">
-                  <TrendingUp className="w-2.5 h-2.5" /> improving
-                </span>
-              </div>
-              {/* Trend sparkline */}
-              <svg width={w / 2} height={h / 3} viewBox={`0 0 ${w} ${h}`} className="opacity-70">
-                <defs>
-                  <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#0d9488" stopOpacity="0.4" />
-                    <stop offset="100%" stopColor="#0d9488" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                <path d={areaD} fill="url(#sparkGrad)" />
-                <path d={pathD} fill="none" stroke="#0d9488" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="animate-trace-line" />
-              </svg>
-            </div>
-          </div>
-
-          {/* Dimension bars */}
-          <div className="space-y-2.5">
-            {dimensions.map((d, i) => (
-              <div key={d.short} className="flex items-center gap-3 animate-fade-in" style={{ animationDelay: `${400 + i * 80}ms` }}>
-                <span className="text-[9px] readout text-[var(--muted-foreground)] w-10 text-right tracking-wider">{d.short}</span>
-                <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--border)", opacity: 0.4 }}>
-                  <div
-                    className="h-full rounded-full animate-bar-grow"
-                    style={{
-                      width: `${d.score}%`,
-                      background: `linear-gradient(90deg, ${d.color}, ${d.color}cc)`,
-                      boxShadow: `0 0 8px ${d.color}40`,
-                      animationDelay: `${500 + i * 80}ms`,
-                    }}
-                  />
-                </div>
-                <span className="text-[10px] readout font-bold" style={{ color: d.color, minWidth: 24, textAlign: "right" }}>{d.score}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Floating badges */}
-      <div
-        className="absolute -top-4 -right-4 px-3 py-1.5 rounded-xl text-[10px] readout flex items-center gap-2 animate-float"
-        style={{
-          animationDelay: "1s",
-          background: "var(--card)",
-          border: "1px solid var(--border)",
-          boxShadow: "0 12px 32px rgba(0,0,0,0.25), 0 0 0 1px rgba(16,185,129,0.1)",
-          backdropFilter: "blur(12px)",
-        }}
-      >
-        <span className="w-1.5 h-1.5 rounded-full bg-[#10b981] animate-pulse" />
-        <span className="text-[var(--muted-foreground)]">Scoring live</span>
-      </div>
-      <div
-        className="absolute -bottom-3 -left-5 px-3 py-1.5 rounded-xl text-[10px] readout flex items-center gap-2 animate-float"
-        style={{
-          animationDelay: "2.5s",
-          animationDuration: "5s",
-          background: "var(--card)",
-          border: "1px solid var(--border)",
-          boxShadow: "0 12px 32px rgba(0,0,0,0.25), 0 0 0 1px rgba(245,158,11,0.1)",
-          backdropFilter: "blur(12px)",
-        }}
-      >
-        <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b]" />
-        <span className="text-[var(--muted-foreground)]">+12 pts this month</span>
-      </div>
-
-      {/* Ambient decoration — data particles */}
-      <div className="absolute top-1/4 -right-10 w-px h-20 opacity-20" style={{ background: "linear-gradient(180deg, transparent, #0d9488, transparent)" }} />
-      <div className="absolute bottom-1/3 -left-8 w-px h-16 opacity-[0.15]" style={{ background: "linear-gradient(180deg, transparent, #06b6d4, transparent)" }} />
-    </div>
-  );
-}
-
-/* ────────────────────────────────────────────
    TOOL LOGOS — AI Platform Icons
    ──────────────────────────────────────────── */
 
@@ -443,72 +240,78 @@ export default function LandingPage() {
         <div className="noise-overlay" />
 
         <div className="relative z-10 max-w-6xl mx-auto px-5">
-          <div className="grid lg:grid-cols-2 gap-14 lg:gap-20 items-center">
-            {/* Left: Copy */}
-            <div className="animate-fade-in">
-              {/* Top badge */}
-              <div
-                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] tracking-wide text-[var(--muted-foreground)] mb-8"
+          <div className="flex flex-col items-center text-center">
+            {/* Badge */}
+            <div
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] tracking-wide text-[var(--muted-foreground)] mb-8 animate-reveal-up"
+              style={{
+                background: "color-mix(in srgb, var(--card) 60%, transparent)",
+                border: "1px solid color-mix(in srgb, var(--border) 60%, transparent)",
+                backdropFilter: "blur(8px)",
+              }}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#0d9488]" />
+              Free Chrome extension — scores prompts on-device
+            </div>
+
+            {/* Headline */}
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-extrabold tracking-tight leading-[1.05] mb-6">
+              <span className="animate-reveal-up inline-block" style={{ animationDelay: "100ms" }}>Get </span>
+              <span
+                className="animate-reveal-up animate-shimmer-once inline-block bg-clip-text text-transparent"
                 style={{
-                  background: "color-mix(in srgb, var(--card) 60%, transparent)",
-                  border: "1px solid color-mix(in srgb, var(--border) 60%, transparent)",
+                  animationDelay: "150ms",
+                  backgroundImage: "linear-gradient(135deg, #0d9488, #06b6d4, #10b981, #0d9488)",
+                  backgroundSize: "400% 100%",
+                }}
+              >
+                measurably
+              </span>
+              <br />
+              <span className="animate-reveal-up inline-block" style={{ animationDelay: "200ms" }}>better at AI.</span>
+            </h1>
+
+            {/* Subhead */}
+            <p className="text-lg sm:text-xl text-[var(--muted-foreground)] leading-relaxed max-w-xl mb-10 animate-reveal-up" style={{ animationDelay: "350ms" }}>
+              Track your AI Effectiveness Score across 6 dimensions. Every prompt scored on-device. Zero data leaves your machine.
+            </p>
+
+            {/* CTAs */}
+            <div className="flex flex-wrap items-center justify-center gap-4 mb-14">
+              <Link
+                href="/auth/signup"
+                className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl text-white font-semibold text-sm transition-all hover:shadow-xl hover:shadow-[#0d9488]/25 hover:-translate-y-0.5 animate-pulse-glow animate-reveal-up"
+                style={{ background: "linear-gradient(135deg, #0d9488, #06b6d4)", animationDelay: "500ms" }}
+              >
+                Start Tracking — Free <ArrowRight className="w-4 h-4" />
+              </Link>
+              <a
+                href="#try-it"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-all text-sm font-medium hover:-translate-y-0.5 animate-reveal-up"
+                style={{
+                  animationDelay: "600ms",
+                  border: "1px solid var(--border)",
+                  background: "color-mix(in srgb, var(--card) 40%, transparent)",
                   backdropFilter: "blur(8px)",
                 }}
               >
-                <Sparkles className="w-3.5 h-3.5 text-[#0d9488]" />
-                Free Chrome extension — scores prompts on-device
-              </div>
-
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.05] mb-6">
-                Stop guessing.
-                <br />
-                <span
-                  className="bg-clip-text text-transparent"
-                  style={{ backgroundImage: "linear-gradient(135deg, #0d9488, #06b6d4, #10b981)" }}
-                >
-                  Start measuring.
-                </span>
-              </h1>
-
-              <p className="text-lg sm:text-xl text-[var(--muted-foreground)] leading-relaxed max-w-xl mb-10">
-                Measurably scores every AI prompt across 6 dimensions — privately, on your device. Track your AI Effectiveness Score, get coached, and prove improvement with data.
-              </p>
-
-              <div className="flex flex-wrap items-center gap-4 mb-12">
-                <Link
-                  href="/auth/signup"
-                  className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl text-white font-semibold text-sm transition-all hover:shadow-xl hover:shadow-[#0d9488]/25 hover:-translate-y-0.5 animate-pulse-glow"
-                  style={{ background: "linear-gradient(135deg, #0d9488, #06b6d4)" }}
-                >
-                  Start Tracking — Free <ArrowRight className="w-4 h-4" />
-                </Link>
-                <a
-                  href="#try-it"
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-all text-sm font-medium hover:-translate-y-0.5"
-                  style={{
-                    border: "1px solid var(--border)",
-                    background: "color-mix(in srgb, var(--card) 40%, transparent)",
-                    backdropFilter: "blur(8px)",
-                  }}
-                >
-                  Try it right now <ChevronRight className="w-4 h-4" />
-                </a>
-              </div>
-
-              {/* Stats strip — terminal style */}
-              <div className="flex flex-wrap gap-8 sm:gap-10">
-                {stats.map((s, i) => (
-                  <div key={s.label} className="animate-fade-in" style={{ animationDelay: `${400 + i * 120}ms` }}>
-                    <div className="readout text-2xl font-extrabold" style={{ color: s.color }}>{s.value}</div>
-                    <div className="text-[10px] readout uppercase tracking-[0.2em] text-[var(--muted-foreground)] mt-1">{s.label}</div>
-                  </div>
-                ))}
-              </div>
+                Try it right now <ChevronRight className="w-4 h-4" />
+              </a>
             </div>
 
-            {/* Right: Dashboard visual */}
-            <div className="hidden lg:block">
-              <HeroDashboardVisual />
+            {/* Hero Visual Card */}
+            <div className="w-full mb-14">
+              <HeroScoreDisplay />
+            </div>
+
+            {/* Stats strip — centered */}
+            <div className="flex flex-wrap justify-center gap-8 sm:gap-12">
+              {stats.map((s, i) => (
+                <div key={s.label} className="animate-reveal-up" style={{ animationDelay: `${700 + i * 100}ms` }}>
+                  <div className="readout text-2xl font-extrabold" style={{ color: s.color }}>{s.value}</div>
+                  <div className="text-[10px] readout uppercase tracking-[0.2em] text-[var(--muted-foreground)] mt-1">{s.label}</div>
+                </div>
+              ))}
             </div>
           </div>
         </div>
