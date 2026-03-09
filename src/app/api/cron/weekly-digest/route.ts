@@ -1,0 +1,40 @@
+import { NextRequest, NextResponse } from "next/server";
+
+/**
+ * GET /api/cron/weekly-digest
+ *
+ * Called by Vercel Cron every Monday at 8:00 AM UTC.
+ * Invokes the Supabase weekly-digest edge function.
+ */
+export async function GET(request: NextRequest) {
+  const authHeader = request.headers.get("authorization");
+  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+
+  const response = await fetch(
+    `${supabaseUrl}/functions/v1/weekly-digest`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${serviceRoleKey}`,
+        "Content-Type": "application/json",
+      },
+    }
+  );
+
+  if (!response.ok) {
+    const body = await response.text();
+    console.error("weekly-digest edge function failed:", response.status, body);
+    return NextResponse.json(
+      { error: "Edge function failed", status: response.status },
+      { status: 502 }
+    );
+  }
+
+  const result = await response.json();
+  return NextResponse.json({ success: true, result });
+}

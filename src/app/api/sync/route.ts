@@ -55,8 +55,27 @@ export async function POST(request: NextRequest) {
     }
 
     // ---------- Validate body ----------
-    const body = await request.json();
-    const { sessionId, tool, promptScore, tokenCount, dimensionsJson } = body;
+    let body: Record<string, unknown>;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON body" },
+        { status: 400 }
+      );
+    }
+    const sessionId = body.sessionId as string | undefined;
+    const tool = body.tool as string | undefined;
+    const promptScore = body.promptScore as number | undefined;
+    const tokenCount = body.tokenCount as number | undefined;
+    const dimensionsJson = body.dimensionsJson as {
+      specificity: number;
+      contextEngineering: number;
+      taskDecomposition: number;
+      iterationQuality: number;
+      tokenEfficiency: number;
+      outputSpecification: number;
+    } | undefined;
 
     if (!sessionId || typeof promptScore !== "number" || !dimensionsJson) {
       return NextResponse.json(

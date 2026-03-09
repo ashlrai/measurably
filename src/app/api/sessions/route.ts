@@ -45,8 +45,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
-    const tool = body.tool ?? "other";
+    let body: Record<string, unknown>;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON body" },
+        { status: 400 }
+      );
+    }
+    const tool = (body.tool as string) ?? "other";
 
     // Create a new session
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

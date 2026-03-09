@@ -220,6 +220,130 @@ export async function getToolBreakdown(
   return { toolStats: result, dimensionTrends, tokenData, pesTrend };
 }
 
+/** Get community aggregate data for Compare page */
+export async function getCommunityAggregates(
+  client: Client,
+  userId: string,
+  days: number = 30
+) {
+  const since = daysAgoISO(days);
+
+  // Get all users' daily_metrics for the period
+  const { data, error } = await client
+    .from("daily_metrics")
+    .select("user_id, avg_pes, total_prompts, dimension_averages, tool_breakdown")
+    .gte("date", since);
+
+  if (error) throw error;
+
+  const rows = (data ?? []) as {
+    user_id: string;
+    avg_pes: number;
+    total_prompts: number;
+    dimension_averages: Record<string, number> | null;
+    tool_breakdown: Record<string, { count: number; avg_pes: number }> | null;
+  }[];
+
+  // Aggregate per-user averages
+  const userScores: Record<string, { totalPes: number; count: number }> = {};
+  for (const row of rows) {
+    if (!userScores[row.user_id]) userScores[row.user_id] = { totalPes: 0, count: 0 };
+    userScores[row.user_id].totalPes += row.avg_pes;
+    userScores[row.user_id].count += 1;
+  }
+
+  const userAvgs = Object.entries(userScores).map(([uid, s]) => ({
+    userId: uid,
+    avgAES: Math.round(s.totalPes / s.count),
+  }));
+
+  const totalUsers = userAvgs.length;
+
+  // Not enough users for meaningful comparison
+  if (totalUsers < 10) {
+    return null;
+  }
+
+  // Sort ascending for percentile calculation
+  const sorted = userAvgs.map((u) => u.avgAES).sort((a, b) => a - b);
+  const communityAvgAES = Math.round(sorted.reduce((s, v) => s + v, 0) / totalUsers);
+  const top10Idx = Math.floor(totalUsers * 0.9);
+  const top1Idx = Math.floor(totalUsers * 0.99);
+  const top10AES = sorted[top10Idx] ?? sorted[sorted.length - 1];
+  const top1AES = sorted[top1Idx] ?? sorted[sorted.length - 1];
+
+  // User's percentile
+  const currentUser = userAvgs.find((u) => u.userId === userId);
+  const userAES = currentUser?.avgAES ?? 0;
+  const belowCount = sorted.filter((s) => s < userAES).length;
+  const userPercentile = totalUsers > 0 ? Math.round((belowCount / totalUsers) * 100) : 50;
+
+  // Dimension community averages
+  const dimSums: Record<string, number> = {};
+  const dimCounts: Record<string, number> = {};
+  for (const row of rows) {
+    const dims = row.dimension_averages;
+    if (!dims) continue;
+    for (const [k, v] of Object.entries(dims)) {
+      dimSums[k] = (dimSums[k] ?? 0) + v;
+      dimCounts[k] = (dimCounts[k] ?? 0) + 1;
+    }
+  }
+  const dimensionAverages: Record<string, number> = {};
+  for (const [k, sum] of Object.entries(dimSums)) {
+    dimensionAverages[k] = Math.round(sum / (dimCounts[k] ?? 1));
+  }
+
+  // Dimension top 10% (per-user dimension averages, take p90)
+  const dimPerUser: Record<string, Record<string, { total: number; count: number }>> = {};
+  for (const row of rows) {
+    const dims = row.dimension_averages;
+    if (!dims) continue;
+    for (const [k, v] of Object.entries(dims)) {
+      if (!dimPerUser[k]) dimPerUser[k] = {};
+      if (!dimPerUser[k][row.user_id]) dimPerUser[k][row.user_id] = { total: 0, count: 0 };
+      dimPerUser[k][row.user_id].total += v;
+      dimPerUser[k][row.user_id].count += 1;
+    }
+  }
+  const dimensionTop10: Record<string, number> = {};
+  for (const [dim, users] of Object.entries(dimPerUser)) {
+    const avgs = Object.values(users)
+      .map((u) => Math.round(u.total / u.count))
+      .sort((a, b) => a - b);
+    const idx = Math.floor(avgs.length * 0.9);
+    dimensionTop10[dim] = avgs[idx] ?? avgs[avgs.length - 1];
+  }
+
+  // Tool community averages
+  const toolSums: Record<string, { totalPes: number; totalPrompts: number }> = {};
+  for (const row of rows) {
+    const tb = row.tool_breakdown;
+    if (!tb) continue;
+    for (const [tool, stats] of Object.entries(tb)) {
+      if (!toolSums[tool]) toolSums[tool] = { totalPes: 0, totalPrompts: 0 };
+      toolSums[tool].totalPes += stats.avg_pes * stats.count;
+      toolSums[tool].totalPrompts += stats.count;
+    }
+  }
+  const toolAverages: Record<string, number> = {};
+  for (const [tool, stats] of Object.entries(toolSums)) {
+    toolAverages[tool] = stats.totalPrompts > 0 ? Math.round(stats.totalPes / stats.totalPrompts) : 0;
+  }
+
+  return {
+    totalUsers,
+    communityAvgAES,
+    top10AES,
+    top1AES,
+    userAES,
+    userPercentile,
+    dimensionAverages,
+    dimensionTop10,
+    toolAverages,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // WRITE queries
 // ---------------------------------------------------------------------------

@@ -1,0 +1,36 @@
+import type { SubscriptionTier } from "./config";
+
+/**
+ * Feature gates by tier.
+ *
+ * Usage:
+ *   const tier = user.subscription_tier ?? "free";
+ *   if (!hasAccess(tier, "analytics")) { show upgrade prompt }
+ */
+
+type Feature =
+  | "analytics"
+  | "export"
+  | "coaching"
+  | "weekly_digest"
+  | "unlimited_history"
+  | "team_dashboard"
+  | "compare";
+
+const featureAccess: Record<Feature, SubscriptionTier[]> = {
+  analytics: ["pro", "team", "enterprise"],
+  export: ["pro", "team", "enterprise"],
+  coaching: ["pro", "team", "enterprise"],
+  weekly_digest: ["pro", "team", "enterprise"],
+  unlimited_history: ["pro", "team", "enterprise"],
+  compare: ["free", "pro", "team", "enterprise"],
+  team_dashboard: ["team", "enterprise"],
+};
+
+export function hasAccess(tier: SubscriptionTier, feature: Feature): boolean {
+  return featureAccess[feature]?.includes(tier) ?? false;
+}
+
+export function isFreeTier(tier: SubscriptionTier): boolean {
+  return tier === "free";
+}
