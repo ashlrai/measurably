@@ -788,7 +788,7 @@ export default function LandingPage() {
               <Link href="/terms" className="hover:text-[var(--foreground)] transition-colors">Terms</Link>
               <Link href="/methodology" className="hover:text-[var(--foreground)] transition-colors">Methodology</Link>
               <Link href="/blog" className="hover:text-[var(--foreground)] transition-colors">Blog</Link>
-              <a href="https://github.com/Ashlar-inc/prompt-trackr" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--foreground)] transition-colors">GitHub</a>
+              <a href="https://github.com/ashlrai/prompt-trackr" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--foreground)] transition-colors">GitHub</a>
             </div>
             <div className="text-xs text-[var(--muted-foreground)]">
               &copy; 2026 Measurably by AshlrAI

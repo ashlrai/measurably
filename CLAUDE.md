@@ -62,5 +62,5 @@ Region: us-east-2
 Tables: users, sessions, interactions, daily_metrics, improvement_trends, email_logs, notification_preferences
 
 ## GitHub
-Repo: https://github.com/Ashlar-inc/prompt-trackr
-Org: Ashlar-inc (AshlrAI)
+Repo: https://github.com/ashlrai/prompt-trackr
+Org: ashlrai (AshlrAI)

@@ -166,7 +166,7 @@ That's it. This data powers your dashboard trends, weekly digests, and coaching 
 
 ## Verification
 
-The extension is open-source. You can inspect every line of the content scripts, background service worker, and scoring engine at [github.com/Ashlar-inc/prompt-trackr](https://github.com/Ashlar-inc/prompt-trackr).
+The extension is open-source. You can inspect every line of the content scripts, background service worker, and scoring engine at [github.com/ashlrai/prompt-trackr](https://github.com/ashlrai/prompt-trackr).
     `,
   },
   {
