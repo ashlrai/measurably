@@ -6,6 +6,7 @@
   "use strict";
 
   const TAG = "[Measurably][Popup]";
+  const DEBUG = false;
 
   // ---------------------------------------------------------------------------
   // Element Refs
@@ -297,7 +298,7 @@
   // ---------------------------------------------------------------------------
 
   async function init() {
-    console.log(TAG, "Popup opened.");
+    if (DEBUG) console.log(TAG, "Popup opened.");
     await Promise.all([
       loadTodayStats(),
       loadSession(),
@@ -308,7 +309,7 @@
     // Reveal content with smooth transition once data is loaded
     el.mainContent.classList.remove("loading");
     el.mainContent.classList.add("loaded");
-    console.log(TAG, "Data loaded.");
+    if (DEBUG) console.log(TAG, "Data loaded.");
   }
 
   init();

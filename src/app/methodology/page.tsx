@@ -149,7 +149,7 @@ export default function MethodologyPage() {
       <div className="absolute inset-0 hero-atmos opacity-30" />
 
       {/* Nav */}
-      <nav className="sticky top-0 z-50 border-b border-white/[0.04]" style={{ background: "rgba(11,15,26,0.8)", backdropFilter: "blur(16px)" }}>
+      <nav className="sticky top-0 z-50 border-b border-[var(--border)]" style={{ background: "color-mix(in srgb, var(--background) 80%, transparent)", backdropFilter: "blur(16px)" }}>
         <div className="max-w-4xl mx-auto flex items-center justify-between px-6 h-14">
           <Link href="/" className="flex items-center gap-2 text-sm font-semibold text-[var(--foreground)]">
             <svg width="24" height="24" viewBox="0 0 32 32" fill="none">

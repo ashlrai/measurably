@@ -12,6 +12,7 @@
   "use strict";
 
   const TAG = "[Measurably][Claude]";
+  const DEBUG = false;
 
   // ---------------------------------------------------------------------------
   // DOM Selector Adapter — centralised so selectors are easy to update
@@ -336,7 +337,7 @@
   function handlePromptSubmission(text) {
     if (!text || text.length < 2) return;
 
-    console.log(TAG, `Prompt captured (${text.length} chars). Scoring locally...`);
+    if (DEBUG) console.log(TAG, `Prompt captured (${text.length} chars). Scoring locally...`);
 
     try {
       if (!self.PromptScorer) {
@@ -345,7 +346,7 @@
       }
 
       const scoreResult = self.PromptScorer.scorePrompt(text);
-      console.log(TAG, "Score:", scoreResult.overall, scoreResult);
+      if (DEBUG) console.log(TAG, "Score:", scoreResult.overall, scoreResult);
 
       showBadge(scoreResult);
 
@@ -396,7 +397,7 @@
           setTimeout(onSubmit, 0);
         });
         form.dataset.measurablyBound = "true";
-        console.log(TAG, "Attached form submit listener.");
+        if (DEBUG) console.log(TAG, "Attached form submit listener.");
       }
 
       // Watch for Enter key on the input
@@ -412,7 +413,7 @@
           }
         });
         input.dataset.measurablyBound = "true";
-        console.log(TAG, "Attached keydown listener to input.");
+        if (DEBUG) console.log(TAG, "Attached keydown listener to input.");
       }
 
       // Watch the send button for clicks
@@ -422,7 +423,7 @@
           setTimeout(onSubmit, 0);
         });
         sendBtn.dataset.measurablyBound = "true";
-        console.log(TAG, "Attached click listener to send button.");
+        if (DEBUG) console.log(TAG, "Attached click listener to send button.");
       }
     } catch (err) {
       console.error(TAG, "Error attaching listeners:", err);
@@ -443,7 +444,7 @@
       subtree: true,
     });
 
-    console.log(TAG, "MutationObserver started.");
+    if (DEBUG) console.log(TAG, "MutationObserver started.");
   }
 
   // ---------------------------------------------------------------------------
@@ -451,10 +452,10 @@
   // ---------------------------------------------------------------------------
 
   function init() {
-    console.log(TAG, "Initializing...");
+    if (DEBUG) console.log(TAG, "Initializing...");
     attachListeners();
     startObserver();
-    console.log(TAG, "Ready.");
+    if (DEBUG) console.log(TAG, "Ready.");
   }
 
   if (document.readyState === "loading") {

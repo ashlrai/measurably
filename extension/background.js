@@ -7,6 +7,7 @@
  */
 
 const TAG = "[Measurably][BG]";
+const DEBUG = false;
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -69,7 +70,7 @@ async function storeInteraction(payload) {
     const trimmed = interactions.slice(-1000);
     await setToStorage({ interactions: trimmed });
 
-    console.log(TAG, "Stored interaction:", interaction.id, "Score:", interaction.score);
+    if (DEBUG) console.log(TAG, "Stored interaction:", interaction.id, "Score:", interaction.score);
     return interaction;
   } catch (err) {
     console.error(TAG, "Error storing interaction:", err);
@@ -126,7 +127,7 @@ async function updateSession(interaction) {
     const trimmed = sessions.slice(-50);
     await setToStorage({ sessions: trimmed, currentSessionId: session.id });
 
-    console.log(TAG, "Session updated:", session.id, "Prompts:", session.promptCount);
+    if (DEBUG) console.log(TAG, "Session updated:", session.id, "Prompts:", session.promptCount);
     return session;
   } catch (err) {
     console.error(TAG, "Error updating session:", err);
@@ -189,7 +190,7 @@ async function updateDailyMetrics(interaction) {
     }
 
     await setToStorage({ dailyMetrics });
-    console.log(TAG, "Daily metrics updated for", dateKey);
+    if (DEBUG) console.log(TAG, "Daily metrics updated for", dateKey);
   } catch (err) {
     console.error(TAG, "Error updating daily metrics:", err);
   }
@@ -223,7 +224,7 @@ async function ensureBackendSession(tool, authToken, apiBaseUrl) {
       const data = await response.json();
       backendSessions[sessionKey] = data.sessionId;
       await setToStorage({ backendSessions });
-      console.log(TAG, "Created backend session:", data.sessionId);
+      if (DEBUG) console.log(TAG, "Created backend session:", data.sessionId);
       return data.sessionId;
     } else {
       console.error(TAG, "Failed to create session:", response.status);
@@ -243,13 +244,13 @@ async function syncToBackend() {
     ]);
 
     if (!auth_token) {
-      console.log(TAG, "Not authenticated, skipping sync.");
+      if (DEBUG) console.log(TAG, "Not authenticated, skipping sync.");
       return;
     }
 
     const unsynced = interactions.filter((i) => !i.synced);
     if (unsynced.length === 0) {
-      console.log(TAG, "No unsynced interactions.");
+      if (DEBUG) console.log(TAG, "No unsynced interactions.");
       return;
     }
 
@@ -257,7 +258,7 @@ async function syncToBackend() {
     const stored = await getFromStorage([API_BASE_URL_KEY]);
     const apiBaseUrl = stored[API_BASE_URL_KEY] || API_BASE_URL;
 
-    console.log(TAG, `Syncing ${unsynced.length} interactions via /api/sync...`);
+    if (DEBUG) console.log(TAG, `Syncing ${unsynced.length} interactions via /api/sync...`);
 
     let syncedCount = 0;
     const syncedIds = new Set();
@@ -313,7 +314,7 @@ async function syncToBackend() {
         syncedIds.has(i.id) ? { ...i, synced: true } : i
       );
       await setToStorage({ interactions: updated });
-      console.log(TAG, `Synced ${syncedCount}/${unsynced.length} interactions successfully.`);
+      if (DEBUG) console.log(TAG, `Synced ${syncedCount}/${unsynced.length} interactions successfully.`);
     }
   } catch (err) {
     console.error(TAG, "Error syncing to backend:", err);
@@ -439,7 +440,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     default:
-      console.log(TAG, "Unknown message type:", message.type);
+      if (DEBUG) console.log(TAG, "Unknown message type:", message.type);
   }
 });
 
@@ -459,7 +460,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 // Init
 // ---------------------------------------------------------------------------
 
-console.log(TAG, "Service worker started.");
+if (DEBUG) console.log(TAG, "Service worker started.");
 
 // Set default config on startup so auth and sync always work
 (async () => {
@@ -469,11 +470,11 @@ console.log(TAG, "Service worker started.");
       [SUPABASE_URL_KEY]: SUPABASE_URL,
       [SUPABASE_ANON_KEY_KEY]: SUPABASE_ANON_KEY,
     });
-    console.log(TAG, "Default Supabase config applied.");
+    if (DEBUG) console.log(TAG, "Default Supabase config applied.");
   }
   if (!stored[API_BASE_URL_KEY]) {
     await setToStorage({ [API_BASE_URL_KEY]: API_BASE_URL });
-    console.log(TAG, "Default API base URL applied.");
+    if (DEBUG) console.log(TAG, "Default API base URL applied.");
   }
 })();
 

@@ -252,8 +252,8 @@ export default function LandingPage() {
         }}
       />
       {/* ═══ NAV ═══ */}
-      <nav className="fixed top-0 inset-x-0 z-50 border-b border-white/[0.04]"
-           style={{ background: "rgba(11,15,26,0.8)", backdropFilter: "blur(16px)" }}>
+      <nav className="fixed top-0 inset-x-0 z-50 border-b border-[var(--border)]"
+           style={{ background: "color-mix(in srgb, var(--background) 80%, transparent)", backdropFilter: "blur(16px)" }}>
         <div className="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-6 h-16">
           <Link href="/" className="flex items-center gap-2.5">
             <svg width="28" height="28" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">

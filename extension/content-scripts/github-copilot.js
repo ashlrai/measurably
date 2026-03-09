@@ -12,6 +12,7 @@
   "use strict";
 
   const TAG = "[Measurably][GitHubCopilot]";
+  const DEBUG = false;
 
   const Selectors = {
     promptInput: () =>
@@ -185,12 +186,12 @@
 
   function handlePromptSubmission(text) {
     if (!text || text.length < 2) return;
-    console.log(TAG, `Prompt captured (${text.length} chars). Scoring locally...`);
+    if (DEBUG) console.log(TAG, `Prompt captured (${text.length} chars). Scoring locally...`);
 
     try {
       if (!self.PromptScorer) { console.warn(TAG, "Scoring engine not loaded."); return; }
       const scoreResult = self.PromptScorer.scorePrompt(text);
-      console.log(TAG, "Score:", scoreResult.overall, scoreResult);
+      if (DEBUG) console.log(TAG, "Score:", scoreResult.overall, scoreResult);
       showBadge(scoreResult);
 
       chrome.runtime.sendMessage({
@@ -230,7 +231,7 @@
       if (form && !form.dataset.measurablyBound) {
         form.addEventListener("submit", () => setTimeout(onSubmit, 0));
         form.dataset.measurablyBound = "true";
-        console.log(TAG, "Attached form submit listener.");
+        if (DEBUG) console.log(TAG, "Attached form submit listener.");
       }
 
       const input = Selectors.promptInput();
@@ -245,14 +246,14 @@
           }
         });
         input.dataset.measurablyBound = "true";
-        console.log(TAG, "Attached keydown listener to input.");
+        if (DEBUG) console.log(TAG, "Attached keydown listener to input.");
       }
 
       const sendBtn = Selectors.sendButton();
       if (sendBtn && !sendBtn.dataset.measurablyBound) {
         sendBtn.addEventListener("click", () => setTimeout(onSubmit, 0));
         sendBtn.dataset.measurablyBound = "true";
-        console.log(TAG, "Attached click listener to send button.");
+        if (DEBUG) console.log(TAG, "Attached click listener to send button.");
       }
     } catch (err) {
       console.error(TAG, "Error attaching listeners:", err);
@@ -262,14 +263,14 @@
   function startObserver() {
     const observer = new MutationObserver(() => attachListeners());
     observer.observe(document.body, { childList: true, subtree: true });
-    console.log(TAG, "MutationObserver started.");
+    if (DEBUG) console.log(TAG, "MutationObserver started.");
   }
 
   function init() {
-    console.log(TAG, "Initializing...");
+    if (DEBUG) console.log(TAG, "Initializing...");
     attachListeners();
     startObserver();
-    console.log(TAG, "Ready.");
+    if (DEBUG) console.log(TAG, "Ready.");
   }
 
   if (document.readyState === "loading") {

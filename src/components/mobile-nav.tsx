@@ -32,7 +32,7 @@ export function MobileNavToggle() {
         <div
           className="md:hidden absolute top-full left-0 right-0 border-b border-white/[0.04] py-4 px-6 space-y-1"
           style={{
-            background: "rgba(11,15,26,0.95)",
+            background: "color-mix(in srgb, var(--background) 95%, transparent)",
             backdropFilter: "blur(16px)",
           }}
         >

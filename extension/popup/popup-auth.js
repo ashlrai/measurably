@@ -6,6 +6,7 @@
   "use strict";
 
   const TAG = "[Measurably][Auth]";
+  const DEBUG = false;
 
   // Hardcoded Supabase config — always available even before storage is set
   const SUPABASE_URL = "https://tspsdaswrxhcdgwykblc.supabase.co";
@@ -124,7 +125,7 @@
         email: userEmail,
       });
 
-      console.log(TAG, "Login successful:", userEmail);
+      if (DEBUG) console.log(TAG, "Login successful:", userEmail);
 
       // Refresh UI
       loginPassword.value = "";
@@ -142,7 +143,7 @@
   logoutBtn.addEventListener("click", async () => {
     try {
       await sendMessage({ type: "LOGOUT" });
-      console.log(TAG, "Logged out.");
+      if (DEBUG) console.log(TAG, "Logged out.");
       await refreshAuthPanel();
     } catch (err) {
       console.error(TAG, "Logout error:", err);
