@@ -80,6 +80,8 @@ export function HeroScoreDisplay() {
         { left: "70%", bottom: "10%", delay: "1s", size: 3 },
         { left: "50%", bottom: "70%", delay: "3s", size: 4 },
         { left: "90%", bottom: "55%", delay: "5s", size: 3 },
+        { left: "15%", bottom: "45%", delay: "1.5s", size: 6 },
+        { left: "75%", bottom: "65%", delay: "3.5s", size: 2 },
       ].map((p, i) => (
         <div
           key={i}
@@ -90,6 +92,7 @@ export function HeroScoreDisplay() {
             width: p.size,
             height: p.size,
             background: i % 2 === 0 ? "#0d9488" : "#06b6d4",
+            opacity: p.size >= 5 ? 0.25 : undefined,
             animation: `drift-up ${6 + i * 1.5}s ease-in-out ${p.delay} infinite`,
           }}
         />
@@ -250,11 +253,11 @@ export function HeroScoreDisplay() {
         </div>
       </div>
 
-      {/* Floating badges */}
+      {/* Floating badges — entrance reveal-up then float */}
       <div
-        className="absolute -top-4 -right-4 px-3 py-1.5 rounded-xl text-[10px] readout flex items-center gap-2 animate-float hidden sm:flex"
+        className="absolute -top-4 -right-4 px-3 py-1.5 rounded-xl text-[10px] readout items-center gap-2 hidden sm:flex"
         style={{
-          animationDelay: "1s",
+          animation: "reveal-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) 1.2s both, float 4s ease-in-out 2s infinite",
           background: "var(--card)",
           border: "1px solid var(--border)",
           boxShadow: "0 12px 32px rgba(0,0,0,0.25), 0 0 0 1px rgba(16,185,129,0.1)",
@@ -265,10 +268,9 @@ export function HeroScoreDisplay() {
         <span className="text-[var(--muted-foreground)]">Scoring live</span>
       </div>
       <div
-        className="absolute -bottom-3 -left-5 px-3 py-1.5 rounded-xl text-[10px] readout flex items-center gap-2 animate-float hidden sm:flex"
+        className="absolute -bottom-3 -left-5 px-3 py-1.5 rounded-xl text-[10px] readout items-center gap-2 hidden sm:flex"
         style={{
-          animationDelay: "2.5s",
-          animationDuration: "5s",
+          animation: "reveal-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) 1.6s both, float 5s ease-in-out 2.4s infinite",
           background: "var(--card)",
           border: "1px solid var(--border)",
           boxShadow: "0 12px 32px rgba(0,0,0,0.25), 0 0 0 1px rgba(245,158,11,0.1)",

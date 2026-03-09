@@ -24,6 +24,7 @@ import { PricingSection } from "@/components/pricing-section";
 import { MobileNavToggle } from "@/components/mobile-nav";
 import { LivePromptScorer } from "@/components/live-prompt-scorer";
 import { HeroScoreDisplay } from "@/components/hero-score-display";
+import { toolIconMap } from "@/components/tool-icons";
 
 /* ────────────────────────────────────────────
    DATA
@@ -154,10 +155,10 @@ const jsonLd = {
 const tools = [
   { name: "ChatGPT", color: "#10b981" },
   { name: "Claude", color: "#f59e0b" },
-  { name: "Gemini", color: "#0d9488" },
-  { name: "Grok", color: "#14b8a6" },
-  { name: "DeepSeek", color: "#06b6d4" },
-  { name: "Perplexity", color: "#22d3ee" },
+  { name: "Gemini", color: "#4285f4" },
+  { name: "Grok", color: "#1d9bf0" },
+  { name: "DeepSeek", color: "#0066ff" },
+  { name: "Perplexity", color: "#20b2aa" },
   { name: "Copilot", color: "#0f766e" },
   { name: "Codex", color: "#10b981" },
   { name: "Cursor", color: "#0d9488", cli: true },
@@ -256,12 +257,13 @@ export default function LandingPage() {
 
             {/* Headline */}
             <h1 className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-extrabold tracking-tight leading-[1.05] mb-6">
-              <span className="animate-reveal-up inline-block" style={{ animationDelay: "100ms" }}>Get </span>
+              <span className="animate-reveal-up inline-block" style={{ animationDelay: "100ms" }}>Get</span>
+              {" "}
               <span
                 className="animate-reveal-up animate-shimmer-once inline-block bg-clip-text text-transparent"
                 style={{
                   animationDelay: "150ms",
-                  backgroundImage: "linear-gradient(135deg, #0d9488, #06b6d4, #10b981, #0d9488)",
+                  backgroundImage: "linear-gradient(90deg, #0d9488, #06b6d4, #99f6e4, #06b6d4, #0d9488)",
                   backgroundSize: "400% 100%",
                 }}
               >
@@ -329,20 +331,30 @@ export default function LandingPage() {
             <p className="text-[11px] readout uppercase tracking-[0.25em] text-[var(--muted-foreground)]">Works with every major AI platform</p>
           </div>
           <div className="flex flex-wrap justify-center gap-3">
-            {tools.map((t) => (
-              <div
-                key={t.name}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs readout text-[var(--muted-foreground)] transition-all hover:text-[var(--foreground)] hover:-translate-y-0.5"
-                style={{
-                  background: "var(--card)",
-                  border: "1px solid var(--border)",
-                }}
-              >
-                <span className="w-2 h-2 rounded-full" style={{ background: t.color }} />
-                {t.name}
-                {"cli" in t && t.cli && <span className="text-[9px] readout text-[var(--muted-foreground)] opacity-60 ml-0.5">CLI</span>}
-              </div>
-            ))}
+            {tools.map((t, i) => {
+              const Icon = toolIconMap[t.name];
+              return (
+                <div
+                  key={t.name}
+                  className="group flex items-center gap-2 px-4 py-2 rounded-xl text-xs readout text-[var(--muted-foreground)] transition-all hover:text-[var(--foreground)] hover:-translate-y-0.5 animate-reveal-up"
+                  style={{
+                    animationDelay: `${i * 60}ms`,
+                    background: "var(--card)",
+                    border: "1px solid var(--border)",
+                  }}
+                >
+                  {Icon ? (
+                    <span className="transition-transform duration-200 group-hover:scale-110">
+                      <Icon color={t.color} size={18} />
+                    </span>
+                  ) : (
+                    <span className="w-2 h-2 rounded-full" style={{ background: t.color }} />
+                  )}
+                  {t.name}
+                  {"cli" in t && t.cli && <span className="text-[9px] readout text-[var(--muted-foreground)] opacity-60 ml-0.5">CLI</span>}
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>
