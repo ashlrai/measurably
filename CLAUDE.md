@@ -1,25 +1,31 @@
 # Measurably
 
 ## Project Overview
-"Strava for AI Usage" — personal AI effectiveness tracking with a Prompt Effectiveness Score (AES).
+"Strava for AI Usage" — personal AI effectiveness tracking with an AI Effectiveness Score (AES).
+Built by AshlrAI. Live at https://measurably.dev
 
 ## Tech Stack
 - **Frontend**: Next.js 16 (App Router, Turbopack) + Tailwind CSS v4
 - **Backend**: Supabase (Postgres + Auth + Edge Functions)
+- **Email**: SendGrid (fetch-based, no npm dependency) — from: support@ashlr.ai
 - **Extension**: Chrome Extension (Manifest V3, vanilla TypeScript)
 - **Deployment**: Vercel
+- **Domain**: measurably.dev (Squarespace DNS → Vercel)
 
 ## Project Structure
 ```
 src/
-  app/              # Next.js pages (landing, auth, dashboard, demo)
-  components/       # Reusable UI components
+  app/              # Next.js pages (landing, auth, dashboard, demo, onboarding)
+  components/       # Reusable UI components (notifications, share-card, goal-card, streak, challenge)
   hooks/            # Custom React hooks for data fetching
   lib/
     scoring/        # Prompt scoring engine (6 dimensions)
     supabase/       # Supabase clients, types, queries
+    email/          # SendGrid email service + HTML templates
+    coaching/       # 120 coaching tips across 6 dimensions × 5 tiers
+    gamification/   # Goals, challenges, streaks, achievements
     mock-data.ts    # Demo data fallback
-extension/          # Chrome Extension (content scripts, popup, background)
+extension/          # Chrome Extension (content scripts for 6 AI tools, popup, background)
 supabase/
   functions/        # Edge Functions (weekly-digest, aggregate-daily)
   migrations/       # Database migrations
@@ -32,6 +38,8 @@ supabase/
 - Privacy-first: raw prompts never leave the user's device
 - Supabase client created fresh per component/function (not singleton)
 - Auth state managed via AuthProvider context + useAuth() hook
+- Email: fetch-based SendGrid (same pattern as koala/probe), logs to email_logs table
+- Extension syncs via /api/sync and /api/sessions endpoints
 
 ## Development
 ```bash
@@ -42,8 +50,13 @@ npm test             # Run tests
 
 ## Extension Development
 Load unpacked from `extension/` directory in chrome://extensions with Developer Mode enabled.
+Supports: ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity
 
 ## Database
 Supabase project: measurably (tspsdaswrxhcdgwykblc)
 Region: us-east-2
-Migration: supabase/migrations/001_initial_schema.sql
+Tables: users, sessions, interactions, daily_metrics, improvement_trends, email_logs, notification_preferences
+
+## GitHub
+Repo: https://github.com/Ashlar-inc/prompt-trackr
+Org: Ashlar-inc (AshlrAI)
