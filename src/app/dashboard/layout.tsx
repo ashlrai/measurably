@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -21,6 +21,8 @@ import ScoreBadge from "@/components/ui/score-badge";
 import NotificationsDropdown from "@/components/notifications";
 import { mockNotifications } from "@/lib/mock-data";
 import { useAuth } from "@/components/auth-provider";
+import { createBrowserClient } from "@/lib/supabase/client";
+import { getCurrentAES } from "@/lib/supabase/queries";
 
 const navItems = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -91,6 +93,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter();
   const { user, loading, signOut } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [headerAES, setHeaderAES] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    const supabase = createBrowserClient();
+    getCurrentAES(supabase, user.id).then(({ pesScore }) => {
+      if (pesScore !== null) setHeaderAES(Math.round(pesScore));
+    });
+  }, [user]);
 
   async function handleSignOut() {
     await signOut();
@@ -221,13 +232,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-4">
-            {/* AES Score badge with pulse glow */}
+            {/* AES Score badge — live from DB or demo fallback */}
             <div className="flex items-center gap-2">
               <span className="text-xs text-[var(--muted-foreground)] hidden sm:inline">
                 Current AES
               </span>
               <div className="aes-badge-pulse rounded-full">
-                <ScoreBadge score={68} size="md" />
+                <ScoreBadge score={headerAES ?? 68} size="md" />
               </div>
             </div>
 

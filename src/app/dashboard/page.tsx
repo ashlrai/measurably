@@ -11,7 +11,9 @@ import {
   Flame,
   Sparkles,
   ChevronRight,
+  Target,
 } from "lucide-react";
+import Link from "next/link";
 import ScoreBadge from "@/components/ui/score-badge";
 import DimensionRadar from "@/components/ui/dimension-radar";
 import TrendChart from "@/components/ui/trend-chart";
@@ -23,7 +25,12 @@ import {
   calculateLevel,
   estimateTotalXp,
 } from "@/lib/gamification";
-import { dailyMetrics as mockDailyMetrics } from "@/lib/mock-data";
+import { getAllGoals, checkGoalCompletion } from "@/lib/gamification/goals";
+import type { UserStats } from "@/lib/gamification";
+import {
+  dailyMetrics as mockDailyMetrics,
+  dimensionScores as mockDimensionScores,
+} from "@/lib/mock-data";
 
 const iconColors: Record<string, { bg: string; text: string; glow: string }> = {
   zap: {
@@ -464,6 +471,104 @@ export default function DashboardOverview() {
             </div>
           </div>
         )}
+      </div>
+
+      {/* Row 4: Active Goals Widget */}
+      {!loading && (
+        <div className="animate-fade-in delay-400">
+          <SectionLabel>Goals</SectionLabel>
+          <ActiveGoalsWidget />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ActiveGoalsWidget() {
+  const mockStats: UserStats = useMemo(() => {
+    const totalPrompts = mockDailyMetrics.reduce((sum, d) => sum + d.promptCount, 0);
+    const pesValues = mockDailyMetrics.map((d) => d.avgPes);
+    const first7Avg = pesValues.slice(0, 7).reduce((a, b) => a + b, 0) / 7;
+    const last7Avg = pesValues.slice(-7).reduce((a, b) => a + b, 0) / 7;
+    return {
+      currentStreak: 5,
+      longestStreak: 12,
+      totalPrompts,
+      currentPes: pesValues[pesValues.length - 1],
+      highestPes: Math.max(...pesValues),
+      dimensionScores: mockDimensionScores,
+      pesImprovement30d: Math.round(last7Avg - first7Avg),
+      pesImprovementTotal: Math.round(last7Avg - first7Avg),
+      toolsUsed: ["chatgpt", "claude"],
+      hasPerfect100: false,
+    };
+  }, []);
+
+  const goals = useMemo(() => getAllGoals(mockStats), [mockStats]);
+  const dailyGoals = goals.filter((g) => g.type === "daily");
+  const completedCount = dailyGoals.filter((g) => checkGoalCompletion(g)).length;
+
+  return (
+    <div className="glass-card gradient-border-card rounded-xl p-6">
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-sm font-semibold text-[var(--foreground)] flex items-center gap-2">
+          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+          Today&apos;s Goals
+        </h3>
+        <Link
+          href="/dashboard/goals"
+          className="text-xs text-[var(--primary)] hover:text-[var(--primary-light)] transition-colors flex items-center gap-1"
+        >
+          View all
+          <ChevronRight className="h-3 w-3" />
+        </Link>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {dailyGoals.map((goal) => {
+          const completed = checkGoalCompletion(goal);
+          const progress = Math.round((goal.current / goal.target) * 100);
+          return (
+            <div
+              key={goal.id}
+              className={`rounded-lg p-4 border transition-all duration-200 ${
+                completed
+                  ? "border-emerald-500/30 bg-emerald-500/5"
+                  : "border-white/10 bg-white/[0.02]"
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <Target
+                  className={`h-4 w-4 ${completed ? "text-emerald-400" : "text-sky-400"}`}
+                />
+                <span
+                  className={`text-xs font-medium ${
+                    completed ? "text-emerald-400" : "text-[var(--muted-foreground)]"
+                  }`}
+                >
+                  {progress}%
+                </span>
+              </div>
+              <p className="text-xs font-medium text-[var(--foreground)] mb-2">
+                {goal.title}
+              </p>
+              <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    completed
+                      ? "bg-gradient-to-r from-emerald-500 to-emerald-400"
+                      : "bg-gradient-to-r from-indigo-500 to-violet-500"
+                  }`}
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="mt-3 text-center text-xs text-[var(--muted-foreground)]">
+        {completedCount}/{dailyGoals.length} daily goals completed
       </div>
     </div>
   );
