@@ -16,12 +16,12 @@
 
   const Selectors = {
     promptInput: () =>
-      document.querySelector('textarea[name="q"]') ||
+      document.querySelector('[data-target="copilot-chat.textarea"]') ||
       document.querySelector('textarea[aria-label*="opilot"]') ||
       document.querySelector('.copilot-chat textarea') ||
-      document.querySelector('[data-target="copilot-chat.textarea"]') ||
       document.querySelector('textarea[placeholder*="Ask"]') ||
-      document.querySelector('textarea'),
+      document.querySelector('textarea[placeholder*="message"]') ||
+      document.querySelector('.copilot-chat [contenteditable="true"]'),
 
     form: () =>
       document.querySelector('form[data-target*="copilot"]') ||

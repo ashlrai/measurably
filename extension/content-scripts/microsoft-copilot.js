@@ -15,13 +15,23 @@
   const DEBUG = false;
 
   const Selectors = {
-    promptInput: () =>
-      document.querySelector('#searchbox') ||
-      document.querySelector('textarea[name="q"]') ||
-      document.querySelector('cib-serp')?.shadowRoot?.querySelector('cib-action-bar')?.shadowRoot?.querySelector('textarea') ||
-      document.querySelector('textarea[placeholder*="message"]') ||
-      document.querySelector('textarea[aria-label*="message"]') ||
-      document.querySelector('textarea'),
+    promptInput: () => {
+      // Try Shadow DOM traversal for older Bing Chat / Copilot layout
+      const cibSerp = document.querySelector('cib-serp');
+      if (cibSerp && cibSerp.shadowRoot) {
+        const actionBar = cibSerp.shadowRoot.querySelector('cib-action-bar');
+        if (actionBar && actionBar.shadowRoot) {
+          const ta = actionBar.shadowRoot.querySelector('textarea');
+          if (ta) return ta;
+        }
+      }
+      // Modern Copilot layout
+      return document.querySelector('textarea[placeholder*="message"]') ||
+        document.querySelector('textarea[aria-label*="message"]') ||
+        document.querySelector('textarea[aria-label*="copilot" i]') ||
+        document.querySelector('#searchbox') ||
+        document.querySelector('textarea');
+    },
 
     form: () =>
       (Selectors.promptInput() && Selectors.promptInput().closest("form")),

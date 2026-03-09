@@ -116,12 +116,14 @@
 
       const data = await response.json();
       const token = data.access_token;
+      const refreshToken = data.refresh_token;
       const userEmail = data.user && data.user.email ? data.user.email : email;
 
-      // Store auth in background
+      // Store auth in background (including refresh token for auto-renewal)
       await sendMessage({
         type: "SET_AUTH",
         token,
+        refreshToken,
         email: userEmail,
       });
 

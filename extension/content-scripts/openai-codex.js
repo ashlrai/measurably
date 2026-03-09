@@ -16,26 +16,28 @@
 
   const Selectors = {
     promptInput: () =>
-      document.querySelector('textarea[data-id="root"]') ||
-      document.querySelector('#prompt-textarea') ||
       document.querySelector('textarea[placeholder*="Ask"]') ||
       document.querySelector('textarea[placeholder*="message"]') ||
+      document.querySelector('textarea[placeholder*="task"]') ||
+      document.querySelector('textarea[aria-label*="prompt" i]') ||
+      document.querySelector('[contenteditable="true"][role="textbox"]') ||
       document.querySelector('[contenteditable="true"]') ||
       document.querySelector('textarea'),
 
     form: () =>
-      document.querySelector("form") ||
-      (Selectors.promptInput() && Selectors.promptInput().closest("form")),
+      (Selectors.promptInput() && Selectors.promptInput().closest("form")) ||
+      document.querySelector("form"),
 
     sendButton: () =>
-      document.querySelector('button[data-testid="send-button"]') ||
       document.querySelector('button[aria-label="Send"]') ||
-      document.querySelector('form button[type="submit"]') ||
+      document.querySelector('button[aria-label="Submit"]') ||
+      document.querySelector('button[type="submit"]') ||
       document.querySelector('form button:has(svg)'),
 
     inputContainer: () =>
       Selectors.promptInput() &&
       (Selectors.promptInput().closest("div.relative") ||
+        Selectors.promptInput().closest("[class*='input']") ||
         Selectors.promptInput().parentElement),
   };
 

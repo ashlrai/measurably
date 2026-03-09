@@ -25,6 +25,7 @@ const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const SUPABASE_URL_KEY = "supabase_url";
 const SUPABASE_ANON_KEY_KEY = "supabase_anon_key";
 const AUTH_TOKEN_KEY = "auth_token";
+const AUTH_REFRESH_TOKEN_KEY = "auth_refresh_token";
 const AUTH_EMAIL_KEY = "auth_email";
 const API_BASE_URL_KEY = "api_base_url";
 
@@ -235,6 +236,43 @@ async function ensureBackendSession(tool, authToken, apiBaseUrl) {
   }
 }
 
+async function refreshAuthToken() {
+  try {
+    const { auth_refresh_token } = await getFromStorage([AUTH_REFRESH_TOKEN_KEY]);
+    if (!auth_refresh_token) return null;
+
+    const stored = await getFromStorage([SUPABASE_URL_KEY, SUPABASE_ANON_KEY_KEY]);
+    const supabaseUrl = stored[SUPABASE_URL_KEY] || SUPABASE_URL;
+    const supabaseAnonKey = stored[SUPABASE_ANON_KEY_KEY] || SUPABASE_ANON_KEY;
+
+    const response = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: supabaseAnonKey,
+      },
+      body: JSON.stringify({ refresh_token: auth_refresh_token }),
+    });
+
+    if (response.ok) {
+      const data = await response.json();
+      await setToStorage({
+        [AUTH_TOKEN_KEY]: data.access_token,
+        [AUTH_REFRESH_TOKEN_KEY]: data.refresh_token,
+      });
+      if (DEBUG) console.log(TAG, "Token refreshed successfully.");
+      return data.access_token;
+    } else {
+      console.warn(TAG, "Token refresh failed:", response.status);
+      await chrome.storage.local.remove([AUTH_TOKEN_KEY, AUTH_REFRESH_TOKEN_KEY, AUTH_EMAIL_KEY]);
+      return null;
+    }
+  } catch (err) {
+    console.error(TAG, "Error refreshing token:", err);
+    return null;
+  }
+}
+
 async function syncToBackend() {
   try {
     const { auth_token, interactions = [] } = await getFromStorage([
@@ -295,8 +333,13 @@ async function syncToBackend() {
           syncedIds.add(interaction.id);
           syncedCount++;
         } else if (response.status === 401) {
-          console.warn(TAG, "Auth token expired. Clearing auth.");
-          await chrome.storage.local.remove([AUTH_TOKEN_KEY, AUTH_EMAIL_KEY]);
+          console.warn(TAG, "Auth token expired. Attempting refresh...");
+          const newToken = await refreshAuthToken();
+          if (!newToken) {
+            console.warn(TAG, "Token refresh failed. User must re-login.");
+            return;
+          }
+          // Retry this interaction with new token — will be picked up next sync cycle
           return;
         } else {
           const errText = await response.text();
@@ -396,10 +439,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     case "SET_AUTH": {
       (async () => {
-        await setToStorage({
+        const data = {
           [AUTH_TOKEN_KEY]: message.token,
           [AUTH_EMAIL_KEY]: message.email,
-        });
+        };
+        if (message.refreshToken) {
+          data[AUTH_REFRESH_TOKEN_KEY] = message.refreshToken;
+        }
+        await setToStorage(data);
         sendResponse({ success: true });
       })();
       return true;
@@ -407,7 +454,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     case "LOGOUT": {
       (async () => {
-        await chrome.storage.local.remove([AUTH_TOKEN_KEY, AUTH_EMAIL_KEY]);
+        await chrome.storage.local.remove([AUTH_TOKEN_KEY, AUTH_REFRESH_TOKEN_KEY, AUTH_EMAIL_KEY]);
         sendResponse({ success: true });
       })();
       return true;
@@ -447,7 +494,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // Periodic Sync via Alarm
 // ---------------------------------------------------------------------------
 
-chrome.alarms.create("sync-to-backend", { periodInMinutes: 5 });
+chrome.alarms.get("sync-to-backend", (existing) => {
+  if (!existing) {
+    chrome.alarms.create("sync-to-backend", { periodInMinutes: 5 });
+  }
+});
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "sync-to-backend") {

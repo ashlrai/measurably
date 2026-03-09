@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Measurably",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Track and improve your AI prompting skills. Privacy-first: prompts never leave your device.",
-  "permissions": ["storage", "activeTab", "tabs"],
+  "permissions": ["storage", "activeTab", "alarms"],
   "host_permissions": [
     "https://chat.openai.com/*",
     "https://chatgpt.com/*",
