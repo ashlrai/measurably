@@ -10,6 +10,8 @@ import { createClient } from '@supabase/supabase-js';
 // SendGrid email types for Measurably
 export type EmailType =
   | 'welcome'
+  | 'onboarding_day3'
+  | 'onboarding_day7'
   | 'weekly_digest'
   | 'score_milestone'
   | 'streak_milestone'
@@ -27,6 +29,8 @@ export const EMAIL_TEMPLATES: Record<EmailType, string> = {
   streak_milestone: process.env.SENDGRID_TEMPLATE_STREAK_MILESTONE || 'd-streak-milestone',
   achievement_unlocked: process.env.SENDGRID_TEMPLATE_ACHIEVEMENT || 'd-achievement',
   coaching_tip: process.env.SENDGRID_TEMPLATE_COACHING_TIP || 'd-coaching-tip',
+  onboarding_day3: process.env.SENDGRID_TEMPLATE_ONBOARDING_DAY3 || 'd-onboarding-day3',
+  onboarding_day7: process.env.SENDGRID_TEMPLATE_ONBOARDING_DAY7 || 'd-onboarding-day7',
   goal_completed: process.env.SENDGRID_TEMPLATE_GOAL_COMPLETED || 'd-goal-completed',
   export_ready: process.env.SENDGRID_TEMPLATE_EXPORT_READY || 'd-export-ready',
   account_updated: process.env.SENDGRID_TEMPLATE_ACCOUNT_UPDATED || 'd-account-updated',
@@ -275,6 +279,8 @@ export async function checkUserNotificationPreference(
   const preferenceMap: Record<EmailType, string> = {
     welcome: 'email_enabled',
     weekly_digest: 'weekly_digest_email',
+    onboarding_day3: 'email_enabled',
+    onboarding_day7: 'email_enabled',
     score_milestone: 'milestone_alerts',
     streak_milestone: 'milestone_alerts',
     achievement_unlocked: 'achievement_alerts',

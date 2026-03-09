@@ -131,7 +131,8 @@ function statBlock(label: string, value: string, color?: string): string {
 // ─── Individual Templates ──────────────────────────────────────────────
 
 /**
- * Welcome email — sent when a user first signs up
+ * Welcome email — sent immediately on signup.
+ * 3 clear steps: install extension, use any AI tool, check your score.
  */
 export function welcomeEmail(userName: string): string {
   const content = `
@@ -139,47 +140,21 @@ export function welcomeEmail(userName: string): string {
       Welcome to Measurably, ${userName}!
     </h1>
     <p style="margin:0 0 24px;font-size:15px;color:${COLORS.textMuted};line-height:1.6;">
-      You've just taken the first step toward mastering AI. Measurably tracks your prompt effectiveness across every AI tool you use and helps you improve over time &mdash; like a fitness tracker for your AI skills.
+      You're in. Here's how to start tracking your AI effectiveness in 3 steps:
     </p>
 
-    <!-- Value props -->
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+    <!-- Step 1 -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;">
       <tr>
-        <td style="padding:16px;background:rgba(13,148,136,0.08);border:1px solid rgba(13,148,136,0.15);border-radius:12px;margin-bottom:12px;">
+        <td style="padding:16px;background:rgba(13,148,136,0.08);border:1px solid rgba(13,148,136,0.15);border-radius:12px;">
           <table role="presentation" cellpadding="0" cellspacing="0">
             <tr>
-              <td style="vertical-align:top;padding-right:12px;font-size:20px;">&#x1F4CA;</td>
-              <td>
-                <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:2px;">Track Your AES Score</div>
-                <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Your AI Effectiveness Score measures how well you prompt across 6 key dimensions.</div>
+              <td style="vertical-align:top;padding-right:12px;">
+                <div style="width:28px;height:28px;background:${COLORS.primary};border-radius:50%;text-align:center;line-height:28px;font-size:14px;font-weight:700;color:${COLORS.white};">1</div>
               </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-      <tr><td style="height:12px;"></td></tr>
-      <tr>
-        <td style="padding:16px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.15);border-radius:12px;margin-bottom:12px;">
-          <table role="presentation" cellpadding="0" cellspacing="0">
-            <tr>
-              <td style="vertical-align:top;padding-right:12px;font-size:20px;">&#x1F3AF;</td>
               <td>
-                <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:2px;">Set Goals &amp; Build Streaks</div>
-                <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Challenge yourself with goals, earn achievements, and watch your consistency grow.</div>
-              </td>
-            </tr>
-          </table>
-        </td>
-      </tr>
-      <tr><td style="height:12px;"></td></tr>
-      <tr>
-        <td style="padding:16px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.15);border-radius:12px;">
-          <table role="presentation" cellpadding="0" cellspacing="0">
-            <tr>
-              <td style="vertical-align:top;padding-right:12px;font-size:20px;">&#x1F9E0;</td>
-              <td>
-                <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:2px;">AI Coaching Tips</div>
-                <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Get personalised insights on which prompt dimensions to focus on next.</div>
+                <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:2px;">Install the Chrome Extension</div>
+                <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Takes under a minute. Works with ChatGPT, Claude, Gemini, Grok, DeepSeek, and Perplexity.</div>
               </td>
             </tr>
           </table>
@@ -187,14 +162,177 @@ export function welcomeEmail(userName: string): string {
       </tr>
     </table>
 
-    <p style="margin:0 0 4px;font-size:14px;color:${COLORS.textMuted};line-height:1.6;">
-      Install the browser extension to start scoring your prompts automatically &mdash; it takes under a minute.
-    </p>
+    <!-- Step 2 -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:12px;">
+      <tr>
+        <td style="padding:16px;background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.15);border-radius:12px;">
+          <table role="presentation" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="vertical-align:top;padding-right:12px;">
+                <div style="width:28px;height:28px;background:${COLORS.accent};border-radius:50%;text-align:center;line-height:28px;font-size:14px;font-weight:700;color:${COLORS.white};">2</div>
+              </td>
+              <td>
+                <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:2px;">Use Any AI Tool</div>
+                <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Just prompt like you normally do. Measurably scores your prompts automatically in the background.</div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+
+    <!-- Step 3 -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+      <tr>
+        <td style="padding:16px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.15);border-radius:12px;">
+          <table role="presentation" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="vertical-align:top;padding-right:12px;">
+                <div style="width:28px;height:28px;background:${COLORS.warning};border-radius:50%;text-align:center;line-height:28px;font-size:14px;font-weight:700;color:${COLORS.white};">3</div>
+              </td>
+              <td>
+                <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:2px;">Check Your AES Score</div>
+                <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Open your dashboard to see your AI Effectiveness Score across 6 prompt dimensions.</div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
 
     ${ctaButton('Install the Extension', `${APP_URL}/extension`)}
   `;
 
-  return emailWrapper(content, `Welcome to Measurably, ${userName}! Start tracking your AI effectiveness.`);
+  return emailWrapper(content, `Welcome to Measurably, ${userName}! 3 steps to start tracking your AI effectiveness.`);
+}
+
+/**
+ * Day 3 onboarding email — check in on progress.
+ * If user has an AES score, show it and encourage improvement.
+ * If no score, remind them to install the extension.
+ */
+export function dayThreeEmail(userName: string, aesScore?: number): string {
+  const hasScore = aesScore !== undefined && aesScore > 0;
+
+  const scoreSection = hasScore
+    ? `
+    <!-- AES Score display -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+      <tr>
+        <td style="text-align:center;padding:24px 20px;background:linear-gradient(135deg,rgba(13,148,136,0.12),rgba(6,182,212,0.08));border:1px solid rgba(13,148,136,0.2);border-radius:14px;">
+          <div style="font-size:13px;color:${COLORS.textMuted};text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px;">Your Current AES</div>
+          <div style="font-size:48px;font-weight:800;color:${COLORS.primaryLight};line-height:1;">${aesScore}</div>
+        </td>
+      </tr>
+    </table>
+
+    <p style="margin:0 0 4px;font-size:14px;color:${COLORS.textMuted};line-height:1.6;">
+      You're off to a solid start. The more you prompt, the more patterns Measurably finds to help you improve. Check your dashboard for coaching tips tailored to your weakest dimensions.
+    </p>
+
+    ${ctaButton('View Your Dashboard', `${APP_URL}/dashboard`)}
+    `
+    : `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+      <tr>
+        <td style="padding:20px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.15);border-radius:12px;text-align:center;">
+          <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:6px;">You don't have a score yet</div>
+          <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Install the Chrome extension to start scoring your prompts automatically. It works with ChatGPT, Claude, Gemini, and more.</div>
+        </td>
+      </tr>
+    </table>
+
+    ${ctaButton('Install the Extension', `${APP_URL}/extension`)}
+    `;
+
+  const content = `
+    <h1 style="margin:0 0 8px;font-size:24px;font-weight:700;color:${COLORS.white};">
+      How's it going, ${userName}?
+    </h1>
+    <p style="margin:0 0 24px;font-size:15px;color:${COLORS.textMuted};line-height:1.6;">
+      You signed up 3 days ago. ${hasScore ? "Here's where you stand." : "Let's get you set up."}
+    </p>
+
+    ${scoreSection}
+  `;
+
+  return emailWrapper(
+    content,
+    hasScore
+      ? `Your AES is ${aesScore}. See how to improve.`
+      : `You haven't scored any prompts yet. Install the extension to get started.`
+  );
+}
+
+/**
+ * Day 7 onboarding email — weekly progress recap.
+ * Shows score progress if available, tips for improvement, CTA to analytics.
+ */
+export function daySevenEmail(userName: string, aesScore?: number, weeklyChange?: number): string {
+  const hasScore = aesScore !== undefined && aesScore > 0;
+  const hasChange = weeklyChange !== undefined && weeklyChange !== 0;
+
+  const trendArrow = hasChange ? (weeklyChange! >= 0 ? '&#x2191;' : '&#x2193;') : '';
+  const trendColor = hasChange ? (weeklyChange! >= 0 ? COLORS.accent : '#ef4444') : COLORS.textMuted;
+  const deltaDisplay = hasChange ? (weeklyChange! >= 0 ? `+${weeklyChange}` : `${weeklyChange}`) : '';
+
+  const scoreSection = hasScore
+    ? `
+    <!-- AES Score hero -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+      <tr>
+        <td style="text-align:center;padding:24px 20px;background:linear-gradient(135deg,rgba(13,148,136,0.12),rgba(6,182,212,0.08));border:1px solid rgba(13,148,136,0.2);border-radius:14px;">
+          <div style="font-size:13px;color:${COLORS.textMuted};text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px;">Your AES After 1 Week</div>
+          <div style="font-size:48px;font-weight:800;color:${COLORS.primaryLight};line-height:1;">${aesScore}</div>
+          ${hasChange ? `<div style="margin-top:8px;font-size:14px;font-weight:600;color:${trendColor};">${trendArrow} ${deltaDisplay} this week</div>` : ''}
+        </td>
+      </tr>
+    </table>
+    `
+    : `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+      <tr>
+        <td style="padding:20px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.15);border-radius:12px;text-align:center;">
+          <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:6px;">It's not too late to start</div>
+          <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Install the extension and you'll have your first AES score within minutes.</div>
+        </td>
+      </tr>
+    </table>
+    `;
+
+  const content = `
+    <h1 style="margin:0 0 8px;font-size:24px;font-weight:700;color:${COLORS.white};">
+      Your First Week with Measurably
+    </h1>
+    <p style="margin:0 0 24px;font-size:15px;color:${COLORS.textMuted};line-height:1.6;">
+      ${hasScore ? `Here's your progress after 7 days, ${userName}.` : `Hey ${userName}, you've been signed up for a week. Here's what you're missing.`}
+    </p>
+
+    ${scoreSection}
+
+    <!-- Tips -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+      <tr>
+        <td style="padding:16px 20px;background:rgba(13,148,136,0.06);border-left:3px solid ${COLORS.primary};border-radius:0 10px 10px 0;">
+          <div style="font-size:12px;color:${COLORS.primaryLight};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Tips to Improve</div>
+          <div style="font-size:13px;color:${COLORS.text};line-height:1.8;">
+            &#x2022; Be specific &mdash; vague prompts get vague answers.<br>
+            &#x2022; Add context &mdash; tell the AI what you're building and why.<br>
+            &#x2022; Specify output format &mdash; ask for JSON, bullet points, or code blocks.
+          </div>
+        </td>
+      </tr>
+    </table>
+
+    ${ctaButton(hasScore ? 'Explore Your Analytics' : 'Install the Extension', hasScore ? `${APP_URL}/dashboard/analytics` : `${APP_URL}/extension`)}
+  `;
+
+  return emailWrapper(
+    content,
+    hasScore
+      ? `Your first week: AES ${aesScore}${hasChange ? ` (${deltaDisplay})` : ''}. See your analytics.`
+      : `Your first week with Measurably. Install the extension to start.`
+  );
 }
 
 /**

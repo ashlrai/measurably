@@ -89,7 +89,7 @@ function ToolCard({
         </div>
 
         {/* Metrics grid */}
-        <div className="grid grid-cols-3 gap-3 mb-5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
           <div className="rounded-lg bg-[var(--secondary)]/40 p-3">
             <p className="readout text-[10px] uppercase tracking-[0.1em] text-[var(--muted-foreground)] mb-1">Avg Tokens</p>
             <p className="text-xl font-bold text-[var(--foreground)]">{data.avgTokens.toLocaleString()}</p>
@@ -171,7 +171,7 @@ function ToolCardSkeleton() {
           </div>
           <Skeleton className="h-8 w-12" />
         </div>
-        <div className="grid grid-cols-3 gap-3 mb-5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-5">
           <Skeleton className="h-16 rounded-lg" />
           <Skeleton className="h-16 rounded-lg" />
           <Skeleton className="h-16 rounded-lg" />
@@ -319,7 +319,7 @@ export default function AnalyticsPage() {
               }}
             />
             <div className="p-6">
-              <div className="flex items-start justify-between mb-5">
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-5">
                 <div>
                   <h2 className="text-sm font-semibold text-[var(--foreground)] mb-1 flex items-center gap-2">
                     <Coins className="h-4 w-4 text-amber-400" />
@@ -330,8 +330,8 @@ export default function AnalyticsPage() {
                   </p>
                 </div>
                 {/* Prominent cost readout */}
-                <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/8 ring-1 ring-amber-500/15">
-                  <div className="h-8 w-8 rounded-lg bg-amber-500/15 flex items-center justify-center">
+                <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500/8 ring-1 ring-amber-500/15 self-start">
+                  <div className="h-8 w-8 rounded-lg bg-amber-500/15 flex items-center justify-center flex-shrink-0">
                     <DollarSign className="h-4.5 w-4.5 text-amber-400" />
                   </div>
                   <div>

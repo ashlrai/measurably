@@ -399,11 +399,11 @@ export default function ExportPage() {
 
   return (
     <UpgradeGate feature="export" featureLabel="Data Export">
-    <div className="max-w-5xl mx-auto space-y-8 animate-fade-in">
+    <div className="max-w-5xl mx-auto space-y-8 pb-20 lg:pb-0 animate-fade-in">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
             <span className="text-gradient">AI Effectiveness Report</span>
           </h1>
           <p className="mt-1 text-sm text-[var(--muted-foreground)]">
@@ -451,16 +451,16 @@ export default function ExportPage() {
       <div className="gradient-border-card p-px">
         <div className="bg-[var(--card)] rounded-[calc(1rem-1px)] p-6 sm:p-8 space-y-8">
           {/* Report Header */}
-          <div className="flex items-center justify-between border-b border-[var(--border)] pb-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[var(--border)] pb-6">
             <div>
               <p className="text-xs uppercase tracking-widest text-[var(--muted-foreground)] mb-1">
                 Measurably Report
               </p>
-              <p className="text-lg font-semibold text-[var(--foreground)]">
+              <p className="text-base sm:text-lg font-semibold text-[var(--foreground)]">
                 AI Effectiveness Summary &mdash; Last {days} Days
               </p>
             </div>
-            <div className="text-right text-xs text-[var(--muted-foreground)]">
+            <div className="text-left sm:text-right text-xs text-[var(--muted-foreground)]">
               <p>Generated {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</p>
             </div>
           </div>

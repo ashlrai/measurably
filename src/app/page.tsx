@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { PricingSection } from "@/components/pricing-section";
+import { MobileNavToggle } from "@/components/mobile-nav";
 
 /* ────────────────────────────────────────────
    DATA
@@ -253,7 +254,7 @@ export default function LandingPage() {
       {/* ═══ NAV ═══ */}
       <nav className="fixed top-0 inset-x-0 z-50 border-b border-white/[0.04]"
            style={{ background: "rgba(11,15,26,0.8)", backdropFilter: "blur(16px)" }}>
-        <div className="max-w-7xl mx-auto flex items-center justify-between px-6 h-16">
+        <div className="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-6 h-16">
           <Link href="/" className="flex items-center gap-2.5">
             <svg width="28" height="28" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
               <rect width="32" height="32" rx="8" fill="url(#mg)"/>
@@ -294,6 +295,7 @@ export default function LandingPage() {
               Get Started
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
+            <MobileNavToggle />
           </div>
         </div>
       </nav>

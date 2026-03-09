@@ -90,7 +90,7 @@ export default function GoalsPage() {
   }
 
   return (
-    <div className="space-y-8 animate-fade-in">
+    <div className="space-y-8 pb-20 lg:pb-0 animate-fade-in">
       {isDemo && <DemoBanner />}
 
       {/* Page header */}

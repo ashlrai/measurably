@@ -16,11 +16,15 @@ import {
   LogOut,
   Menu,
   X,
+  Sun,
+  Moon,
+  Monitor,
 } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
 import NotificationsDropdown from "@/components/notifications";
 import { mockNotifications } from "@/lib/mock-data";
 import { useAuth } from "@/components/auth-provider";
+import { useTheme } from "@/components/theme-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { getCurrentAES } from "@/lib/supabase/queries";
 
@@ -92,6 +96,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const pathname = usePathname();
   const router = useRouter();
   const { user, loading, signOut } = useAuth();
+  const { theme, cycleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [headerAES, setHeaderAES] = useState<number | null>(null);
 
@@ -154,9 +159,23 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           ))}
         </nav>
 
-        {/* Separator + Logout */}
+        {/* Separator + Theme Toggle + Logout */}
         <div className="px-3 pb-4">
           <div className="sidebar-separator mb-3" />
+          <button
+            onClick={cycleTheme}
+            className="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] w-full transition-all duration-200"
+            title={`Theme: ${theme}`}
+          >
+            {theme === "light" ? (
+              <Sun className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
+            ) : theme === "dark" ? (
+              <Moon className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
+            ) : (
+              <Monitor className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
+            )}
+            {theme === "light" ? "Light" : theme === "dark" ? "Dark" : "System"}
+          </button>
           <button
             onClick={handleSignOut}
             className="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--destructive)] hover:bg-red-500/8 w-full transition-all duration-200"
@@ -203,6 +222,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </nav>
             <div className="px-3 pb-4">
               <div className="sidebar-separator mb-3" />
+              <button
+                onClick={cycleTheme}
+                className="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] w-full transition-all duration-200"
+                title={`Theme: ${theme}`}
+              >
+                {theme === "light" ? (
+                  <Sun className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
+                ) : theme === "dark" ? (
+                  <Moon className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
+                ) : (
+                  <Monitor className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
+                )}
+                {theme === "light" ? "Light" : theme === "dark" ? "Dark" : "System"}
+              </button>
               <button
                 onClick={handleSignOut}
                 className="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--destructive)] hover:bg-red-500/8 w-full transition-all duration-200"
@@ -264,20 +297,26 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </div>
 
       {/* Mobile bottom nav */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--card)]/95 backdrop-blur-xl border-t border-[var(--border)] flex items-center justify-around px-2 py-2 safe-bottom">
-        {navItems.slice(0, 4).map((item) => {
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--card)]/95 backdrop-blur-xl border-t border-[var(--border)] flex items-center justify-around px-1 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+        {[
+          navItems[0], // Overview
+          navItems[1], // Analytics
+          navItems[2], // Sessions
+          navItems[3], // Insights
+          navItems[8], // Settings
+        ].map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);
           return (
             <Link
               key={item.href}
               href={item.href}
-              className={`relative flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg text-[10px] font-medium transition-all duration-200 ${
+              className={`relative flex flex-col items-center justify-center gap-0.5 min-w-[48px] min-h-[48px] rounded-lg text-[10px] font-medium transition-all duration-200 ${
                 active ? "text-[var(--primary)]" : "text-[var(--muted-foreground)]"
               }`}
             >
               {active && (
-                <span className="absolute -top-2 left-1/2 -translate-x-1/2 w-5 h-[2px] rounded-full bg-[var(--primary)]" />
+                <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-5 h-[2px] rounded-full bg-[var(--primary)]" />
               )}
               <Icon className="h-5 w-5" />
               {item.label}

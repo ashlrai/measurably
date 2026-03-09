@@ -1,7 +1,9 @@
 @import "tailwindcss";
 
-:root {
-  --background: #f8fafc;
+/* ===== LIGHT THEME (default) ===== */
+:root,
+[data-theme="light"] {
+  --background: #fafafa;
   --foreground: #0f172a;
   --card: #ffffff;
   --card-foreground: #0f172a;
@@ -12,13 +14,57 @@
   --secondary: #f1f5f9;
   --secondary-foreground: #475569;
   --muted: #f1f5f9;
-  --muted-foreground: #94a3b8;
+  --muted-foreground: #64748b;
   --accent: #10b981;
   --accent-foreground: #ffffff;
   --destructive: #ef4444;
   --border: #e2e8f0;
   --ring: #0d9488;
   --radius: 0.75rem;
+}
+
+/* ===== DARK THEME ===== */
+[data-theme="dark"] {
+  --background: #0b0f1a;
+  --foreground: #e2e8f0;
+  --card: #131928;
+  --card-foreground: #e2e8f0;
+  --primary: #14b8a6;
+  --primary-foreground: #0b0f1a;
+  --primary-light: #5eead4;
+  --primary-dark: #0d9488;
+  --secondary: #1e293b;
+  --secondary-foreground: #94a3b8;
+  --muted: #1e293b;
+  --muted-foreground: #64748b;
+  --accent: #34d399;
+  --accent-foreground: #0b0f1a;
+  --destructive: #f87171;
+  --border: #1e293b;
+  --ring: #14b8a6;
+}
+
+/* System default: apply dark when no explicit data-theme and OS prefers dark */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-theme="dark"]) {
+    --background: #0b0f1a;
+    --foreground: #e2e8f0;
+    --card: #131928;
+    --card-foreground: #e2e8f0;
+    --primary: #14b8a6;
+    --primary-foreground: #0b0f1a;
+    --primary-light: #5eead4;
+    --primary-dark: #0d9488;
+    --secondary: #1e293b;
+    --secondary-foreground: #94a3b8;
+    --muted: #1e293b;
+    --muted-foreground: #64748b;
+    --accent: #34d399;
+    --accent-foreground: #0b0f1a;
+    --destructive: #f87171;
+    --border: #1e293b;
+    --ring: #14b8a6;
+  }
 }
 
 @theme inline {
@@ -41,28 +87,6 @@
   --color-ring: var(--ring);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0b0f1a;
-    --foreground: #e2e8f0;
-    --card: #131928;
-    --card-foreground: #e2e8f0;
-    --primary: #14b8a6;
-    --primary-foreground: #0b0f1a;
-    --primary-light: #5eead4;
-    --primary-dark: #0d9488;
-    --secondary: #1e293b;
-    --secondary-foreground: #94a3b8;
-    --muted: #1e293b;
-    --muted-foreground: #64748b;
-    --accent: #34d399;
-    --accent-foreground: #0b0f1a;
-    --destructive: #f87171;
-    --border: #1e293b;
-    --ring: #14b8a6;
-  }
 }
 
 body {
@@ -231,11 +255,9 @@ body {
   border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
-@media (prefers-color-scheme: dark) {
-  .glass-card {
-    background: rgba(19, 25, 40, 0.6);
-    border: 1px solid rgba(255, 255, 255, 0.06);
-  }
+[data-theme="dark"] .glass-card {
+  background: rgba(19, 25, 40, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 /* ===== GRADIENT BORDER CARD ===== */
@@ -308,12 +330,10 @@ html {
   background-size: 60px 60px;
 }
 
-@media (prefers-color-scheme: dark) {
-  .grid-pattern {
-    background-image:
-      linear-gradient(to right, rgba(20, 184, 166, 0.04) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(20, 184, 166, 0.04) 1px, transparent 1px);
-  }
+[data-theme="dark"] .grid-pattern {
+  background-image:
+    linear-gradient(to right, rgba(20, 184, 166, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(20, 184, 166, 0.04) 1px, transparent 1px);
 }
 
 /* Connector line for steps */
@@ -582,12 +602,10 @@ html {
   border-right: 1px solid rgba(226, 232, 240, 0.8);
 }
 
-@media (prefers-color-scheme: dark) {
-  .sidebar-glass {
-    background: rgba(19, 25, 40, 0.85);
-    backdrop-filter: blur(20px) saturate(1.5);
-    border-right: 1px solid rgba(255, 255, 255, 0.06);
-  }
+[data-theme="dark"] .sidebar-glass {
+  background: rgba(19, 25, 40, 0.85);
+  backdrop-filter: blur(20px) saturate(1.5);
+  border-right: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 /* Nav item active glow */
@@ -595,10 +613,8 @@ html {
   box-shadow: 0 0 12px rgba(13, 148, 136, 0.15), 0 0 4px rgba(13, 148, 136, 0.1);
 }
 
-@media (prefers-color-scheme: dark) {
-  .nav-active-glow {
-    box-shadow: 0 0 16px rgba(20, 184, 166, 0.2), 0 0 6px rgba(20, 184, 166, 0.15);
-  }
+[data-theme="dark"] .nav-active-glow {
+  box-shadow: 0 0 16px rgba(20, 184, 166, 0.2), 0 0 6px rgba(20, 184, 166, 0.15);
 }
 
 /* AES badge pulse */
@@ -797,8 +813,16 @@ html {
   border-radius: 1px;
 }
 
-/* Sidebar frosted */
-.sidebar-glass {
+/* Sidebar frosted (light) */
+[data-theme="light"] .sidebar-glass {
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(20px) saturate(1.8);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  border-right: 1px solid rgba(226, 232, 240, 0.8);
+}
+
+/* Sidebar frosted (dark) — overrides the earlier definition */
+[data-theme="dark"] .sidebar-glass {
   background: rgba(10, 10, 14, 0.85);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
@@ -807,9 +831,14 @@ html {
 
 /* Header bar */
 .header-bar {
-  background: rgba(10, 10, 14, 0.6);
+  background: rgba(255, 255, 255, 0.6);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.6);
+}
+
+[data-theme="dark"] .header-bar {
+  background: rgba(10, 10, 14, 0.6);
   border-bottom: 1px solid rgba(255, 255, 255, 0.04);
 }
 
@@ -953,14 +982,12 @@ html {
   background: linear-gradient(90deg, #ec4899, #f472b6);
 }
 
-/* Light mode overrides */
-.dim-score-bar {
-  background: rgba(0, 0, 0, 0.06);
+/* Light/dark overrides for dim-score-bar */
+[data-theme="light"] .dim-score-bar {
+  background: rgba(0, 0, 0, 0.08);
 }
-@media (prefers-color-scheme: dark) {
-  .dim-score-bar {
-    background: rgba(255, 255, 255, 0.06);
-  }
+[data-theme="dark"] .dim-score-bar {
+  background: rgba(255, 255, 255, 0.06);
 }
 
 /* Date group header */
@@ -1091,4 +1118,39 @@ html {
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
+}
+
+/* ===== LIGHT MODE OVERRIDES ===== */
+/* Metric card */
+[data-theme="light"] .metric-card {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: rgba(226, 232, 240, 0.8);
+}
+
+/* Settings card */
+[data-theme="light"] .settings-card {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: rgba(226, 232, 240, 0.8);
+}
+
+/* Settings input */
+[data-theme="light"] .settings-input {
+  background: rgba(241, 245, 249, 0.6);
+  border-color: rgba(226, 232, 240, 0.8);
+}
+
+/* Toggle switch */
+[data-theme="light"] .toggle-switch {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+/* Nav item hover */
+[data-theme="light"] .nav-item:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+/* Frosted pill */
+[data-theme="light"] .frosted-pill {
+  background: rgba(0, 0, 0, 0.03);
+  border-color: rgba(0, 0, 0, 0.06);
 }

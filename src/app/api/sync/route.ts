@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { Database } from "@/lib/supabase/types";
 import { insertInteraction, upsertDailyMetrics } from "@/lib/supabase/queries";
+import { rateLimit } from "@/lib/rate-limit";
 
 /**
  * POST /api/sync
@@ -18,6 +19,9 @@ import { insertInteraction, upsertDailyMetrics } from "@/lib/supabase/queries";
  * }
  */
 export async function POST(request: NextRequest) {
+  const { success } = rateLimit(request, { window: 60, max: 60 });
+  if (!success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+
   try {
     // ---------- Auth ----------
     const authHeader = request.headers.get("authorization");

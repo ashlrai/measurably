@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { Database } from "@/lib/supabase/types";
+import { rateLimit } from "@/lib/rate-limit";
 
 /**
  * GET /api/export?format=csv|json&days=7|30|90
@@ -9,6 +10,9 @@ import { Database } from "@/lib/supabase/types";
  * Requires Authorization: Bearer <supabase_access_token>
  */
 export async function GET(request: NextRequest) {
+  const { success } = rateLimit(request, { window: 60, max: 10 });
+  if (!success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
+
   try {
     // ---------- Auth ----------
     const authHeader = request.headers.get("authorization");

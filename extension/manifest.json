@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Measurably",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Track and improve your AI prompting skills. Privacy-first: prompts never leave your device.",
   "permissions": ["storage", "activeTab", "tabs"],
   "host_permissions": [
@@ -13,7 +13,10 @@
     "https://x.com/i/grok*",
     "https://chat.deepseek.com/*",
     "https://www.perplexity.ai/*",
-    "https://perplexity.ai/*"
+    "https://perplexity.ai/*",
+    "https://github.com/copilot*",
+    "https://copilot.microsoft.com/*",
+    "https://codex.openai.com/*"
   ],
   "background": {
     "service_worker": "background.js",
@@ -48,6 +51,21 @@
     {
       "matches": ["https://www.perplexity.ai/*", "https://perplexity.ai/*"],
       "js": ["scoring-engine.js", "content-scripts/perplexity.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://github.com/copilot*"],
+      "js": ["scoring-engine.js", "content-scripts/github-copilot.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://copilot.microsoft.com/*"],
+      "js": ["scoring-engine.js", "content-scripts/microsoft-copilot.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://codex.openai.com/*"],
+      "js": ["scoring-engine.js", "content-scripts/openai-codex.js"],
       "run_at": "document_idle"
     }
   ],
