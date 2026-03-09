@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState, useEffect, useCallback, useRef } from "react";
 import {
   Trophy,
   Flame,
@@ -17,10 +17,14 @@ import {
   Lock,
   Clock,
   CheckCircle,
+  PartyPopper,
+  X,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
 import { useDashboardOverview } from "@/hooks/use-dashboard-data";
+import { useAuth } from "@/components/auth-provider";
+import { createBrowserClient } from "@/lib/supabase/client";
 import {
   calculateStreak,
   getStreakMessage,
@@ -28,6 +32,8 @@ import {
   getWeeklyChallenges,
   calculateLevel,
   estimateTotalXp,
+  mergeWithDbRecords,
+  findNewUnlocks,
   TIER_COLORS,
   TIER_BG,
   TIER_BORDER,
@@ -36,6 +42,7 @@ import {
 import type {
   Achievement,
   AchievementTier,
+  AchievementRow,
   UserStats,
   Challenge,
   StreakData,
@@ -109,6 +116,103 @@ function buildMockUserStats(): UserStats {
     toolsUsed: ["chatgpt", "claude"],
     hasPerfect100: false,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Celebration toast component
+// ---------------------------------------------------------------------------
+
+function CelebrationToast({
+  achievement,
+  onDismiss,
+}: {
+  achievement: Achievement;
+  onDismiss: () => void;
+}) {
+  const Icon = getIcon(achievement.icon);
+
+  useEffect(() => {
+    const timer = setTimeout(onDismiss, 5000);
+    return () => clearTimeout(timer);
+  }, [onDismiss]);
+
+  return (
+    <div
+      className="fixed top-6 right-6 z-50 max-w-sm animate-fade-in"
+      style={{
+        animation: "celebrationSlideIn 0.5s cubic-bezier(0.22, 1, 0.36, 1)",
+      }}
+    >
+      <div
+        className="glass-card rounded-xl p-4 flex items-center gap-3"
+        style={{
+          borderWidth: "1.5px",
+          borderStyle: "solid",
+          borderColor: TIER_BORDER_SOLID[achievement.tier],
+          boxShadow: `${TIER_GLOW[achievement.tier]}, 0 8px 32px rgba(0,0,0,0.3)`,
+        }}
+      >
+        {/* Animated icon */}
+        <div
+          className={`h-12 w-12 rounded-lg flex items-center justify-center flex-shrink-0 ${TIER_BG[achievement.tier]}`}
+          style={{
+            animation: "celebrationPulse 1s ease-in-out infinite",
+            boxShadow: `0 0 20px ${TIER_BORDER_SOLID[achievement.tier]}44`,
+          }}
+        >
+          <Icon
+            className={`h-6 w-6 ${TIER_COLORS[achievement.tier]}`}
+            style={{
+              filter: `drop-shadow(0 0 6px ${TIER_BORDER_SOLID[achievement.tier]}88)`,
+            }}
+          />
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5 mb-0.5">
+            <PartyPopper className="h-3.5 w-3.5 text-yellow-400" />
+            <span className="text-xs font-semibold text-yellow-400 uppercase tracking-wider">
+              Achievement Unlocked!
+            </span>
+          </div>
+          <p className="text-sm font-semibold text-[var(--foreground)] truncate">
+            {achievement.name}
+          </p>
+          <p className="text-[10px] text-[var(--muted-foreground)] truncate">
+            {achievement.description}
+          </p>
+        </div>
+        <button
+          onClick={onDismiss}
+          className="flex-shrink-0 p-1 rounded-md hover:bg-[var(--secondary)] transition-colors"
+        >
+          <X className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+        </button>
+      </div>
+
+      {/* Inline keyframes for celebration animations */}
+      <style jsx>{`
+        @keyframes celebrationSlideIn {
+          from {
+            opacity: 0;
+            transform: translateX(100%) scale(0.8);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0) scale(1);
+          }
+        }
+        @keyframes celebrationPulse {
+          0%,
+          100% {
+            transform: scale(1);
+          }
+          50% {
+            transform: scale(1.1);
+          }
+        }
+      `}</style>
+    </div>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -287,9 +391,11 @@ function StreakCard({
 function AchievementCard({
   achievement,
   index,
+  isNew,
 }: {
   achievement: Achievement;
   index: number;
+  isNew?: boolean;
 }) {
   const Icon = getIcon(achievement.icon);
   const unlocked = achievement.progress >= 100;
@@ -311,7 +417,10 @@ function AchievementCard({
               borderWidth: "1.5px",
               borderStyle: "solid",
               borderColor: TIER_BORDER_SOLID[achievement.tier],
-              boxShadow: TIER_GLOW[achievement.tier],
+              boxShadow: isNew
+                ? `${TIER_GLOW[achievement.tier]}, 0 0 60px ${TIER_BORDER_SOLID[achievement.tier]}33`
+                : TIER_GLOW[achievement.tier],
+              animation: isNew ? "newAchievementGlow 2s ease-in-out" : undefined,
             }
           : {
               background: "rgba(19,25,40,0.3)",
@@ -333,6 +442,21 @@ function AchievementCard({
             className="absolute inset-0 rounded-xl"
             style={{ background: "rgba(0,0,0,0.3)" }}
           />
+        </div>
+      )}
+
+      {/* "NEW" badge for freshly unlocked */}
+      {isNew && unlocked && (
+        <div className="absolute -top-2 -right-2 z-10">
+          <span
+            className="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider text-white"
+            style={{
+              background: `linear-gradient(135deg, ${TIER_BORDER_SOLID[achievement.tier]}, ${TIER_BORDER_SOLID[achievement.tier]}cc)`,
+              boxShadow: `0 0 12px ${TIER_BORDER_SOLID[achievement.tier]}66`,
+            }}
+          >
+            New!
+          </span>
         </div>
       )}
 
@@ -423,6 +547,11 @@ function AchievementCard({
               }}
             />
             Unlocked
+            {achievement.unlockedAt && (
+              <span className="text-[var(--muted-foreground)] ml-1">
+                {new Date(achievement.unlockedAt).toLocaleDateString()}
+              </span>
+            )}
           </p>
         )}
       </div>
@@ -560,16 +689,50 @@ function SectionHeader({
 
 export default function AchievementsPage() {
   const { data, loading, isDemo } = useDashboardOverview();
+  const { user } = useAuth();
 
-  const { streak, streakMessage, level, achievements, challenges, stats } =
+  // DB-persisted achievement records
+  const [dbRows, setDbRows] = useState<AchievementRow[]>([]);
+  const [dbLoaded, setDbLoaded] = useState(false);
+
+  // Celebration queue for newly unlocked achievements
+  const [celebrationQueue, setCelebrationQueue] = useState<Achievement[]>([]);
+  const [currentCelebration, setCurrentCelebration] = useState<Achievement | null>(null);
+
+  // Track which achievement IDs were newly saved this session
+  const [newlyUnlockedIds, setNewlyUnlockedIds] = useState<Set<string>>(new Set());
+
+  // Ref to prevent double-saving
+  const savingRef = useRef(false);
+
+  // Load persisted achievements from DB on mount
+  useEffect(() => {
+    if (!user || isDemo) {
+      setDbLoaded(true);
+      return;
+    }
+
+    const supabase = createBrowserClient();
+    (supabase.from("achievements") as any)
+      .select("*")
+      .eq("user_id", user.id)
+      .then(({ data: rows, error }: { data: AchievementRow[] | null; error: unknown }) => {
+        if (!error && rows) {
+          setDbRows(rows);
+        }
+        setDbLoaded(true);
+      });
+  }, [user, isDemo]);
+
+  // Compute achievements from stats
+  const { streak, streakMessage, level, computedAchievements, challenges, stats } =
     useMemo(() => {
-      // Build user stats from dashboard data or mock
       const metrics = isDemo
         ? mockDailyMetrics
-        : data.trendData.map((t, i) => ({
+        : data.trendData.map((t) => ({
             date: t.date,
             avgPes: t.value,
-            promptCount: 10, // approximate when real data
+            promptCount: 10,
             tokenUsage: 0,
             costEstimate: 0,
           }));
@@ -622,11 +785,59 @@ export default function AchievementsPage() {
         streak.currentStreak
       );
       const level = calculateLevel(totalXp);
-      const achievements = checkAchievements(stats);
+      const computedAchievements = checkAchievements(stats);
       const challenges = getWeeklyChallenges(stats);
 
-      return { streak, streakMessage, level, achievements, challenges, stats };
+      return { streak, streakMessage, level, computedAchievements, challenges, stats };
     }, [data, isDemo]);
+
+  // Merge computed achievements with DB records
+  const achievements = useMemo(() => {
+    if (!dbLoaded) return computedAchievements;
+    return mergeWithDbRecords(computedAchievements, dbRows);
+  }, [computedAchievements, dbRows, dbLoaded]);
+
+  // Persist newly unlocked achievements to DB
+  useEffect(() => {
+    if (!dbLoaded || !user || isDemo || savingRef.current) return;
+
+    const newUnlocks = findNewUnlocks(achievements, dbRows);
+    if (newUnlocks.length === 0) return;
+
+    savingRef.current = true;
+
+    const supabase = createBrowserClient();
+    const inserts = newUnlocks.map((a) => ({
+      user_id: user.id,
+      achievement_id: a.id,
+      progress: 100,
+    }));
+
+    (supabase.from("achievements") as any)
+      .upsert(inserts, { onConflict: "user_id,achievement_id" })
+      .select()
+      .then(({ data: rows, error }: { data: AchievementRow[] | null; error: unknown }) => {
+        if (!error && rows) {
+          setDbRows((prev) => [...prev, ...rows]);
+          // Show celebration for each new unlock
+          setCelebrationQueue(newUnlocks);
+          setNewlyUnlockedIds(new Set(newUnlocks.map((a) => a.id)));
+        }
+        savingRef.current = false;
+      });
+  }, [achievements, dbRows, dbLoaded, user, isDemo]);
+
+  // Process celebration queue one at a time
+  useEffect(() => {
+    if (currentCelebration || celebrationQueue.length === 0) return;
+    const [next, ...rest] = celebrationQueue;
+    setCurrentCelebration(next);
+    setCelebrationQueue(rest);
+  }, [celebrationQueue, currentCelebration]);
+
+  const dismissCelebration = useCallback(() => {
+    setCurrentCelebration(null);
+  }, []);
 
   // Separate unlocked vs locked, sort by tier
   const unlockedAchievements = achievements
@@ -636,7 +847,7 @@ export default function AchievementsPage() {
     .filter((a) => a.progress < 100)
     .sort((a, b) => b.progress - a.progress);
 
-  if (loading) {
+  if (loading || !dbLoaded) {
     return (
       <div className="space-y-6 pb-20 lg:pb-0">
         <div>
@@ -659,6 +870,32 @@ export default function AchievementsPage() {
 
   return (
     <div className="space-y-8 pb-20 lg:pb-0">
+      {/* Celebration toast */}
+      {currentCelebration && (
+        <CelebrationToast
+          achievement={currentCelebration}
+          onDismiss={dismissCelebration}
+        />
+      )}
+
+      {/* Inline keyframes for new achievement glow */}
+      <style jsx>{`
+        @keyframes newAchievementGlow {
+          0% {
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.4),
+              0 0 60px rgba(255, 215, 0, 0.2);
+          }
+          50% {
+            box-shadow: 0 0 40px rgba(255, 215, 0, 0.6),
+              0 0 80px rgba(255, 215, 0, 0.3);
+          }
+          100% {
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.4),
+              0 0 60px rgba(255, 215, 0, 0.2);
+          }
+        }
+      `}</style>
+
       {/* Page header */}
       <div className="animate-fade-in">
         <div className="flex items-center gap-3">
@@ -711,7 +948,12 @@ export default function AchievementsPage() {
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {unlockedAchievements.map((a, i) => (
-              <AchievementCard key={a.id} achievement={a} index={i} />
+              <AchievementCard
+                key={a.id}
+                achievement={a}
+                index={i}
+                isNew={newlyUnlockedIds.has(a.id)}
+              />
             ))}
           </div>
         </section>

@@ -5,12 +5,14 @@ export {
   checkAchievements,
   getNewlyUnlocked,
   getTotalAchievementCount,
+  mergeWithDbRecords,
+  findNewUnlocks,
   TIER_ORDER,
   TIER_COLORS,
   TIER_BG,
   TIER_BORDER,
 } from "./achievements";
-export type { Achievement, AchievementTier, UserStats } from "./achievements";
+export type { Achievement, AchievementTier, AchievementRow, UserStats } from "./achievements";
 
 export { getWeeklyChallenges, getTodayChallenge, getWeekChallenges, getChallengeById } from "./challenges";
 export type { Challenge, DailyChallenge, ChallengeDifficulty, ChallengeDimension } from "./challenges";

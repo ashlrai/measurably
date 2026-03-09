@@ -21,8 +21,48 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
 import { useInsights } from "@/hooks/use-dashboard-data";
 import WeeklyReport from "@/components/weekly-report";
-import { generateCoachingTips } from "@/lib/insights/generator";
+import { getTopCoachingTips } from "@/lib/coaching/tips";
+import type { PromptScore, DimensionKey } from "@/lib/scoring/types";
 import { dimensionScores as mockDimensionScores } from "@/lib/mock-data";
+
+// ---------------------------------------------------------------------------
+// Convert flat DimensionScores → PromptScore shape for coaching API
+// ---------------------------------------------------------------------------
+
+const DIMENSION_LABELS: Record<DimensionKey, string> = {
+  specificity: "Specificity",
+  contextEngineering: "Context Engineering",
+  taskDecomposition: "Task Decomposition",
+  iterationQuality: "Iteration Quality",
+  tokenEfficiency: "Token Efficiency",
+  outputSpecification: "Output Specification",
+};
+
+function buildPromptScoreFromDimensions(
+  dims: Record<string, number>,
+): PromptScore {
+  const dimensions = {} as PromptScore["dimensions"];
+  for (const key of Object.keys(dims) as DimensionKey[]) {
+    dimensions[key] = {
+      name: DIMENSION_LABELS[key] ?? key,
+      score: dims[key],
+      feedback: "",
+      tips: [],
+    };
+  }
+  const scores = Object.values(dims);
+  const overall =
+    scores.length > 0
+      ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)
+      : 0;
+  return {
+    overall,
+    dimensions,
+    promptLength: 0,
+    estimatedTokens: 0,
+    timestamp: Date.now(),
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -183,7 +223,8 @@ function scoreBarGradient(score: number): string {
 }
 
 function CoachingSection() {
-  const tips = generateCoachingTips(mockDimensionScores);
+  const promptScore = buildPromptScoreFromDimensions(mockDimensionScores);
+  const tips = getTopCoachingTips(promptScore, 6);
 
   if (tips.length === 0) {
     return (

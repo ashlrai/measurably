@@ -282,6 +282,51 @@ export function getTotalAchievementCount(): number {
   return ACHIEVEMENTS.length;
 }
 
+// ---------------------------------------------------------------------------
+// Database persistence types
+// ---------------------------------------------------------------------------
+
+/** Row shape returned from the achievements table */
+export interface AchievementRow {
+  id: string;
+  user_id: string;
+  achievement_id: string;
+  unlocked_at: string;
+  progress: number;
+}
+
+/**
+ * Merge DB-persisted achievements with freshly computed ones.
+ * DB records provide the canonical `unlockedAt` timestamp;
+ * computed results provide up-to-date progress for locked achievements.
+ */
+export function mergeWithDbRecords(
+  computed: Achievement[],
+  dbRows: AchievementRow[]
+): Achievement[] {
+  const dbMap = new Map(dbRows.map((r) => [r.achievement_id, r]));
+  return computed.map((a) => {
+    const row = dbMap.get(a.id);
+    if (row) {
+      // Already persisted — use the stored unlock timestamp
+      return { ...a, progress: 100, unlockedAt: row.unlocked_at };
+    }
+    return a;
+  });
+}
+
+/**
+ * Given the merged list, find achievements that are newly unlocked
+ * (progress >= 100 but not yet in DB).
+ */
+export function findNewUnlocks(
+  merged: Achievement[],
+  dbRows: AchievementRow[]
+): Achievement[] {
+  const persisted = new Set(dbRows.map((r) => r.achievement_id));
+  return merged.filter((a) => a.progress >= 100 && !persisted.has(a.id));
+}
+
 /** Tier sort order for display */
 export const TIER_ORDER: Record<AchievementTier, number> = {
   bronze: 0,
