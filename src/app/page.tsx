@@ -145,7 +145,8 @@ const tools = [
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] overflow-x-hidden">
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]"
+      style={{ overflowX: "clip" }}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
@@ -235,11 +236,10 @@ export default function LandingPage() {
               <span className="animate-reveal-up inline-block" style={{ animationDelay: "100ms" }}>Get</span>
               {" "}
               <span
-                className="animate-reveal-up animate-shimmer-once inline-block bg-clip-text text-transparent"
+                className="animate-reveal-shimmer inline-block bg-clip-text text-transparent"
                 style={{
                   animationDelay: "150ms",
                   backgroundImage: "linear-gradient(90deg, #0d9488, #06b6d4, #0f766e, #06b6d4, #0d9488)",
-                  backgroundSize: "400% 100%",
                 }}
               >
                 measurably

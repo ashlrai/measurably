@@ -485,6 +485,14 @@ html {
   100% { background-position: 200% center; }
 }
 
+/* Combined reveal + shimmer for hero "measurably" text — single smooth animation */
+@keyframes reveal-shimmer {
+  0% { opacity: 0; transform: translateY(40px) scale(0.97); filter: blur(4px); background-position: -200% center; }
+  30% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); background-position: -200% center; }
+  70% { background-position: 200% center; }
+  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); background-position: 200% center; }
+}
+
 @keyframes scale-in-smooth {
   from { opacity: 0; transform: scale(0.94) translateY(20px); filter: blur(6px); }
   to { opacity: 1; transform: scale(1) translateY(0); filter: blur(0px); }
@@ -505,6 +513,11 @@ html {
 .animate-shimmer-once {
   background-size: 400% 100%;
   animation: shimmer-once 2.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-reveal-shimmer {
+  background-size: 400% 100%;
+  animation: reveal-shimmer 2.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-scale-in-smooth {

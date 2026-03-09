@@ -21,16 +21,36 @@ const toolScores = [
   { name: "Codex", color: "#10b981", score: 65 },
 ];
 
-export function ImprovementPhase({ progress }: { progress: MotionValue<number> }) {
-  const containerOpacity = useTransform(progress, [0, 0.1], [0, 1]);
-  const sparklineProgress = useTransform(progress, [0.05, 0.45], [0, 1]);
-  const achievementsOpacity = useTransform(progress, [0.3, 0.45], [0, 1]);
-  const statsOpacity = useTransform(progress, [0.4, 0.55], [0, 1]);
-  const toolBreakdownOpacity = useTransform(progress, [0.5, 0.7], [0, 1]);
-  const ctaOpacity = useTransform(progress, [0.75, 0.9], [0, 1]);
-  const ctaY = useTransform(progress, [0.75, 0.9], [20, 0]);
+function AnimatedStat({
+  value,
+  color,
+  label,
+}: {
+  value: MotionValue<number>;
+  color: string;
+  label: string;
+}) {
+  const display = useTransform(value, (v: number) => Math.round(v));
+  return (
+    <div>
+      <motion.div
+        className="text-2xl font-extrabold font-mono"
+        style={{ color }}
+      >
+        {display}
+      </motion.div>
+      <div className="text-[9px] font-mono uppercase tracking-[0.2em] text-[var(--muted-foreground)] mt-0.5">
+        {label}
+      </div>
+    </div>
+  );
+}
 
-  // Sparkline
+function AnimatedSparkline({
+  progress,
+}: {
+  progress: MotionValue<number>;
+}) {
   const w = 320;
   const h = 60;
   const maxY = 100;
@@ -43,6 +63,55 @@ export function ImprovementPhase({ progress }: { progress: MotionValue<number> }
     .join(" ");
   const areaD = `${pathD} L${w},${h} L0,${h} Z`;
   const totalLength = 800;
+
+  const strokeDashoffset = useTransform(
+    progress,
+    (p: number) => totalLength * (1 - p)
+  );
+  const dotOpacity = useTransform(progress, [0.9, 1], [0, 1]);
+
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="w-full">
+      <defs>
+        <linearGradient id="wfSparkGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#0d9488" stopOpacity="0.3" />
+          <stop offset="100%" stopColor="#0d9488" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <motion.path d={areaD} fill="url(#wfSparkGrad)" style={{ opacity: progress }} />
+      <motion.path
+        d={pathD}
+        fill="none"
+        stroke="#0d9488"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeDasharray={totalLength}
+        style={{ strokeDashoffset }}
+      />
+      <motion.circle
+        cx={w}
+        cy={h - (78 / maxY) * h}
+        r="4"
+        fill="#0d9488"
+        style={{ opacity: dotOpacity }}
+      />
+    </svg>
+  );
+}
+
+export function ImprovementPhase({
+  progress,
+}: {
+  progress: MotionValue<number>;
+}) {
+  const containerOpacity = useTransform(progress, [0, 0.1], [0, 1]);
+  const sparklineProgress = useTransform(progress, [0.05, 0.45], [0, 1]);
+  const achievementsOpacity = useTransform(progress, [0.3, 0.45], [0, 1]);
+  const statsOpacity = useTransform(progress, [0.4, 0.55], [0, 1]);
+  const toolBreakdownOpacity = useTransform(progress, [0.5, 0.7], [0, 1]);
+  const ctaOpacity = useTransform(progress, [0.75, 0.9], [0, 1]);
+  const ctaY = useTransform(progress, [0.75, 0.9], [20, 0]);
 
   const promptCount = useTransform(progress, [0.35, 0.6], [0, 127]);
   const streakCount = useTransform(progress, [0.4, 0.6], [0, 3]);
@@ -58,11 +127,18 @@ export function ImprovementPhase({ progress }: { progress: MotionValue<number> }
         style={{
           background: "var(--card)",
           border: "1px solid var(--border)",
-          boxShadow: "0 20px 60px rgba(0,0,0,0.15), 0 0 0 1px rgba(13,148,136,0.08)",
+          boxShadow:
+            "0 20px 60px rgba(0,0,0,0.15), 0 0 0 1px rgba(13,148,136,0.08)",
         }}
       >
         {/* Gradient top border */}
-        <div className="h-[2px]" style={{ background: "linear-gradient(90deg, transparent 5%, #0d9488, #10b981, transparent 95%)" }} />
+        <div
+          className="h-[2px]"
+          style={{
+            background:
+              "linear-gradient(90deg, transparent 5%, #0d9488, #10b981, transparent 95%)",
+          }}
+        />
 
         {/* Top bar */}
         <div className="flex items-center gap-2 px-4 py-2.5 border-b border-[var(--border)]">
@@ -87,69 +163,53 @@ export function ImprovementPhase({ progress }: { progress: MotionValue<number> }
               <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[var(--muted-foreground)]">
                 AES Trend
               </span>
-              <span className="text-lg font-bold text-[var(--foreground)]">45 → 78</span>
-              <span className="text-[10px] font-mono text-[#10b981]">+73%</span>
+              <span className="text-lg font-bold text-[var(--foreground)]">
+                45 → 78
+              </span>
+              <span className="text-[10px] font-mono text-[#10b981]">
+                +73%
+              </span>
             </div>
-            <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="w-full">
-              <defs>
-                <linearGradient id="wfSparkGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#0d9488" stopOpacity="0.3" />
-                  <stop offset="100%" stopColor="#0d9488" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-              <motion.path d={areaD} fill="url(#wfSparkGrad)" style={{ opacity: sparklineProgress }} />
-              <motion.path
-                d={pathD}
-                fill="none"
-                stroke="#0d9488"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeDasharray={totalLength}
-                style={{ strokeDashoffset: useTransform(sparklineProgress, (p) => totalLength * (1 - p)) }}
-              />
-              <motion.circle
-                cx={w}
-                cy={h - (78 / maxY) * h}
-                r="4"
-                fill="#0d9488"
-                style={{ opacity: useTransform(sparklineProgress, [0.9, 1], [0, 1]) }}
-              />
-            </svg>
+            <AnimatedSparkline progress={sparklineProgress} />
           </div>
 
           {/* Stats row */}
           <motion.div className="flex gap-8" style={{ opacity: statsOpacity }}>
-            <div>
-              <motion.div className="text-2xl font-extrabold font-mono" style={{ color: "#0d9488" }}>
-                {useTransform(promptCount, (v) => Math.round(v))}
-              </motion.div>
-              <div className="text-[9px] font-mono uppercase tracking-[0.2em] text-[var(--muted-foreground)] mt-0.5">Prompts</div>
-            </div>
-            <div>
-              <motion.div className="text-2xl font-extrabold font-mono" style={{ color: "#06b6d4" }}>
-                {useTransform(streakCount, (v) => Math.round(v))}
-              </motion.div>
-              <div className="text-[9px] font-mono uppercase tracking-[0.2em] text-[var(--muted-foreground)] mt-0.5">Week Streak</div>
-            </div>
-            <div>
-              <motion.div className="text-2xl font-extrabold font-mono" style={{ color: "#10b981" }}>
-                {useTransform(toolCount, (v) => Math.round(v))}
-              </motion.div>
-              <div className="text-[9px] font-mono uppercase tracking-[0.2em] text-[var(--muted-foreground)] mt-0.5">AI Tools</div>
-            </div>
+            <AnimatedStat
+              value={promptCount}
+              color="#0d9488"
+              label="Prompts"
+            />
+            <AnimatedStat
+              value={streakCount}
+              color="#06b6d4"
+              label="Week Streak"
+            />
+            <AnimatedStat
+              value={toolCount}
+              color="#10b981"
+              label="AI Tools"
+            />
           </motion.div>
 
           {/* Achievements */}
-          <motion.div className="flex flex-wrap gap-2" style={{ opacity: achievementsOpacity }}>
+          <motion.div
+            className="flex flex-wrap gap-2"
+            style={{ opacity: achievementsOpacity }}
+          >
             {achievements.map((a) => (
               <div
                 key={a.label}
                 className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px]"
-                style={{ background: "rgba(245,158,11,0.06)", border: "1px solid rgba(245,158,11,0.1)" }}
+                style={{
+                  background: "rgba(245,158,11,0.06)",
+                  border: "1px solid rgba(245,158,11,0.1)",
+                }}
               >
                 <span>{a.icon}</span>
-                <span className="font-mono text-[var(--muted-foreground)]">{a.label}</span>
+                <span className="font-mono text-[var(--muted-foreground)]">
+                  {a.label}
+                </span>
               </div>
             ))}
           </motion.div>
@@ -166,16 +226,35 @@ export function ImprovementPhase({ progress }: { progress: MotionValue<number> }
                   <div
                     key={ts.name}
                     className="flex items-center gap-2 px-2.5 py-2 rounded-lg"
-                    style={{ background: `${ts.color}06`, border: `1px solid ${ts.color}12` }}
+                    style={{
+                      background: `${ts.color}06`,
+                      border: `1px solid ${ts.color}12`,
+                    }}
                   >
                     {Icon && <Icon color={ts.color} size={14} />}
                     <div className="flex-1 min-w-0">
-                      <div className="text-[9px] font-mono text-[var(--muted-foreground)] mb-1">{ts.name}</div>
-                      <div className="h-[3px] rounded-full overflow-hidden" style={{ background: "var(--border)" }}>
-                        <div className="h-full rounded-full" style={{ width: `${ts.score}%`, background: ts.color }} />
+                      <div className="text-[9px] font-mono text-[var(--muted-foreground)] mb-1">
+                        {ts.name}
+                      </div>
+                      <div
+                        className="h-[3px] rounded-full overflow-hidden"
+                        style={{ background: "var(--border)" }}
+                      >
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${ts.score}%`,
+                            background: ts.color,
+                          }}
+                        />
                       </div>
                     </div>
-                    <span className="text-[10px] font-mono font-bold" style={{ color: ts.color }}>{ts.score}</span>
+                    <span
+                      className="text-[10px] font-mono font-bold"
+                      style={{ color: ts.color }}
+                    >
+                      {ts.score}
+                    </span>
                   </div>
                 );
               })}
@@ -195,7 +274,16 @@ export function ImprovementPhase({ progress }: { progress: MotionValue<number> }
         }}
       >
         Start your journey — Free
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <line x1="5" y1="12" x2="19" y2="12" />
           <polyline points="12 5 19 12 12 19" />
         </svg>

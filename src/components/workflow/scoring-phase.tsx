@@ -11,8 +11,59 @@ const dimensions = [
   { name: "Output Spec", short: "OUTP", score: 75, color: "#f59e0b" },
 ];
 
-export function ScoringPhase({ progress }: { progress: MotionValue<number> }) {
-  // Phase 2: 0 → 1 maps to scroll 33-66%
+function DimensionBar({
+  dim,
+  index,
+  barsProgress,
+}: {
+  dim: (typeof dimensions)[number];
+  index: number;
+  barsProgress: MotionValue<number>;
+}) {
+  const barWidth = useTransform(
+    barsProgress,
+    (p: number) => `${Math.min(p * (1 + index * 0.15), 1) * dim.score}%`
+  );
+  const labelOpacity = useTransform(barsProgress, [0.3, 0.6], [0, 1]);
+
+  return (
+    <div className="flex items-center gap-3">
+      <span className="text-[9px] font-mono text-[var(--muted-foreground)] w-10 text-right tracking-wider">
+        {dim.short}
+      </span>
+      <div
+        className="flex-1 h-2 rounded-full overflow-hidden"
+        style={{ background: "var(--border)", opacity: 0.4 }}
+      >
+        <motion.div
+          className="h-full rounded-full"
+          style={{
+            width: barWidth,
+            background: `linear-gradient(90deg, ${dim.color}, ${dim.color}cc)`,
+            boxShadow: `0 0 8px ${dim.color}40`,
+          }}
+        />
+      </div>
+      <motion.span
+        className="text-[10px] font-mono font-bold"
+        style={{
+          color: dim.color,
+          minWidth: 24,
+          textAlign: "right" as const,
+          opacity: labelOpacity,
+        }}
+      >
+        {dim.score}
+      </motion.span>
+    </div>
+  );
+}
+
+export function ScoringPhase({
+  progress,
+}: {
+  progress: MotionValue<number>;
+}) {
   const containerOpacity = useTransform(progress, [0, 0.1], [0, 1]);
   const scoreValue = useTransform(progress, [0.05, 0.5], [0, 78]);
   const barsProgress = useTransform(progress, [0.2, 0.7], [0, 1]);
@@ -25,9 +76,9 @@ export function ScoringPhase({ progress }: { progress: MotionValue<number> }) {
   const circumference = 2 * Math.PI * radius;
   const strokeOffset = useTransform(
     scoreValue,
-    (v) => circumference * (1 - v / 100)
+    (v: number) => circumference * (1 - v / 100)
   );
-  const scoreDisplay = useTransform(scoreValue, (v) => Math.round(v));
+  const scoreDisplay = useTransform(scoreValue, (v: number) => Math.round(v));
 
   // Radar
   const radarSize = 160;
@@ -38,7 +89,10 @@ export function ScoringPhase({ progress }: { progress: MotionValue<number> }) {
   function getPoint(i: number, value: number) {
     const angle = (Math.PI * 2 * i) / 6 - Math.PI / 2;
     const dist = (value / 100) * radarR;
-    return { x: radarCx + dist * Math.cos(angle), y: radarCy + dist * Math.sin(angle) };
+    return {
+      x: radarCx + dist * Math.cos(angle),
+      y: radarCy + dist * Math.sin(angle),
+    };
   }
 
   const radarPoints = dimensions
@@ -58,7 +112,8 @@ export function ScoringPhase({ progress }: { progress: MotionValue<number> }) {
         style={{
           background: "var(--card)",
           border: "1px solid var(--border)",
-          boxShadow: "0 20px 60px rgba(0,0,0,0.15), 0 0 0 1px rgba(13,148,136,0.08)",
+          boxShadow:
+            "0 20px 60px rgba(0,0,0,0.15), 0 0 0 1px rgba(13,148,136,0.08)",
         }}
       >
         {/* Top bar */}
@@ -77,9 +132,19 @@ export function ScoringPhase({ progress }: { progress: MotionValue<number> }) {
           {/* AES Ring */}
           <div className="flex-shrink-0">
             <svg width="130" height="130" viewBox="0 0 130 130">
-              <circle cx="65" cy="65" r={radius} fill="none" stroke="var(--border)" strokeWidth="3" opacity={0.3} />
+              <circle
+                cx="65"
+                cy="65"
+                r={radius}
+                fill="none"
+                stroke="var(--border)"
+                strokeWidth="3"
+                opacity={0.3}
+              />
               <motion.circle
-                cx="65" cy="65" r={radius}
+                cx="65"
+                cy="65"
+                r={radius}
                 fill="none"
                 stroke="url(#wfScoreGrad)"
                 strokeWidth="5"
@@ -89,7 +154,8 @@ export function ScoringPhase({ progress }: { progress: MotionValue<number> }) {
                 transform="rotate(-90 65 65)"
               />
               <motion.text
-                x="65" y="60"
+                x="65"
+                y="60"
                 textAnchor="middle"
                 fill="var(--foreground)"
                 fontSize="32"
@@ -98,11 +164,25 @@ export function ScoringPhase({ progress }: { progress: MotionValue<number> }) {
               >
                 {scoreDisplay}
               </motion.text>
-              <text x="65" y="80" textAnchor="middle" fill="var(--muted-foreground)" fontSize="10" letterSpacing="0.15em" fontFamily="var(--font-mono), monospace">
+              <text
+                x="65"
+                y="80"
+                textAnchor="middle"
+                fill="var(--muted-foreground)"
+                fontSize="10"
+                letterSpacing="0.15em"
+                fontFamily="var(--font-mono), monospace"
+              >
                 AES
               </text>
               <defs>
-                <linearGradient id="wfScoreGrad" x1="0" y1="0" x2="1" y2="1">
+                <linearGradient
+                  id="wfScoreGrad"
+                  x1="0"
+                  y1="0"
+                  x2="1"
+                  y2="1"
+                >
                   <stop offset="0%" stopColor="#0d9488" />
                   <stop offset="50%" stopColor="#06b6d4" />
                   <stop offset="100%" stopColor="#10b981" />
@@ -111,43 +191,32 @@ export function ScoringPhase({ progress }: { progress: MotionValue<number> }) {
             </svg>
           </div>
 
-          {/* Dimension bars */}
+          {/* Dimension bars — each is its own component to avoid hooks-in-map */}
           <div className="flex-1 min-w-0 space-y-2">
             {dimensions.map((d, i) => (
-              <div key={d.short} className="flex items-center gap-3">
-                <span className="text-[9px] font-mono text-[var(--muted-foreground)] w-10 text-right tracking-wider">
-                  {d.short}
-                </span>
-                <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--border)", opacity: 0.4 }}>
-                  <motion.div
-                    className="h-full rounded-full"
-                    style={{
-                      width: useTransform(barsProgress, (p) => `${Math.min(p * (1 + i * 0.15), 1) * d.score}%`),
-                      background: `linear-gradient(90deg, ${d.color}, ${d.color}cc)`,
-                      boxShadow: `0 0 8px ${d.color}40`,
-                    }}
-                  />
-                </div>
-                <motion.span
-                  className="text-[10px] font-mono font-bold"
-                  style={{
-                    color: d.color,
-                    minWidth: 24,
-                    textAlign: "right" as const,
-                    opacity: useTransform(barsProgress, [0.3, 0.6], [0, 1]),
-                  }}
-                >
-                  {d.score}
-                </motion.span>
-              </div>
+              <DimensionBar
+                key={d.short}
+                dim={d}
+                index={i}
+                barsProgress={barsProgress}
+              />
             ))}
           </div>
 
           {/* Radar */}
-          <motion.div className="flex-shrink-0 hidden lg:block" style={{ opacity: radarOpacity }}>
-            <svg width={radarSize} height={radarSize} viewBox={`0 0 ${radarSize} ${radarSize}`}>
+          <motion.div
+            className="flex-shrink-0 hidden lg:block"
+            style={{ opacity: radarOpacity }}
+          >
+            <svg
+              width={radarSize}
+              height={radarSize}
+              viewBox={`0 0 ${radarSize} ${radarSize}`}
+            >
               {[25, 50, 75, 100].map((v) => {
-                const pts = Array.from({ length: 6 }, (_, i) => getPoint(i, v));
+                const pts = Array.from({ length: 6 }, (_, i) =>
+                  getPoint(i, v)
+                );
                 return (
                   <polygon
                     key={v}
@@ -169,7 +238,9 @@ export function ScoringPhase({ progress }: { progress: MotionValue<number> }) {
               />
               {dimensions.map((d, i) => {
                 const p = getPoint(i, d.score);
-                return <circle key={d.short} cx={p.x} cy={p.y} r="3" fill={d.color} />;
+                return (
+                  <circle key={d.short} cx={p.x} cy={p.y} r="3" fill={d.color} />
+                );
               })}
             </svg>
           </motion.div>
@@ -186,7 +257,16 @@ export function ScoringPhase({ progress }: { progress: MotionValue<number> }) {
               color: "#10b981",
             }}
           >
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
               <path d="M7 11V7a5 5 0 0110 0v4" />
             </svg>
@@ -200,7 +280,9 @@ export function ScoringPhase({ progress }: { progress: MotionValue<number> }) {
               border: "1px solid rgba(13,148,136,0.08)",
             }}
           >
-            <span className="text-[#0d9488] font-semibold">Tip:</span> Add specific constraints like &quot;max 200 lines&quot; or &quot;use TypeScript&quot; to boost your Specificity score.
+            <span className="text-[#0d9488] font-semibold">Tip:</span> Add
+            specific constraints like &quot;max 200 lines&quot; or &quot;use
+            TypeScript&quot; to boost your Specificity score.
           </motion.div>
         </div>
       </div>

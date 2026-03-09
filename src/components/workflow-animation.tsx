@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useEffect, useState } from "react";
-import { motion, useScroll, useTransform } from "motion/react";
+import { type MotionValue, motion, useScroll, useTransform } from "motion/react";
 import { TypingPhase } from "@/components/workflow/typing-phase";
 import { ScoringPhase } from "@/components/workflow/scoring-phase";
 import { ImprovementPhase } from "@/components/workflow/improvement-phase";
@@ -13,6 +13,37 @@ const PHASE_LABELS = [
   { num: "03", title: "See Improvement", color: "#10b981" },
 ];
 
+function PhaseIndicator({
+  label,
+  index,
+  activePhase,
+}: {
+  label: (typeof PHASE_LABELS)[number];
+  index: number;
+  activePhase: MotionValue<number>;
+}) {
+  const opacity = useTransform(activePhase, (a: number) =>
+    a === index ? 1 : 0.35
+  );
+
+  return (
+    <motion.div className="flex items-center gap-2" style={{ opacity }}>
+      <div
+        className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold text-white"
+        style={{
+          fontFamily: "var(--font-mono), monospace",
+          background: `linear-gradient(135deg, ${label.color}, ${label.color}cc)`,
+        }}
+      >
+        {label.num}
+      </div>
+      <span className="text-sm font-medium hidden sm:inline">
+        {label.title}
+      </span>
+    </motion.div>
+  );
+}
+
 export function WorkflowAnimation() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
@@ -20,7 +51,8 @@ export function WorkflowAnimation() {
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     setPrefersReducedMotion(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
+    const handler = (e: MediaQueryListEvent) =>
+      setPrefersReducedMotion(e.matches);
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
   }, []);
@@ -30,27 +62,44 @@ export function WorkflowAnimation() {
     offset: ["start start", "end end"],
   });
 
-  // Split scroll into 3 phases
+  // Split scroll into 3 phases with wider transitions
   const phase1Progress = useTransform(scrollYProgress, [0, 0.33], [0, 1]);
   const phase2Progress = useTransform(scrollYProgress, [0.33, 0.66], [0, 1]);
   const phase3Progress = useTransform(scrollYProgress, [0.66, 1], [0, 1]);
 
-  // Phase visibility — show the active phase, fade out previous
-  const phase1Opacity = useTransform(scrollYProgress, [0, 0.28, 0.33], [1, 1, 0]);
-  const phase2Opacity = useTransform(scrollYProgress, [0.3, 0.35, 0.61, 0.66], [0, 1, 1, 0]);
-  const phase3Opacity = useTransform(scrollYProgress, [0.63, 0.68, 1], [0, 1, 1]);
+  // Phase visibility — wider crossfade ranges (10% instead of 5%)
+  const phase1Opacity = useTransform(
+    scrollYProgress,
+    [0, 0.25, 0.35],
+    [1, 1, 0]
+  );
+  const phase2Opacity = useTransform(
+    scrollYProgress,
+    [0.28, 0.38, 0.58, 0.68],
+    [0, 1, 1, 0]
+  );
+  const phase3Opacity = useTransform(
+    scrollYProgress,
+    [0.60, 0.70, 1],
+    [0, 1, 1]
+  );
 
   // Step indicator highlight
-  const activePhase = useTransform(scrollYProgress, (v) =>
+  const activePhase = useTransform(scrollYProgress, (v: number) =>
     v < 0.33 ? 0 : v < 0.66 ? 1 : 2
-  );
+  ) as MotionValue<number>;
 
   if (prefersReducedMotion) {
     return <StaticFallback />;
   }
 
   return (
-    <section id="how-it-works" ref={containerRef} className="relative" style={{ height: "300vh" }}>
+    <section
+      id="how-it-works"
+      ref={containerRef}
+      className="relative"
+      style={{ height: "300vh" }}
+    >
       {/* Sticky viewport */}
       <div className="sticky top-0 h-screen flex flex-col items-center justify-center overflow-hidden">
         {/* Section header */}
@@ -71,39 +120,39 @@ export function WorkflowAnimation() {
           </h2>
         </div>
 
-        {/* Phase indicator dots */}
+        {/* Phase indicator dots — each is its own component to avoid hooks-in-map */}
         <div className="flex items-center gap-6 mb-10">
           {PHASE_LABELS.map((p, i) => (
-            <motion.div
+            <PhaseIndicator
               key={p.num}
-              className="flex items-center gap-2"
-              style={{
-                opacity: useTransform(activePhase, (a) => (a === i ? 1 : 0.35)),
-              }}
-            >
-              <div
-                className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold text-white"
-                style={{
-                  fontFamily: "var(--font-mono), monospace",
-                  background: `linear-gradient(135deg, ${p.color}, ${p.color}cc)`,
-                }}
-              >
-                {p.num}
-              </div>
-              <span className="text-sm font-medium hidden sm:inline">{p.title}</span>
-            </motion.div>
+              label={p}
+              index={i}
+              activePhase={activePhase}
+            />
           ))}
         </div>
 
         {/* Phase content (stacked, opacity-controlled) */}
-        <div className="relative w-full max-w-4xl mx-auto px-5" style={{ minHeight: 340 }}>
-          <motion.div className="absolute inset-0 flex items-center justify-center px-5" style={{ opacity: phase1Opacity }}>
+        <div
+          className="relative w-full max-w-4xl mx-auto px-5"
+          style={{ minHeight: 340 }}
+        >
+          <motion.div
+            className="absolute inset-0 flex items-center justify-center px-5"
+            style={{ opacity: phase1Opacity }}
+          >
             <TypingPhase progress={phase1Progress} />
           </motion.div>
-          <motion.div className="absolute inset-0 flex items-center justify-center px-5" style={{ opacity: phase2Opacity }}>
+          <motion.div
+            className="absolute inset-0 flex items-center justify-center px-5"
+            style={{ opacity: phase2Opacity }}
+          >
             <ScoringPhase progress={phase2Progress} />
           </motion.div>
-          <motion.div className="absolute inset-0 flex items-center justify-center px-5" style={{ opacity: phase3Opacity }}>
+          <motion.div
+            className="absolute inset-0 flex items-center justify-center px-5"
+            style={{ opacity: phase3Opacity }}
+          >
             <ImprovementPhase progress={phase3Progress} />
           </motion.div>
         </div>
@@ -159,12 +208,16 @@ function StaticFallback() {
             <div key={s.num} className="text-center">
               <div
                 className="w-14 h-14 rounded-full flex items-center justify-center text-sm font-bold text-white mx-auto mb-5"
-                style={{ background: `linear-gradient(135deg, ${s.color}, ${s.color}cc)` }}
+                style={{
+                  background: `linear-gradient(135deg, ${s.color}, ${s.color}cc)`,
+                }}
               >
                 {s.num}
               </div>
               <h3 className="text-lg font-semibold mb-2.5">{s.title}</h3>
-              <p className="text-sm text-[var(--muted-foreground)] leading-relaxed max-w-xs mx-auto">{s.desc}</p>
+              <p className="text-sm text-[var(--muted-foreground)] leading-relaxed max-w-xs mx-auto">
+                {s.desc}
+              </p>
             </div>
           ))}
         </div>
