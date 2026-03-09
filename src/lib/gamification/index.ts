@@ -1,5 +1,5 @@
-export { calculateStreak, getStreakMessage } from "./streaks";
-export type { StreakData } from "./streaks";
+export { calculateStreak, getStreakMessage, getStreakReward, getStreakMilestones, getNextMilestone } from "./streaks";
+export type { StreakData, StreakMilestone, StreakReward } from "./streaks";
 
 export {
   checkAchievements,
@@ -12,8 +12,8 @@ export {
 } from "./achievements";
 export type { Achievement, AchievementTier, UserStats } from "./achievements";
 
-export { getWeeklyChallenges } from "./challenges";
-export type { Challenge } from "./challenges";
+export { getWeeklyChallenges, getTodayChallenge, getWeekChallenges, getChallengeById } from "./challenges";
+export type { Challenge, DailyChallenge, ChallengeDifficulty, ChallengeDimension } from "./challenges";
 
 export { xpForScore, calculateLevel, estimateTotalXp } from "./levels";
 export type { LevelData } from "./levels";
