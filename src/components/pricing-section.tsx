@@ -18,7 +18,7 @@ const pricingPlans = [
       "Basic improvement tips",
     ],
     cta: "Get Started",
-    href: "/auth",
+    href: "/auth/signup",
     highlighted: false,
     stripeAction: false,
   },
@@ -37,7 +37,7 @@ const pricingPlans = [
       "Goals, streaks & achievements",
     ],
     cta: "Start Free Trial",
-    href: "/auth",
+    href: "/auth/signup",
     highlighted: true,
     stripeAction: true,
   },
@@ -55,9 +55,10 @@ const pricingPlans = [
       "Custom scoring dimensions",
     ],
     cta: "Contact Sales",
-    href: "/auth",
+    href: "mailto:support@ashlr.ai?subject=Team%20Plan%20Inquiry",
     highlighted: false,
     stripeAction: false,
+    external: true,
   },
 ];
 
@@ -69,7 +70,7 @@ export function PricingSection() {
     try {
       // For unauthenticated users on landing page, redirect to auth first
       // The checkout flow is handled after login in the dashboard settings
-      window.location.href = "/auth?plan=pro";
+      window.location.href = "/auth/signup?plan=pro";
     } catch {
       setLoadingPlan(null);
     }
@@ -117,6 +118,14 @@ export function PricingSection() {
               {loadingPlan === plan.name ? "Redirecting..." : plan.cta}
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
+          ) : "external" in plan && plan.external ? (
+            <a
+              href={plan.href}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-all border border-white/10 text-[var(--foreground)] hover:border-white/20 hover:bg-white/[0.02]"
+            >
+              {plan.cta}
+              <ArrowRight className="w-3.5 h-3.5" />
+            </a>
           ) : (
             <Link
               href={plan.href}

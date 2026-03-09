@@ -455,8 +455,8 @@ function SettingsPageInner() {
       {/* Data */}
       <section className="glass-card rounded-2xl p-6 animate-fade-in">
         <div className="flex items-center gap-3 mb-6">
-          <div className="h-10 w-10 rounded-xl bg-blue-500/15 flex items-center justify-center">
-            <BarChart3 className="w-5 h-5 text-blue-400" />
+          <div className="h-10 w-10 rounded-xl bg-teal-500/15 flex items-center justify-center">
+            <BarChart3 className="w-5 h-5 text-teal-400" />
           </div>
           <div>
             <h2 className="text-lg font-semibold text-[var(--foreground)]">

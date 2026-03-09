@@ -157,7 +157,7 @@ const presetGoals = [
     icon: Brain,
     title: "Complete 10 sessions",
     desc: "Get enough data for meaningful trend analysis",
-    color: "#ec4899",
+    color: "#f59e0b",
     timeframe: "First week",
   },
 ];
@@ -302,7 +302,7 @@ const CELEBRATION_PARTICLES = Array.from({ length: 24 }, (_, i) => {
   const seed3 = ((i * 3 + 17) % 24) / 24;
   const distance = 60 + seed1 * 100;
   const size = 4 + seed2 * 6;
-  const colors = ["#0d9488", "#14b8a6", "#22d3ee", "#10b981", "#f59e0b", "#ec4899"];
+  const colors = ["#0d9488", "#14b8a6", "#22d3ee", "#10b981", "#f59e0b", "#06b6d4"];
   const color = colors[i % colors.length];
   const delay = seed3 * 0.5;
   return { angle, distance, size, color, delay };

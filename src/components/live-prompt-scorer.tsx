@@ -352,7 +352,7 @@ export function LivePromptScorer() {
                   </div>
                 ))}
               </div>
-              <Link href="/auth" className="scorer-cta">
+              <Link href="/auth/signup" className="scorer-cta">
                 Track over time — free <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </>

@@ -63,16 +63,27 @@ function SignUpPageInner() {
   }
 
   async function handleGoogleSignUp() {
-    const supabase = createBrowserClient();
-    const callbackUrl = planParam
-      ? `${window.location.origin}/auth/callback?plan=${planParam}`
-      : `${window.location.origin}/auth/callback`;
-    await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: callbackUrl,
-      },
-    });
+    setLoading(true);
+    setError("");
+    try {
+      const supabase = createBrowserClient();
+      const callbackUrl = planParam
+        ? `${window.location.origin}/auth/callback?plan=${planParam}`
+        : `${window.location.origin}/auth/callback`;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: callbackUrl,
+        },
+      });
+      if (error) {
+        setError(error.message);
+        setLoading(false);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to sign up with Google");
+      setLoading(false);
+    }
   }
 
   return (
@@ -125,7 +136,8 @@ function SignUpPageInner() {
           <>
           <button
             onClick={handleGoogleSignUp}
-            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] hover:border-[var(--primary)]/30 hover:shadow-lg hover:shadow-teal-500/10 transition-all duration-200 text-[var(--foreground)] font-medium mb-6 group"
+            disabled={loading}
+            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] hover:border-[var(--primary)]/30 hover:shadow-lg hover:shadow-teal-500/10 transition-all duration-200 text-[var(--foreground)] font-medium mb-6 group disabled:opacity-60"
           >
             <svg className="w-5 h-5 group-hover:scale-110 transition-transform" viewBox="0 0 24 24">
               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" />

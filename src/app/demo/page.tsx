@@ -58,8 +58,8 @@ const DIMENSION_COLORS: Record<string, string> = {
   contextEngineering: "#06b6d4",
   taskDecomposition: "#10b981",
   iterationQuality: "#f59e0b",
-  tokenEfficiency: "#3b82f6",
-  outputSpecification: "#ec4899",
+  tokenEfficiency: "#10b981",
+  outputSpecification: "#f59e0b",
 };
 
 const EXAMPLE_PROMPTS = [

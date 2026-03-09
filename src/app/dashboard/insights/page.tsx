@@ -194,11 +194,11 @@ function PriorityBadge({ priority }: { priority: "high" | "medium" | "low" }) {
     },
     low: {
       icon: CheckCircle2,
-      bg: "bg-blue-500/10",
-      border: "border-blue-500/20",
-      text: "text-blue-400",
+      bg: "bg-cyan-500/10",
+      border: "border-cyan-500/20",
+      text: "text-cyan-400",
       label: "Quick Win",
-      dot: "bg-blue-400",
+      dot: "bg-cyan-400",
     },
   }[priority];
 
@@ -265,7 +265,7 @@ function CoachingSection() {
                     ? "bg-red-500/10"
                     : tip.priority === "medium"
                     ? "bg-amber-500/10"
-                    : "bg-blue-500/10"
+                    : "bg-cyan-500/10"
                 }`}
               >
                 {tip.priority === "high" ? (
@@ -273,7 +273,7 @@ function CoachingSection() {
                 ) : tip.priority === "medium" ? (
                   <Circle className="h-4.5 w-4.5 text-amber-400" />
                 ) : (
-                  <CheckCircle2 className="h-4.5 w-4.5 text-blue-400" />
+                  <CheckCircle2 className="h-4.5 w-4.5 text-cyan-400" />
                 )}
               </div>
 
@@ -401,7 +401,7 @@ export default function InsightsPage() {
                 {weeklyInsight.topPatterns.map((pattern, i) => {
                   const colors = [
                     "bg-emerald-500 text-white",
-                    "bg-blue-500 text-white",
+                    "bg-cyan-500 text-white",
                     "bg-cyan-500 text-white",
                     "bg-amber-500 text-white",
                     "bg-rose-500 text-white",

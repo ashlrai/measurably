@@ -1,4 +1,5 @@
-import { createClient } from '@supabase/supabase-js';
+import { createServerClient } from '@supabase/auth-helpers-nextjs';
+import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 
 export async function GET(request: NextRequest) {
@@ -9,13 +10,21 @@ export async function GET(request: NextRequest) {
   const next = searchParams.get('next') ?? defaultNext;
 
   if (code) {
-    const supabase = createClient(
+    const cookieStore = await cookies();
+    const response = NextResponse.redirect(`${origin}${next}`);
+
+    const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
       {
-        global: {
-          headers: {
-            cookie: request.headers.get('cookie') ?? '',
+        cookies: {
+          getAll() {
+            return cookieStore.getAll();
+          },
+          setAll(cookiesToSet) {
+            cookiesToSet.forEach(({ name, value, options }) => {
+              response.cookies.set(name, value, options);
+            });
           },
         },
       }
@@ -24,7 +33,7 @@ export async function GET(request: NextRequest) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error) {
-      return NextResponse.redirect(`${origin}${next}`);
+      return response;
     }
 
     console.error("Auth callback: code exchange failed", {
@@ -33,6 +42,5 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  // If there's an error or no code, redirect to login with error
   return NextResponse.redirect(`${origin}/auth/login?error=auth_callback_error`);
 }

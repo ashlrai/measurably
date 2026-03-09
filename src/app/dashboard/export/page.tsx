@@ -45,8 +45,8 @@ const dimensionMeta: {
   { key: "contextEngineering", label: "Context Engineering", gradient: "from-cyan-500 to-cyan-400", icon: Sparkles },
   { key: "taskDecomposition", label: "Task Decomposition", gradient: "from-emerald-500 to-emerald-400", icon: BarChart3 },
   { key: "iterationQuality", label: "Iteration Quality", gradient: "from-amber-500 to-amber-400", icon: Zap },
-  { key: "tokenEfficiency", label: "Token Efficiency", gradient: "from-blue-500 to-blue-400", icon: Coins },
-  { key: "outputSpecification", label: "Output Specification", gradient: "from-pink-500 to-pink-400", icon: MessageSquare },
+  { key: "tokenEfficiency", label: "Token Efficiency", gradient: "from-emerald-500 to-emerald-400", icon: Coins },
+  { key: "outputSpecification", label: "Output Specification", gradient: "from-amber-500 to-amber-400", icon: MessageSquare },
 ];
 
 // ---------------------------------------------------------------------------

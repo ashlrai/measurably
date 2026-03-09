@@ -26,7 +26,7 @@ export default function BlogPage() {
             </svg>
             Measurably
           </Link>
-          <Link href="/auth" className="text-xs px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-white font-medium hover:brightness-110 transition-all">
+          <Link href="/auth/signup" className="text-xs px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-white font-medium hover:brightness-110 transition-all">
             Get Started Free
           </Link>
         </div>

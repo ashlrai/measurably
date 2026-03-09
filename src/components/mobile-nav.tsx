@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Menu, X } from "lucide-react";
 
 const navLinks = [
+  { href: "#try-it", label: "Try It" },
   { href: "#how-it-works", label: "How It Works" },
   { href: "#features", label: "Features" },
-  { href: "#faq", label: "FAQ" },
   { href: "#pricing", label: "Pricing" },
+  { href: "/blog", label: "Blog", isRoute: true },
 ];
 
 export function MobileNavToggle() {
@@ -36,23 +38,34 @@ export function MobileNavToggle() {
             backdropFilter: "blur(16px)",
           }}
         >
-          {navLinks.map((link) => (
-            <a
-              key={link.href}
-              href={link.href}
-              onClick={() => setOpen(false)}
-              className="block py-3 px-4 rounded-lg text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-white/[0.04] transition-colors"
-            >
-              {link.label}
-            </a>
-          ))}
-          <a
-            href="/auth"
+          {navLinks.map((link) =>
+            link.isRoute ? (
+              <Link
+                key={link.href}
+                href={link.href}
+                onClick={() => setOpen(false)}
+                className="block py-3 px-4 rounded-lg text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-white/[0.04] transition-colors"
+              >
+                {link.label}
+              </Link>
+            ) : (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={() => setOpen(false)}
+                className="block py-3 px-4 rounded-lg text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-white/[0.04] transition-colors"
+              >
+                {link.label}
+              </a>
+            )
+          )}
+          <Link
+            href="/auth/login"
             onClick={() => setOpen(false)}
             className="block py-3 px-4 rounded-lg text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-white/[0.04] transition-colors"
           >
             Sign in
-          </a>
+          </Link>
         </div>
       )}
     </>

@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Mail, Lock, ArrowRight, Chrome } from "lucide-react";
+import { Mail, Lock, ArrowRight, Chrome, CheckCircle2 } from "lucide-react";
 import { createBrowserClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
@@ -18,10 +18,14 @@ function LoginPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const planParam = searchParams.get("plan");
+  const errorParam = searchParams.get("error");
+  const messageParam = searchParams.get("message");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(
+    errorParam === "auth_callback_error" ? "Sign in failed. Please try again." : ""
+  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -42,16 +46,27 @@ function LoginPageInner() {
   }
 
   async function handleGoogleLogin() {
-    const supabase = createBrowserClient();
-    const callbackUrl = planParam
-      ? `${window.location.origin}/auth/callback?plan=${planParam}`
-      : `${window.location.origin}/auth/callback`;
-    await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: callbackUrl,
-      },
-    });
+    setLoading(true);
+    setError("");
+    try {
+      const supabase = createBrowserClient();
+      const callbackUrl = planParam
+        ? `${window.location.origin}/auth/callback?plan=${planParam}`
+        : `${window.location.origin}/auth/callback`;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: callbackUrl,
+        },
+      });
+      if (error) {
+        setError(error.message);
+        setLoading(false);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to sign in with Google");
+      setLoading(false);
+    }
   }
 
   return (
@@ -90,9 +105,17 @@ function LoginPageInner() {
         </div>
 
         <div className="glass-card rounded-2xl p-8 border border-white/10 shadow-xl shadow-teal-500/5">
+          {messageParam === "password-updated" && (
+            <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-500 text-sm flex items-center gap-2 mb-6">
+              <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+              Password updated successfully. Sign in with your new password.
+            </div>
+          )}
+
           <button
             onClick={handleGoogleLogin}
-            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] hover:border-[var(--primary)]/30 hover:shadow-lg hover:shadow-teal-500/10 transition-all duration-200 text-[var(--foreground)] font-medium mb-6 group"
+            disabled={loading}
+            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] hover:border-[var(--primary)]/30 hover:shadow-lg hover:shadow-teal-500/10 transition-all duration-200 text-[var(--foreground)] font-medium mb-6 group disabled:opacity-60"
           >
             <svg className="w-5 h-5 group-hover:scale-110 transition-transform" viewBox="0 0 24 24">
               <path
@@ -151,9 +174,17 @@ function LoginPageInner() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[var(--foreground)] mb-1.5">
-                Password
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-sm font-medium text-[var(--foreground)]">
+                  Password
+                </label>
+                <Link
+                  href="/auth/forgot-password"
+                  className="text-xs text-[var(--primary)] hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--muted-foreground)]" />
                 <input
@@ -165,24 +196,6 @@ function LoginPageInner() {
                   className="w-full pl-10 pr-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-teal-500/40 focus:border-teal-500/50 transition-all"
                 />
               </div>
-            </div>
-
-            <div className="flex items-center justify-between text-sm">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="w-4 h-4 rounded border-[var(--border)] accent-[var(--primary)]"
-                />
-                <span className="text-[var(--muted-foreground)]">
-                  Remember me
-                </span>
-              </label>
-              <Link
-                href="/auth/forgot-password"
-                className="text-[var(--primary)] hover:underline"
-              >
-                Forgot password?
-              </Link>
             </div>
 
             <button

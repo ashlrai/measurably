@@ -36,8 +36,8 @@ const DIMENSION_COLORS: Record<string, { bar: string; label: string }> = {
   contextEngineering: { bar: "linear-gradient(90deg, #06b6d4, #5eead4)", label: "Context Engineering" },
   taskDecomposition: { bar: "linear-gradient(90deg, #10b981, #34d399)", label: "Task Decomposition" },
   iterationQuality: { bar: "linear-gradient(90deg, #f59e0b, #fbbf24)", label: "Iteration Quality" },
-  tokenEfficiency: { bar: "linear-gradient(90deg, #3b82f6, #60a5fa)", label: "Token Efficiency" },
-  outputSpecification: { bar: "linear-gradient(90deg, #ec4899, #f472b6)", label: "Output Specification" },
+  tokenEfficiency: { bar: "linear-gradient(90deg, #10b981, #34d399)", label: "Token Efficiency" },
+  outputSpecification: { bar: "linear-gradient(90deg, #f59e0b, #fbbf24)", label: "Output Specification" },
 };
 
 const TOOL_COLORS: Record<string, string> = {

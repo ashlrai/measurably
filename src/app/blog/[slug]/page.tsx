@@ -60,7 +60,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
             </svg>
             Measurably
           </Link>
-          <Link href="/auth" className="text-xs px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-white font-medium hover:brightness-110 transition-all">
+          <Link href="/auth/signup" className="text-xs px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-white font-medium hover:brightness-110 transition-all">
             Get Started Free
           </Link>
         </div>
@@ -90,7 +90,7 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
         <div className="mt-12 glass-card rounded-xl p-8 text-center">
           <h3 className="text-lg font-bold text-[var(--foreground)] mb-2">Ready to measure your AI effectiveness?</h3>
           <p className="text-sm text-[var(--muted-foreground)] mb-4">Install the free Chrome extension and start tracking.</p>
-          <Link href="/auth" className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--primary)] text-white font-medium text-sm hover:brightness-110 transition-all">
+          <Link href="/auth/signup" className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--primary)] text-white font-medium text-sm hover:brightness-110 transition-all">
             Get Started Free
           </Link>
         </div>

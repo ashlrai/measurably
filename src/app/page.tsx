@@ -15,6 +15,9 @@ import {
   Eye,
   EyeOff,
   ArrowUpRight,
+  Terminal,
+  Target,
+  Brain,
 } from "lucide-react";
 import Link from "next/link";
 import { PricingSection } from "@/components/pricing-section";
@@ -80,7 +83,7 @@ const features = [
   {
     icon: BarChart3,
     title: "Dimension Deep-Dive",
-    desc: "See exactly which of the 6 skills you&apos;re strong at and where you&apos;re falling behind. Specificity? Context? Output spec?",
+    desc: "See exactly which of the 6 skills you\u2019re strong at and where you\u2019re falling behind. Specificity? Context? Output spec?",
     accent: "#22d3ee",
   },
   {
@@ -162,23 +165,35 @@ function HeroDashboardVisual() {
   const areaD = `${pathD} L${w},${h} L0,${h} Z`;
 
   return (
-    <div className="relative w-full max-w-md mx-auto lg:mx-0 animate-fade-in" style={{ animationDelay: "200ms" }}>
-      {/* Glow backdrop */}
+    <div className="relative w-full max-w-lg mx-auto lg:mx-0 animate-fade-in" style={{ animationDelay: "200ms" }}>
+      {/* Multi-layer glow backdrop */}
       <div
-        className="absolute inset-0 -inset-x-8 -inset-y-8 rounded-3xl"
+        className="absolute -inset-12 rounded-3xl"
         style={{
-          background: "radial-gradient(ellipse at 50% 40%, rgba(13,148,136,0.15) 0%, transparent 70%)",
-          filter: "blur(40px)",
+          background: "radial-gradient(ellipse at 50% 30%, rgba(13,148,136,0.2) 0%, rgba(6,182,212,0.08) 40%, transparent 70%)",
+          filter: "blur(60px)",
+        }}
+      />
+      <div
+        className="absolute -inset-20 rounded-3xl"
+        style={{
+          background: "radial-gradient(ellipse at 30% 60%, rgba(16,185,129,0.06) 0%, transparent 50%)",
+          filter: "blur(80px)",
         }}
       />
 
       {/* Main card */}
       <div
-        className="relative glass-card rounded-2xl overflow-hidden"
+        className="relative rounded-2xl overflow-hidden"
         style={{
-          boxShadow: "0 32px 80px rgba(0,0,0,0.3), 0 0 0 1px rgba(13,148,136,0.1), inset 0 1px 0 rgba(255,255,255,0.05)",
+          background: "linear-gradient(145deg, rgba(13,148,136,0.06) 0%, var(--card) 30%, var(--card) 70%, rgba(6,182,212,0.04) 100%)",
+          boxShadow: "0 40px 100px rgba(0,0,0,0.35), 0 0 0 1px rgba(13,148,136,0.12), inset 0 1px 0 rgba(255,255,255,0.06)",
+          backdropFilter: "blur(20px)",
         }}
       >
+        {/* Animated top border gradient */}
+        <div className="absolute top-0 left-0 right-0 h-px" style={{ background: "linear-gradient(90deg, transparent, #0d9488, #06b6d4, #10b981, transparent)" }} />
+
         {/* Top bar */}
         <div className="flex items-center gap-2 px-5 py-3 border-b border-[var(--border)]">
           <div className="flex gap-1.5">
@@ -187,32 +202,65 @@ function HeroDashboardVisual() {
             <span className="w-2.5 h-2.5 rounded-full bg-[#34d399]/60" />
           </div>
           <span className="text-[10px] readout text-[var(--muted-foreground)] ml-2">measurably.dev/dashboard</span>
+          <div className="ml-auto flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#10b981] animate-pulse" />
+            <span className="text-[9px] readout text-[#10b981]">LIVE</span>
+          </div>
         </div>
 
-        <div className="p-5">
+        <div className="p-6">
           {/* Score + Label row */}
-          <div className="flex items-center gap-5 mb-5">
+          <div className="flex items-center gap-6 mb-6">
             {/* Score ring */}
             <div className="relative flex-shrink-0">
-              <svg width="96" height="96" viewBox="0 0 96 96">
-                <circle cx="48" cy="48" r="40" fill="none" stroke="var(--border)" strokeWidth="4" opacity={0.4} />
+              <svg width="110" height="110" viewBox="0 0 110 110">
+                {/* Background ring */}
+                <circle cx="55" cy="55" r="44" fill="none" stroke="var(--border)" strokeWidth="3" opacity={0.3} />
+                {/* Tick marks */}
+                {Array.from({ length: 24 }).map((_, i) => {
+                  const angle = (i / 24) * 360 - 90;
+                  const rad = (angle * Math.PI) / 180;
+                  const inner = 38;
+                  const outer = i % 6 === 0 ? 36 : 37;
+                  return (
+                    <line
+                      key={i}
+                      x1={55 + Math.cos(rad) * outer}
+                      y1={55 + Math.sin(rad) * outer}
+                      x2={55 + Math.cos(rad) * inner}
+                      y2={55 + Math.sin(rad) * inner}
+                      stroke="var(--muted-foreground)"
+                      strokeWidth={i % 6 === 0 ? "1.5" : "0.5"}
+                      opacity={0.3}
+                    />
+                  );
+                })}
+                {/* Score arc */}
                 <circle
-                  cx="48" cy="48" r="40"
+                  cx="55" cy="55" r="44"
                   fill="none"
                   stroke="url(#heroRingGrad)"
                   strokeWidth="4"
                   strokeLinecap="round"
-                  strokeDasharray={2 * Math.PI * 40}
-                  strokeDashoffset={2 * Math.PI * 40 * (1 - 0.74)}
-                  transform="rotate(-90 48 48)"
+                  strokeDasharray={2 * Math.PI * 44}
+                  strokeDashoffset={2 * Math.PI * 44 * (1 - 0.74)}
+                  transform="rotate(-90 55 55)"
                   className="animate-score-fill"
                 />
-                <text x="48" y="44" textAnchor="middle" fill="var(--foreground)" fontSize="24" fontWeight="800" fontFamily="var(--font-mono), monospace">74</text>
-                <text x="48" y="58" textAnchor="middle" fill="var(--muted-foreground)" fontSize="8" letterSpacing="0.12em" fontFamily="var(--font-mono), monospace">AES</text>
+                {/* End-cap glow */}
+                <circle
+                  cx={55 + 44 * Math.cos((0.74 * 360 - 90) * Math.PI / 180)}
+                  cy={55 + 44 * Math.sin((0.74 * 360 - 90) * Math.PI / 180)}
+                  r="6" fill="#06b6d4" opacity={0.2}
+                  className="animate-pulse"
+                />
+                <text x="55" y="50" textAnchor="middle" fill="var(--foreground)" fontSize="28" fontWeight="800" fontFamily="var(--font-mono), monospace">74</text>
+                <text x="55" y="66" textAnchor="middle" fill="var(--muted-foreground)" fontSize="9" letterSpacing="0.15em" fontFamily="var(--font-mono), monospace">AES</text>
                 <defs>
                   <linearGradient id="heroRingGrad" x1="0" y1="0" x2="1" y2="1">
                     <stop offset="0%" stopColor="#0d9488" />
-                    <stop offset="100%" stopColor="#06b6d4" />
+                    <stop offset="50%" stopColor="#06b6d4" />
+                    <stop offset="100%" stopColor="#10b981" />
                   </linearGradient>
                 </defs>
               </svg>
@@ -223,17 +271,17 @@ function HeroDashboardVisual() {
               <div className="text-[10px] readout uppercase tracking-[0.2em] text-[var(--muted-foreground)] mb-1.5">
                 This Week
               </div>
-              <div className="flex items-baseline gap-2 mb-2">
-                <span className="text-lg font-bold text-[var(--foreground)]">+8 pts</span>
+              <div className="flex items-baseline gap-2 mb-3">
+                <span className="text-xl font-bold text-[var(--foreground)]">+8 pts</span>
                 <span className="text-[10px] readout text-[#10b981] flex items-center gap-0.5">
                   <TrendingUp className="w-2.5 h-2.5" /> improving
                 </span>
               </div>
-              {/* Mini trend sparkline */}
-              <svg width={w / 2} height={h / 3} viewBox={`0 0 ${w} ${h}`} className="opacity-60">
+              {/* Trend sparkline */}
+              <svg width={w / 2} height={h / 3} viewBox={`0 0 ${w} ${h}`} className="opacity-70">
                 <defs>
                   <linearGradient id="sparkGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#0d9488" stopOpacity="0.3" />
+                    <stop offset="0%" stopColor="#0d9488" stopOpacity="0.4" />
                     <stop offset="100%" stopColor="#0d9488" stopOpacity="0" />
                   </linearGradient>
                 </defs>
@@ -244,17 +292,22 @@ function HeroDashboardVisual() {
           </div>
 
           {/* Dimension bars */}
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {dimensions.map((d, i) => (
-              <div key={d.short} className="flex items-center gap-2.5 animate-fade-in" style={{ animationDelay: `${400 + i * 80}ms` }}>
-                <span className="text-[9px] readout text-[var(--muted-foreground)] w-10 text-right">{d.short}</span>
-                <div className="flex-1 h-1.5 rounded-full bg-[var(--border)] overflow-hidden" style={{ opacity: 0.5 }}>
+              <div key={d.short} className="flex items-center gap-3 animate-fade-in" style={{ animationDelay: `${400 + i * 80}ms` }}>
+                <span className="text-[9px] readout text-[var(--muted-foreground)] w-10 text-right tracking-wider">{d.short}</span>
+                <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--border)", opacity: 0.4 }}>
                   <div
                     className="h-full rounded-full animate-bar-grow"
-                    style={{ width: `${d.score}%`, background: d.color, animationDelay: `${500 + i * 80}ms` }}
+                    style={{
+                      width: `${d.score}%`,
+                      background: `linear-gradient(90deg, ${d.color}, ${d.color}cc)`,
+                      boxShadow: `0 0 8px ${d.color}40`,
+                      animationDelay: `${500 + i * 80}ms`,
+                    }}
                   />
                 </div>
-                <span className="text-[10px] readout font-semibold" style={{ color: d.color, minWidth: 22, textAlign: "right" }}>{d.score}</span>
+                <span className="text-[10px] readout font-bold" style={{ color: d.color, minWidth: 24, textAlign: "right" }}>{d.score}</span>
               </div>
             ))}
           </div>
@@ -263,22 +316,55 @@ function HeroDashboardVisual() {
 
       {/* Floating badges */}
       <div
-        className="absolute -top-3 -right-3 frosted-pill px-2.5 py-1 rounded-lg text-[10px] readout flex items-center gap-1.5 animate-float"
-        style={{ animationDelay: "1s", boxShadow: "0 8px 24px rgba(0,0,0,0.2)" }}
+        className="absolute -top-4 -right-4 px-3 py-1.5 rounded-xl text-[10px] readout flex items-center gap-2 animate-float"
+        style={{
+          animationDelay: "1s",
+          background: "var(--card)",
+          border: "1px solid var(--border)",
+          boxShadow: "0 12px 32px rgba(0,0,0,0.25), 0 0 0 1px rgba(16,185,129,0.1)",
+          backdropFilter: "blur(12px)",
+        }}
       >
-        <span className="w-1.5 h-1.5 rounded-full bg-[#10b981]" />
+        <span className="w-1.5 h-1.5 rounded-full bg-[#10b981] animate-pulse" />
         <span className="text-[var(--muted-foreground)]">Scoring live</span>
       </div>
       <div
-        className="absolute -bottom-2 -left-4 frosted-pill px-2.5 py-1 rounded-lg text-[10px] readout flex items-center gap-1.5 animate-float"
-        style={{ animationDelay: "2.5s", animationDuration: "5s", boxShadow: "0 8px 24px rgba(0,0,0,0.2)" }}
+        className="absolute -bottom-3 -left-5 px-3 py-1.5 rounded-xl text-[10px] readout flex items-center gap-2 animate-float"
+        style={{
+          animationDelay: "2.5s",
+          animationDuration: "5s",
+          background: "var(--card)",
+          border: "1px solid var(--border)",
+          boxShadow: "0 12px 32px rgba(0,0,0,0.25), 0 0 0 1px rgba(245,158,11,0.1)",
+          backdropFilter: "blur(12px)",
+        }}
       >
         <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b]" />
         <span className="text-[var(--muted-foreground)]">+12 pts this month</span>
       </div>
+
+      {/* Ambient decoration — data particles */}
+      <div className="absolute top-1/4 -right-10 w-px h-20 opacity-20" style={{ background: "linear-gradient(180deg, transparent, #0d9488, transparent)" }} />
+      <div className="absolute bottom-1/3 -left-8 w-px h-16 opacity-[0.15]" style={{ background: "linear-gradient(180deg, transparent, #06b6d4, transparent)" }} />
     </div>
   );
 }
+
+/* ────────────────────────────────────────────
+   TOOL LOGOS — AI Platform Icons
+   ──────────────────────────────────────────── */
+
+const tools = [
+  { name: "ChatGPT", color: "#10b981" },
+  { name: "Claude", color: "#f59e0b" },
+  { name: "Gemini", color: "#0d9488" },
+  { name: "Grok", color: "#14b8a6" },
+  { name: "DeepSeek", color: "#06b6d4" },
+  { name: "Perplexity", color: "#22d3ee" },
+  { name: "Copilot", color: "#0f766e" },
+  { name: "Codex", color: "#10b981" },
+  { name: "Cursor", color: "#0d9488", cli: true },
+];
 
 /* ────────────────────────────────────────────
    PAGE
@@ -292,14 +378,22 @@ export default function LandingPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
 
-      {/* ═══ NAV ═══ */}
+      {/* ═══════════════════════════════════════════
+          NAV
+         ═══════════════════════════════════════════ */}
       <nav
-        className="fixed top-0 inset-x-0 z-50 border-b border-[var(--border)]"
-        style={{ background: "color-mix(in srgb, var(--background) 80%, transparent)", backdropFilter: "blur(16px)", WebkitBackdropFilter: "blur(16px)" }}
+        aria-label="Main navigation"
+        className="fixed top-0 inset-x-0 z-50"
+        style={{
+          background: "color-mix(in srgb, var(--background) 70%, transparent)",
+          backdropFilter: "blur(20px) saturate(1.4)",
+          WebkitBackdropFilter: "blur(20px) saturate(1.4)",
+          borderBottom: "1px solid color-mix(in srgb, var(--border) 50%, transparent)",
+        }}
       >
         <div className="max-w-6xl mx-auto flex items-center justify-between px-5 h-14">
-          <Link href="/" className="flex items-center gap-2">
-            <svg width="26" height="26" viewBox="0 0 32 32" fill="none">
+          <Link href="/" className="flex items-center gap-2.5 group">
+            <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
               <rect width="32" height="32" rx="8" fill="url(#mg)" />
               <path d="M8 22V14l4-4 4 6 4-8 4 6v8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
               <defs><linearGradient id="mg" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#0d9488" /><stop offset="1" stopColor="#06b6d4" /></linearGradient></defs>
@@ -307,17 +401,21 @@ export default function LandingPage() {
             <span className="text-base font-semibold tracking-tight">Measurably</span>
           </Link>
           <div className="hidden md:flex items-center gap-7 text-[13px] text-[var(--muted-foreground)]">
-            <a href="#try-it" className="hover:text-[var(--foreground)] transition-colors">Try It</a>
-            <a href="#how-it-works" className="hover:text-[var(--foreground)] transition-colors">How It Works</a>
-            <a href="#features" className="hover:text-[var(--foreground)] transition-colors">Features</a>
-            <a href="#pricing" className="hover:text-[var(--foreground)] transition-colors">Pricing</a>
-            <Link href="/blog" className="hover:text-[var(--foreground)] transition-colors">Blog</Link>
+            <a href="#try-it" className="hover:text-[var(--foreground)] transition-colors duration-200">Try It</a>
+            <a href="#how-it-works" className="hover:text-[var(--foreground)] transition-colors duration-200">How It Works</a>
+            <a href="#features" className="hover:text-[var(--foreground)] transition-colors duration-200">Features</a>
+            <a href="#pricing" className="hover:text-[var(--foreground)] transition-colors duration-200">Pricing</a>
+            <Link href="/blog" className="hover:text-[var(--foreground)] transition-colors duration-200">Blog</Link>
           </div>
           <div className="flex items-center gap-3">
-            <Link href="/auth" className="hidden sm:inline-flex text-[13px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors">
+            <Link href="/auth/login" className="hidden sm:inline-flex text-[13px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors">
               Sign in
             </Link>
-            <Link href="/auth" className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--primary)] text-white text-[13px] font-medium hover:brightness-110 transition-all">
+            <Link
+              href="/auth/signup"
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-[13px] font-medium text-white transition-all hover:shadow-lg hover:shadow-[#0d9488]/20"
+              style={{ background: "linear-gradient(135deg, #0d9488, #06b6d4)" }}
+            >
               Get Started <ArrowRight className="w-3 h-3" />
             </Link>
             <MobileNavToggle />
@@ -325,58 +423,84 @@ export default function LandingPage() {
         </div>
       </nav>
 
-      {/* ═══ HERO ═══ */}
-      <section className="relative pt-28 pb-16 md:pt-36 md:pb-24 overflow-hidden">
-        {/* Ambient gradient orbs */}
+      {/* ═══════════════════════════════════════════
+          HERO — Immersive depth with layered atmosphere
+         ═══════════════════════════════════════════ */}
+      <section className="relative pt-28 pb-20 md:pt-40 md:pb-32 overflow-hidden">
+        {/* Deep atmospheric layers */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-          <div className="absolute top-[-20%] left-[10%] w-[600px] h-[600px] rounded-full bg-[#0d9488]/[0.06] blur-[120px]" />
-          <div className="absolute top-[-10%] right-[15%] w-[500px] h-[500px] rounded-full bg-[#06b6d4]/[0.04] blur-[100px]" />
-          <div className="absolute top-[30%] left-[50%] w-[400px] h-[400px] rounded-full bg-[#10b981]/[0.03] blur-[80px]" />
+          {/* Primary nebula */}
+          <div className="absolute top-[-30%] left-[5%] w-[800px] h-[800px] rounded-full bg-[#0d9488]/[0.07] blur-[160px]" />
+          <div className="absolute top-[-15%] right-[10%] w-[600px] h-[600px] rounded-full bg-[#06b6d4]/[0.05] blur-[140px]" />
+          <div className="absolute top-[20%] left-[40%] w-[500px] h-[500px] rounded-full bg-[#10b981]/[0.04] blur-[120px]" />
+          {/* Deep background glow */}
+          <div className="absolute bottom-0 left-[20%] w-[700px] h-[400px] rounded-full bg-[#0d9488]/[0.03] blur-[100px]" />
+          {/* Subtle grid lines */}
+          <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: "linear-gradient(var(--muted-foreground) 1px, transparent 1px), linear-gradient(90deg, var(--muted-foreground) 1px, transparent 1px)", backgroundSize: "80px 80px" }} />
+          {/* Radial vignette */}
+          <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse at 50% 30%, transparent 0%, var(--background) 75%)" }} />
         </div>
         <div className="noise-overlay" />
 
         <div className="relative z-10 max-w-6xl mx-auto px-5">
-          <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
+          <div className="grid lg:grid-cols-2 gap-14 lg:gap-20 items-center">
             {/* Left: Copy */}
             <div className="animate-fade-in">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] tracking-wide text-[var(--muted-foreground)] mb-6 frosted-pill">
-                <Sparkles className="w-3 h-3 text-[var(--primary)]" />
+              {/* Top badge */}
+              <div
+                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] tracking-wide text-[var(--muted-foreground)] mb-8"
+                style={{
+                  background: "color-mix(in srgb, var(--card) 60%, transparent)",
+                  border: "1px solid color-mix(in srgb, var(--border) 60%, transparent)",
+                  backdropFilter: "blur(8px)",
+                }}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#0d9488]" />
                 Free Chrome extension — scores prompts on-device
               </div>
 
-              <h1 className="text-4xl sm:text-5xl lg:text-[3.25rem] font-bold tracking-tight leading-[1.08] mb-5">
-                Stop guessing how good<br className="hidden sm:block" />
-                you are at AI.{" "}
-                <span className="text-gradient">Start measuring.</span>
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.05] mb-6">
+                Stop guessing.
+                <br />
+                <span
+                  className="bg-clip-text text-transparent"
+                  style={{ backgroundImage: "linear-gradient(135deg, #0d9488, #06b6d4, #10b981)" }}
+                >
+                  Start measuring.
+                </span>
               </h1>
 
-              <p className="text-base sm:text-lg text-[var(--muted-foreground)] leading-relaxed max-w-xl mb-8">
-                Measurably scores every AI prompt across 6 dimensions — privately, on your
-                device. Track your AI Effectiveness Score over time, get coaching tips, and
-                prove your improvement with data.
+              <p className="text-lg sm:text-xl text-[var(--muted-foreground)] leading-relaxed max-w-xl mb-10">
+                Measurably scores every AI prompt across 6 dimensions — privately, on your device. Track your AI Effectiveness Score, get coached, and prove improvement with data.
               </p>
 
-              <div className="flex flex-wrap items-center gap-3 mb-10">
+              <div className="flex flex-wrap items-center gap-4 mb-12">
                 <Link
-                  href="/auth"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--primary)] text-white font-medium text-sm hover:brightness-110 transition-all animate-pulse-glow"
+                  href="/auth/signup"
+                  className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl text-white font-semibold text-sm transition-all hover:shadow-xl hover:shadow-[#0d9488]/25 hover:-translate-y-0.5 animate-pulse-glow"
+                  style={{ background: "linear-gradient(135deg, #0d9488, #06b6d4)" }}
                 >
                   Start Tracking — Free <ArrowRight className="w-4 h-4" />
                 </Link>
                 <a
                   href="#try-it"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:border-[var(--muted-foreground)] transition-all text-sm"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-all text-sm font-medium hover:-translate-y-0.5"
+                  style={{
+                    border: "1px solid var(--border)",
+                    background: "color-mix(in srgb, var(--card) 40%, transparent)",
+                    backdropFilter: "blur(8px)",
+                  }}
                 >
                   Try it right now <ChevronRight className="w-4 h-4" />
                 </a>
               </div>
 
-              {/* Stats strip */}
-              <div className="flex flex-wrap gap-6 sm:gap-8">
+              {/* Stats strip — terminal style */}
+              <div className="flex flex-wrap gap-8 sm:gap-10">
                 {stats.map((s, i) => (
-                  <div key={s.label} className="animate-fade-in" style={{ animationDelay: `${300 + i * 100}ms` }}>
-                    <div className="readout text-xl font-bold" style={{ color: s.color }}>{s.value}</div>
-                    <div className="text-[10px] uppercase tracking-[0.15em] text-[var(--muted-foreground)] mt-0.5">{s.label}</div>
+                  <div key={s.label} className="animate-fade-in" style={{ animationDelay: `${400 + i * 120}ms` }}>
+                    <div className="readout text-2xl font-extrabold" style={{ color: s.color }}>{s.value}</div>
+                    <div className="text-[10px] readout uppercase tracking-[0.2em] text-[var(--muted-foreground)] mt-1">{s.label}</div>
                   </div>
                 ))}
               </div>
@@ -388,20 +512,60 @@ export default function LandingPage() {
             </div>
           </div>
         </div>
+
+        {/* Section transition — gradient fade */}
+        <div className="absolute bottom-0 left-0 right-0 h-32 pointer-events-none" style={{ background: "linear-gradient(180deg, transparent, var(--background))" }} />
       </section>
 
-      {/* ═══ LIVE SCORER ═══ */}
-      <section id="try-it" className="py-20 md:py-28">
+      {/* ═══════════════════════════════════════════
+          TOOLS STRIP — Supported platforms
+         ═══════════════════════════════════════════ */}
+      <section className="py-10 relative">
         <div className="max-w-6xl mx-auto px-5">
-          <div className="text-center max-w-2xl mx-auto mb-12 animate-reveal-up">
-            <div className="text-xs readout uppercase tracking-[0.25em] text-[var(--primary)] mb-3">
-              Try It Now
+          <div className="text-center mb-6">
+            <p className="text-[11px] readout uppercase tracking-[0.25em] text-[var(--muted-foreground)]">Works with every major AI platform</p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-3">
+            {tools.map((t) => (
+              <div
+                key={t.name}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs readout text-[var(--muted-foreground)] transition-all hover:text-[var(--foreground)] hover:-translate-y-0.5"
+                style={{
+                  background: "var(--card)",
+                  border: "1px solid var(--border)",
+                }}
+              >
+                <span className="w-2 h-2 rounded-full" style={{ background: t.color }} />
+                {t.name}
+                {"cli" in t && t.cli && <span className="text-[9px] readout text-[var(--muted-foreground)] opacity-60 ml-0.5">CLI</span>}
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ═══════════════════════════════════════════
+          LIVE SCORER
+         ═══════════════════════════════════════════ */}
+      <section id="try-it" className="py-24 md:py-32 relative">
+        {/* Background atmosphere */}
+        <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[600px] rounded-full bg-[#0d9488]/[0.03] blur-[120px]" />
+        </div>
+
+        <div className="relative max-w-6xl mx-auto px-5">
+          <div className="text-center max-w-2xl mx-auto mb-14 animate-reveal-up">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] readout uppercase tracking-[0.2em] text-[#0d9488] mb-4" style={{ background: "rgba(13,148,136,0.06)", border: "1px solid rgba(13,148,136,0.1)" }}>
+              <Terminal className="w-3 h-3" />
+              Interactive Demo
             </div>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight mb-3">
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-4">
               Score any prompt.{" "}
-              <span className="text-gradient">Instantly.</span>
+              <span className="bg-clip-text text-transparent" style={{ backgroundImage: "linear-gradient(135deg, #0d9488, #06b6d4)" }}>
+                Instantly.
+              </span>
             </h2>
-            <p className="text-sm text-[var(--muted-foreground)] max-w-lg mx-auto">
+            <p className="text-base text-[var(--muted-foreground)] max-w-lg mx-auto">
               Type or paste any AI prompt below. Scoring runs locally in your browser — nothing leaves this page.
             </p>
           </div>
@@ -409,26 +573,35 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ═══ PROBLEM ═══ */}
-      <section className="py-20 md:py-28 relative">
-        {/* Subtle dark overlay for contrast */}
-        <div className="absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(180deg, transparent 0%, var(--card) 20%, var(--card) 80%, transparent 100%)", opacity: 0.4 }} />
+      {/* ═══════════════════════════════════════════
+          PROBLEM
+         ═══════════════════════════════════════════ */}
+      <section className="py-24 md:py-32 relative">
+        {/* Layered background */}
+        <div className="absolute inset-0 pointer-events-none">
+          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 0%, var(--card) 15%, var(--card) 85%, transparent 100%)", opacity: 0.5 }} />
+          <div className="absolute top-0 left-0 right-0 h-px" style={{ background: "linear-gradient(90deg, transparent, var(--border), transparent)" }} />
+          <div className="absolute bottom-0 left-0 right-0 h-px" style={{ background: "linear-gradient(90deg, transparent, var(--border), transparent)" }} />
+        </div>
 
         <div className="relative max-w-6xl mx-auto px-5">
-          <div className="text-center max-w-2xl mx-auto mb-14 animate-reveal-up">
-            <div className="text-xs readout uppercase tracking-[0.25em] text-[#f59e0b] mb-3">
+          <div className="text-center max-w-2xl mx-auto mb-16 animate-reveal-up">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] readout uppercase tracking-[0.2em] text-[#f59e0b] mb-4" style={{ background: "rgba(245,158,11,0.06)", border: "1px solid rgba(245,158,11,0.1)" }}>
+              <Target className="w-3 h-3" />
               The Problem
             </div>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight mb-4">
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-5">
               Everyone uses AI. Nobody measures{" "}
-              <span className="text-gradient">effectiveness.</span>
+              <span className="bg-clip-text text-transparent" style={{ backgroundImage: "linear-gradient(135deg, #0d9488, #06b6d4)" }}>
+                effectiveness.
+              </span>
             </h2>
-            <p className="text-sm text-[var(--muted-foreground)]">
+            <p className="text-base text-[var(--muted-foreground)]">
               Without metrics, you can&apos;t improve. Without proof, you can&apos;t demonstrate fluency.
             </p>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-5">
+          <div className="grid md:grid-cols-3 gap-6">
             {[
               {
                 icon: Zap,
@@ -451,66 +624,87 @@ export default function LandingPage() {
             ].map((p, i) => (
               <div
                 key={p.title}
-                className="group relative rounded-2xl p-6 animate-reveal-up transition-all duration-300 hover:-translate-y-1"
+                className="group relative rounded-2xl p-7 animate-reveal-up transition-all duration-300 hover:-translate-y-1.5"
                 style={{
                   animationDelay: `${i * 120}ms`,
                   background: "var(--card)",
                   border: "1px solid var(--border)",
+                  boxShadow: "0 4px 24px rgba(0,0,0,0.06)",
                 }}
               >
                 {/* Top accent line */}
-                <div className="absolute top-0 left-6 right-6 h-px" style={{ background: `linear-gradient(90deg, transparent, ${p.accent}40, transparent)` }} />
+                <div className="absolute top-0 left-8 right-8 h-px" style={{ background: `linear-gradient(90deg, transparent, ${p.accent}50, transparent)` }} />
 
+                {/* Hover glow */}
                 <div
-                  className="w-11 h-11 rounded-xl flex items-center justify-center mb-4 transition-transform duration-300 group-hover:scale-110"
-                  style={{ background: `${p.accent}12` }}
-                >
-                  <p.icon className="w-5 h-5" style={{ color: p.accent }} />
+                  className="absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
+                  style={{ boxShadow: `inset 0 1px 0 ${p.accent}15, 0 12px 40px ${p.accent}08` }}
+                />
+
+                <div className="relative">
+                  <div
+                    className="w-12 h-12 rounded-xl flex items-center justify-center mb-5 transition-all duration-300 group-hover:scale-110 group-hover:shadow-lg"
+                    style={{ background: `${p.accent}10`, boxShadow: `0 0 0 1px ${p.accent}10` }}
+                  >
+                    <p.icon className="w-5 h-5" style={{ color: p.accent }} />
+                  </div>
+                  <h3 className="text-lg font-semibold mb-2.5">{p.title}</h3>
+                  <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">{p.desc}</p>
                 </div>
-                <h3 className="text-base font-semibold mb-2">{p.title}</h3>
-                <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">{p.desc}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ═══ HOW IT WORKS ═══ */}
-      <section id="how-it-works" className="py-20 md:py-28">
+      {/* ═══════════════════════════════════════════
+          HOW IT WORKS
+         ═══════════════════════════════════════════ */}
+      <section id="how-it-works" className="py-24 md:py-32">
         <div className="max-w-6xl mx-auto px-5">
-          <div className="text-center max-w-2xl mx-auto mb-16 animate-reveal-up">
-            <div className="text-xs readout uppercase tracking-[0.25em] text-[var(--primary)] mb-3">How It Works</div>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+          <div className="text-center max-w-2xl mx-auto mb-20 animate-reveal-up">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] readout uppercase tracking-[0.2em] text-[var(--primary)] mb-4" style={{ background: "rgba(13,148,136,0.06)", border: "1px solid rgba(13,148,136,0.1)" }}>
+              <Brain className="w-3 h-3" />
+              How It Works
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">
               Three steps to measurable AI fluency
             </h2>
           </div>
 
           <div className="relative max-w-4xl mx-auto">
-            {/* Connector line (desktop only) */}
-            <div className="hidden md:block absolute top-[52px] left-[16%] right-[16%] h-px" style={{ background: "linear-gradient(90deg, var(--border), var(--primary), var(--border))", opacity: 0.3 }} />
+            {/* Connector line (desktop) */}
+            <div className="hidden md:block absolute top-[56px] left-[16%] right-[16%] h-px" style={{ background: "linear-gradient(90deg, transparent, #0d9488, #06b6d4, #10b981, transparent)", opacity: 0.3 }} />
 
-            <div className="grid md:grid-cols-3 gap-10">
+            <div className="grid md:grid-cols-3 gap-12">
               {steps.map((s, i) => (
                 <div key={s.num} className="text-center animate-reveal-up" style={{ animationDelay: `${i * 150}ms` }}>
                   {/* Step circle */}
-                  <div className="relative w-[104px] h-[104px] mx-auto mb-6">
-                    {/* Outer glow ring */}
-                    <div className="absolute inset-0 rounded-full animate-beacon" style={{ background: `${s.color}08`, animationDelay: `${i * 600}ms` }} />
+                  <div className="relative w-[112px] h-[112px] mx-auto mb-7">
+                    {/* Outer pulse ring */}
+                    <div className="absolute inset-0 rounded-full animate-beacon" style={{ background: `${s.color}06`, animationDelay: `${i * 600}ms` }} />
                     {/* Middle ring */}
-                    <div className="absolute inset-2 rounded-full" style={{ border: `1.5px solid ${s.color}20` }} />
+                    <div className="absolute inset-2 rounded-full" style={{ border: `1px solid ${s.color}18` }} />
                     {/* Inner circle */}
-                    <div className="absolute inset-4 rounded-full bg-[var(--card)] border border-[var(--border)] flex items-center justify-center" style={{ boxShadow: `0 0 24px ${s.color}15` }}>
+                    <div
+                      className="absolute inset-4 rounded-full flex items-center justify-center"
+                      style={{
+                        background: "var(--card)",
+                        border: "1px solid var(--border)",
+                        boxShadow: `0 0 32px ${s.color}12, 0 4px 16px rgba(0,0,0,0.1)`,
+                      }}
+                    >
                       <s.icon className="w-6 h-6" style={{ color: s.color }} />
                     </div>
                     {/* Step number badge */}
                     <div
                       className="absolute -top-1 -right-1 w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold text-white readout"
-                      style={{ background: `linear-gradient(135deg, ${s.color}, ${s.color}cc)`, boxShadow: `0 2px 8px ${s.color}40` }}
+                      style={{ background: `linear-gradient(135deg, ${s.color}, ${s.color}cc)`, boxShadow: `0 2px 12px ${s.color}50` }}
                     >
                       {s.num}
                     </div>
                   </div>
-                  <h3 className="text-lg font-semibold mb-2">{s.title}</h3>
+                  <h3 className="text-lg font-semibold mb-2.5">{s.title}</h3>
                   <p className="text-sm text-[var(--muted-foreground)] leading-relaxed max-w-xs mx-auto">{s.desc}</p>
                 </div>
               ))}
@@ -519,18 +713,29 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ═══ FEATURES ═══ */}
-      <section id="features" className="py-20 md:py-28 relative">
-        <div className="absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(180deg, transparent 0%, var(--card) 15%, var(--card) 85%, transparent 100%)", opacity: 0.3 }} />
+      {/* ═══════════════════════════════════════════
+          FEATURES — Premium glass cards
+         ═══════════════════════════════════════════ */}
+      <section id="features" className="py-24 md:py-32 relative">
+        {/* Background layers */}
+        <div className="absolute inset-0 pointer-events-none">
+          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 0%, var(--card) 10%, var(--card) 90%, transparent 100%)", opacity: 0.4 }} />
+          <div className="absolute top-0 left-0 right-0 h-px" style={{ background: "linear-gradient(90deg, transparent, var(--border), transparent)" }} />
+        </div>
 
         <div className="relative max-w-6xl mx-auto px-5">
-          <div className="text-center max-w-2xl mx-auto mb-14 animate-reveal-up">
-            <div className="text-xs readout uppercase tracking-[0.25em] text-[var(--primary)] mb-3">Features</div>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight mb-3">
+          <div className="text-center max-w-2xl mx-auto mb-16 animate-reveal-up">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] readout uppercase tracking-[0.2em] text-[var(--primary)] mb-4" style={{ background: "rgba(13,148,136,0.06)", border: "1px solid rgba(13,148,136,0.1)" }}>
+              <Layers className="w-3 h-3" />
+              Features
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-4">
               Everything you need to{" "}
-              <span className="text-gradient">master AI.</span>
+              <span className="bg-clip-text text-transparent" style={{ backgroundImage: "linear-gradient(135deg, #0d9488, #06b6d4)" }}>
+                master AI.
+              </span>
             </h2>
-            <p className="text-sm text-[var(--muted-foreground)] max-w-lg mx-auto">
+            <p className="text-base text-[var(--muted-foreground)] max-w-lg mx-auto">
               From real-time scoring to personalized coaching — built for people who take AI seriously.
             </p>
           </div>
@@ -539,30 +744,34 @@ export default function LandingPage() {
             {features.map((f, i) => (
               <div
                 key={f.title}
-                className="group relative rounded-2xl p-6 transition-all duration-300 hover:-translate-y-1 animate-reveal-up"
+                className="group relative rounded-2xl p-7 transition-all duration-300 hover:-translate-y-1.5 animate-reveal-up"
                 style={{
                   animationDelay: `${i * 80}ms`,
                   background: "var(--card)",
                   border: "1px solid var(--border)",
+                  boxShadow: "0 4px 24px rgba(0,0,0,0.04)",
                 }}
               >
+                {/* Top accent line */}
+                <div className="absolute top-0 left-8 right-8 h-px opacity-0 group-hover:opacity-100 transition-opacity duration-500" style={{ background: `linear-gradient(90deg, transparent, ${f.accent}, transparent)` }} />
+
                 {/* Hover glow */}
                 <div
                   className="absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
-                  style={{ boxShadow: `inset 0 0 60px ${f.accent}06, 0 8px 32px ${f.accent}08` }}
+                  style={{ boxShadow: `inset 0 0 80px ${f.accent}06, 0 12px 40px ${f.accent}08` }}
                 />
 
                 <div className="relative">
                   <div
-                    className="w-11 h-11 rounded-xl flex items-center justify-center mb-4 transition-all duration-300 group-hover:scale-110"
+                    className="w-12 h-12 rounded-xl flex items-center justify-center mb-5 transition-all duration-300 group-hover:scale-110 group-hover:shadow-lg"
                     style={{
-                      background: `${f.accent}12`,
-                      boxShadow: `0 0 0 0 ${f.accent}00`,
+                      background: `${f.accent}10`,
+                      boxShadow: `0 0 0 1px ${f.accent}10`,
                     }}
                   >
                     <f.icon className="w-5 h-5" style={{ color: f.accent }} />
                   </div>
-                  <h3 className="text-base font-semibold mb-2">{f.title}</h3>
+                  <h3 className="text-base font-semibold mb-2.5">{f.title}</h3>
                   <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">{f.desc}</p>
                 </div>
               </div>
@@ -571,55 +780,62 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ═══ PRIVACY ═══ */}
-      <section className="py-20 md:py-28">
-        <div className="max-w-4xl mx-auto px-5">
+      {/* ═══════════════════════════════════════════
+          PRIVACY — Full-width accent section
+         ═══════════════════════════════════════════ */}
+      <section className="py-24 md:py-32 relative">
+        <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+          <div className="absolute top-1/2 left-1/3 -translate-y-1/2 w-[600px] h-[400px] rounded-full bg-[#10b981]/[0.04] blur-[120px]" />
+        </div>
+
+        <div className="relative max-w-4xl mx-auto px-5">
           <div
-            className="relative rounded-2xl p-8 md:p-12 overflow-hidden animate-reveal-up"
+            className="relative rounded-2xl p-8 md:p-14 overflow-hidden animate-reveal-up"
             style={{
               background: "var(--card)",
               border: "1px solid rgba(16,185,129,0.15)",
-              boxShadow: "0 0 60px rgba(16,185,129,0.04)",
+              boxShadow: "0 0 80px rgba(16,185,129,0.04), 0 20px 60px rgba(0,0,0,0.08)",
             }}
           >
             {/* Gradient top border */}
-            <div className="absolute top-0 left-0 right-0 h-px" style={{ background: "linear-gradient(90deg, transparent, #10b981, #06b6d4, transparent)" }} />
+            <div className="absolute top-0 left-0 right-0 h-px" style={{ background: "linear-gradient(90deg, transparent 10%, #10b981, #06b6d4, transparent 90%)" }} />
+            {/* Corner accent */}
+            <div className="absolute top-0 right-0 w-32 h-32 pointer-events-none" style={{ background: "radial-gradient(circle at 100% 0%, rgba(16,185,129,0.06) 0%, transparent 70%)" }} />
 
             <div className="flex flex-col md:flex-row items-start gap-8">
               {/* Icon */}
               <div className="flex-shrink-0">
                 <div
                   className="w-16 h-16 rounded-2xl flex items-center justify-center"
-                  style={{ background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.12)" }}
+                  style={{ background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.12)", boxShadow: "0 8px 24px rgba(16,185,129,0.08)" }}
                 >
-                  <Shield className="w-8 h-8 text-[#10b981]" style={{ filter: "drop-shadow(0 0 8px rgba(16,185,129,0.4))" }} />
+                  <Shield className="w-8 h-8 text-[#10b981]" style={{ filter: "drop-shadow(0 0 12px rgba(16,185,129,0.5))" }} />
                 </div>
               </div>
 
               {/* Content */}
               <div className="flex-1">
                 <h3 className="text-xl font-bold mb-3">Privacy-first. Always.</h3>
-                <p className="text-[var(--muted-foreground)] text-sm leading-relaxed mb-6 max-w-2xl">
+                <p className="text-[var(--muted-foreground)] text-sm leading-relaxed mb-8 max-w-2xl">
                   Your raw prompts are scored entirely on-device and never leave your machine. Only
                   numeric scores and anonymized metadata reach the cloud. We cannot read your prompts.
                 </p>
 
                 {/* Privacy flow diagram */}
                 <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#10b981]/[0.06] border border-[#10b981]/10">
-                    <Eye className="w-3.5 h-3.5 text-[#10b981]" />
-                    <span className="text-xs readout text-[var(--muted-foreground)]">Your prompt</span>
-                  </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-[var(--muted-foreground)] opacity-40" />
-                  <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#10b981]/[0.06] border border-[#10b981]/10">
-                    <Activity className="w-3.5 h-3.5 text-[#10b981]" />
-                    <span className="text-xs readout text-[var(--muted-foreground)]">On-device scoring</span>
-                  </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-[var(--muted-foreground)] opacity-40" />
-                  <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#10b981]/[0.06] border border-[#10b981]/10">
-                    <EyeOff className="w-3.5 h-3.5 text-[#10b981]" />
-                    <span className="text-xs readout text-[var(--muted-foreground)]">Only scores sync</span>
-                  </div>
+                  {[
+                    { icon: Eye, label: "Your prompt" },
+                    { icon: Activity, label: "On-device scoring" },
+                    { icon: EyeOff, label: "Only scores sync" },
+                  ].map((step, i) => (
+                    <div key={step.label} className="contents">
+                      {i > 0 && <ArrowRight className="w-3.5 h-3.5 text-[var(--muted-foreground)] opacity-30 hidden sm:block" />}
+                      <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#10b981]/[0.06] border border-[#10b981]/10">
+                        <step.icon className="w-3.5 h-3.5 text-[#10b981]" />
+                        <span className="text-xs readout text-[var(--muted-foreground)]">{step.label}</span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -627,12 +843,17 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ═══ FAQ ═══ */}
-      <section id="faq" className="py-20 md:py-28">
+      {/* ═══════════════════════════════════════════
+          FAQ
+         ═══════════════════════════════════════════ */}
+      <section id="faq" className="py-24 md:py-32">
         <div className="max-w-3xl mx-auto px-5">
-          <div className="text-center mb-12 animate-reveal-up">
-            <div className="text-xs readout uppercase tracking-[0.25em] text-[var(--primary)] mb-3">FAQ</div>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Common questions</h2>
+          <div className="text-center mb-14 animate-reveal-up">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] readout uppercase tracking-[0.2em] text-[var(--primary)] mb-4" style={{ background: "rgba(13,148,136,0.06)", border: "1px solid rgba(13,148,136,0.1)" }}>
+              <MessageSquare className="w-3 h-3" />
+              FAQ
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">Common questions</h2>
           </div>
           <div className="space-y-3 animate-reveal-up" style={{ animationDelay: "100ms" }}>
             {[
@@ -642,10 +863,14 @@ export default function LandingPage() {
               { q: "How is the score calculated?", a: "Each prompt is analyzed across 6 dimensions using heuristic pattern matching. The dimension scores are weighted and combined into a single AES. All scoring runs locally \u2014 you can see the exact methodology on our methodology page." },
               { q: "Is Measurably free?", a: "Yes \u2014 the free tier includes real-time scoring, dimension breakdown, 7-day history, and the Chrome extension. Pro and Team plans unlock unlimited history, coaching tips, data export, and team dashboards." },
             ].map((item, i) => (
-              <details key={i} className="group rounded-xl overflow-hidden" style={{ background: "var(--card)", border: "1px solid var(--border)" }}>
+              <details
+                key={i}
+                className="group rounded-xl overflow-hidden transition-all"
+                style={{ background: "var(--card)", border: "1px solid var(--border)", boxShadow: "0 2px 12px rgba(0,0,0,0.03)" }}
+              >
                 <summary className="flex items-center justify-between p-5 cursor-pointer list-none select-none text-sm font-medium text-[var(--foreground)] hover:text-[var(--primary)] transition-colors">
                   {item.q}
-                  <ChevronRight className="h-4 w-4 text-[var(--muted-foreground)] transition-transform duration-200 group-open:rotate-90 shrink-0 ml-3" />
+                  <ChevronRight aria-hidden="true" className="h-4 w-4 text-[var(--muted-foreground)] transition-transform duration-200 group-open:rotate-90 shrink-0 ml-3" />
                 </summary>
                 <div className="px-5 pb-5 pt-0">
                   <p className="text-sm text-[var(--muted-foreground)] leading-relaxed border-t border-[var(--border)] pt-4">
@@ -663,51 +888,77 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ═══ PRICING ═══ */}
-      <section id="pricing" className="py-20 md:py-28 relative">
-        <div className="absolute inset-0 pointer-events-none" style={{ background: "linear-gradient(180deg, transparent 0%, var(--card) 15%, var(--card) 85%, transparent 100%)", opacity: 0.3 }} />
+      {/* ═══════════════════════════════════════════
+          PRICING
+         ═══════════════════════════════════════════ */}
+      <section id="pricing" className="py-24 md:py-32 relative">
+        <div className="absolute inset-0 pointer-events-none">
+          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 0%, var(--card) 10%, var(--card) 90%, transparent 100%)", opacity: 0.3 }} />
+          <div className="absolute top-0 left-0 right-0 h-px" style={{ background: "linear-gradient(90deg, transparent, var(--border), transparent)" }} />
+        </div>
 
         <div className="relative max-w-6xl mx-auto px-5">
-          <div className="text-center max-w-2xl mx-auto mb-14 animate-reveal-up">
-            <div className="text-xs readout uppercase tracking-[0.25em] text-[var(--primary)] mb-3">Pricing</div>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight mb-3">
+          <div className="text-center max-w-2xl mx-auto mb-16 animate-reveal-up">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] readout uppercase tracking-[0.2em] text-[var(--primary)] mb-4" style={{ background: "rgba(13,148,136,0.06)", border: "1px solid rgba(13,148,136,0.1)" }}>
+              <Sparkles className="w-3 h-3" />
+              Pricing
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-4">
               Start free. Scale when you&apos;re ready.
             </h2>
-            <p className="text-sm text-[var(--muted-foreground)]">No credit card required.</p>
+            <p className="text-base text-[var(--muted-foreground)]">No credit card required.</p>
           </div>
           <PricingSection />
         </div>
       </section>
 
-      {/* ═══ FINAL CTA ═══ */}
-      <section className="relative py-20 md:py-28 overflow-hidden">
+      {/* ═══════════════════════════════════════════
+          FINAL CTA — Dramatic close
+         ═══════════════════════════════════════════ */}
+      <section className="relative py-28 md:py-36 overflow-hidden">
+        {/* Deep atmospheric glow */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-          <div className="absolute bottom-[-20%] left-[30%] w-[500px] h-[500px] rounded-full bg-[#0d9488]/[0.06] blur-[100px]" />
-          <div className="absolute top-[10%] right-[20%] w-[300px] h-[300px] rounded-full bg-[#06b6d4]/[0.04] blur-[80px]" />
+          <div className="absolute bottom-[-20%] left-[25%] w-[600px] h-[600px] rounded-full bg-[#0d9488]/[0.08] blur-[140px]" />
+          <div className="absolute top-[10%] right-[15%] w-[400px] h-[400px] rounded-full bg-[#06b6d4]/[0.05] blur-[100px]" />
+          <div className="absolute top-[40%] left-[60%] w-[300px] h-[300px] rounded-full bg-[#10b981]/[0.04] blur-[80px]" />
         </div>
 
         <div className="relative z-10 max-w-3xl mx-auto px-5 text-center animate-reveal-up">
-          <div className="frosted-pill inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] tracking-wide text-[var(--muted-foreground)] mb-6">
-            <Zap className="w-3 h-3 text-[#f59e0b]" />
+          <div
+            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] readout uppercase tracking-[0.2em] text-[var(--muted-foreground)] mb-8"
+            style={{
+              background: "color-mix(in srgb, var(--card) 60%, transparent)",
+              border: "1px solid var(--border)",
+            }}
+          >
+            <Zap className="w-3.5 h-3.5 text-[#f59e0b]" />
             Free to start — no credit card required
           </div>
-          <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">
+          <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight mb-5">
             Stop guessing.{" "}
-            <span className="text-gradient">Start measuring.</span>
+            <span className="bg-clip-text text-transparent" style={{ backgroundImage: "linear-gradient(135deg, #0d9488, #06b6d4, #10b981)" }}>
+              Start measuring.
+            </span>
           </h2>
-          <p className="text-base text-[var(--muted-foreground)] mb-8 max-w-xl mx-auto">
+          <p className="text-lg text-[var(--muted-foreground)] mb-10 max-w-xl mx-auto">
             Get measurably better at AI — one prompt at a time.
           </p>
-          <div className="flex flex-wrap justify-center gap-3">
+          <div className="flex flex-wrap justify-center gap-4">
             <Link
-              href="/auth"
-              className="inline-flex items-center gap-2 px-7 py-3 rounded-xl bg-[var(--primary)] text-white font-medium hover:brightness-110 transition-all animate-pulse-glow"
+              href="/auth/signup"
+              className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-xl text-white font-semibold transition-all hover:shadow-xl hover:shadow-[#0d9488]/25 hover:-translate-y-0.5 animate-pulse-glow"
+              style={{ background: "linear-gradient(135deg, #0d9488, #06b6d4)" }}
             >
               Get Started Free <ArrowRight className="w-4 h-4" />
             </Link>
             <Link
               href="/demo"
-              className="inline-flex items-center gap-2 px-7 py-3 rounded-xl border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--muted-foreground)] transition-all"
+              className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl text-[var(--foreground)] font-medium transition-all hover:-translate-y-0.5"
+              style={{
+                border: "1px solid var(--border)",
+                background: "color-mix(in srgb, var(--card) 40%, transparent)",
+                backdropFilter: "blur(8px)",
+              }}
             >
               Explore Demo
             </Link>
@@ -715,11 +966,13 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ═══ FOOTER ═══ */}
-      <footer className="border-t border-[var(--border)] py-12">
+      {/* ═══════════════════════════════════════════
+          FOOTER
+         ═══════════════════════════════════════════ */}
+      <footer className="border-t border-[var(--border)] py-14">
         <div className="max-w-6xl mx-auto px-5">
           <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <svg width="22" height="22" viewBox="0 0 32 32" fill="none">
                 <rect width="32" height="32" rx="8" fill="url(#mg-f)" />
                 <path d="M8 22V14l4-4 4 6 4-8 4 6v8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -728,9 +981,9 @@ export default function LandingPage() {
               <span className="text-sm font-semibold">Measurably</span>
             </div>
             <div className="flex items-center gap-5 text-xs text-[var(--muted-foreground)]">
-              <a href="/privacy" className="hover:text-[var(--foreground)] transition-colors">Privacy</a>
-              <a href="/terms" className="hover:text-[var(--foreground)] transition-colors">Terms</a>
-              <a href="/methodology" className="hover:text-[var(--foreground)] transition-colors">Methodology</a>
+              <Link href="/privacy" className="hover:text-[var(--foreground)] transition-colors">Privacy</Link>
+              <Link href="/terms" className="hover:text-[var(--foreground)] transition-colors">Terms</Link>
+              <Link href="/methodology" className="hover:text-[var(--foreground)] transition-colors">Methodology</Link>
               <Link href="/blog" className="hover:text-[var(--foreground)] transition-colors">Blog</Link>
               <a href="https://github.com/Ashlar-inc/prompt-trackr" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--foreground)] transition-colors">GitHub</a>
             </div>
