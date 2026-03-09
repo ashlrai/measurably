@@ -238,22 +238,31 @@ export default function AnalyticsPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <ToolCard
-              name="ChatGPT"
-              data={toolComparison.chatgpt}
-              color="#10b981"
-              label="G"
-              accentClass="shadow-[0_0_20px_rgba(16,185,129,0.25)]"
-              delay="delay-100"
-            />
-            <ToolCard
-              name="Claude"
-              data={toolComparison.claude}
-              color="#f59e0b"
-              label="C"
-              accentClass="shadow-[0_0_20px_rgba(245,158,11,0.25)]"
-              delay="delay-200"
-            />
+            {Object.entries(toolComparison).map(([key, toolData], idx) => {
+              const toolMeta: Record<string, { name: string; color: string; label: string }> = {
+                chatgpt: { name: "ChatGPT", color: "#10b981", label: "G" },
+                claude: { name: "Claude", color: "#f59e0b", label: "C" },
+                gemini: { name: "Gemini", color: "#4285f4", label: "Ge" },
+                grok: { name: "Grok", color: "#1d9bf0", label: "Gr" },
+                deepseek: { name: "DeepSeek", color: "#0066ff", label: "D" },
+                perplexity: { name: "Perplexity", color: "#20b2aa", label: "P" },
+                copilot: { name: "Copilot", color: "#818cf8", label: "Co" },
+                cursor: { name: "Cursor", color: "#818cf8", label: "Cu" },
+              };
+              const meta = toolMeta[key] || { name: key, color: "#818cf8", label: key[0]?.toUpperCase() || "?" };
+              const delays = ["delay-100", "delay-200", "delay-300", "delay-400", "delay-500", "delay-600"];
+              return (
+                <ToolCard
+                  key={key}
+                  name={meta.name}
+                  data={toolData}
+                  color={meta.color}
+                  label={meta.label}
+                  accentClass={`shadow-[0_0_20px_${meta.color}40]`}
+                  delay={delays[idx] || "delay-100"}
+                />
+              );
+            })}
           </div>
         )}
       </div>

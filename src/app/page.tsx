@@ -52,7 +52,7 @@ const steps = [
     num: "01",
     icon: Chrome,
     title: "Install",
-    desc: "Add the Chrome extension. It works silently with ChatGPT, Claude, and Gemini.",
+    desc: "Add the Chrome extension. It works silently with ChatGPT, Claude, Gemini, Grok, and more.",
   },
   {
     num: "02",
@@ -84,7 +84,7 @@ const features = [
   {
     icon: Layers,
     title: "Cross-Tool Tracking",
-    desc: "One dashboard for ChatGPT, Claude, Gemini, Cursor, and Copilot. See which tool you're most effective with.",
+    desc: "One dashboard for ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, Cursor, and Copilot. See which tool you're most effective with.",
     accent: "#818cf8",
   },
   {
@@ -117,16 +117,16 @@ const testimonials = [
   },
   {
     name: "Marcus Rivera",
-    role: "Engineering Manager",
+    role: "Head of Operations",
     quote:
-      "Finally, actual data for AI fluency reviews instead of 'they use Copilot sometimes.' The team dashboard changed how we coach engineers.",
+      "Finally, actual data for AI fluency reviews instead of 'they use ChatGPT sometimes.' The team dashboard changed how we onboard new hires and upskill our operations team.",
     avatar: "MR",
   },
   {
     name: "Anika Patel",
-    role: "Senior ML Engineer",
+    role: "Marketing Director",
     quote:
-      "The cross-tool view was eye-opening. My Claude prompts score 20 points higher than my ChatGPT ones — turns out I was using completely different patterns.",
+      "The cross-tool view was eye-opening. My Claude prompts for campaign briefs score 20 points higher than my ChatGPT ones — turns out I was using completely different patterns for content creation.",
     avatar: "AP",
   },
 ];
@@ -170,7 +170,7 @@ const pricingPlans = [
     name: "Team",
     price: "$14",
     period: "/user/month",
-    desc: "Measure and improve AI fluency across your engineering org.",
+    desc: "Measure and improve AI fluency across your organization.",
     features: [
       "Everything in Pro",
       "Team dashboard & benchmarks",
@@ -188,7 +188,7 @@ const pricingPlans = [
 const stats = [
   { value: "6", label: "Scoring Dimensions" },
   { value: "0ms", label: "Cloud Latency" },
-  { value: "3", label: "AI Tools Supported" },
+  { value: "8+", label: "AI Tools Supported" },
   { value: "100%", label: "Private by Default" },
 ];
 
@@ -261,7 +261,7 @@ export default function LandingPage() {
             <div className="animate-fade-in">
               <div className="frosted-pill inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs tracking-wide text-[var(--muted-foreground)] mb-6">
                 <div className="lumi-dot" />
-                Now tracking ChatGPT, Claude &amp; Gemini
+                Now tracking ChatGPT, Claude, Gemini, Grok &amp; more
               </div>
 
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.08] mb-6">
@@ -399,7 +399,7 @@ export default function LandingPage() {
       <section className="border-y border-white/[0.04] py-6 overflow-hidden bg-[var(--card)]/30">
         <div className="flex items-center gap-4 max-w-7xl mx-auto px-6 mb-3">
           <span className="text-[10px] uppercase tracking-[0.2em] text-[var(--muted-foreground)]">
-            Trusted by engineers at
+            Trusted by teams at
           </span>
           <div className="flex-1 h-px bg-gradient-to-r from-white/[0.06] to-transparent" />
         </div>
@@ -432,7 +432,7 @@ export default function LandingPage() {
               <span className="text-gradient">effectively.</span>
             </h2>
             <p className="text-[var(--muted-foreground)] leading-relaxed">
-              Companies are evaluating engineers on AI fluency — but there&apos;s no way to
+              Organizations are measuring AI effectiveness — but there&apos;s no way to
               quantify it. You&apos;re flying blind.
             </p>
           </div>
@@ -635,7 +635,7 @@ export default function LandingPage() {
               <span className="text-gradient">master AI.</span>
             </h2>
             <p className="text-[var(--muted-foreground)]">
-              Built for engineers who want to get measurably better at working with AI tools.
+              Built for professionals who want to get measurably better at working with AI tools.
             </p>
           </div>
 
@@ -696,10 +696,10 @@ export default function LandingPage() {
         <div className="max-w-7xl mx-auto px-6">
           <div className="text-center max-w-2xl mx-auto mb-16 animate-reveal-up">
             <div className="text-xs readout uppercase tracking-[0.25em] text-[var(--primary)] mb-4">
-              What Engineers Say
+              What Users Say
             </div>
             <h2 className="text-3xl md:text-4xl font-bold tracking-tight">
-              Real results from real engineers.
+              Real results from real professionals.
             </h2>
           </div>
 
@@ -828,7 +828,7 @@ export default function LandingPage() {
             <span className="text-gradient">Start measuring.</span>
           </h2>
           <p className="text-lg text-[var(--muted-foreground)] mb-8 max-w-xl mx-auto">
-            Join thousands of engineers who are getting measurably better at AI —
+            Join thousands of professionals who are getting measurably better at AI —
             one prompt at a time.
           </p>
           <div className="flex flex-wrap justify-center gap-4">

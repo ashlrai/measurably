@@ -7,7 +7,13 @@
   "host_permissions": [
     "https://chat.openai.com/*",
     "https://chatgpt.com/*",
-    "https://claude.ai/*"
+    "https://claude.ai/*",
+    "https://gemini.google.com/*",
+    "https://grok.x.ai/*",
+    "https://x.com/i/grok*",
+    "https://chat.deepseek.com/*",
+    "https://www.perplexity.ai/*",
+    "https://perplexity.ai/*"
   ],
   "background": {
     "service_worker": "background.js",
@@ -22,6 +28,26 @@
     {
       "matches": ["https://claude.ai/*"],
       "js": ["scoring-engine.js", "content-scripts/claude.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://gemini.google.com/*"],
+      "js": ["scoring-engine.js", "content-scripts/gemini.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://grok.x.ai/*", "https://x.com/i/grok*"],
+      "js": ["scoring-engine.js", "content-scripts/grok.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://chat.deepseek.com/*"],
+      "js": ["scoring-engine.js", "content-scripts/deepseek.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.perplexity.ai/*", "https://perplexity.ai/*"],
+      "js": ["scoring-engine.js", "content-scripts/perplexity.js"],
       "run_at": "document_idle"
     }
   ],

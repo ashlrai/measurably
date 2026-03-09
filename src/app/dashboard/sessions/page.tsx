@@ -17,19 +17,28 @@ const dimFillClass: Record<keyof DimensionScores, string> = {
   outputSpecification: "fill-output",
 };
 
-function ToolBadge({ tool }: { tool: "chatgpt" | "claude" }) {
-  const cls = tool === "chatgpt" ? "tool-badge-chatgpt" : "tool-badge-claude";
-  const label = tool === "chatgpt" ? "ChatGPT" : "Claude";
+const TOOL_CONFIG: Record<string, { label: string; className: string; dot: string }> = {
+  chatgpt: { label: "ChatGPT", className: "tool-badge-chatgpt", dot: "#10b981" },
+  claude: { label: "Claude", className: "tool-badge-claude", dot: "#f59e0b" },
+  gemini: { label: "Gemini", className: "tool-badge-gemini", dot: "#4285f4" },
+  grok: { label: "Grok", className: "tool-badge-grok", dot: "#1d9bf0" },
+  deepseek: { label: "DeepSeek", className: "tool-badge-deepseek", dot: "#0066ff" },
+  perplexity: { label: "Perplexity", className: "tool-badge-perplexity", dot: "#20b2aa" },
+  copilot: { label: "Copilot", className: "tool-badge-cursor", dot: "#818cf8" },
+  cursor: { label: "Cursor", className: "tool-badge-cursor", dot: "#818cf8" },
+};
+
+function ToolBadge({ tool }: { tool: string }) {
+  const config = TOOL_CONFIG[tool] || { label: tool, className: "tool-badge-cursor", dot: "#818cf8" };
   return (
     <span
-      className={`${cls} inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold`}
+      className={`${config.className} inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold`}
     >
       <span
-        className={`inline-block w-2 h-2 rounded-full ${
-          tool === "chatgpt" ? "bg-emerald-400" : "bg-amber-400"
-        }`}
+        className="inline-block w-2 h-2 rounded-full"
+        style={{ backgroundColor: config.dot }}
       />
-      {label}
+      {config.label}
     </span>
   );
 }
@@ -117,7 +126,7 @@ function EmptyState() {
         No sessions yet
       </h3>
       <p className="text-sm text-[var(--muted-foreground)] max-w-sm mx-auto">
-        Start using ChatGPT or Claude with the extension installed, and your
+        Start using any supported AI tool (ChatGPT, Claude, Gemini, Grok, and more) with the extension installed, and your
         interaction history will appear here.
       </p>
     </div>
@@ -206,7 +215,7 @@ export default function SessionsPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2.5">
                           <span className="text-sm font-medium text-[var(--foreground)]">
-                            {session.tool === "chatgpt" ? "ChatGPT" : "Claude"}{" "}
+                            {TOOL_CONFIG[session.tool]?.label || session.tool}{" "}
                             Session
                           </span>
                         </div>

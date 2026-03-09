@@ -127,21 +127,28 @@ function MetricCardSkeleton() {
   );
 }
 
-function ToolBadge({ tool }: { tool: "chatgpt" | "claude" }) {
+const TOOL_CONFIG: Record<string, { label: string; className: string; dot: string }> = {
+  chatgpt: { label: "ChatGPT", className: "tool-badge-chatgpt", dot: "#10b981" },
+  claude: { label: "Claude", className: "tool-badge-claude", dot: "#f59e0b" },
+  gemini: { label: "Gemini", className: "tool-badge-gemini", dot: "#4285f4" },
+  grok: { label: "Grok", className: "tool-badge-grok", dot: "#1d9bf0" },
+  deepseek: { label: "DeepSeek", className: "tool-badge-deepseek", dot: "#0066ff" },
+  perplexity: { label: "Perplexity", className: "tool-badge-perplexity", dot: "#20b2aa" },
+  copilot: { label: "Copilot", className: "tool-badge-cursor", dot: "#818cf8" },
+  cursor: { label: "Cursor", className: "tool-badge-cursor", dot: "#818cf8" },
+};
+
+function ToolBadge({ tool }: { tool: string }) {
+  const config = TOOL_CONFIG[tool] || { label: tool, className: "tool-badge-cursor", dot: "#818cf8" };
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-        tool === "chatgpt"
-          ? "bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/20"
-          : "bg-amber-500/15 text-amber-400 ring-1 ring-amber-500/20"
-      }`}
+      className={`${config.className} inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider`}
     >
       <span
-        className={`h-1.5 w-1.5 rounded-full ${
-          tool === "chatgpt" ? "bg-emerald-400" : "bg-amber-400"
-        }`}
+        className="h-1.5 w-1.5 rounded-full"
+        style={{ backgroundColor: config.dot }}
       />
-      {tool === "chatgpt" ? "GPT" : "Claude"}
+      {config.label}
     </span>
   );
 }

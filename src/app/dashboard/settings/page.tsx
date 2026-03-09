@@ -135,7 +135,7 @@ export default function SettingsPage() {
                 Scoring Tooltips
               </div>
               <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                Show score badges and tips in ChatGPT/Claude after each prompt
+                Show score badges and tips in supported AI tools after each prompt
               </div>
             </div>
             <button

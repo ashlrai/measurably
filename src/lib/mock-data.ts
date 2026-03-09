@@ -9,10 +9,12 @@ export type DailyMetric = {
   costEstimate: number;
 };
 
+export type ToolType = "chatgpt" | "claude" | "gemini" | "grok" | "deepseek" | "perplexity";
+
 export type Interaction = {
   id: string;
   time: string;
-  tool: "chatgpt" | "claude";
+  tool: ToolType;
   pesScore: number;
   topDimension: string;
   tip: string;
@@ -23,7 +25,7 @@ export type Interaction = {
 export type Session = {
   id: string;
   date: string;
-  tool: "chatgpt" | "claude";
+  tool: ToolType;
   startTime: string;
   endTime: string;
   promptCount: number;
@@ -98,7 +100,7 @@ export const dimensionLabels: Record<keyof DimensionScores, string> = {
   outputSpecification: "Output Specification",
 };
 
-const tools: ("chatgpt" | "claude")[] = ["chatgpt", "claude"];
+const tools: ToolType[] = ["chatgpt", "claude", "gemini", "grok", "deepseek", "perplexity"];
 const dimensions = ["Specificity", "Context Engineering", "Task Decomposition", "Iteration Quality", "Token Efficiency", "Output Specification"];
 const tips = [
   "Try specifying the exact output format you need",

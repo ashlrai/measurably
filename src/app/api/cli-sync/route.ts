@@ -275,11 +275,15 @@ export async function POST(request: NextRequest) {
 /**
  * Map CLI tool names to database-compatible tool enum values.
  */
-function mapToolName(tool: string): 'chatgpt' | 'claude' | 'copilot' | 'cursor' | 'other' {
+function mapToolName(tool: string): 'chatgpt' | 'claude' | 'copilot' | 'cursor' | 'gemini' | 'grok' | 'deepseek' | 'perplexity' | 'other' {
   const normalized = tool.toLowerCase();
   if (normalized.includes('claude')) return 'claude';
   if (normalized.includes('chatgpt') || normalized.includes('openai')) return 'chatgpt';
   if (normalized.includes('copilot')) return 'copilot';
   if (normalized.includes('cursor')) return 'cursor';
+  if (normalized.includes('gemini')) return 'gemini';
+  if (normalized.includes('grok')) return 'grok';
+  if (normalized.includes('deepseek')) return 'deepseek';
+  if (normalized.includes('perplexity')) return 'perplexity';
   return 'other';
 }
