@@ -10,6 +10,13 @@ import {
   Trash2,
   Save,
   Chrome,
+  Check,
+  Zap,
+  BarChart3,
+  Brain,
+  Globe,
+  AlertTriangle,
+  Settings,
 } from "lucide-react";
 
 export default function SettingsPage() {
@@ -26,192 +33,326 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="space-y-8 max-w-3xl pb-20 lg:pb-0">
+      {/* Page header */}
       <div>
-        <h1 className="text-2xl font-bold text-[var(--foreground)]">
-          Settings
-        </h1>
-        <p className="text-[var(--muted-foreground)] text-sm mt-1">
-          Manage your account and preferences
+        <div className="flex items-center gap-3">
+          <Settings className="h-7 w-7 text-[var(--primary)]" />
+          <h1 className="text-2xl font-bold text-[var(--foreground)]">
+            Settings
+          </h1>
+        </div>
+        <p className="text-sm text-[var(--muted-foreground)] mt-1">
+          Manage your account, preferences, and subscription
         </p>
       </div>
 
       {/* Profile */}
-      <div className="glass-card rounded-2xl p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <User className="w-5 h-5 text-[var(--muted-foreground)]" />
-          <h2 className="text-lg font-semibold text-[var(--foreground)]">
-            Profile
-          </h2>
+      <section className="glass-card rounded-2xl p-6 animate-fade-in">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="h-10 w-10 rounded-xl bg-indigo-500/15 flex items-center justify-center">
+            <User className="w-5 h-5 text-indigo-400" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold text-[var(--foreground)]">
+              Profile
+            </h2>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Your personal information
+            </p>
+          </div>
         </div>
         <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-[var(--foreground)] mb-1">
+            <label className="block text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider mb-2">
               Display Name
             </label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
+              className="w-full px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--secondary)]/50 text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-[var(--foreground)] mb-1">
+            <label className="block text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider mb-2">
               Email
             </label>
             <input
               type="email"
               value={email}
               disabled
-              className="w-full px-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--secondary)] text-[var(--muted-foreground)] cursor-not-allowed"
+              className="w-full px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--secondary)]/30 text-[var(--muted-foreground)] cursor-not-allowed"
             />
+            <p className="text-[10px] text-[var(--muted-foreground)] mt-1.5">
+              Email is managed through your authentication provider
+            </p>
           </div>
         </div>
-      </div>
+      </section>
 
       {/* Notifications */}
-      <div className="glass-card rounded-2xl p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <Bell className="w-5 h-5 text-[var(--muted-foreground)]" />
-          <h2 className="text-lg font-semibold text-[var(--foreground)]">
-            Notifications
-          </h2>
+      <section className="glass-card rounded-2xl p-6 animate-fade-in">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="h-10 w-10 rounded-xl bg-amber-500/15 flex items-center justify-center">
+            <Bell className="w-5 h-5 text-amber-400" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold text-[var(--foreground)]">
+              Notifications
+            </h2>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Control how and when you hear from us
+            </p>
+          </div>
         </div>
-        <div className="space-y-3">
-          <label className="flex items-center justify-between cursor-pointer">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]/50 border border-[var(--border)]">
             <div>
               <div className="text-sm font-medium text-[var(--foreground)]">
                 Weekly Digest Email
               </div>
-              <div className="text-xs text-[var(--muted-foreground)]">
+              <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
                 Receive a weekly summary of your AI effectiveness metrics
               </div>
             </div>
             <button
               onClick={() => setWeeklyDigest(!weeklyDigest)}
-              className={`relative w-11 h-6 rounded-full transition-colors ${weeklyDigest ? "bg-[#6366f1]" : "bg-[var(--muted)]"}`}
+              className={`relative w-12 h-7 rounded-full transition-colors duration-200 flex-shrink-0 ${
+                weeklyDigest ? "bg-indigo-500" : "bg-[var(--muted)]"
+              }`}
             >
               <span
-                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${weeklyDigest ? "translate-x-5" : ""}`}
+                className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                  weeklyDigest ? "translate-x-5" : ""
+                }`}
               />
             </button>
-          </label>
-          <label className="flex items-center justify-between cursor-pointer">
+          </div>
+          <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]/50 border border-[var(--border)]">
             <div>
               <div className="text-sm font-medium text-[var(--foreground)]">
                 Scoring Tooltips
               </div>
-              <div className="text-xs text-[var(--muted-foreground)]">
+              <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
                 Show score badges and tips in ChatGPT/Claude after each prompt
               </div>
             </div>
             <button
               onClick={() => setScoringTooltips(!scoringTooltips)}
-              className={`relative w-11 h-6 rounded-full transition-colors ${scoringTooltips ? "bg-[#6366f1]" : "bg-[var(--muted)]"}`}
+              className={`relative w-12 h-7 rounded-full transition-colors duration-200 flex-shrink-0 ${
+                scoringTooltips ? "bg-indigo-500" : "bg-[var(--muted)]"
+              }`}
             >
               <span
-                className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${scoringTooltips ? "translate-x-5" : ""}`}
+                className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                  scoringTooltips ? "translate-x-5" : ""
+                }`}
               />
             </button>
-          </label>
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* Privacy */}
-      <div className="glass-card rounded-2xl p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <Shield className="w-5 h-5 text-[var(--muted-foreground)]" />
-          <h2 className="text-lg font-semibold text-[var(--foreground)]">
-            Privacy
-          </h2>
+      <section className="glass-card rounded-2xl p-6 animate-fade-in">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="h-10 w-10 rounded-xl bg-emerald-500/15 flex items-center justify-center">
+            <Shield className="w-5 h-5 text-emerald-400" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold text-[var(--foreground)]">
+              Privacy
+            </h2>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Your data, your control
+            </p>
+          </div>
         </div>
-        <div className="p-3 rounded-xl bg-green-500/5 border border-green-500/10 mb-4">
-          <p className="text-sm text-green-600 dark:text-green-400">
-            Your prompts are analyzed locally in your browser. Only numeric
-            scores and anonymized metadata are sent to our servers. Raw prompt
-            text never leaves your device.
-          </p>
+        <div className="p-4 rounded-xl bg-emerald-500/5 border border-emerald-500/15 mb-5">
+          <div className="flex items-start gap-3">
+            <Shield className="w-4 h-4 text-emerald-400 mt-0.5 flex-shrink-0" />
+            <p className="text-sm text-emerald-600 dark:text-emerald-400">
+              Your prompts are analyzed locally in your browser. Only numeric
+              scores and anonymized metadata are sent to our servers. Raw prompt
+              text never leaves your device.
+            </p>
+          </div>
         </div>
-        <label className="flex items-center justify-between cursor-pointer">
+        <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]/50 border border-[var(--border)]">
           <div>
             <div className="text-sm font-medium text-[var(--foreground)]">
               Share Anonymized Patterns
             </div>
-            <div className="text-xs text-[var(--muted-foreground)]">
-              Help improve community benchmarks by sharing anonymized scoring patterns
+            <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
+              Help improve community benchmarks by sharing anonymized scoring
+              patterns
             </div>
           </div>
           <button
             onClick={() => setShareAnonymized(!shareAnonymized)}
-            className={`relative w-11 h-6 rounded-full transition-colors ${shareAnonymized ? "bg-[#6366f1]" : "bg-[var(--muted)]"}`}
+            className={`relative w-12 h-7 rounded-full transition-colors duration-200 flex-shrink-0 ${
+              shareAnonymized ? "bg-indigo-500" : "bg-[var(--muted)]"
+            }`}
           >
             <span
-              className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${shareAnonymized ? "translate-x-5" : ""}`}
+              className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                shareAnonymized ? "translate-x-5" : ""
+              }`}
             />
           </button>
-        </label>
-      </div>
+        </div>
+      </section>
 
       {/* Subscription */}
-      <div className="glass-card rounded-2xl p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <CreditCard className="w-5 h-5 text-[var(--muted-foreground)]" />
-          <h2 className="text-lg font-semibold text-[var(--foreground)]">
-            Subscription
-          </h2>
-        </div>
-        <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]">
-          <div>
-            <div className="text-sm font-medium text-[var(--foreground)]">
-              Free Plan
-            </div>
-            <div className="text-xs text-[var(--muted-foreground)]">
-              Basic tracking and weekly insights
-            </div>
+      <section className="glass-card rounded-2xl p-6 animate-fade-in">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="h-10 w-10 rounded-xl bg-purple-500/15 flex items-center justify-center">
+            <CreditCard className="w-5 h-5 text-purple-400" />
           </div>
-          <button className="px-4 py-2 rounded-lg bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white text-sm font-medium hover:shadow-lg transition-all">
-            Upgrade to Pro
-          </button>
+          <div>
+            <h2 className="text-lg font-semibold text-[var(--foreground)]">
+              Subscription
+            </h2>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Manage your plan and billing
+            </p>
+          </div>
         </div>
-      </div>
 
-      {/* Extension */}
-      <div className="glass-card rounded-2xl p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <Chrome className="w-5 h-5 text-[var(--muted-foreground)]" />
-          <h2 className="text-lg font-semibold text-[var(--foreground)]">
-            Browser Extension
-          </h2>
-        </div>
-        <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]">
-          <div>
+        {/* Current plan */}
+        <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]/50 border border-[var(--border)] mb-4">
+          <div className="flex items-center gap-3">
             <div className="text-sm font-medium text-[var(--foreground)]">
-              Measurably Extension v0.1.0
+              Current Plan
             </div>
-            <div className="text-xs text-[var(--muted-foreground)]">
-              Connected and tracking
-            </div>
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)]">
+              Free
+            </span>
           </div>
-          <span className="flex items-center gap-1.5 text-xs text-green-500">
-            <span className="w-2 h-2 rounded-full bg-green-500" />
-            Active
+          <span className="text-xs text-[var(--muted-foreground)]">
+            Basic tracking and weekly insights
           </span>
         </div>
-      </div>
+
+        {/* Pro upgrade card */}
+        <div className="pro-card rounded-2xl p-6">
+          <div className="flex items-center gap-2 mb-4">
+            <Zap className="w-5 h-5 text-purple-400" />
+            <h3 className="text-base font-bold text-[var(--foreground)]">
+              Upgrade to Pro
+            </h3>
+            <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-gradient-to-r from-indigo-500/20 to-purple-500/20 text-purple-400 border border-purple-500/20">
+              Recommended
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+            <div className="flex items-center gap-2.5 text-sm text-[var(--foreground)]">
+              <div className="h-5 w-5 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
+                <Check className="w-3 h-3 text-emerald-400" />
+              </div>
+              Unlimited prompt history
+            </div>
+            <div className="flex items-center gap-2.5 text-sm text-[var(--foreground)]">
+              <div className="h-5 w-5 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
+                <Check className="w-3 h-3 text-emerald-400" />
+              </div>
+              Advanced analytics
+            </div>
+            <div className="flex items-center gap-2.5 text-sm text-[var(--foreground)]">
+              <div className="h-5 w-5 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
+                <Check className="w-3 h-3 text-emerald-400" />
+              </div>
+              AI coaching insights
+            </div>
+            <div className="flex items-center gap-2.5 text-sm text-[var(--foreground)]">
+              <div className="h-5 w-5 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
+                <Check className="w-3 h-3 text-emerald-400" />
+              </div>
+              Team benchmarks
+            </div>
+            <div className="flex items-center gap-2.5 text-sm text-[var(--foreground)]">
+              <div className="h-5 w-5 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
+                <Check className="w-3 h-3 text-emerald-400" />
+              </div>
+              Custom scoring dimensions
+            </div>
+            <div className="flex items-center gap-2.5 text-sm text-[var(--foreground)]">
+              <div className="h-5 w-5 rounded-full bg-emerald-500/15 flex items-center justify-center flex-shrink-0">
+                <Check className="w-3 h-3 text-emerald-400" />
+              </div>
+              Priority support
+            </div>
+          </div>
+          <button className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white text-sm font-semibold hover:brightness-110 transition-all animate-pulse-glow">
+            Upgrade to Pro — $9/mo
+          </button>
+        </div>
+      </section>
+
+      {/* Extension */}
+      <section className="glass-card rounded-2xl p-6 animate-fade-in">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="h-10 w-10 rounded-xl bg-cyan-500/15 flex items-center justify-center">
+            <Chrome className="w-5 h-5 text-cyan-400" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold text-[var(--foreground)]">
+              Browser Extension
+            </h2>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Extension status and configuration
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]/50 border border-[var(--border)]">
+          <div className="flex items-center gap-4">
+            <div className="h-12 w-12 rounded-xl bg-[var(--secondary)] flex items-center justify-center">
+              <Globe className="w-6 h-6 text-[var(--muted-foreground)]" />
+            </div>
+            <div>
+              <div className="text-sm font-medium text-[var(--foreground)]">
+                Measurably Extension
+              </div>
+              <div className="flex items-center gap-2 mt-1">
+                <span className="flex items-center gap-1.5 text-xs text-emerald-500">
+                  <span className="lumi-dot !bg-emerald-400" style={{ boxShadow: "0 0 8px rgba(52,211,153,0.6), 0 0 24px rgba(52,211,153,0.2)" }} />
+                  Connected
+                </span>
+                <span className="text-[var(--muted-foreground)]">&middot;</span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)]">
+                  v0.1.0
+                </span>
+              </div>
+            </div>
+          </div>
+          <span className="text-xs text-[var(--muted-foreground)]">
+            Tracking active
+          </span>
+        </div>
+      </section>
 
       {/* Data */}
-      <div className="glass-card rounded-2xl p-6">
-        <div className="flex items-center gap-2 mb-4">
-          <Download className="w-5 h-5 text-[var(--muted-foreground)]" />
-          <h2 className="text-lg font-semibold text-[var(--foreground)]">
-            Data
-          </h2>
+      <section className="glass-card rounded-2xl p-6 animate-fade-in">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="h-10 w-10 rounded-xl bg-blue-500/15 flex items-center justify-center">
+            <BarChart3 className="w-5 h-5 text-blue-400" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold text-[var(--foreground)]">
+              Data Management
+            </h2>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Export or delete your data
+            </p>
+          </div>
         </div>
         <div className="space-y-3">
-          <button className="w-full flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)] hover:bg-[var(--muted)] transition-colors">
+          <button className="w-full flex items-center justify-between p-4 rounded-xl border border-[var(--border)] bg-[var(--secondary)]/30 hover:bg-[var(--secondary)]/60 transition-colors group">
             <div className="flex items-center gap-3">
-              <Download className="w-4 h-4 text-[var(--muted-foreground)]" />
+              <div className="h-9 w-9 rounded-lg bg-[var(--secondary)] flex items-center justify-center group-hover:bg-[var(--primary)]/10 transition-colors">
+                <Download className="w-4 h-4 text-[var(--muted-foreground)] group-hover:text-[var(--primary)] transition-colors" />
+              </div>
               <div className="text-left">
                 <div className="text-sm font-medium text-[var(--foreground)]">
                   Export Data
@@ -221,28 +362,44 @@ export default function SettingsPage() {
                 </div>
               </div>
             </div>
+            <span className="text-xs text-[var(--muted-foreground)] group-hover:text-[var(--primary)] transition-colors">
+              Download
+            </span>
           </button>
-          <button className="w-full flex items-center justify-between p-4 rounded-xl bg-red-500/5 border border-red-500/10 hover:bg-red-500/10 transition-colors">
-            <div className="flex items-center gap-3">
-              <Trash2 className="w-4 h-4 text-red-500" />
-              <div className="text-left">
-                <div className="text-sm font-medium text-red-500">
-                  Delete Account
+
+          <div className="pt-3 border-t border-[var(--border)]">
+            <button className="w-full flex items-center justify-between p-4 rounded-xl border border-red-500/20 bg-red-500/5 hover:bg-red-500/10 transition-colors group">
+              <div className="flex items-center gap-3">
+                <div className="h-9 w-9 rounded-lg bg-red-500/10 flex items-center justify-center">
+                  <Trash2 className="w-4 h-4 text-red-400" />
                 </div>
-                <div className="text-xs text-[var(--muted-foreground)]">
-                  Permanently delete your account and all data
+                <div className="text-left">
+                  <div className="text-sm font-medium text-red-500 dark:text-red-400">
+                    Delete Account
+                  </div>
+                  <div className="text-xs text-[var(--muted-foreground)]">
+                    Permanently delete your account and all data
+                  </div>
                 </div>
               </div>
+            </button>
+            <div className="flex items-start gap-2 mt-3 px-1">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-400 mt-0.5 flex-shrink-0" />
+              <p className="text-[11px] text-[var(--muted-foreground)]">
+                This action is permanent and cannot be undone. All your prompt
+                history, scores, achievements, and account data will be
+                irreversibly deleted.
+              </p>
             </div>
-          </button>
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* Save Button */}
-      <div className="flex justify-end">
+      <div className="flex justify-end pt-2">
         <button
           onClick={handleSave}
-          className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white font-medium hover:shadow-lg hover:shadow-indigo-500/25 transition-all"
+          className="flex items-center gap-2 px-8 py-3 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white font-semibold hover:brightness-110 hover:shadow-lg hover:shadow-indigo-500/25 transition-all"
         >
           <Save className="w-4 h-4" />
           {saved ? "Saved!" : "Save Changes"}

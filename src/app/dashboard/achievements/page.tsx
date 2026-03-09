@@ -16,6 +16,7 @@ import {
   MessageSquare,
   Lock,
   Clock,
+  CheckCircle,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
@@ -65,6 +66,22 @@ function getIcon(name: string): React.ElementType {
   return ICON_MAP[name] ?? Star;
 }
 
+/** Tier-specific glow box-shadows for unlocked achievement cards */
+const TIER_GLOW: Record<AchievementTier, string> = {
+  bronze: "0 0 20px rgba(205,127,50,0.2), 0 0 40px rgba(205,127,50,0.08)",
+  silver: "0 0 20px rgba(192,192,192,0.2), 0 0 40px rgba(192,192,192,0.08)",
+  gold: "0 0 20px rgba(255,215,0,0.25), 0 0 40px rgba(255,215,0,0.1)",
+  platinum: "0 0 20px rgba(185,242,255,0.25), 0 0 40px rgba(185,242,255,0.1)",
+};
+
+/** Tier-specific solid border colors */
+const TIER_BORDER_SOLID: Record<AchievementTier, string> = {
+  bronze: "#CD7F32",
+  silver: "#C0C0C0",
+  gold: "#FFD700",
+  platinum: "#B9F2FF",
+};
+
 // ---------------------------------------------------------------------------
 // Build mock UserStats from demo data
 // ---------------------------------------------------------------------------
@@ -101,30 +118,77 @@ function buildMockUserStats(): UserStats {
 function LevelCard({ level }: { level: LevelData }) {
   const progressPercent = Math.round((level.xp / level.xpToNext) * 100);
   return (
-    <div className="glass-card rounded-xl p-6 animate-fade-in">
-      <div className="flex items-center gap-4 mb-4">
-        <div className="h-14 w-14 rounded-xl bg-gradient-to-br from-[var(--primary)] to-[var(--primary-dark)] flex items-center justify-center">
-          <span className="text-2xl font-bold text-white">{level.level}</span>
+    <div className="relative rounded-xl overflow-hidden animate-fade-in">
+      {/* Gradient background */}
+      <div
+        className="absolute inset-0 animate-gradient"
+        style={{
+          background:
+            "linear-gradient(135deg, #4338ca, #6366f1, #7c3aed, #6366f1)",
+          backgroundSize: "200% 200%",
+        }}
+      />
+      {/* Subtle noise overlay */}
+      <div className="absolute inset-0 opacity-[0.04]" style={{
+        backgroundImage: "url(\"data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E\")",
+      }} />
+      <div className="relative p-6">
+        <div className="flex items-center gap-4 mb-4">
+          {/* Level number with glow */}
+          <div className="relative">
+            <div
+              className="h-16 w-16 rounded-xl flex items-center justify-center"
+              style={{
+                background: "rgba(255,255,255,0.15)",
+                backdropFilter: "blur(8px)",
+                boxShadow:
+                  "0 0 30px rgba(255,255,255,0.2), inset 0 0 20px rgba(255,255,255,0.05)",
+              }}
+            >
+              <span
+                className="text-3xl font-black text-white"
+                style={{
+                  textShadow:
+                    "0 0 20px rgba(255,255,255,0.6), 0 0 40px rgba(255,255,255,0.3)",
+                }}
+              >
+                {level.level}
+              </span>
+            </div>
+            {/* Sparkle accents */}
+            <Sparkles
+              className="absolute -top-1.5 -right-1.5 h-4 w-4 text-yellow-300 animate-float"
+              style={{ filter: "drop-shadow(0 0 4px rgba(253,224,71,0.6))" }}
+            />
+          </div>
+          <div>
+            <h3 className="text-lg font-bold text-white">
+              {level.title}
+            </h3>
+            <p className="text-xs text-white/60">
+              Level {level.level} &middot; {level.totalXp.toLocaleString()} XP total
+            </p>
+          </div>
         </div>
-        <div>
-          <h3 className="text-lg font-bold text-[var(--foreground)]">
-            {level.title}
-          </h3>
-          <p className="text-xs text-[var(--muted-foreground)]">
-            Level {level.level} &middot; {level.totalXp.toLocaleString()} XP
-          </p>
-        </div>
-      </div>
-      <div className="space-y-2">
-        <div className="flex justify-between text-xs text-[var(--muted-foreground)]">
-          <span>{level.xp.toLocaleString()} XP</span>
-          <span>{level.xpToNext.toLocaleString()} XP to next</span>
-        </div>
-        <div className="h-3 rounded-full bg-[var(--secondary)] overflow-hidden">
+        <div className="space-y-2">
+          <div className="flex justify-between text-xs text-white/70">
+            <span>{level.xp.toLocaleString()} XP</span>
+            <span>{level.xpToNext.toLocaleString()} XP to next level</span>
+          </div>
           <div
-            className="h-full rounded-full bg-gradient-to-r from-[var(--primary)] to-[var(--primary-dark)] transition-all duration-700"
-            style={{ width: `${progressPercent}%` }}
-          />
+            className="h-3 rounded-full overflow-hidden"
+            style={{ background: "rgba(255,255,255,0.15)" }}
+          >
+            <div
+              className="h-full rounded-full animate-bar-grow"
+              style={{
+                width: `${progressPercent}%`,
+                background:
+                  "linear-gradient(90deg, #fbbf24, #f59e0b, #fbbf24)",
+                boxShadow: "0 0 12px rgba(251,191,36,0.5)",
+              }}
+            />
+          </div>
         </div>
       </div>
     </div>
@@ -138,86 +202,160 @@ function StreakCard({
   streak: StreakData;
   message: string;
 }) {
+  const isHot = streak.currentStreak >= 7;
   return (
-    <div className="glass-card rounded-xl p-6 animate-fade-in">
-      <div className="flex items-center gap-4 mb-4">
-        <div
-          className={`h-14 w-14 rounded-xl flex items-center justify-center ${
-            streak.isAtRisk
-              ? "bg-amber-500/15"
-              : streak.currentStreak >= 7
-              ? "bg-orange-500/15"
-              : "bg-emerald-500/15"
-          }`}
-        >
-          <Flame
-            className={`h-7 w-7 ${
-              streak.isAtRisk
-                ? "text-amber-400"
-                : streak.currentStreak >= 7
-                ? "text-orange-400"
-                : "text-emerald-400"
+    <div className="relative rounded-xl overflow-hidden animate-fade-in delay-100">
+      {/* Warm gradient background */}
+      <div
+        className={`absolute inset-0 ${streak.isAtRisk ? "animate-gradient" : ""}`}
+        style={{
+          background: streak.isAtRisk
+            ? "linear-gradient(135deg, #92400e, #b45309, #d97706, #b45309)"
+            : isHot
+            ? "linear-gradient(135deg, #c2410c, #ea580c, #f97316, #ea580c)"
+            : "linear-gradient(135deg, #b45309, #d97706, #f59e0b, #d97706)",
+          backgroundSize: "200% 200%",
+        }}
+      />
+      <div className="relative p-6">
+        <div className="flex items-center gap-4 mb-4">
+          {/* Flame icon with glow */}
+          <div
+            className={`relative h-16 w-16 rounded-xl flex items-center justify-center ${
+              streak.isAtRisk ? "animate-beacon" : ""
             }`}
-          />
-        </div>
-        <div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-3xl font-bold text-[var(--foreground)]">
-              {streak.currentStreak}
-            </span>
-            <span className="text-sm text-[var(--muted-foreground)]">
-              day streak
-            </span>
+            style={{
+              background: "rgba(255,255,255,0.15)",
+              backdropFilter: "blur(8px)",
+              boxShadow: streak.isAtRisk
+                ? "0 0 30px rgba(251,191,36,0.4), 0 0 60px rgba(251,191,36,0.15)"
+                : "0 0 20px rgba(255,255,255,0.15)",
+            }}
+          >
+            <Flame
+              className="h-8 w-8 text-white"
+              style={{
+                filter: "drop-shadow(0 0 8px rgba(255,200,50,0.7))",
+              }}
+            />
           </div>
-          <p className="text-xs text-[var(--muted-foreground)]">
-            Best: {streak.longestStreak} days
-            {streak.streakFreezes > 0 && (
-              <span className="ml-2 text-cyan-400">
-                {streak.streakFreezes} freeze{streak.streakFreezes !== 1 ? "s" : ""}
+          <div>
+            <div className="flex items-baseline gap-2">
+              <span
+                className="text-4xl font-black text-white"
+                style={{
+                  textShadow:
+                    "0 0 20px rgba(255,255,255,0.5), 0 0 40px rgba(255,200,50,0.3)",
+                }}
+              >
+                {streak.currentStreak}
               </span>
-            )}
-          </p>
+              <span className="text-sm font-medium text-white/70">
+                day streak
+              </span>
+            </div>
+            <p className="text-xs text-white/60">
+              Best: {streak.longestStreak} days
+              {streak.streakFreezes > 0 && (
+                <span className="ml-2 text-cyan-200">
+                  {streak.streakFreezes} freeze{streak.streakFreezes !== 1 ? "s" : ""}
+                </span>
+              )}
+            </p>
+          </div>
         </div>
+        {streak.isAtRisk && (
+          <div
+            className="mb-3 px-3 py-2 rounded-lg"
+            style={{
+              background: "rgba(0,0,0,0.2)",
+              border: "1px solid rgba(251,191,36,0.3)",
+            }}
+          >
+            <p className="text-xs font-medium text-yellow-200 flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5" />
+              At risk! Score 5 prompts today to keep your streak.
+            </p>
+          </div>
+        )}
+        <p className="text-sm text-white/70">{message}</p>
       </div>
-      {streak.isAtRisk && (
-        <div className="mb-3 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20">
-          <p className="text-xs font-medium text-amber-400 flex items-center gap-1.5">
-            <Clock className="h-3.5 w-3.5" />
-            At risk! Score 5 prompts today to keep your streak.
-          </p>
-        </div>
-      )}
-      <p className="text-sm text-[var(--muted-foreground)]">{message}</p>
     </div>
   );
 }
 
-function AchievementCard({ achievement }: { achievement: Achievement }) {
+function AchievementCard({
+  achievement,
+  index,
+}: {
+  achievement: Achievement;
+  index: number;
+}) {
   const Icon = getIcon(achievement.icon);
   const unlocked = achievement.progress >= 100;
+  const delayClass =
+    index < 3
+      ? ["delay-100", "delay-200", "delay-300"][index]
+      : index < 6
+      ? ["delay-400", "delay-500", "delay-600"][index - 3]
+      : "delay-700";
 
   return (
     <div
-      className={`relative glass-card rounded-xl p-4 transition-all duration-300 ${
-        unlocked ? "animate-fade-in" : "opacity-60"
-      } border ${unlocked ? TIER_BORDER[achievement.tier] : "border-transparent"}`}
+      className={`relative rounded-xl p-4 transition-all duration-300 animate-fade-in ${delayClass} ${
+        unlocked ? "glass-card" : "opacity-50"
+      }`}
+      style={
+        unlocked
+          ? {
+              borderWidth: "1.5px",
+              borderStyle: "solid",
+              borderColor: TIER_BORDER_SOLID[achievement.tier],
+              boxShadow: TIER_GLOW[achievement.tier],
+            }
+          : {
+              background: "rgba(19,25,40,0.3)",
+              border: "1px solid rgba(255,255,255,0.04)",
+            }
+      }
     >
-      {/* Tier glow for unlocked */}
+      {/* Tier glow overlay for unlocked */}
       {unlocked && (
         <div
-          className={`absolute inset-0 rounded-xl ${TIER_BG[achievement.tier]} opacity-30`}
+          className={`absolute inset-0 rounded-xl ${TIER_BG[achievement.tier]} opacity-20 pointer-events-none`}
         />
       )}
+
+      {/* Lock overlay for locked */}
+      {!unlocked && (
+        <div className="absolute inset-0 rounded-xl flex items-center justify-center pointer-events-none">
+          <div
+            className="absolute inset-0 rounded-xl"
+            style={{ background: "rgba(0,0,0,0.3)" }}
+          />
+        </div>
+      )}
+
       <div className="relative">
         <div className="flex items-center gap-3 mb-3">
           <div
             className={`h-10 w-10 rounded-lg flex items-center justify-center ${
               unlocked ? TIER_BG[achievement.tier] : "bg-[var(--secondary)]"
             }`}
+            style={
+              unlocked
+                ? {
+                    boxShadow: `0 0 12px ${TIER_BORDER_SOLID[achievement.tier]}33`,
+                  }
+                : {}
+            }
           >
             {unlocked ? (
               <Icon
                 className={`h-5 w-5 ${TIER_COLORS[achievement.tier]}`}
+                style={{
+                  filter: `drop-shadow(0 0 4px ${TIER_BORDER_SOLID[achievement.tier]}66)`,
+                }}
               />
             ) : (
               <Lock className="h-4 w-4 text-[var(--muted-foreground)]" />
@@ -241,17 +379,29 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
             className={`text-[10px] font-bold uppercase tracking-wider ${
               TIER_COLORS[achievement.tier]
             }`}
+            style={
+              unlocked
+                ? {
+                    textShadow: `0 0 8px ${TIER_BORDER_SOLID[achievement.tier]}44`,
+                  }
+                : {}
+            }
           >
             {achievement.tier}
           </span>
         </div>
-        {/* Progress bar */}
+
+        {/* Progress bar for in-progress */}
         {!unlocked && (
           <div className="space-y-1">
             <div className="h-1.5 rounded-full bg-[var(--secondary)] overflow-hidden">
               <div
-                className="h-full rounded-full bg-[var(--primary)]/60 transition-all duration-500"
-                style={{ width: `${achievement.progress}%` }}
+                className="h-full rounded-full animate-bar-grow"
+                style={{
+                  width: `${achievement.progress}%`,
+                  background: `linear-gradient(90deg, ${TIER_BORDER_SOLID[achievement.tier]}99, ${TIER_BORDER_SOLID[achievement.tier]})`,
+                  opacity: 0.6,
+                }}
               />
             </div>
             <p className="text-[10px] text-[var(--muted-foreground)]">
@@ -259,9 +409,19 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
             </p>
           </div>
         )}
+
+        {/* Unlocked badge */}
         {unlocked && (
-          <p className="text-[10px] text-emerald-400 font-medium flex items-center gap-1">
-            <Sparkles className="h-3 w-3" />
+          <p
+            className="text-[10px] font-medium flex items-center gap-1"
+            style={{ color: TIER_BORDER_SOLID[achievement.tier] }}
+          >
+            <CheckCircle
+              className="h-3 w-3"
+              style={{
+                filter: `drop-shadow(0 0 3px ${TIER_BORDER_SOLID[achievement.tier]}66)`,
+              }}
+            />
             Unlocked
           </p>
         )}
@@ -270,7 +430,13 @@ function AchievementCard({ achievement }: { achievement: Achievement }) {
   );
 }
 
-function ChallengeCard({ challenge }: { challenge: Challenge }) {
+function ChallengeCard({
+  challenge,
+  index,
+}: {
+  challenge: Challenge;
+  index: number;
+}) {
   const progressPercent = Math.round(
     (challenge.current / challenge.target) * 100
   );
@@ -282,47 +448,109 @@ function ChallengeCard({ challenge }: { challenge: Challenge }) {
       (deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24)
     )
   );
+  const delayClass = ["delay-100", "delay-200", "delay-300"][index] ?? "delay-400";
 
   return (
-    <div className="glass-card rounded-xl p-5 animate-fade-in">
-      <div className="flex items-start justify-between mb-3">
-        <div>
-          <h4 className="text-sm font-semibold text-[var(--foreground)]">
-            {challenge.name}
-          </h4>
-          <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
-            {challenge.description}
-          </p>
-        </div>
-        <span
-          className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
-            complete
-              ? "bg-emerald-500/15 text-emerald-400"
-              : "bg-[var(--secondary)] text-[var(--muted-foreground)]"
-          }`}
-        >
-          {complete ? "Complete!" : `${daysLeft}d left`}
-        </span>
-      </div>
-      <div className="space-y-1.5">
-        <div className="flex justify-between text-xs text-[var(--muted-foreground)]">
-          <span>
-            {challenge.current} / {challenge.target}
-          </span>
-          <span className="text-[var(--primary)]">{challenge.reward}</span>
-        </div>
-        <div className="h-2 rounded-full bg-[var(--secondary)] overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all duration-500 ${
-              complete
-                ? "bg-emerald-500"
-                : "bg-gradient-to-r from-[var(--primary)] to-[var(--primary-dark)]"
-            }`}
-            style={{ width: `${Math.min(100, progressPercent)}%` }}
+    <div
+      className={`glass-card rounded-xl p-5 animate-fade-in ${delayClass} relative overflow-hidden`}
+      style={
+        complete
+          ? {
+              borderColor: "rgba(16,185,129,0.25)",
+              boxShadow: "0 0 20px rgba(16,185,129,0.08)",
+            }
+          : {}
+      }
+    >
+      {/* Green tint overlay for completed */}
+      {complete && (
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{ background: "rgba(16,185,129,0.04)" }}
+        />
+      )}
+
+      {/* Checkmark overlay for completed */}
+      {complete && (
+        <div className="absolute top-3 right-3">
+          <CheckCircle
+            className="h-5 w-5 text-emerald-400"
+            style={{ filter: "drop-shadow(0 0 6px rgba(16,185,129,0.5))" }}
           />
+        </div>
+      )}
+
+      <div className="relative">
+        <div className="flex items-start justify-between mb-3">
+          <div className="flex-1">
+            <h4 className="text-sm font-semibold text-[var(--foreground)]">
+              {challenge.name}
+            </h4>
+            <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+              {challenge.description}
+            </p>
+          </div>
+          <span
+            className={`text-[10px] font-medium px-2 py-0.5 rounded-full ml-2 whitespace-nowrap ${
+              complete
+                ? "bg-emerald-500/15 text-emerald-400"
+                : "bg-[var(--secondary)] text-[var(--muted-foreground)]"
+            }`}
+          >
+            {complete ? "Complete!" : `${daysLeft}d left`}
+          </span>
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex justify-between text-xs text-[var(--muted-foreground)]">
+            <span>
+              {challenge.current} / {challenge.target}
+            </span>
+            <span className="text-[var(--primary)]">{challenge.reward}</span>
+          </div>
+          <div className="h-2 rounded-full bg-[var(--secondary)] overflow-hidden">
+            <div
+              className="h-full rounded-full animate-bar-grow"
+              style={{
+                width: `${Math.min(100, progressPercent)}%`,
+                background: complete
+                  ? "linear-gradient(90deg, #10b981, #34d399)"
+                  : "linear-gradient(90deg, #6366f1, #818cf8, #a855f7)",
+                boxShadow: complete
+                  ? "0 0 8px rgba(16,185,129,0.4)"
+                  : "0 0 8px rgba(99,102,241,0.3)",
+              }}
+            />
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+/** Section header with readout-style label */
+function SectionHeader({
+  icon: Icon,
+  iconColor,
+  label,
+  count,
+}: {
+  icon: React.ElementType;
+  iconColor: string;
+  label: string;
+  count?: number;
+}) {
+  return (
+    <h2 className="text-lg font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
+      <Icon className={`h-5 w-5 ${iconColor}`} />
+      <span className="readout uppercase tracking-wider text-sm">
+        {label}
+      </span>
+      {count !== undefined && (
+        <span className="text-xs font-normal text-[var(--muted-foreground)] ml-1">
+          ({count})
+        </span>
+      )}
+    </h2>
   );
 }
 
@@ -432,9 +660,14 @@ export default function AchievementsPage() {
   return (
     <div className="space-y-8 pb-20 lg:pb-0">
       {/* Page header */}
-      <div>
+      <div className="animate-fade-in">
         <div className="flex items-center gap-3">
-          <Trophy className="h-7 w-7 text-[var(--primary)]" />
+          <div className="relative">
+            <Trophy
+              className="h-7 w-7 text-yellow-400"
+              style={{ filter: "drop-shadow(0 0 8px rgba(250,204,21,0.4))" }}
+            />
+          </div>
           <h1 className="text-2xl font-bold text-[var(--foreground)]">
             Achievements
           </h1>
@@ -454,58 +687,67 @@ export default function AchievementsPage() {
       </div>
 
       {/* Weekly Challenges */}
-      <section>
-        <h2 className="text-lg font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
-          <Target className="h-5 w-5 text-[var(--primary)]" />
-          Weekly Challenges
-        </h2>
+      <section className="animate-fade-in delay-200">
+        <SectionHeader
+          icon={Target}
+          iconColor="text-[var(--primary)]"
+          label="Weekly Challenges"
+        />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {challenges.map((c) => (
-            <ChallengeCard key={c.id} challenge={c} />
+          {challenges.map((c, i) => (
+            <ChallengeCard key={c.id} challenge={c} index={i} />
           ))}
         </div>
       </section>
 
       {/* Unlocked Achievements */}
       {unlockedAchievements.length > 0 && (
-        <section>
-          <h2 className="text-lg font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
-            <Award className="h-5 w-5 text-yellow-400" />
-            Unlocked ({unlockedAchievements.length})
-          </h2>
+        <section className="animate-fade-in delay-300">
+          <SectionHeader
+            icon={Award}
+            iconColor="text-yellow-400"
+            label="Unlocked"
+            count={unlockedAchievements.length}
+          />
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {unlockedAchievements.map((a) => (
-              <AchievementCard key={a.id} achievement={a} />
+            {unlockedAchievements.map((a, i) => (
+              <AchievementCard key={a.id} achievement={a} index={i} />
             ))}
           </div>
         </section>
       )}
 
-      {/* Locked Achievements */}
-      <section>
-        <h2 className="text-lg font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
-          <Lock className="h-5 w-5 text-[var(--muted-foreground)]" />
-          In Progress ({lockedAchievements.length})
-        </h2>
+      {/* Locked / In Progress Achievements */}
+      <section className="animate-fade-in delay-400">
+        <SectionHeader
+          icon={Lock}
+          iconColor="text-[var(--muted-foreground)]"
+          label="In Progress"
+          count={lockedAchievements.length}
+        />
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {lockedAchievements.map((a) => (
-            <AchievementCard key={a.id} achievement={a} />
+          {lockedAchievements.map((a, i) => (
+            <AchievementCard key={a.id} achievement={a} index={i} />
           ))}
         </div>
       </section>
 
       {/* Stats footer */}
-      <div className="glass-card rounded-xl p-4 flex flex-wrap items-center gap-6 text-xs text-[var(--muted-foreground)]">
-        <span>
+      <div className="glass-card rounded-xl p-4 flex flex-wrap items-center gap-6 text-xs text-[var(--muted-foreground)] animate-fade-in delay-500">
+        <span className="flex items-center gap-1.5">
+          <span className="lumi-dot" />
           Total prompts: <strong className="text-[var(--foreground)]">{stats.totalPrompts}</strong>
         </span>
-        <span>
+        <span className="flex items-center gap-1.5">
+          <span className="lumi-dot" />
           Highest AES: <strong className="text-[var(--foreground)]">{stats.highestPes}</strong>
         </span>
-        <span>
+        <span className="flex items-center gap-1.5">
+          <span className="lumi-dot" />
           Tools used: <strong className="text-[var(--foreground)]">{stats.toolsUsed.length}</strong>
         </span>
-        <span>
+        <span className="flex items-center gap-1.5">
+          <span className="lumi-dot" />
           30-day improvement: <strong className="text-emerald-400">+{stats.pesImprovement30d}</strong>
         </span>
       </div>

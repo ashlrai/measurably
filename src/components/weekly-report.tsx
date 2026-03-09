@@ -274,26 +274,42 @@ export default function WeeklyReport({
   return (
     <div
       ref={cardRef}
-      className="relative overflow-hidden rounded-2xl animate-fade-in"
+      className="relative overflow-hidden rounded-2xl animate-fade-in noise-overlay"
       style={{
         background:
-          "linear-gradient(135deg, rgba(99,102,241,0.15) 0%, rgba(17,17,27,0.95) 40%, rgba(17,17,27,0.98) 100%)",
-        border: "1px solid rgba(99,102,241,0.2)",
+          "linear-gradient(135deg, rgba(99,102,241,0.18) 0%, rgba(17,17,27,0.95) 35%, rgba(17,17,27,0.98) 100%)",
+        border: "1px solid rgba(99,102,241,0.25)",
       }}
     >
+      {/* Grid pattern overlay */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          backgroundImage:
+            "linear-gradient(to right, rgba(129,140,248,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(129,140,248,0.04) 1px, transparent 1px)",
+          backgroundSize: "40px 40px",
+        }}
+      />
       {/* Background decorative elements */}
       <div
-        className="absolute top-0 right-0 w-64 h-64 opacity-10 pointer-events-none"
+        className="absolute top-0 right-0 w-80 h-80 opacity-15 pointer-events-none"
         style={{
           background:
             "radial-gradient(circle, rgba(99,102,241,0.4) 0%, transparent 70%)",
         }}
       />
       <div
-        className="absolute bottom-0 left-0 w-48 h-48 opacity-5 pointer-events-none"
+        className="absolute bottom-0 left-0 w-56 h-56 opacity-8 pointer-events-none"
         style={{
           background:
             "radial-gradient(circle, rgba(52,211,153,0.4) 0%, transparent 70%)",
+        }}
+      />
+      <div
+        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 opacity-5 pointer-events-none"
+        style={{
+          background:
+            "radial-gradient(circle, rgba(168,85,247,0.3) 0%, transparent 60%)",
         }}
       />
 
@@ -319,10 +335,10 @@ export default function WeeklyReport({
           </div>
           <button
             onClick={handleShare}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-white/70 hover:text-white transition-all"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#6366f1]/20 hover:bg-[#6366f1]/35 border border-[#6366f1]/30 hover:border-[#6366f1]/50 text-xs font-semibold text-white/90 hover:text-white transition-all duration-300 hover:scale-105 hover:shadow-lg hover:shadow-[#6366f1]/20"
           >
-            <Share2 className="h-3.5 w-3.5" />
-            {copied ? "Copied!" : "Share"}
+            <Share2 className="h-4 w-4" />
+            {copied ? "Copied!" : "Share Report"}
           </button>
         </div>
 
@@ -334,7 +350,7 @@ export default function WeeklyReport({
         {/* Key metrics row */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
           {/* Avg AES */}
-          <div className="bg-white/5 rounded-xl p-3 border border-white/5">
+          <div className="rounded-xl p-3 bg-white/8 border border-white/10 backdrop-blur-sm">
             <p className="text-[10px] uppercase tracking-wider text-white/40 mb-1">
               Avg AES
             </p>
@@ -357,7 +373,7 @@ export default function WeeklyReport({
           </div>
 
           {/* Total Prompts */}
-          <div className="bg-white/5 rounded-xl p-3 border border-white/5">
+          <div className="rounded-xl p-3 bg-white/8 border border-white/10 backdrop-blur-sm">
             <p className="text-[10px] uppercase tracking-wider text-white/40 mb-1">
               Prompts
             </p>
@@ -370,7 +386,7 @@ export default function WeeklyReport({
           </div>
 
           {/* Best Day */}
-          <div className="bg-white/5 rounded-xl p-3 border border-white/5">
+          <div className="rounded-xl p-3 bg-white/8 border border-white/10 backdrop-blur-sm">
             <p className="text-[10px] uppercase tracking-wider text-white/40 mb-1">
               Best Day
             </p>
@@ -385,7 +401,7 @@ export default function WeeklyReport({
           </div>
 
           {/* Streak */}
-          <div className="bg-white/5 rounded-xl p-3 border border-white/5">
+          <div className="rounded-xl p-3 bg-white/8 border border-white/10 backdrop-blur-sm">
             <p className="text-[10px] uppercase tracking-wider text-white/40 mb-1">
               Streak
             </p>
@@ -402,7 +418,7 @@ export default function WeeklyReport({
         {/* Two-column layout: Trend chart + Dimensions */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
           {/* Mini trend chart */}
-          <div className="bg-white/5 rounded-xl p-4 border border-white/5">
+          <div className="bg-white/8 rounded-xl p-4 border border-white/10 backdrop-blur-sm">
             <p className="text-[10px] uppercase tracking-wider text-white/40 mb-3">
               4-Week AES Trend
             </p>
@@ -412,7 +428,7 @@ export default function WeeklyReport({
           </div>
 
           {/* Dimension changes */}
-          <div className="bg-white/5 rounded-xl p-4 border border-white/5">
+          <div className="bg-white/8 rounded-xl p-4 border border-white/10 backdrop-blur-sm">
             <p className="text-[10px] uppercase tracking-wider text-white/40 mb-2">
               Dimensions
             </p>

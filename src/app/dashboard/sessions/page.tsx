@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, MessageSquare, ChevronDown } from "lucide-react";
+import { Clock, MessageSquare, ChevronRight, Inbox } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
@@ -8,16 +8,28 @@ import { useSessions } from "@/hooks/use-dashboard-data";
 import { dimensionLabels } from "@/lib/mock-data";
 import type { DimensionScores } from "@/lib/mock-data";
 
-function ToolIcon({ tool }: { tool: "chatgpt" | "claude" }) {
+const dimFillClass: Record<keyof DimensionScores, string> = {
+  specificity: "fill-specificity",
+  contextEngineering: "fill-context",
+  taskDecomposition: "fill-decomposition",
+  iterationQuality: "fill-iteration",
+  tokenEfficiency: "fill-efficiency",
+  outputSpecification: "fill-output",
+};
+
+function ToolBadge({ tool }: { tool: "chatgpt" | "claude" }) {
+  const cls = tool === "chatgpt" ? "tool-badge-chatgpt" : "tool-badge-claude";
+  const label = tool === "chatgpt" ? "ChatGPT" : "Claude";
   return (
     <span
-      className={`inline-flex items-center justify-center h-7 w-7 rounded-md text-xs font-bold ${
-        tool === "chatgpt"
-          ? "bg-emerald-500/15 text-emerald-400"
-          : "bg-orange-500/15 text-orange-400"
-      }`}
+      className={`${cls} inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold`}
     >
-      {tool === "chatgpt" ? "GPT" : "C"}
+      <span
+        className={`inline-block w-2 h-2 rounded-full ${
+          tool === "chatgpt" ? "bg-emerald-400" : "bg-amber-400"
+        }`}
+      />
+      {label}
     </span>
   );
 }
@@ -33,7 +45,7 @@ function MiniSparkline({ scores }: { scores: DimensionScores }) {
     .join(" ");
 
   return (
-    <svg width={w} height={h} className="inline-block">
+    <svg width={w} height={h} className="inline-block opacity-60">
       <polyline
         points={points}
         fill="none"
@@ -64,14 +76,27 @@ function formatDate(dateStr: string) {
 
   if (dateStr === today.toISOString().split("T")[0]) return "Today";
   if (dateStr === yesterday.toISOString().split("T")[0]) return "Yesterday";
-  return date.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
+  return date.toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function isRelativeDate(dateStr: string) {
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const todayStr = today.toISOString().split("T")[0];
+  const yesterdayStr = yesterday.toISOString().split("T")[0];
+  return dateStr === todayStr || dateStr === yesterdayStr;
 }
 
 function SessionSkeleton() {
   return (
     <div className="glass-card rounded-xl p-5">
       <div className="flex items-center gap-4">
-        <Skeleton className="h-7 w-7" />
+        <Skeleton className="h-7 w-20" />
         <div className="flex-1">
           <Skeleton className="h-4 w-36 mb-2" />
           <Skeleton className="h-3 w-48" />
@@ -82,27 +107,49 @@ function SessionSkeleton() {
   );
 }
 
+function EmptyState() {
+  return (
+    <div className="sessions-empty animate-fade-in">
+      <div className="sessions-empty-icon">
+        <Inbox className="h-8 w-8 text-[var(--primary-light)]" />
+      </div>
+      <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">
+        No sessions yet
+      </h3>
+      <p className="text-sm text-[var(--muted-foreground)] max-w-sm mx-auto">
+        Start using ChatGPT or Claude with the extension installed, and your
+        interaction history will appear here.
+      </p>
+    </div>
+  );
+}
+
 export default function SessionsPage() {
   const { data, loading, isDemo } = useSessions();
   const { sessions } = data;
   const grouped = groupByDate(sessions);
 
   return (
-    <div className="space-y-6 pb-20 lg:pb-0">
+    <div className="space-y-8 pb-20 lg:pb-0">
       {/* Page header */}
-      <div>
-        <h1 className="text-2xl font-bold text-[var(--foreground)]">Sessions</h1>
+      <div className="animate-fade-in">
+        <p className="readout text-[10px] uppercase tracking-[0.2em] text-[var(--primary-light)] mb-1">
+          Session History
+        </p>
+        <h1 className="text-2xl font-bold text-[var(--foreground)]">
+          Sessions
+        </h1>
         <p className="text-sm text-[var(--muted-foreground)] mt-1">
-          Your recent AI interaction sessions
+          Your AI interaction history
         </p>
       </div>
 
       {isDemo && !loading && <DemoBanner />}
 
       {loading ? (
-        <div className="space-y-6">
+        <div className="space-y-8">
           <div>
-            <Skeleton className="h-3 w-20 mb-3" />
+            <Skeleton className="h-3 w-20 mb-4" />
             <div className="space-y-3">
               {Array.from({ length: 3 }).map((_, i) => (
                 <SessionSkeleton key={i} />
@@ -110,35 +157,61 @@ export default function SessionsPage() {
             </div>
           </div>
           <div>
-            <Skeleton className="h-3 w-24 mb-3" />
+            <Skeleton className="h-3 w-24 mb-4" />
             <div className="space-y-3">
               <SessionSkeleton />
               <SessionSkeleton />
             </div>
           </div>
         </div>
+      ) : sessions.length === 0 ? (
+        <EmptyState />
       ) : (
         <>
-          {/* Session groups */}
-          {grouped.map(([date, daySessions]) => (
-            <div key={date}>
-              <h2 className="text-xs font-semibold text-[var(--muted-foreground)] uppercase tracking-wider mb-3">
-                {formatDate(date)}
-              </h2>
+          {grouped.map(([date, daySessions], groupIdx) => (
+            <div
+              key={date}
+              className="animate-fade-in"
+              style={{ animationDelay: `${groupIdx * 100}ms` }}
+            >
+              {/* Date group header */}
+              <div className="date-group-header mb-4">
+                <span className="lumi-dot shrink-0" />
+                <h2
+                  className={`text-xs font-semibold uppercase tracking-wider ${
+                    isRelativeDate(date)
+                      ? "text-[var(--primary-light)]"
+                      : "text-[var(--muted-foreground)]"
+                  }`}
+                >
+                  {formatDate(date)}
+                </h2>
+              </div>
+
               <div className="space-y-3">
-                {(daySessions as typeof sessions).map((session) => (
-                  <details key={session.id} className="glass-card rounded-xl animate-fade-in group">
-                    <summary className="flex items-center gap-4 p-5 cursor-pointer list-none">
-                      <ToolIcon tool={session.tool} />
+                {(daySessions as typeof sessions).map((session, cardIdx) => (
+                  <details
+                    key={session.id}
+                    className="session-card glass-card animate-fade-in"
+                    style={{ animationDelay: `${groupIdx * 100 + cardIdx * 60}ms` }}
+                  >
+                    <summary className="flex items-center gap-4 p-5">
+                      {/* Chevron */}
+                      <ChevronRight className="chevron-icon h-4 w-4 text-[var(--muted-foreground)] shrink-0" />
+
+                      {/* Tool badge */}
+                      <ToolBadge tool={session.tool} />
+
+                      {/* Session info */}
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2.5">
                           <span className="text-sm font-medium text-[var(--foreground)]">
-                            {session.tool === "chatgpt" ? "ChatGPT" : "Claude"} Session
+                            {session.tool === "chatgpt" ? "ChatGPT" : "Claude"}{" "}
+                            Session
                           </span>
-                          <ScoreBadge score={session.avgPes} size="sm" />
                         </div>
                         <div className="flex items-center gap-3 mt-1 text-xs text-[var(--muted-foreground)]">
-                          <span className="flex items-center gap-1">
+                          <span className="flex items-center gap-1 readout">
                             <Clock className="h-3 w-3" />
                             {session.startTime} - {session.endTime}
                           </span>
@@ -148,40 +221,65 @@ export default function SessionsPage() {
                           </span>
                         </div>
                       </div>
+
+                      {/* Sparkline (desktop) */}
                       <div className="hidden sm:flex items-center gap-3">
                         <MiniSparkline scores={session.dimensions} />
                       </div>
-                      <ChevronDown className="h-4 w-4 text-[var(--muted-foreground)] transition-transform group-open:rotate-180 shrink-0" />
+
+                      {/* Score badge */}
+                      <ScoreBadge score={session.avgPes} size="md" />
                     </summary>
 
-                    {/* Expanded: individual interactions */}
-                    <div className="px-5 pb-5 pt-0 border-t border-[var(--border)]/50">
-                      <div className="grid grid-cols-6 gap-2 mt-4 mb-4">
-                        {(Object.keys(dimensionLabels) as (keyof DimensionScores)[]).map((key) => (
-                          <div key={key} className="text-center">
-                            <p className="text-[10px] text-[var(--muted-foreground)]">
-                              {dimensionLabels[key]}
-                            </p>
-                            <p className="text-sm font-bold text-[var(--foreground)]">
-                              {session.dimensions[key]}
-                            </p>
+                    {/* Expanded content */}
+                    <div className="session-content px-5 pb-5 pt-0 border-t border-[var(--border)]/40">
+                      {/* 6-dimension score grid with bars */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mt-4 mb-5">
+                        {(
+                          Object.keys(dimensionLabels) as (keyof DimensionScores)[]
+                        ).map((key) => (
+                          <div key={key}>
+                            <div className="flex items-center justify-between mb-1">
+                              <p className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wider">
+                                {dimensionLabels[key]}
+                              </p>
+                              <p className="readout text-xs font-bold text-[var(--foreground)]">
+                                {session.dimensions[key]}
+                              </p>
+                            </div>
+                            <div className="dim-score-bar">
+                              <div
+                                className={`dim-score-bar-fill ${dimFillClass[key]}`}
+                                style={{
+                                  width: `${session.dimensions[key]}%`,
+                                }}
+                              />
+                            </div>
                           </div>
                         ))}
                       </div>
-                      <div className="space-y-2">
+
+                      {/* Interaction rows */}
+                      <div className="space-y-1.5">
+                        <p className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wider mb-2">
+                          Individual Interactions
+                        </p>
                         {session.interactions.map((interaction) => (
                           <div
                             key={interaction.id}
-                            className="flex items-center gap-3 py-2 px-3 rounded-lg bg-[var(--secondary)]/30 text-sm"
+                            className="interaction-row flex items-center gap-3 py-2.5 px-3 text-sm"
                           >
-                            <span className="text-xs text-[var(--muted-foreground)] w-12 shrink-0">
+                            <span className="readout text-[11px] text-[var(--muted-foreground)] w-12 shrink-0">
                               {interaction.time}
                             </span>
-                            <ScoreBadge score={interaction.pesScore} size="sm" />
-                            <span className="text-xs text-[var(--foreground)] truncate flex-1">
+                            <ScoreBadge
+                              score={interaction.pesScore}
+                              size="sm"
+                            />
+                            <span className="text-xs font-medium text-[var(--foreground)] truncate flex-1">
                               {interaction.topDimension}
                             </span>
-                            <span className="text-[10px] text-[var(--muted-foreground)] hidden md:inline truncate max-w-[200px]">
+                            <span className="text-[10px] text-[var(--muted-foreground)] hidden md:inline truncate max-w-[240px]">
                               {interaction.tip}
                             </span>
                           </div>

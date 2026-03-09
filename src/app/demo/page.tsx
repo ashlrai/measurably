@@ -53,6 +53,15 @@ const DIMENSION_LABELS: Record<string, string> = {
   outputSpecification: "Output Specification",
 };
 
+const DIMENSION_COLORS: Record<string, string> = {
+  specificity: "#6366f1",
+  contextEngineering: "#8b5cf6",
+  taskDecomposition: "#10b981",
+  iterationQuality: "#f59e0b",
+  tokenEfficiency: "#3b82f6",
+  outputSpecification: "#ec4899",
+};
+
 const EXAMPLE_PROMPTS = [
   {
     label: "Vague prompt",
@@ -369,16 +378,27 @@ export default function DemoPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--background)]">
+    <div className="min-h-screen bg-[var(--background)] relative overflow-hidden">
+      {/* Atmospheric gradient background */}
+      <div className="absolute inset-0 hero-atmos" />
       <div className="absolute inset-0 grid-pattern opacity-30" />
+
+      {/* Decorative glow orbs */}
+      <div className="absolute top-0 left-1/3 w-[500px] h-[500px] bg-[#6366f1]/8 rounded-full blur-3xl animate-drift pointer-events-none" />
+      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-[#8b5cf6]/6 rounded-full blur-3xl animate-drift pointer-events-none" style={{ animationDelay: '7s' }} />
+      <div className="absolute top-1/2 left-0 w-64 h-64 bg-[#10b981]/5 rounded-full blur-3xl animate-drift pointer-events-none" style={{ animationDelay: '12s' }} />
 
       <div className="relative max-w-6xl mx-auto px-4 py-8">
         {/* Header */}
-        <div className="flex items-center justify-between mb-8">
+        <div className="flex items-center justify-between mb-8 animate-fade-in">
           <Link href="/" className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#6366f1] to-[#8b5cf6] flex items-center justify-center">
-              <span className="text-white font-bold text-sm">M</span>
-            </div>
+            <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect width="32" height="32" rx="8" fill="url(#mg-demo)"/>
+              <path d="M8 22V14l4-4 4 6 4-8 4 6v8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+              <circle cx="12" cy="10" r="1.5" fill="rgba(255,255,255,0.6)"/>
+              <circle cx="20" cy="8" r="1.5" fill="rgba(255,255,255,0.6)"/>
+              <defs><linearGradient id="mg-demo" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#6366f1"/><stop offset="1" stopColor="#8b5cf6"/></linearGradient></defs>
+            </svg>
             <span className="font-bold text-[var(--foreground)]">
               Measurably
             </span>
@@ -386,7 +406,7 @@ export default function DemoPage() {
           <div className="flex items-center gap-3">
             <Link
               href="/auth/signup"
-              className="px-4 py-2 rounded-lg bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white text-sm font-medium hover:shadow-lg hover:shadow-indigo-500/25 transition-all"
+              className="px-4 py-2 rounded-lg bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white text-sm font-medium hover:shadow-lg hover:shadow-indigo-500/25 hover:brightness-110 transition-all"
             >
               Sign Up Free
             </Link>
@@ -394,7 +414,7 @@ export default function DemoPage() {
         </div>
 
         {/* Title */}
-        <div className="text-center mb-8">
+        <div className="text-center mb-8 animate-fade-in">
           <h1 className="text-3xl font-bold text-[var(--foreground)] mb-2">
             <Sparkles className="inline-block w-7 h-7 text-[#6366f1] mr-2 -mt-1" />
             Try the Prompt Scorer
@@ -405,12 +425,12 @@ export default function DemoPage() {
         </div>
 
         {/* Example prompts */}
-        <div className="flex flex-wrap gap-2 justify-center mb-6">
+        <div className="flex flex-wrap gap-2 justify-center mb-6 animate-fade-in">
           {EXAMPLE_PROMPTS.map((ex) => (
             <button
               key={ex.label}
               onClick={() => loadExample(ex.text)}
-              className="px-3 py-1.5 text-xs rounded-full border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)] transition-colors"
+              className="px-3 py-1.5 text-xs rounded-full border border-[var(--border)] bg-[var(--card)]/80 backdrop-blur-sm text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)] hover:shadow-md hover:shadow-indigo-500/10 transition-all"
             >
               {ex.label}
             </button>
@@ -419,13 +439,13 @@ export default function DemoPage() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Input */}
-          <div>
-            <div className="glass-card rounded-2xl p-6 h-full flex flex-col">
+          <div className="animate-fade-in">
+            <div className="glass-card rounded-2xl p-6 h-full flex flex-col border border-white/10 shadow-xl shadow-indigo-500/5">
               <div className="flex items-center justify-between mb-3">
                 <label className="text-sm font-medium text-[var(--foreground)]">
                   Your Prompt
                 </label>
-                <span className="text-xs text-[var(--muted-foreground)]">
+                <span className="text-xs text-[var(--muted-foreground)] font-mono">
                   {prompt.length > 0
                     ? `~${Math.ceil(prompt.length / 4)} tokens`
                     : ""}
@@ -435,13 +455,13 @@ export default function DemoPage() {
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Paste or type a prompt here to see how it scores..."
-                className="flex-1 min-h-[300px] w-full p-4 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)] resize-none font-mono text-sm"
+                className="flex-1 min-h-[300px] w-full p-4 rounded-xl border border-[var(--border)] bg-[var(--background)]/80 text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500/50 resize-none font-mono text-sm transition-all"
               />
               <div className="flex gap-3 mt-4">
                 <button
                   onClick={handleScore}
                   disabled={!prompt.trim()}
-                  className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white font-medium hover:shadow-lg hover:shadow-indigo-500/25 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white font-medium hover:shadow-lg hover:shadow-indigo-500/25 hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Score This Prompt
                   <ArrowRight className="w-4 h-4" />
@@ -452,7 +472,7 @@ export default function DemoPage() {
                       setPrompt("");
                       setScore(null);
                     }}
-                    className="px-4 py-3 rounded-xl border border-[var(--border)] text-[var(--muted-foreground)] hover:bg-[var(--secondary)] transition-colors"
+                    className="px-4 py-3 rounded-xl border border-[var(--border)] text-[var(--muted-foreground)] hover:bg-[var(--secondary)] hover:border-[var(--primary)]/30 transition-all"
                   >
                     <RotateCcw className="w-4 h-4" />
                   </button>
@@ -465,13 +485,13 @@ export default function DemoPage() {
           <div>
             {score ? (
               <div
-                className={`glass-card rounded-2xl p-6 ${animateScore ? "animate-fade-in" : "opacity-0"}`}
+                className={`glass-card rounded-2xl p-6 border border-white/10 shadow-xl shadow-indigo-500/5 ${animateScore ? "animate-fade-in" : "opacity-0"}`}
               >
                 {/* Overall Score */}
                 <div className="text-center mb-6">
                   <div className="relative inline-flex items-center justify-center w-32 h-32 mb-3">
                     <svg
-                      className="w-32 h-32 -rotate-90"
+                      className="w-32 h-32 -rotate-90 score-ring-glow"
                       viewBox="0 0 120 120"
                     >
                       <circle
@@ -496,7 +516,7 @@ export default function DemoPage() {
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
                       <span
-                        className="text-3xl font-bold"
+                        className="text-3xl font-bold animate-score-count"
                         style={{ color: getScoreColor(score.overall) }}
                       >
                         {score.overall}
@@ -512,18 +532,18 @@ export default function DemoPage() {
                   >
                     {getScoreLabel(score.overall)}
                   </div>
-                  <div className="text-xs text-[var(--muted-foreground)] mt-1">
+                  <div className="text-xs text-[var(--muted-foreground)] mt-1 font-mono">
                     {score.promptLength} chars / ~{score.estimatedTokens} tokens
                   </div>
                 </div>
 
                 {/* Dimensions */}
                 <div className="space-y-3">
-                  {Object.entries(score.dimensions).map(([key, dim]) => (
-                    <div key={key}>
+                  {Object.entries(score.dimensions).map(([key, dim], index) => (
+                    <div key={key} className="group" style={{ animationDelay: `${index * 100}ms` }}>
                       <div className="flex items-center justify-between mb-1">
                         <div className="flex items-center gap-2 text-sm">
-                          <span className="text-[var(--muted-foreground)]">
+                          <span style={{ color: DIMENSION_COLORS[key] }}>
                             {DIMENSION_ICONS[key]}
                           </span>
                           <span className="text-[var(--foreground)] font-medium">
@@ -531,18 +551,19 @@ export default function DemoPage() {
                           </span>
                         </div>
                         <span
-                          className="text-sm font-bold"
+                          className="text-sm font-bold font-mono"
                           style={{ color: getScoreColor(dim.score) }}
                         >
                           {dim.score}
                         </span>
                       </div>
-                      <div className="w-full h-2 rounded-full bg-[var(--secondary)]">
+                      <div className="w-full h-2.5 rounded-full bg-[var(--secondary)] overflow-hidden">
                         <div
                           className="h-full rounded-full transition-all duration-700 ease-out"
                           style={{
-                            width: `${dim.score}%`,
-                            backgroundColor: getScoreColor(dim.score),
+                            width: animateScore ? `${dim.score}%` : '0%',
+                            background: `linear-gradient(90deg, ${DIMENSION_COLORS[key]}, ${DIMENSION_COLORS[key]}cc)`,
+                            boxShadow: `0 0 8px ${DIMENSION_COLORS[key]}40`,
                           }}
                         />
                       </div>
@@ -560,7 +581,7 @@ export default function DemoPage() {
                     .slice(0, 3);
                   if (allTips.length === 0) return null;
                   return (
-                    <div className="mt-6 p-4 rounded-xl bg-[#6366f1]/5 border border-[#6366f1]/10">
+                    <div className="mt-6 p-4 rounded-xl bg-[#6366f1]/5 border border-[#6366f1]/10 backdrop-blur-sm">
                       <h3 className="text-sm font-semibold text-[var(--foreground)] mb-2">
                         Top Tips to Improve
                       </h3>
@@ -570,7 +591,7 @@ export default function DemoPage() {
                             key={i}
                             className="text-xs text-[var(--muted-foreground)] flex items-start gap-2"
                           >
-                            <span className="text-[#6366f1] mt-0.5">+</span>
+                            <span className="text-[#6366f1] mt-0.5 font-bold">+</span>
                             {tip}
                           </li>
                         ))}
@@ -586,7 +607,7 @@ export default function DemoPage() {
                   </p>
                   <Link
                     href="/auth/signup"
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white text-sm font-medium hover:shadow-lg hover:shadow-indigo-500/25 transition-all"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white text-sm font-medium hover:shadow-lg hover:shadow-indigo-500/25 hover:brightness-110 transition-all"
                   >
                     Sign Up & Install
                     <ArrowRight className="w-3 h-3" />
@@ -594,10 +615,10 @@ export default function DemoPage() {
                 </div>
               </div>
             ) : (
-              <div className="glass-card rounded-2xl p-6 h-full flex items-center justify-center">
+              <div className="glass-card rounded-2xl p-6 h-full flex items-center justify-center border border-white/10 shadow-xl shadow-indigo-500/5 animate-fade-in">
                 <div className="text-center">
-                  <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-[var(--secondary)] flex items-center justify-center">
-                    <Target className="w-8 h-8 text-[var(--muted-foreground)]" />
+                  <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-[#6366f1]/10 to-[#8b5cf6]/10 border border-[#6366f1]/10 flex items-center justify-center animate-float">
+                    <Target className="w-8 h-8 text-[var(--primary)]" />
                   </div>
                   <p className="text-[var(--muted-foreground)]">
                     Enter a prompt and click &quot;Score&quot; to see your

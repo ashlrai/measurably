@@ -14,7 +14,6 @@ import {
   Bell,
   Menu,
   X,
-  Zap,
 } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
 import { useAuth } from "@/components/auth-provider";
@@ -27,6 +26,58 @@ const navItems = [
   { href: "/dashboard/achievements", label: "Achievements", icon: Trophy },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
+
+function MeasurablyLogo({ id = "mg-sidebar" }: { id?: string }) {
+  return (
+    <svg width="24" height="24" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect width="32" height="32" rx="8" fill={`url(#${id})`} />
+      <path
+        d="M8 22V14l4-4 4 6 4-8 4 6v8"
+        stroke="white"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="10" r="1.5" fill="rgba(255,255,255,0.6)" />
+      <circle cx="20" cy="8" r="1.5" fill="rgba(255,255,255,0.6)" />
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="32" y2="32">
+          <stop stopColor="#6366f1" />
+          <stop offset="1" stopColor="#8b5cf6" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
+function NavLink({
+  item,
+  active,
+  onClick,
+}: {
+  item: (typeof navItems)[number];
+  active: boolean;
+  onClick?: () => void;
+}) {
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      onClick={onClick}
+      className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 ${
+        active
+          ? "bg-[var(--primary)]/10 text-[var(--primary)] nav-active-glow"
+          : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]"
+      }`}
+    >
+      {active && (
+        <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-[var(--primary)]" />
+      )}
+      <Icon className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
+      {item.label}
+    </Link>
+  );
+}
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -67,44 +118,32 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   return (
     <div className="min-h-screen bg-[var(--background)] flex">
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex flex-col w-64 border-r border-[var(--border)] bg-[var(--card)] fixed inset-y-0 left-0 z-30">
+      <aside className="hidden lg:flex flex-col w-64 sidebar-glass fixed inset-y-0 left-0 z-30">
         {/* Brand */}
         <div className="flex items-center gap-2.5 px-6 py-5 border-b border-[var(--border)]">
-          <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[var(--primary)] to-[var(--primary-dark)] flex items-center justify-center">
-            <Zap className="h-4 w-4 text-white" />
+          <div className="h-8 w-8 flex items-center justify-center">
+            <MeasurablyLogo id="mg-desktop" />
           </div>
-          <span className="text-lg font-bold text-[var(--foreground)]">Measurably</span>
+          <span className="text-lg font-bold text-[var(--foreground)] tracking-tight">
+            Measurably
+          </span>
         </div>
 
         {/* Nav links */}
         <nav className="flex-1 px-3 py-4 space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = isActive(item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                  active
-                    ? "bg-[var(--primary)]/10 text-[var(--primary)]"
-                    : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]"
-                }`}
-              >
-                <Icon className="h-4.5 w-4.5" />
-                {item.label}
-              </Link>
-            );
-          })}
+          {navItems.map((item) => (
+            <NavLink key={item.href} item={item} active={isActive(item.href)} />
+          ))}
         </nav>
 
-        {/* Logout */}
-        <div className="px-3 py-4 border-t border-[var(--border)]">
+        {/* Separator + Logout */}
+        <div className="px-3 pb-4">
+          <div className="sidebar-separator mb-3" />
           <button
             onClick={handleSignOut}
-            className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--destructive)] hover:bg-[var(--secondary)] w-full transition-colors"
+            className="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--destructive)] hover:bg-red-500/8 w-full transition-all duration-200"
           >
-            <LogOut className="h-4.5 w-4.5" />
+            <LogOut className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
             Sign Out
           </button>
         </div>
@@ -113,40 +152,47 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div className="lg:hidden fixed inset-0 z-40 flex">
-          <div className="fixed inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
-          <aside className="relative flex flex-col w-64 bg-[var(--card)] z-50">
+          <div
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm animate-overlay-in"
+            onClick={() => setSidebarOpen(false)}
+          />
+          <aside className="relative flex flex-col w-72 max-w-[85vw] sidebar-glass z-50 animate-sidebar-in shadow-2xl">
             <div className="flex items-center justify-between px-6 py-5 border-b border-[var(--border)]">
               <div className="flex items-center gap-2.5">
-                <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-[var(--primary)] to-[var(--primary-dark)] flex items-center justify-center">
-                  <Zap className="h-4 w-4 text-white" />
+                <div className="h-8 w-8 flex items-center justify-center">
+                  <MeasurablyLogo id="mg-mobile" />
                 </div>
-                <span className="text-lg font-bold text-[var(--foreground)]">Measurably</span>
+                <span className="text-lg font-bold text-[var(--foreground)] tracking-tight">
+                  Measurably
+                </span>
               </div>
-              <button onClick={() => setSidebarOpen(false)}>
+              <button
+                onClick={() => setSidebarOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-[var(--secondary)] transition-colors"
+              >
                 <X className="h-5 w-5 text-[var(--muted-foreground)]" />
               </button>
             </div>
             <nav className="flex-1 px-3 py-4 space-y-1">
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const active = isActive(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setSidebarOpen(false)}
-                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                      active
-                        ? "bg-[var(--primary)]/10 text-[var(--primary)]"
-                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]"
-                    }`}
-                  >
-                    <Icon className="h-4.5 w-4.5" />
-                    {item.label}
-                  </Link>
-                );
-              })}
+              {navItems.map((item) => (
+                <NavLink
+                  key={item.href}
+                  item={item}
+                  active={isActive(item.href)}
+                  onClick={() => setSidebarOpen(false)}
+                />
+              ))}
             </nav>
+            <div className="px-3 pb-4">
+              <div className="sidebar-separator mb-3" />
+              <button
+                onClick={handleSignOut}
+                className="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--destructive)] hover:bg-red-500/8 w-full transition-all duration-200"
+              >
+                <LogOut className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
+                Sign Out
+              </button>
+            </div>
           </aside>
         </div>
       )}
@@ -154,45 +200,58 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       {/* Main content area */}
       <div className="flex-1 lg:ml-64 flex flex-col min-h-screen">
         {/* Top bar */}
-        <header className="sticky top-0 z-20 bg-[var(--card)]/80 backdrop-blur-xl border-b border-[var(--border)] px-4 lg:px-8 py-3 flex items-center justify-between">
+        <header className="sticky top-0 z-20 bg-[var(--card)]/80 backdrop-blur-xl header-gradient-border px-4 lg:px-8 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <button className="lg:hidden" onClick={() => setSidebarOpen(true)}>
+            <button
+              className="lg:hidden p-1.5 rounded-lg hover:bg-[var(--secondary)] transition-colors"
+              onClick={() => setSidebarOpen(true)}
+            >
               <Menu className="h-5 w-5 text-[var(--foreground)]" />
             </button>
-            <h2 className="text-sm font-medium text-[var(--muted-foreground)] hidden sm:block">Dashboard</h2>
+            <h2 className="text-sm font-medium text-[var(--muted-foreground)] hidden sm:block">
+              Dashboard
+            </h2>
           </div>
 
           <div className="flex items-center gap-4">
-            {/* AES Score badge */}
+            {/* AES Score badge with pulse glow */}
             <div className="flex items-center gap-2">
-              <span className="text-xs text-[var(--muted-foreground)] hidden sm:inline">Current AES</span>
-              <ScoreBadge score={68} size="md" />
+              <span className="text-xs text-[var(--muted-foreground)] hidden sm:inline">
+                Current AES
+              </span>
+              <div className="aes-badge-pulse rounded-full">
+                <ScoreBadge score={68} size="md" />
+              </div>
             </div>
 
-            {/* Notification bell */}
-            <button className="relative p-2 rounded-lg hover:bg-[var(--secondary)] transition-colors">
-              <Bell className="h-4.5 w-4.5 text-[var(--muted-foreground)]" />
-              <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[var(--primary)]" />
+            {/* Notification bell with count badge */}
+            <button className="relative p-2 rounded-lg hover:bg-[var(--secondary)] transition-colors group">
+              <Bell className="h-[18px] w-[18px] text-[var(--muted-foreground)] transition-transform duration-200 group-hover:scale-110" />
+              <span className="absolute -top-0.5 -right-0.5 notification-badge bg-[var(--primary)] text-white shadow-lg shadow-[var(--primary)]/30">
+                3
+              </span>
             </button>
 
             {/* Avatar */}
             <div className="flex items-center gap-2">
-              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[var(--primary)] to-[var(--primary-dark)] flex items-center justify-center text-xs font-bold text-white">
+              <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[var(--primary)] to-[var(--primary-dark)] flex items-center justify-center text-xs font-bold text-white ring-2 ring-[var(--primary)]/20">
                 {initials}
               </div>
-              <span className="text-sm text-[var(--foreground)] hidden md:inline">{userEmail}</span>
+              <span className="text-sm text-[var(--foreground)] hidden md:inline">
+                {userEmail}
+              </span>
             </div>
           </div>
         </header>
 
-        {/* Page content */}
-        <main className="flex-1 p-4 lg:p-8">
+        {/* Page content with entrance animation */}
+        <main key={pathname} className="flex-1 p-4 lg:p-8 animate-page-enter">
           {children}
         </main>
       </div>
 
       {/* Mobile bottom nav */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--card)] border-t border-[var(--border)] flex items-center justify-around px-2 py-2 safe-bottom">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--card)]/95 backdrop-blur-xl border-t border-[var(--border)] flex items-center justify-around px-2 py-2 safe-bottom">
         {navItems.slice(0, 4).map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);
@@ -200,10 +259,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <Link
               key={item.href}
               href={item.href}
-              className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg text-[10px] font-medium transition-colors ${
+              className={`relative flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-lg text-[10px] font-medium transition-all duration-200 ${
                 active ? "text-[var(--primary)]" : "text-[var(--muted-foreground)]"
               }`}
             >
+              {active && (
+                <span className="absolute -top-2 left-1/2 -translate-x-1/2 w-5 h-[2px] rounded-full bg-[var(--primary)]" />
+              )}
               <Icon className="h-5 w-5" />
               {item.label}
             </Link>

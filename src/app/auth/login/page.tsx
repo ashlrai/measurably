@@ -42,19 +42,32 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[var(--background)] px-4">
-      <div className="absolute inset-0 grid-pattern opacity-50" />
+    <div className="min-h-screen flex items-center justify-center bg-[var(--background)] px-4 relative overflow-hidden">
+      {/* Atmospheric gradient background */}
+      <div className="absolute inset-0 hero-atmos" />
+      <div className="absolute inset-0 grid-pattern opacity-30" />
 
-      <div className="relative w-full max-w-md">
+      {/* Decorative glow orbs */}
+      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-[#6366f1]/10 rounded-full blur-3xl animate-drift pointer-events-none" />
+      <div className="absolute bottom-1/3 right-1/4 w-72 h-72 bg-[#8b5cf6]/8 rounded-full blur-3xl animate-drift pointer-events-none" style={{ animationDelay: '5s' }} />
+
+      <div className="relative w-full max-w-md animate-fade-in">
         <div className="text-center mb-8">
-          <Link href="/" className="inline-flex items-center gap-2 mb-6">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#6366f1] to-[#8b5cf6] flex items-center justify-center">
-              <span className="text-white font-bold text-lg">M</span>
-            </div>
+          <Link href="/" className="inline-flex items-center gap-2 mb-4">
+            <svg width="40" height="40" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect width="32" height="32" rx="8" fill="url(#mg-login)"/>
+              <path d="M8 22V14l4-4 4 6 4-8 4 6v8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+              <circle cx="12" cy="10" r="1.5" fill="rgba(255,255,255,0.6)"/>
+              <circle cx="20" cy="8" r="1.5" fill="rgba(255,255,255,0.6)"/>
+              <defs><linearGradient id="mg-login" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#6366f1"/><stop offset="1" stopColor="#8b5cf6"/></linearGradient></defs>
+            </svg>
             <span className="text-xl font-bold text-[var(--foreground)]">
               Measurably
             </span>
           </Link>
+          <p className="text-sm text-[var(--primary)] font-medium tracking-wide mb-4">
+            Get measurably better at AI
+          </p>
           <h1 className="text-2xl font-bold text-[var(--foreground)]">
             Welcome back
           </h1>
@@ -63,12 +76,12 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <div className="glass-card rounded-2xl p-8">
+        <div className="glass-card rounded-2xl p-8 border border-white/10 shadow-xl shadow-indigo-500/5">
           <button
             onClick={handleGoogleLogin}
-            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] transition-colors text-[var(--foreground)] font-medium mb-6"
+            className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)] hover:border-[var(--primary)]/30 hover:shadow-lg hover:shadow-indigo-500/10 transition-all duration-200 text-[var(--foreground)] font-medium mb-6 group"
           >
-            <svg className="w-5 h-5" viewBox="0 0 24 24">
+            <svg className="w-5 h-5 group-hover:scale-110 transition-transform" viewBox="0 0 24 24">
               <path
                 fill="#4285F4"
                 d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"
@@ -119,7 +132,7 @@ export default function LoginPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@company.com"
                   required
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all"
+                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500/50 transition-all"
                 />
               </div>
             </div>
@@ -136,7 +149,7 @@ export default function LoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
                   required
-                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all"
+                  className="w-full pl-10 pr-4 py-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500/50 transition-all"
                 />
               </div>
             </div>
@@ -162,7 +175,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white font-medium hover:shadow-lg hover:shadow-indigo-500/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white font-medium hover:shadow-lg hover:shadow-indigo-500/25 hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? (
                 <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -186,7 +199,7 @@ export default function LoginPage() {
           </Link>
         </p>
 
-        <div className="mt-8 p-4 rounded-xl border border-[var(--border)] bg-[var(--secondary)]/50 text-center">
+        <div className="mt-8 p-4 rounded-xl border border-[var(--border)] bg-[var(--secondary)]/50 text-center backdrop-blur-sm">
           <div className="flex items-center justify-center gap-2 text-sm text-[var(--muted-foreground)]">
             <Chrome className="w-4 h-4" />
             <span>
