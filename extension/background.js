@@ -741,6 +741,137 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
     }
 
+    // -----------------------------------------------------------------------
+    // AI-Powered Rewrite & Score (Pro users)
+    // -----------------------------------------------------------------------
+
+    case "AI_REWRITE": {
+      (async () => {
+        try {
+          const { auth_token } = await getFromStorage([AUTH_TOKEN_KEY]);
+          if (!auth_token) {
+            sendResponse({ error: "not_authenticated" });
+            return;
+          }
+
+          const stored = await getFromStorage([API_BASE_URL_KEY]);
+          const apiBaseUrl = stored[API_BASE_URL_KEY] || API_BASE_URL;
+
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 8000);
+
+          try {
+            const response = await fetch(`${apiBaseUrl}/api/ai/rewrite`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${auth_token}`,
+              },
+              body: JSON.stringify({
+                prompt: message.prompt,
+                tool: message.tool || undefined,
+              }),
+              signal: controller.signal,
+            });
+
+            clearTimeout(timer);
+
+            if (response.ok) {
+              const data = await response.json();
+
+              // Store rewrite event in ring buffer
+              const { rewriteHistory = [] } = await getFromStorage(["rewriteHistory"]);
+              rewriteHistory.push({
+                timestamp: Date.now(),
+                tool: message.tool || null,
+                scoreBefore: message.scoreBefore || null,
+                scoreAfter: data.aiScore?.overall || null,
+                method: "ai",
+              });
+              await setToStorage({ rewriteHistory: rewriteHistory.slice(-200) });
+
+              sendResponse({ success: true, rewritten: data.rewritten, aiScore: data.aiScore });
+            } else if (response.status === 401) {
+              sendResponse({ error: "session_expired" });
+            } else if (response.status === 403) {
+              sendResponse({ error: "upgrade_required" });
+            } else if (response.status === 429) {
+              sendResponse({ error: "rate_limited" });
+            } else {
+              sendResponse({ error: "api_error" });
+            }
+          } catch (fetchErr) {
+            clearTimeout(timer);
+            if (fetchErr.name === "AbortError") {
+              sendResponse({ error: "timeout" });
+            } else {
+              sendResponse({ error: "api_error" });
+            }
+          }
+        } catch (err) {
+          console.error(TAG, "AI_REWRITE error:", err);
+          sendResponse({ error: "api_error" });
+        }
+      })();
+      return true;
+    }
+
+    case "AI_SCORE": {
+      (async () => {
+        try {
+          const { auth_token } = await getFromStorage([AUTH_TOKEN_KEY]);
+          if (!auth_token) {
+            sendResponse({ error: "not_authenticated" });
+            return;
+          }
+
+          const stored = await getFromStorage([API_BASE_URL_KEY]);
+          const apiBaseUrl = stored[API_BASE_URL_KEY] || API_BASE_URL;
+
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 8000);
+
+          try {
+            const response = await fetch(`${apiBaseUrl}/api/ai/score`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${auth_token}`,
+              },
+              body: JSON.stringify({ prompt: message.prompt }),
+              signal: controller.signal,
+            });
+
+            clearTimeout(timer);
+
+            if (response.ok) {
+              const data = await response.json();
+              sendResponse({ success: true, aiScore: data });
+            } else if (response.status === 401) {
+              sendResponse({ error: "session_expired" });
+            } else if (response.status === 403) {
+              sendResponse({ error: "upgrade_required" });
+            } else if (response.status === 429) {
+              sendResponse({ error: "rate_limited" });
+            } else {
+              sendResponse({ error: "api_error" });
+            }
+          } catch (fetchErr) {
+            clearTimeout(timer);
+            if (fetchErr.name === "AbortError") {
+              sendResponse({ error: "timeout" });
+            } else {
+              sendResponse({ error: "api_error" });
+            }
+          }
+        } catch (err) {
+          console.error(TAG, "AI_SCORE error:", err);
+          sendResponse({ error: "api_error" });
+        }
+      })();
+      return true;
+    }
+
     case "OPEN_DASHBOARD": {
       chrome.tabs.create({ url: "https://measurably.dev/dashboard" });
       sendResponse({ success: true });

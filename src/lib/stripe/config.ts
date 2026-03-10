@@ -34,6 +34,8 @@ export const tiers: Record<SubscriptionTier, TierConfig> = {
       "Coaching tips",
       "Data export",
       "Weekly digest emails",
+      "AI-powered prompt rewriting",
+      "LLM-based prompt scoring",
     ],
   },
   team: {

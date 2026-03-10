@@ -164,13 +164,63 @@ export default function ExtensionPrivacyPage() {
 
           <section>
             <h2 className="text-lg font-semibold text-[var(--foreground)] mb-3">
+              AI-Powered Prompt Improvement (Pro Users)
+            </h2>
+            <p className="mb-3">
+              Pro, Team, and Enterprise subscribers have access to AI-powered
+              prompt rewriting and scoring. When you use the{" "}
+              <strong className="text-[var(--foreground)]">
+                &ldquo;AI Improve&rdquo;
+              </strong>{" "}
+              or{" "}
+              <strong className="text-[var(--foreground)]">
+                &ldquo;AI Score&rdquo;
+              </strong>{" "}
+              features, your prompt text is sent to xAI (Grok) for processing.
+            </p>
+            <ul className="list-disc list-inside space-y-2 ml-2">
+              <li>
+                <strong className="text-[var(--foreground)]">
+                  Opt-in only:
+                </strong>{" "}
+                Prompts are only sent when you explicitly click the AI Improve or
+                AI Score button. No prompts are sent automatically.
+              </li>
+              <li>
+                <strong className="text-[var(--foreground)]">
+                  Not stored:
+                </strong>{" "}
+                Prompts sent for AI processing are not stored on our servers or by
+                xAI beyond the immediate request.
+              </li>
+              <li>
+                <strong className="text-[var(--foreground)]">
+                  Free tier unaffected:
+                </strong>{" "}
+                Free users&apos; scoring and improvement remains fully local and
+                heuristic-based. No prompt data leaves your device on the Free
+                tier.
+              </li>
+              <li>
+                <strong className="text-[var(--foreground)]">
+                  First-use disclosure:
+                </strong>{" "}
+                The first time you use AI Improve, a notice is displayed
+                informing you that your prompt will be sent for processing.
+              </li>
+            </ul>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-semibold text-[var(--foreground)] mb-3">
               Third-Party Data Sharing
             </h2>
             <p>
               We do not sell, rent, or share your data with third parties.
               Synced data is stored in Supabase (PostgreSQL with row-level
               security) and is only used to power your personal Measurably
-              dashboard.
+              dashboard. AI-powered features use xAI (Grok) as described above;
+              no other third parties receive your data.
             </p>
           </section>
 

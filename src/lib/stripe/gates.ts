@@ -15,7 +15,9 @@ type Feature =
   | "weekly_digest"
   | "unlimited_history"
   | "team_dashboard"
-  | "compare";
+  | "compare"
+  | "ai_rewrite"
+  | "ai_score";
 
 const featureAccess: Record<Feature, SubscriptionTier[]> = {
   analytics: ["pro", "team", "enterprise"],
@@ -25,6 +27,8 @@ const featureAccess: Record<Feature, SubscriptionTier[]> = {
   unlimited_history: ["pro", "team", "enterprise"],
   compare: ["free", "pro", "team", "enterprise"],
   team_dashboard: ["team", "enterprise"],
+  ai_rewrite: ["pro", "team", "enterprise"],
+  ai_score: ["pro", "team", "enterprise"],
 };
 
 export function hasAccess(tier: SubscriptionTier, feature: Feature): boolean {

@@ -237,14 +237,28 @@
     var vagueRatio = vagueCount / words;
     var vaguePenalty = Math.min(30, vagueRatio * 200);
 
-    // Positive signals
-    var quantifierBonus = Math.min(15, quantifierCount * 5);
-    var technicalBonus = Math.min(15, technicalCount * 4);
+    // Anti-gaming: diminishing returns — cap at 5 matches per signal type
+    var cappedQuantifiers = Math.min(5, quantifierCount);
+    var cappedTechnical = Math.min(5, technicalCount);
+    var cappedVerbs = Math.min(5, concreteVerbCount);
+
+    // Anti-gaming: keyword stuffing detection
+    var technicalRatio = technicalCount / words;
+    var stuffingPenalty = (technicalRatio > 0.3) ? 20 : 0;
+
+    // Anti-gaming: coherence check — require at least one imperative verb or question mark
+    var hasImperative = CONCRETE_VERBS.test(text);
+    var hasQuestion = /\?/.test(text);
+    var coherencePenalty = (!hasImperative && !hasQuestion && words > 5) ? 15 : 0;
+
+    // Positive signals (with diminishing returns)
+    var quantifierBonus = Math.min(15, cappedQuantifiers * 5);
+    var technicalBonus = Math.min(15, cappedTechnical * 4);
     var entityBonus = Math.min(10, namedEntityCount * 3);
-    var verbBonus = Math.min(15, concreteVerbCount * 3);
+    var verbBonus = Math.min(15, cappedVerbs * 3);
     var fileBonus = Math.min(10, fileRefCount * 5);
 
-    var raw = 35 + quantifierBonus + technicalBonus + entityBonus + verbBonus + fileBonus - vaguePenalty;
+    var raw = 35 + quantifierBonus + technicalBonus + entityBonus + verbBonus + fileBonus - vaguePenalty - stuffingPenalty - coherencePenalty;
     var score = clamp(raw, 0, 100);
 
     var tips = [];
@@ -373,12 +387,31 @@
     var sentences = countRegex(text, MULTI_SENTENCE) + 1;
     var conjunctionChains = countRegex(text, CONJUNCTION_CHAIN);
 
-    // Structure signals
+    // Structure signals (with diminishing returns — cap at 5 per type)
+    var cappedNumbered = Math.min(5, numberedItems);
+    var cappedBullets = Math.min(5, bulletItems);
+    var cappedSteps = Math.min(5, stepPhrases);
+
     var structureScore =
-      Math.min(30, numberedItems * 8) +
-      Math.min(20, bulletItems * 5) +
-      Math.min(20, stepPhrases * 6) +
+      Math.min(30, cappedNumbered * 8) +
+      Math.min(20, cappedBullets * 5) +
+      Math.min(20, cappedSteps * 6) +
       Math.min(15, headers * 8);
+
+    // Anti-gaming: length normalization — structure bonus scales relative to content length
+    // Short prompts with lots of structure items get less credit
+    if (words < 30 && structureScore > 30) {
+      structureScore = Math.round(structureScore * (words / 30));
+    }
+
+    // Anti-gaming: empty structure penalty — numbered/bullet items averaging < 3 words each
+    if (numberedItems > 0 || bulletItems > 0) {
+      var listItems = numberedItems + bulletItems;
+      var avgWordsPerItem = words / Math.max(1, listItems);
+      if (avgWordsPerItem < 3 && listItems > 2) {
+        structureScore = Math.max(0, structureScore - 15);
+      }
+    }
 
     // Penalty for long unstructured prompts
     var isLongUnstructured = words > 60 && numberedItems === 0 && bulletItems === 0 && stepPhrases === 0 && headers === 0;
@@ -522,10 +555,15 @@
     var hasPreamble = PREAMBLE_PATTERNS.test(text);
     var repetitions = countRegex(text, REPETITIVE_PHRASES);
 
+    // Anti-gaming: diminishing returns on penalty — cap each signal type
+    var cappedFiller = Math.min(5, fillerCount);
+    var cappedPoliteness = Math.min(5, politenessCount);
+    var cappedRedundant = Math.min(5, redundantCount);
+
     var fillerRatio = fillerCount / words;
     var fillerPenalty = Math.min(25, fillerRatio * 250);
-    var politenessPenalty = Math.min(15, politenessCount * 5);
-    var redundantPenalty = Math.min(20, redundantCount * 7);
+    var politenessPenalty = Math.min(15, cappedPoliteness * 5);
+    var redundantPenalty = Math.min(20, cappedRedundant * 7);
     var preamblePenalty = hasPreamble ? 5 : 0;
     var repetitionPenalty = Math.min(10, repetitions * 5);
 

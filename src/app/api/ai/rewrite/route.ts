@@ -1,0 +1,114 @@
+import { NextRequest, NextResponse } from "next/server";
+import { rateLimit } from "@/lib/rate-limit";
+import { authenticateProUser } from "@/lib/ai/auth";
+import { chatCompletion, extractContent } from "@/lib/ai/client";
+import {
+  REWRITER_SYSTEM_PROMPT,
+  SCORER_SYSTEM_PROMPT,
+  MODEL,
+  REWRITER_TEMPERATURE,
+  SCORER_TEMPERATURE,
+  toolContext,
+} from "@/lib/ai/prompts";
+
+/**
+ * POST /api/ai/rewrite
+ *
+ * AI-powered prompt rewriting (Pro/Team/Enterprise only).
+ * Rewrites the prompt via Grok, then scores the rewritten version.
+ *
+ * Body: { prompt: string, tool?: string }
+ * Returns: { rewritten, aiScore: { overall, dimensions, feedback } }
+ */
+export async function POST(request: NextRequest) {
+  const { success } = rateLimit(request, { window: 60, max: 60 });
+  if (!success) {
+    return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+  }
+
+  try {
+    // Auth + tier gate
+    const auth = await authenticateProUser(
+      request.headers.get("authorization")
+    );
+    if (!auth.ok) return auth.response;
+
+    // Validate body
+    let body: Record<string, unknown>;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    }
+
+    const prompt = body.prompt;
+    if (
+      typeof prompt !== "string" ||
+      prompt.length < 5 ||
+      prompt.length > 10_000
+    ) {
+      return NextResponse.json(
+        { error: "Prompt must be between 5 and 10,000 characters" },
+        { status: 400 }
+      );
+    }
+
+    const tool =
+      typeof body.tool === "string" ? body.tool.slice(0, 50) : undefined;
+
+    // Build tool-aware user message
+    const toolHint = tool ? toolContext(tool) : "";
+    const rewriteUserMsg = toolHint
+      ? `${toolHint}\n\n${prompt}`
+      : prompt;
+
+    // Rewrite
+    const rewriteResponse = await chatCompletion({
+      model: MODEL,
+      messages: [
+        { role: "system", content: REWRITER_SYSTEM_PROMPT },
+        { role: "user", content: rewriteUserMsg },
+      ],
+      temperature: REWRITER_TEMPERATURE,
+      max_tokens: 2048,
+    });
+
+    const rewritten = extractContent(rewriteResponse);
+    if (!rewritten) {
+      return NextResponse.json(
+        { error: "api_error", message: "Empty rewrite response" },
+        { status: 502 }
+      );
+    }
+
+    // Score the rewritten prompt
+    const scoreResponse = await chatCompletion({
+      model: MODEL,
+      messages: [
+        { role: "system", content: SCORER_SYSTEM_PROMPT },
+        { role: "user", content: rewritten },
+      ],
+      temperature: SCORER_TEMPERATURE,
+      max_tokens: 512,
+    });
+
+    const scoreText = extractContent(scoreResponse);
+    let aiScore: Record<string, unknown> | null = null;
+    try {
+      aiScore = JSON.parse(scoreText);
+    } catch {
+      // JSON parse failed — return rewrite without score
+    }
+
+    return NextResponse.json({ rewritten, aiScore });
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === "AbortError") {
+      return NextResponse.json({ error: "timeout" }, { status: 504 });
+    }
+    console.error("[AI Rewrite] Error:", err);
+    return NextResponse.json(
+      { error: "api_error", message: "Internal server error" },
+      { status: 500 }
+    );
+  }
+}

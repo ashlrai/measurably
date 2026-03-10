@@ -1,0 +1,74 @@
+/**
+ * xAI (Grok) API client — OpenAI-compatible chat completions.
+ *
+ * Thin fetch wrapper with 8-second timeout via AbortController.
+ * Env var: XAI_API_KEY
+ */
+
+interface ChatMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+interface ChatCompletionOptions {
+  model: string;
+  messages: ChatMessage[];
+  temperature?: number;
+  max_tokens?: number;
+}
+
+interface ChatCompletionResponse {
+  id: string;
+  choices: {
+    index: number;
+    message: { role: string; content: string };
+    finish_reason: string;
+  }[];
+  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+}
+
+const XAI_BASE_URL = "https://api.x.ai/v1/chat/completions";
+const TIMEOUT_MS = 8_000;
+
+export async function chatCompletion(
+  options: ChatCompletionOptions
+): Promise<ChatCompletionResponse> {
+  const apiKey = process.env.XAI_API_KEY;
+  if (!apiKey) {
+    throw new Error("XAI_API_KEY is not configured");
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+  try {
+    const response = await fetch(XAI_BASE_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: options.model,
+        messages: options.messages,
+        temperature: options.temperature ?? 0.7,
+        max_tokens: options.max_tokens ?? 2048,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      throw new Error(`xAI API error ${response.status}: ${text}`);
+    }
+
+    return (await response.json()) as ChatCompletionResponse;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Extract the text content from the first choice */
+export function extractContent(response: ChatCompletionResponse): string {
+  return response.choices?.[0]?.message?.content?.trim() ?? "";
+}

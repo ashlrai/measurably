@@ -28,6 +28,12 @@
   var _visible = false;
   var _originalText = null; // For undo
   var _improved = false;
+  var _loading = false;
+  var _authenticated = false;
+  var _aiDisclosureShown = false;
+  var _lastAiScore = null; // AI LLM score result
+  var _scoreBeforeRewrite = null; // Heuristic score before AI rewrite
+  var _pendingDisclosureCb = null; // Callback after disclosure accepted
 
   // ---------------------------------------------------------------------------
   // Styles
@@ -161,6 +167,166 @@
         filter: none;\
         transform: none;\
         box-shadow: none;\
+      }\
+      .measurably-suggest-improve-btn.measurably-loading {\
+        pointer-events: none;\
+        opacity: 0.7;\
+      }\
+      .measurably-suggest-improve-btn.measurably-loading .measurably-spinner {\
+        animation: measurably-spin 0.8s linear infinite;\
+      }\
+      @keyframes measurably-spin {\
+        from { transform: rotate(0deg); }\
+        to { transform: rotate(360deg); }\
+      }\
+      .measurably-suggest-panel.measurably-loading-border {\
+        border-color: rgba(13, 148, 136, 0.5);\
+        animation: measurably-pulse-border 1.5s ease-in-out infinite;\
+      }\
+      @keyframes measurably-pulse-border {\
+        0%, 100% { border-color: rgba(13, 148, 136, 0.2); }\
+        50% { border-color: rgba(13, 148, 136, 0.6); }\
+      }\
+      .measurably-suggest-ai-score-link {\
+        font-size: 10px;\
+        color: #0d9488;\
+        cursor: pointer;\
+        font-weight: 600;\
+        margin-top: 2px;\
+        transition: color 0.15s ease;\
+      }\
+      .measurably-suggest-ai-score-link:hover {\
+        color: #5eead4;\
+      }\
+      .measurably-suggest-ai-feedback {\
+        font-size: 10px;\
+        color: #64748b;\
+        margin-top: 6px;\
+        line-height: 1.4;\
+        font-style: italic;\
+      }\
+      .measurably-suggest-toast {\
+        position: fixed;\
+        bottom: 24px;\
+        right: 24px;\
+        z-index: 10001;\
+        background: #1a1a2e;\
+        color: #e2e8f0;\
+        font-size: 12px;\
+        font-family: -apple-system, BlinkMacSystemFont, sans-serif;\
+        padding: 8px 14px;\
+        border-radius: 8px;\
+        border: 1px solid rgba(13, 148, 136, 0.3);\
+        box-shadow: 0 8px 24px rgba(0,0,0,0.4);\
+        opacity: 0;\
+        transform: translateY(8px);\
+        transition: opacity 0.2s ease, transform 0.2s ease;\
+      }\
+      .measurably-suggest-toast.measurably-toast-visible {\
+        opacity: 1;\
+        transform: translateY(0);\
+      }\
+      .measurably-suggest-upgrade-msg {\
+        font-size: 11px;\
+        color: #f59e0b;\
+        margin-top: 6px;\
+        display: flex;\
+        align-items: center;\
+        gap: 4px;\
+      }\
+      .measurably-suggest-upgrade-msg a {\
+        color: #f59e0b;\
+        text-decoration: underline;\
+        cursor: pointer;\
+      }\
+      .measurably-suggest-score-delta {\
+        display: inline-flex;\
+        align-items: center;\
+        gap: 3px;\
+        font-size: 10px;\
+        font-weight: 700;\
+        padding: 1px 5px;\
+        border-radius: 4px;\
+        margin-left: 4px;\
+      }\
+      .measurably-suggest-score-delta.positive {\
+        color: #34d399;\
+        background: rgba(52, 211, 153, 0.1);\
+      }\
+      .measurably-suggest-score-delta.negative {\
+        color: #f87171;\
+        background: rgba(248, 113, 113, 0.1);\
+      }\
+      .measurably-suggest-dim-bars {\
+        display: flex;\
+        flex-direction: column;\
+        gap: 3px;\
+        margin-top: 8px;\
+        padding: 0 12px 8px;\
+      }\
+      .measurably-suggest-dim-bar-row {\
+        display: flex;\
+        align-items: center;\
+        gap: 6px;\
+      }\
+      .measurably-suggest-dim-bar-label {\
+        font-size: 9px;\
+        font-weight: 600;\
+        color: #64748b;\
+        width: 52px;\
+        flex-shrink: 0;\
+        text-align: right;\
+      }\
+      .measurably-suggest-dim-bar-track {\
+        flex: 1;\
+        height: 4px;\
+        border-radius: 2px;\
+        background: rgba(255,255,255,0.06);\
+        overflow: hidden;\
+      }\
+      .measurably-suggest-dim-bar-fill {\
+        height: 100%;\
+        border-radius: 2px;\
+        transition: width 0.4s ease-out;\
+      }\
+      .measurably-suggest-dim-bar-value {\
+        font-size: 9px;\
+        font-weight: 700;\
+        width: 22px;\
+        text-align: right;\
+        font-variant-numeric: tabular-nums;\
+      }\
+      .measurably-suggest-disclosure {\
+        padding: 8px 12px;\
+        font-size: 10px;\
+        line-height: 1.4;\
+        color: #94a3b8;\
+        background: rgba(13, 148, 136, 0.06);\
+        border-top: 1px solid rgba(13, 148, 136, 0.1);\
+        border-bottom: 1px solid rgba(13, 148, 136, 0.1);\
+      }\
+      .measurably-suggest-disclosure-actions {\
+        display: flex;\
+        gap: 8px;\
+        margin-top: 4px;\
+      }\
+      .measurably-suggest-disclosure-btn {\
+        font-size: 10px;\
+        font-weight: 600;\
+        font-family: inherit;\
+        padding: 3px 8px;\
+        border-radius: 4px;\
+        border: none;\
+        cursor: pointer;\
+        transition: all 0.15s ease;\
+      }\
+      .measurably-suggest-disclosure-btn.primary {\
+        background: #0d9488;\
+        color: #fff;\
+      }\
+      .measurably-suggest-disclosure-btn.secondary {\
+        background: transparent;\
+        color: #64748b;\
       }\
       .measurably-suggest-improve-btn svg {\
         flex-shrink: 0;\
@@ -338,11 +504,53 @@
 
   var ICONS = {
     improve: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 1v4M8 11v4M1 8h4M11 8h4M3.5 3.5l2.5 2.5M10 10l2.5 2.5M12.5 3.5L10 6M6 10l-2.5 2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+    spinner: '<svg class="measurably-spinner" width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="8" stroke-linecap="round"/></svg>',
     undo: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3 7h7a3 3 0 010 6H8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 4L3 7l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     check: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3 8.5l3.5 3.5 6.5-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     collapse: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     arrow: '<svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   };
+
+  // ---------------------------------------------------------------------------
+  // Toast notification
+  // ---------------------------------------------------------------------------
+
+  function showToast(message) {
+    var toast = document.createElement("div");
+    toast.className = "measurably-suggest-toast";
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    requestAnimationFrame(function () {
+      toast.classList.add("measurably-toast-visible");
+    });
+    setTimeout(function () {
+      toast.classList.remove("measurably-toast-visible");
+      setTimeout(function () {
+        if (toast.parentNode) toast.parentNode.removeChild(toast);
+      }, 300);
+    }, 2500);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Auth status check (cached)
+  // ---------------------------------------------------------------------------
+
+  function checkAuthStatus() {
+    try {
+      chrome.runtime.sendMessage({ type: "GET_AUTH_STATUS" }, function (resp) {
+        if (resp && resp.authenticated) {
+          _authenticated = true;
+        }
+      });
+      // Check AI disclosure
+      chrome.storage.local.get(["ai_disclosure_shown"], function (result) {
+        _aiDisclosureShown = !!result.ai_disclosure_shown;
+      });
+    } catch (e) { /* not in extension context */ }
+  }
+
+  // Check auth on load
+  checkAuthStatus();
 
   // ---------------------------------------------------------------------------
   // Dimension short names for tags
@@ -473,6 +681,32 @@
     return "Room to improve";
   }
 
+  function renderDimensionBars(aiScore) {
+    if (!aiScore) return '';
+    var dims = [
+      { key: "specificity", label: "Specific" },
+      { key: "contextEngineering", label: "Context" },
+      { key: "taskDecomposition", label: "Structure" },
+      { key: "iterationQuality", label: "Iteration" },
+      { key: "tokenEfficiency", label: "Efficiency" },
+      { key: "outputSpecification", label: "Format" },
+    ];
+    var html = '<div class="measurably-suggest-dim-bars">';
+    for (var i = 0; i < dims.length; i++) {
+      var val = aiScore[dims[i].key];
+      if (typeof val !== "number") continue;
+      val = Math.round(Math.max(0, Math.min(100, val)));
+      var color = getScoreColor(val);
+      html += '<div class="measurably-suggest-dim-bar-row">';
+      html += '<span class="measurably-suggest-dim-bar-label">' + dims[i].label + '</span>';
+      html += '<div class="measurably-suggest-dim-bar-track"><div class="measurably-suggest-dim-bar-fill" style="width:' + val + '%;background:' + color + '"></div></div>';
+      html += '<span class="measurably-suggest-dim-bar-value" style="color:' + color + '">' + val + '</span>';
+      html += '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
   function renderPanel(scoreResult) {
     if (!_panelEl) return;
 
@@ -502,6 +736,13 @@
     var hint = getHintText(scoreResult, weakDims);
     var canImprove = score < 80 && self.PromptImprover;
 
+    // Toggle loading border animation
+    if (_loading) {
+      _panelEl.classList.add("measurably-loading-border");
+    } else {
+      _panelEl.classList.remove("measurably-loading-border");
+    }
+
     var html = '';
 
     // Header: ring + label + collapse
@@ -510,6 +751,10 @@
     html += '<div class="measurably-suggest-header-text">';
     html += '<div class="measurably-suggest-score-label">Live AES</div>';
     html += '<div class="measurably-suggest-hint">' + hint + '</div>';
+    // AI Score link (only for authenticated users)
+    if (_authenticated && !_lastAiScore) {
+      html += '<div class="measurably-suggest-ai-score-link" data-action="ai-score">AI Score</div>';
+    }
     html += '</div>';
     html += '<button class="measurably-suggest-toggle" title="Minimize">' + ICONS.collapse + '</button>';
     html += '</div>';
@@ -517,16 +762,37 @@
     // Body: improve button or improved state
     html += '<div class="measurably-suggest-body">';
 
-    if (_improved) {
-      // Show "Improved" state with undo
+    if (_loading) {
+      // Loading state
+      html += '<button class="measurably-suggest-improve-btn measurably-loading" disabled>';
+      html += ICONS.spinner + ' Improving...';
+      html += '</button>';
+    } else if (_improved) {
+      // Show "Improved" state with score delta and undo
       html += '<div class="measurably-suggest-undo-row">';
-      html += '<span class="measurably-suggest-improved-label">' + ICONS.check + ' Improved</span>';
+      html += '<span class="measurably-suggest-improved-label">' + ICONS.check + ' Improved';
+      // Show score delta if we have before/after
+      if (_scoreBeforeRewrite !== null) {
+        var delta = score - _scoreBeforeRewrite;
+        if (delta > 0) {
+          html += '<span class="measurably-suggest-score-delta positive">+' + delta + '</span>';
+        } else if (delta < 0) {
+          html += '<span class="measurably-suggest-score-delta negative">' + delta + '</span>';
+        }
+      }
+      html += '</span>';
       html += '<button class="measurably-suggest-undo-btn">' + ICONS.undo + ' Undo</button>';
       html += '</div>';
+
+      // Show AI feedback if available
+      if (_lastAiScore && _lastAiScore.feedback) {
+        html += '<div class="measurably-suggest-ai-feedback">' + _lastAiScore.feedback + '</div>';
+      }
     } else if (canImprove) {
-      // Show improve button
+      // Button label changes based on auth status
+      var btnLabel = _authenticated ? 'AI Improve' : 'Improve Prompt';
       html += '<button class="measurably-suggest-improve-btn">';
-      html += ICONS.improve + ' Improve Prompt';
+      html += ICONS.improve + ' ' + btnLabel;
       html += '</button>';
 
       // Show weak dimension tags
@@ -540,6 +806,11 @@
     }
 
     html += '</div>';
+
+    // AI dimension bars (shown after AI score or AI rewrite)
+    if (_lastAiScore && !_collapsed) {
+      html += renderDimensionBars(_lastAiScore);
+    }
 
     // Footer: branding + dashboard link
     html += '<div class="measurably-suggest-footer">';
@@ -594,6 +865,15 @@
         chrome.runtime.sendMessage({ type: "OPEN_DASHBOARD" });
       });
     }
+
+    // AI Score link
+    var aiScoreLink = _panelEl.querySelector('[data-action="ai-score"]');
+    if (aiScoreLink) {
+      aiScoreLink.addEventListener("click", function (e) {
+        e.stopPropagation();
+        handleAiScore(scoreResult);
+      });
+    }
   }
 
   function detectToolName() {
@@ -613,32 +893,118 @@
   }
 
   function handleImprove(scoreResult) {
-    if (!_inputEl || !self.PromptImprover) return;
+    if (!_inputEl) return;
+    if (_loading) return;
 
     var currentText = getInputText(_inputEl);
     if (!currentText || currentText.length < 5) return;
 
     var toolName = detectToolName();
+
+    // If authenticated, try AI rewrite first
+    if (_authenticated) {
+      // One-time privacy disclosure — show inline notice and wait for consent
+      if (!_aiDisclosureShown) {
+        _pendingDisclosureCb = function () {
+          // Re-invoke after consent
+          handleImprove(scoreResult);
+        };
+        showDisclosure(scoreResult);
+        return;
+      }
+
+      _scoreBeforeRewrite = scoreResult.overall;
+      _loading = true;
+      renderPanel(scoreResult);
+      positionPanel(_containerEl);
+
+      try {
+        chrome.runtime.sendMessage(
+          {
+            type: "AI_REWRITE",
+            prompt: currentText,
+            tool: toolName,
+            scoreBefore: scoreResult.overall,
+          },
+          function (response) {
+            _loading = false;
+
+            if (response && response.success && response.rewritten) {
+              // AI rewrite succeeded
+              _originalText = currentText;
+              _improved = true;
+              setInputText(_inputEl, response.rewritten);
+
+              // Update AI score if available
+              if (response.aiScore) {
+                _lastAiScore = response.aiScore;
+              }
+
+              // Fire accept callbacks
+              for (var c = 0; c < _acceptCallbacks.length; c++) {
+                try {
+                  _acceptCallbacks[c]({ action: "improve", method: "ai" }, _inputEl);
+                } catch (err) {
+                  console.error(TAG, "Accept callback error:", err);
+                }
+              }
+
+              // Re-score locally and re-render
+              setTimeout(function () {
+                if (!_inputEl || !self.PromptScorer) return;
+                var newText = getInputText(_inputEl);
+                if (newText && newText.length >= 5) {
+                  var newScore = self.PromptScorer.scorePrompt(newText);
+                  _lastScore = newScore;
+                  renderPanel(newScore);
+                  positionPanel(_containerEl);
+                }
+              }, 150);
+            } else if (response && response.error === "upgrade_required") {
+              // Show upgrade message in panel
+              renderPanel(scoreResult);
+              positionPanel(_containerEl);
+              showToast("Upgrade to Pro for AI-powered rewriting");
+            } else if (response && response.error === "not_authenticated") {
+              renderPanel(scoreResult);
+              positionPanel(_containerEl);
+              showToast("Sign in for AI-powered improvement");
+            } else {
+              // Fallback to heuristic
+              fallbackHeuristicImprove(currentText, scoreResult, toolName);
+              showToast("Used local improvement");
+            }
+          }
+        );
+      } catch (err) {
+        _loading = false;
+        fallbackHeuristicImprove(currentText, scoreResult, toolName);
+        showToast("Used local improvement");
+      }
+    } else {
+      // Not authenticated — use heuristic directly
+      fallbackHeuristicImprove(currentText, scoreResult, toolName);
+    }
+  }
+
+  function fallbackHeuristicImprove(currentText, scoreResult, toolName) {
+    if (!self.PromptImprover) return;
+
     var result = self.PromptImprover.improve(currentText, scoreResult, toolName);
     if (!result) return;
 
-    // Save original for undo
     _originalText = currentText;
     _improved = true;
-
-    // Replace input text
     setInputText(_inputEl, result.improved);
 
-    // Fire accept callbacks
     for (var c = 0; c < _acceptCallbacks.length; c++) {
       try {
-        _acceptCallbacks[c]({ action: "improve", changes: result.changes }, _inputEl);
+        _acceptCallbacks[c]({ action: "improve", changes: result.changes, method: "heuristic" }, _inputEl);
       } catch (err) {
         console.error(TAG, "Accept callback error:", err);
       }
     }
 
-    // Re-score and re-render after a tick
     setTimeout(function () {
       if (!_inputEl || !self.PromptScorer) return;
       var newText = getInputText(_inputEl);
@@ -651,12 +1017,91 @@
     }, 150);
   }
 
+  function handleAiScore(scoreResult) {
+    if (!_inputEl || _loading) return;
+
+    var currentText = getInputText(_inputEl);
+    if (!currentText || currentText.length < 5) return;
+
+    try {
+      chrome.runtime.sendMessage(
+        { type: "AI_SCORE", prompt: currentText },
+        function (response) {
+          if (response && response.success && response.aiScore) {
+            _lastAiScore = response.aiScore;
+            renderPanel(scoreResult);
+            positionPanel(_containerEl);
+          } else if (response && response.error === "upgrade_required") {
+            showToast("Upgrade to Pro for AI scoring");
+          } else if (response && response.error === "not_authenticated") {
+            showToast("Sign in for AI scoring");
+          } else {
+            showToast("AI scoring unavailable");
+          }
+        }
+      );
+    } catch (err) {
+      showToast("AI scoring unavailable");
+    }
+  }
+
+  function showDisclosure(scoreResult) {
+    if (!_panelEl) return;
+    // Inject disclosure inline into the panel
+    var disclosureHtml = '<div class="measurably-suggest-disclosure">' +
+      'Your prompt will be sent to xAI (Grok) for AI-powered improvement. Prompts are not stored by Measurably.' +
+      '<div class="measurably-suggest-disclosure-actions">' +
+      '<button class="measurably-suggest-disclosure-btn primary" data-action="accept-disclosure">Continue</button>' +
+      '<button class="measurably-suggest-disclosure-btn secondary" data-action="decline-disclosure">Cancel</button>' +
+      '</div></div>';
+
+    // Insert before footer
+    var footer = _panelEl.querySelector(".measurably-suggest-footer");
+    if (footer) {
+      footer.insertAdjacentHTML("beforebegin", disclosureHtml);
+    }
+
+    // Bind disclosure buttons
+    var acceptBtn = _panelEl.querySelector('[data-action="accept-disclosure"]');
+    var declineBtn = _panelEl.querySelector('[data-action="decline-disclosure"]');
+
+    if (acceptBtn) {
+      acceptBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        _aiDisclosureShown = true;
+        try {
+          chrome.storage.local.set({ ai_disclosure_shown: true });
+        } catch (ex) { /* ignore */ }
+        // Remove disclosure
+        var disc = _panelEl.querySelector(".measurably-suggest-disclosure");
+        if (disc) disc.parentNode.removeChild(disc);
+        // Fire pending callback
+        if (_pendingDisclosureCb) {
+          var cb = _pendingDisclosureCb;
+          _pendingDisclosureCb = null;
+          cb();
+        }
+      });
+    }
+    if (declineBtn) {
+      declineBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        _pendingDisclosureCb = null;
+        // Remove disclosure
+        var disc = _panelEl.querySelector(".measurably-suggest-disclosure");
+        if (disc) disc.parentNode.removeChild(disc);
+      });
+    }
+  }
+
   function handleUndo() {
     if (!_inputEl || !_originalText) return;
 
     setInputText(_inputEl, _originalText);
     _improved = false;
     _originalText = null;
+    _scoreBeforeRewrite = null;
+    _lastAiScore = null;
 
     // Re-score and re-render
     setTimeout(function () {
@@ -756,6 +1201,8 @@
     _visible = false;
     _improved = false;
     _originalText = null;
+    _lastAiScore = null;
+    _scoreBeforeRewrite = null;
   }
 
   function destroy() {
@@ -770,6 +1217,10 @@
     _lastScore = null;
     _improved = false;
     _originalText = null;
+    _loading = false;
+    _lastAiScore = null;
+    _scoreBeforeRewrite = null;
+    _pendingDisclosureCb = null;
     window.removeEventListener("scroll", onScrollOrResize, { capture: true });
     window.removeEventListener("resize", onScrollOrResize);
   }
