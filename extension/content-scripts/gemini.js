@@ -147,7 +147,7 @@
       }
 
       // Send scored data (NOT the raw prompt) to the background service worker
-      chrome.runtime.sendMessage({
+      chrome.runtime && chrome.runtime.id && chrome.runtime.sendMessage({
         type: "PROMPT_SCORED",
         payload: {
           tool: "gemini",
@@ -239,7 +239,7 @@
       // Set up suggestion accept callback (once)
       if (self.SuggestionPanel && !self._measurablySuggestCallbackSet) {
         self.SuggestionPanel.onAccept((suggestion, inputEl) => {
-          chrome.runtime.sendMessage({
+          chrome.runtime && chrome.runtime.id && chrome.runtime.sendMessage({
             type: "SUGGESTION_EVENT",
             payload: {
               action: "accept",

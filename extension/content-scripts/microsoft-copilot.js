@@ -75,7 +75,7 @@
         self.MeasurablyBadge.show(scoreResult, container);
       }
 
-      chrome.runtime.sendMessage({
+      chrome.runtime && chrome.runtime.id && chrome.runtime.sendMessage({
         type: "PROMPT_SCORED",
         payload: {
           tool: "microsoft-copilot",
@@ -157,7 +157,7 @@
       // Set up suggestion accept callback (once)
       if (self.SuggestionPanel && !self._measurablySuggestCallbackSet) {
         self.SuggestionPanel.onAccept((suggestion, inputEl) => {
-          chrome.runtime.sendMessage({
+          chrome.runtime && chrome.runtime.id && chrome.runtime.sendMessage({
             type: "SUGGESTION_EVENT",
             payload: {
               action: "accept",
