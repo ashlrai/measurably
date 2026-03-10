@@ -570,7 +570,7 @@ export default function ExportPage() {
                       </span>
                     </div>
                     {/* Mini bar */}
-                    <div className="mt-2 h-1 rounded-full bg-white/5 overflow-hidden">
+                    <div className="mt-2 h-1 rounded-full bg-[var(--secondary)] overflow-hidden">
                       <div
                         className={`h-full rounded-full bg-gradient-to-r ${dim.gradient}`}
                         style={{ width: `${score}%` }}
@@ -609,7 +609,7 @@ export default function ExportPage() {
                           {pct}%
                         </span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-white/5 overflow-hidden">
+                      <div className="h-1.5 rounded-full bg-[var(--secondary)] overflow-hidden">
                         <div
                           className="h-full rounded-full bg-gradient-to-r from-[var(--primary)] to-[var(--primary-light)] transition-all duration-700"
                           style={{ width: `${pct}%` }}
@@ -673,7 +673,7 @@ export default function ExportPage() {
                       {opp.tip}
                     </p>
                     <div className="mt-2 flex items-center gap-1.5">
-                      <div className="h-1 flex-1 rounded-full bg-white/5 overflow-hidden">
+                      <div className="h-1 flex-1 rounded-full bg-[var(--secondary)] overflow-hidden">
                         <div
                           className="h-full rounded-full bg-[var(--primary)]"
                           style={{ width: `${opp.percentile}%` }}

@@ -384,7 +384,7 @@ export default function ComparePage() {
                 </div>
 
                 <div className="space-y-2">
-                  <div className="relative h-2.5 bg-white/[0.04] rounded-full overflow-hidden">
+                  <div className="relative h-2.5 bg-[var(--secondary)] rounded-full overflow-hidden">
                     <div
                       className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-teal-600 to-teal-400 animate-bar-grow"
                       style={{
@@ -399,7 +399,7 @@ export default function ComparePage() {
                       <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-emerald-400" />
                     </div>
                   </div>
-                  <div className="relative h-1.5 bg-white/[0.04] rounded-full overflow-hidden">
+                  <div className="relative h-1.5 bg-[var(--secondary)] rounded-full overflow-hidden">
                     <div
                       className="absolute inset-y-0 left-0 rounded-full bg-slate-600 animate-bar-grow"
                       style={{
@@ -459,7 +459,7 @@ export default function ComparePage() {
                   </div>
                 </div>
 
-                <div className="relative h-2 bg-white/[0.04] rounded-full overflow-hidden mb-3">
+                <div className="relative h-2 bg-[var(--secondary)] rounded-full overflow-hidden mb-3">
                   <div
                     className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-teal-600 to-teal-400 animate-bar-grow"
                     style={{
@@ -500,7 +500,7 @@ export default function ComparePage() {
             </Link>
             <Link
               href="/dashboard/sessions"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08] text-[var(--foreground)] text-sm font-medium hover:bg-white/[0.08] transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--secondary)] border border-[var(--border)] text-[var(--foreground)] text-sm font-medium hover:bg-[var(--secondary)]/80 transition-colors"
             >
               Review Sessions
             </Link>

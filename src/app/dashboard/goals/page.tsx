@@ -111,7 +111,7 @@ export default function GoalsPage() {
         </div>
 
         {/* Overall progress pill */}
-        <div className="glass-card rounded-xl px-5 py-3 border border-white/10">
+        <div className="glass-card rounded-xl px-5 py-3 border border-[var(--border)]">
           <div className="text-xs text-[var(--muted-foreground)] mb-1">
             Overall Progress
           </div>
@@ -119,7 +119,7 @@ export default function GoalsPage() {
             <span className="text-xl font-bold text-[var(--foreground)]">
               {completedCount}/{totalCount}
             </span>
-            <div className="w-24 h-2 rounded-full bg-white/10 overflow-hidden">
+            <div className="w-24 h-2 rounded-full bg-[var(--secondary)] overflow-hidden">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-teal-500 to-cyan-500 transition-all duration-700"
                 style={{ width: `${overallProgress}%` }}

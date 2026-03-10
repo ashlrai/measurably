@@ -375,7 +375,7 @@ function AchievementCard({
   return (
     <div
       className={`relative rounded-xl p-4 transition-all duration-300 animate-fade-in ${delayClass} ${
-        unlocked ? "glass-card" : "opacity-50"
+        unlocked ? "glass-card" : "bg-[var(--secondary)]/50 border border-[var(--border)]/50 opacity-60"
       }`}
       style={
         unlocked
@@ -388,10 +388,7 @@ function AchievementCard({
                 : TIER_GLOW[achievement.tier],
               animation: isNew ? "newAchievementGlow 2s ease-in-out" : undefined,
             }
-          : {
-              background: "rgba(19,25,40,0.3)",
-              border: "1px solid rgba(255,255,255,0.04)",
-            }
+          : {}
       }
     >
       {/* Tier glow overlay for unlocked */}
@@ -403,12 +400,7 @@ function AchievementCard({
 
       {/* Lock overlay for locked */}
       {!unlocked && (
-        <div className="absolute inset-0 rounded-xl flex items-center justify-center pointer-events-none">
-          <div
-            className="absolute inset-0 rounded-xl"
-            style={{ background: "rgba(0,0,0,0.3)" }}
-          />
-        </div>
+        <div className="absolute inset-0 rounded-xl pointer-events-none bg-[var(--background)]/30" />
       )}
 
       {/* "NEW" badge for freshly unlocked */}

@@ -515,7 +515,7 @@ function ActiveGoalsWidget() {
               className={`rounded-lg p-4 border transition-all duration-200 ${
                 completed
                   ? "border-emerald-500/30 bg-emerald-500/5"
-                  : "border-white/10 bg-white/[0.02]"
+                  : "border-[var(--border)] bg-[var(--secondary)]/30"
               }`}
             >
               <div className="flex items-center justify-between mb-2">
@@ -533,7 +533,7 @@ function ActiveGoalsWidget() {
               <p className="text-xs font-medium text-[var(--foreground)] mb-2">
                 {goal.title}
               </p>
-              <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+              <div className="h-1.5 rounded-full bg-[var(--secondary)] overflow-hidden">
                 <div
                   className={`h-full rounded-full transition-all duration-500 ${
                     completed
