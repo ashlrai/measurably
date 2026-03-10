@@ -75,18 +75,18 @@ export function UpgradeGate({ feature, children, featureLabel }: UpgradeGateProp
   // Render the upgrade prompt
   return (
     <div className="relative">
-      {/* Blurred preview of the actual content */}
-      <div className="pointer-events-none select-none" style={{ filter: "blur(6px)", opacity: 0.4 }}>
+      {/* Blurred preview of the actual content — capped height so gate card stays visible */}
+      <div className="pointer-events-none select-none max-h-[80vh] overflow-hidden" style={{ filter: "blur(6px)", opacity: 0.4 }}>
         {children}
       </div>
 
       {/* Overlay */}
-      <div className="absolute inset-0 flex items-center justify-center z-10">
+      <div className="absolute inset-0 flex items-start justify-center z-10 pt-8">
         {/* Atmospheric backdrop */}
         <div className="absolute inset-0 bg-[var(--background)]/60 backdrop-blur-sm" />
 
         {/* Gate card */}
-        <div className="relative upgrade-gate-card rounded-2xl p-8 max-w-md w-full mx-4 animate-fade-in">
+        <div className="relative sticky top-8 upgrade-gate-card rounded-2xl p-8 max-w-md w-full mx-4 animate-fade-in">
           {/* Animated border */}
           <div className="upgrade-gate-border" />
 
