@@ -23,10 +23,9 @@ import {
   ChevronsLeft,
   ChevronsRight,
   MessageSquarePlus,
+  MoreHorizontal,
 } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
-import NotificationsDropdown from "@/components/notifications";
-import { mockNotifications } from "@/lib/mock-data";
 import { useAuth } from "@/components/auth-provider";
 import { useTheme } from "@/components/theme-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
@@ -115,6 +114,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [collapsed, setCollapsed] = useState(false);
   const [headerAES, setHeaderAES] = useState<number | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   // Load collapsed state from localStorage
   useEffect(() => {
@@ -372,8 +372,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
             </div>
 
-            <NotificationsDropdown notifications={mockNotifications} />
-
             <div className="flex items-center gap-2">
               <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[var(--primary)] to-[var(--primary-dark)] flex items-center justify-center text-xs font-bold text-white ring-2 ring-[var(--primary)]/20">
                 {initials}
@@ -392,33 +390,105 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </div>
 
       {/* Mobile bottom nav */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--card)]/95 backdrop-blur-xl border-t border-[var(--border)] flex items-center justify-around px-1 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
-        {[
+      {(() => {
+        const bottomBarItems = [
           navItems[0], // Overview
           navItems[1], // Analytics
+          navItems[4], // Achievements
+          navItems[5], // Leaderboard
+        ];
+        const moreMenuItems = [
           navItems[2], // Sessions
           navItems[3], // Insights
+          navItems[6], // Goals
+          navItems[7], // Share
+          navItems[8], // Export
           navItems[9], // Settings
-        ].map((item) => {
-          const Icon = item.icon;
-          const active = isActive(item.href);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`relative flex flex-col items-center justify-center gap-0.5 min-w-[48px] min-h-[48px] rounded-lg text-[10px] font-medium transition-all duration-200 ${
-                active ? "text-[var(--primary)]" : "text-[var(--muted-foreground)]"
-              }`}
-            >
-              {active && (
-                <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-5 h-[2px] rounded-full bg-[var(--primary)]" />
-              )}
-              <Icon className="h-5 w-5" />
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
+        ];
+        const moreIsActive = moreMenuItems.some((item) => isActive(item.href));
+
+        return (
+          <>
+            {/* More menu overlay */}
+            {moreMenuOpen && (
+              <div className="lg:hidden fixed inset-0 z-40">
+                <div
+                  className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+                  onClick={() => setMoreMenuOpen(false)}
+                />
+                <div className="absolute bottom-0 left-0 right-0 bg-[var(--card)] border-t border-[var(--border)] rounded-t-2xl shadow-2xl z-50 animate-slide-up pb-[max(5rem,calc(4rem+env(safe-area-inset-bottom)))]">
+                  <div className="flex items-center justify-between px-5 py-3 border-b border-[var(--border)]">
+                    <span className="text-sm font-semibold text-[var(--foreground)]">More</span>
+                    <button
+                      onClick={() => setMoreMenuOpen(false)}
+                      className="p-1.5 rounded-lg hover:bg-[var(--secondary)] transition-colors"
+                    >
+                      <X className="h-4 w-4 text-[var(--muted-foreground)]" />
+                    </button>
+                  </div>
+                  <nav className="grid grid-cols-3 gap-1 p-3">
+                    {moreMenuItems.map((item) => {
+                      const Icon = item.icon;
+                      const active = isActive(item.href);
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={() => setMoreMenuOpen(false)}
+                          className={`flex flex-col items-center justify-center gap-1.5 py-4 px-2 rounded-xl text-[11px] font-medium transition-all duration-200 ${
+                            active
+                              ? "text-[var(--primary)] bg-[var(--primary)]/10"
+                              : "text-[var(--muted-foreground)] hover:bg-[var(--secondary)]"
+                          }`}
+                        >
+                          <Icon className="h-5 w-5" />
+                          {item.label}
+                        </Link>
+                      );
+                    })}
+                  </nav>
+                </div>
+              </div>
+            )}
+
+            {/* Bottom tab bar */}
+            <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--card)]/95 backdrop-blur-xl border-t border-[var(--border)] flex items-center justify-around px-1 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+              {bottomBarItems.map((item) => {
+                const Icon = item.icon;
+                const active = isActive(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`relative flex flex-col items-center justify-center gap-0.5 min-w-[48px] min-h-[48px] rounded-lg text-[10px] font-medium transition-all duration-200 ${
+                      active ? "text-[var(--primary)]" : "text-[var(--muted-foreground)]"
+                    }`}
+                  >
+                    {active && (
+                      <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-5 h-[2px] rounded-full bg-[var(--primary)]" />
+                    )}
+                    <Icon className="h-5 w-5" />
+                    {item.label}
+                  </Link>
+                );
+              })}
+              {/* More button */}
+              <button
+                onClick={() => setMoreMenuOpen((v) => !v)}
+                className={`relative flex flex-col items-center justify-center gap-0.5 min-w-[48px] min-h-[48px] rounded-lg text-[10px] font-medium transition-all duration-200 ${
+                  moreIsActive || moreMenuOpen ? "text-[var(--primary)]" : "text-[var(--muted-foreground)]"
+                }`}
+              >
+                {moreIsActive && !moreMenuOpen && (
+                  <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-5 h-[2px] rounded-full bg-[var(--primary)]" />
+                )}
+                <MoreHorizontal className="h-5 w-5" />
+                More
+              </button>
+            </nav>
+          </>
+        );
+      })()}
 
       {/* Prevent flash of expanded sidebar on load */}
       <script

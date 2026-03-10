@@ -355,7 +355,7 @@ async function syncToBackend() {
       const updated = interactions.map((i) =>
         syncedIds.has(i.id) ? { ...i, synced: true } : i
       );
-      await setToStorage({ interactions: updated });
+      await setToStorage({ interactions: updated, lastSyncTime: Date.now() });
       if (DEBUG) console.log(TAG, `Synced ${syncedCount}/${unsynced.length} interactions successfully.`);
     }
   } catch (err) {
@@ -649,6 +649,23 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     case "FORCE_SYNC": {
       syncToBackend().then(() => sendResponse({ success: true }));
+      return true;
+    }
+
+    case "GET_SYNC_STATUS": {
+      (async () => {
+        const { lastSyncTime = null, interactions = [], auth_token } = await getFromStorage([
+          "lastSyncTime",
+          "interactions",
+          AUTH_TOKEN_KEY,
+        ]);
+        const pendingSyncCount = interactions.filter((i) => !i.synced).length;
+        sendResponse({
+          lastSyncTime,
+          pendingSyncCount,
+          authenticated: !!auth_token,
+        });
+      })();
       return true;
     }
 

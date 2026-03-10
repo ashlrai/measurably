@@ -61,7 +61,18 @@ export function UpgradeGate({ feature, children, featureLabel }: UpgradeGateProp
       });
       const { url, error } = await res.json();
       if (error) throw new Error(error);
-      if (url) window.location.href = url;
+      if (url) {
+        try {
+          const parsed = new URL(url);
+          if (parsed.hostname !== "checkout.stripe.com") {
+            console.error("Invalid checkout URL");
+            return;
+          }
+          window.location.href = url;
+        } catch {
+          console.error("Invalid checkout URL format");
+        }
+      }
     } catch (err) {
       console.error("Checkout error:", err);
     } finally {

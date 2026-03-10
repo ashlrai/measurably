@@ -175,8 +175,8 @@ export async function POST(request: NextRequest) {
             previousRecord: result.previousRecord ?? null,
           });
         }
-      } catch {
-        // Non-critical — don't fail the sync for PR tracking
+      } catch (prErr) {
+        console.error("[Sync] Personal record check failed:", dimension, prErr);
       }
     }
 

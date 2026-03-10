@@ -71,6 +71,17 @@ export async function POST(request: NextRequest) {
     await giveBoost(supabase, user.id, leaderboardWeekId);
 
     // ---------- Increment boost_count on the leaderboard entry ----------
+    // NOTE: This is a read-then-write pattern which has a minor race condition
+    // under concurrent requests. Acceptable here because boost_count is a
+    // non-critical kudos counter (not a financial transaction). The unique
+    // constraint on leaderboard_boosts already prevents duplicate boosts from
+    // the same user, so the worst case is a slightly stale count, not data
+    // corruption. To fix properly, create a Postgres function:
+    //   CREATE FUNCTION increment_boost_count(row_id uuid)
+    //   RETURNS void AS $$
+    //     UPDATE leaderboard_weeks SET boost_count = boost_count + 1 WHERE id = row_id;
+    //   $$ LANGUAGE sql;
+    // Then call: supabase.rpc('increment_boost_count', { row_id })
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: entry } = await (supabase.from("leaderboard_weeks") as any)
       .select("boost_count")

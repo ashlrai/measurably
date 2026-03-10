@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState, useEffect, useCallback, useRef } from "react";
+import { Suspense, useState, useEffect, useCallback } from "react";
 import {
   User,
   Bell,
@@ -22,7 +22,6 @@ import {
 import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { tiers, type SubscriptionTier } from "@/lib/stripe/config";
 
 export default function SettingsPage() {
@@ -35,9 +34,6 @@ export default function SettingsPage() {
 
 function SettingsPageInner() {
   const { user } = useAuth();
-  const searchParams = useSearchParams();
-  const upgradeParam = searchParams.get("upgrade");
-  const autoUpgradeTriggered = useRef(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [weeklyDigest, setWeeklyDigest] = useState(true);
@@ -110,7 +106,18 @@ function SettingsPageInner() {
       });
       const { url, error } = await res.json();
       if (error) throw new Error(error);
-      if (url) window.location.href = url;
+      if (url) {
+        try {
+          const parsed = new URL(url);
+          if (parsed.hostname !== "checkout.stripe.com") {
+            console.error("Invalid checkout URL");
+            return;
+          }
+          window.location.href = url;
+        } catch {
+          console.error("Invalid checkout URL format");
+        }
+      }
     } catch (err) {
       console.error("Checkout error:", err);
     } finally {
@@ -133,19 +140,22 @@ function SettingsPageInner() {
       });
       const { url, error } = await res.json();
       if (error) throw new Error(error);
-      if (url) window.location.href = url;
+      if (url) {
+        try {
+          const parsed = new URL(url);
+          if (parsed.hostname !== "billing.stripe.com") {
+            console.error("Invalid billing portal URL");
+            return;
+          }
+          window.location.href = url;
+        } catch {
+          console.error("Invalid billing portal URL format");
+        }
+      }
     } catch (err) {
       console.error("Portal error:", err);
     }
   }, [user, stripeCustomerId]);
-
-  // Auto-trigger checkout when redirected from pricing with ?upgrade=pro
-  useEffect(() => {
-    if (upgradeParam && user && loaded && subscriptionTier === "free" && !autoUpgradeTriggered.current) {
-      autoUpgradeTriggered.current = true;
-      handleUpgrade();
-    }
-  }, [upgradeParam, user, loaded, subscriptionTier, handleUpgrade]);
 
   const handleSave = useCallback(async () => {
     if (!user) return;

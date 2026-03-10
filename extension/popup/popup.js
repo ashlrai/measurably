@@ -31,6 +31,7 @@
     demoBanner: document.getElementById("demo-banner"),
     demoLoginLink: document.getElementById("demo-login-link"),
     motivation: document.getElementById("motivation"),
+    syncStatus: document.getElementById("sync-status"),
   };
 
   const dimKeys = [
@@ -132,6 +133,49 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Sync Status
+  // ---------------------------------------------------------------------------
+
+  function formatTimeAgo(timestamp) {
+    const seconds = Math.floor((Date.now() - timestamp) / 1000);
+    if (seconds < 60) return "just now";
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return `${minutes} min ago`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    return `${days}d ago`;
+  }
+
+  async function loadSyncStatus() {
+    try {
+      const response = await sendMessage({ type: "GET_SYNC_STATUS" });
+      if (!response) return;
+
+      const parts = [];
+
+      if (!response.authenticated) {
+        parts.push('<span class="sync-local">Local only — sign in to sync</span>');
+      } else if (response.lastSyncTime) {
+        parts.push(`<span class="sync-time">Synced ${formatTimeAgo(response.lastSyncTime)}</span>`);
+      } else {
+        parts.push('<span class="sync-time">Not yet synced</span>');
+      }
+
+      if (response.pendingSyncCount > 0) {
+        const label = response.pendingSyncCount === 1 ? "prompt" : "prompts";
+        parts.push(`<span class="sync-pending">${response.pendingSyncCount} ${label} pending sync</span>`);
+      }
+
+      if (el.syncStatus) {
+        el.syncStatus.innerHTML = parts.join('<span class="sync-dot">·</span>');
+      }
+    } catch (err) {
+      console.error(TAG, "Error loading sync status:", err);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Sparkline Renderer
   // ---------------------------------------------------------------------------
 
@@ -199,7 +243,7 @@
       ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
       ctx.fillStyle = "#0d9488";
       ctx.fill();
-      ctx.strokeStyle = "#1e1e2e";
+      ctx.strokeStyle = window.matchMedia('(prefers-color-scheme: light)').matches ? '#f8fafc' : '#1e1e2e';
       ctx.lineWidth = 1;
       ctx.stroke();
     });
@@ -317,6 +361,7 @@
     el.mainContent.classList.remove("hidden");
     el.motivation.classList.remove("hidden");
     checkAuthStatus();
+    loadSyncStatus();
   });
 
   el.openDashboard.addEventListener("click", (e) => {
@@ -338,6 +383,7 @@
       loadSession(),
       loadWeeklyTrend(),
       checkAuthStatus(),
+      loadSyncStatus(),
     ]);
 
     // Swap skeleton for real content
