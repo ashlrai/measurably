@@ -16,6 +16,9 @@ import {
   ArrowUpRight,
   Terminal,
   Target,
+  Wand2,
+  Trophy,
+  Award,
 } from "lucide-react";
 import Link from "next/link";
 import { PricingSection } from "@/components/pricing-section";
@@ -74,6 +77,24 @@ const features = [
     title: "CLI for Terminal Tools",
     desc: "Track Claude Code, Cursor, and Codex sessions from your terminal with the Measurably CLI.",
     accent: "#0f766e",
+  },
+  {
+    icon: Wand2,
+    title: "Smart Suggestions",
+    desc: "Get Grammarly-style improvement tips as you type. Accept suggestions to instantly boost your prompt score.",
+    accent: "#8b5cf6",
+  },
+  {
+    icon: Trophy,
+    title: "Anonymous Leaderboard",
+    desc: "Compete on weekly rankings with anonymous handles. Give boosts to top prompters. Win prizes.",
+    accent: "#eab308",
+  },
+  {
+    icon: Award,
+    title: "Personal Records",
+    desc: "Track your best scores across all 6 dimensions. Beat your PRs and earn achievement badges.",
+    accent: "#ec4899",
   },
 ];
 

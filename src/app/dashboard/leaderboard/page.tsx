@@ -247,11 +247,11 @@ function PodiumCard({
 function LeaderboardPodium({
   entries,
   onBoost,
-  boostedHandles,
+  boostedIds,
 }: {
   entries: LeaderboardEntry[];
-  onBoost: (handle: string) => void;
-  boostedHandles: Set<string>;
+  onBoost: (entryId: string) => void;
+  boostedIds: Set<string>;
 }) {
   const top3 = entries.slice(0, 3);
   if (top3.length < 3) return null;
@@ -265,11 +265,11 @@ function LeaderboardPodium({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
         {displayOrder.map((entry, i) => (
           <PodiumCard
-            key={entry.handle}
+            key={entry.id}
             entry={entry}
             position={positions[i]}
-            onBoost={() => onBoost(entry.handle)}
-            boosted={boostedHandles.has(entry.handle)}
+            onBoost={() => onBoost(entry.id)}
+            boosted={boostedIds.has(entry.id)}
           />
         ))}
       </div>
@@ -443,11 +443,11 @@ function LeaderboardRow({
 function LeaderboardTable({
   entries,
   onBoost,
-  boostedHandles,
+  boostedIds,
 }: {
   entries: LeaderboardEntry[];
-  onBoost: (handle: string) => void;
-  boostedHandles: Set<string>;
+  onBoost: (entryId: string) => void;
+  boostedIds: Set<string>;
 }) {
   // Skip top 3 since they're in the podium
   const tableEntries = entries.slice(3);
@@ -484,10 +484,10 @@ function LeaderboardTable({
             <tbody className="divide-y divide-[var(--border)]">
               {tableEntries.map((entry) => (
                 <LeaderboardRow
-                  key={entry.handle}
+                  key={entry.id}
                   entry={entry}
-                  onBoost={() => onBoost(entry.handle)}
-                  boosted={boostedHandles.has(entry.handle)}
+                  onBoost={() => onBoost(entry.id)}
+                  boosted={boostedIds.has(entry.id)}
                 />
               ))}
             </tbody>
@@ -711,7 +711,7 @@ export default function LeaderboardPage() {
     isLoading,
     isDemo,
     boostEntry,
-    boostedHandles,
+    boostedIds,
   } = useLeaderboard(period);
   const { records, isLoading: prLoading } = usePersonalRecords();
 
@@ -776,14 +776,14 @@ export default function LeaderboardPage() {
       <LeaderboardPodium
         entries={entries}
         onBoost={boostEntry}
-        boostedHandles={boostedHandles}
+        boostedIds={boostedIds}
       />
 
       {/* Full table */}
       <LeaderboardTable
         entries={entries}
         onBoost={boostEntry}
-        boostedHandles={boostedHandles}
+        boostedIds={boostedIds}
       />
 
       {/* User rank card */}

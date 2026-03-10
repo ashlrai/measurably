@@ -9,6 +9,7 @@ import { createBrowserClient } from "@/lib/supabase/client";
 // ---------------------------------------------------------------------------
 
 export interface LeaderboardEntry {
+  id: string;
   rank: number;
   handle: string;
   avgAes: number;
@@ -28,8 +29,8 @@ export interface UseLeaderboardResult {
   isLoading: boolean;
   error: string | null;
   isDemo: boolean;
-  boostEntry: (handle: string) => Promise<void>;
-  boostedHandles: Set<string>;
+  boostEntry: (entryId: string) => Promise<void>;
+  boostedIds: Set<string>;
 }
 
 // ---------------------------------------------------------------------------
@@ -88,6 +89,7 @@ function buildMockEntries(): LeaderboardEntry[] {
   ];
 
   const entries: LeaderboardEntry[] = scores.map((score, i) => ({
+    id: `mock-${i + 1}`,
     rank: i + 1,
     handle: generateMockHandle(i),
     avgAes: score,
@@ -167,7 +169,7 @@ export function useLeaderboard(
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isDemo, setIsDemo] = useState(true);
-  const [boostedHandles, setBoostedHandles] = useState<Set<string>>(new Set());
+  const [boostedIds, setBoostedIds] = useState<Set<string>>(new Set());
 
   const refetch = useCallback(async () => {
     if (!user) return;
@@ -242,14 +244,14 @@ export function useLeaderboard(
 
   // Boost an entry
   const boostEntry = useCallback(
-    async (handle: string) => {
-      if (boostedHandles.has(handle)) return;
+    async (entryId: string) => {
+      if (boostedIds.has(entryId)) return;
 
       // Optimistic update
-      setBoostedHandles((prev) => new Set([...prev, handle]));
+      setBoostedIds((prev) => new Set([...prev, entryId]));
       setEntries((prev) =>
         prev.map((e) =>
-          e.handle === handle ? { ...e, boostCount: e.boostCount + 1 } : e
+          e.id === entryId ? { ...e, boostCount: e.boostCount + 1 } : e
         )
       );
 
@@ -266,25 +268,25 @@ export function useLeaderboard(
               "Content-Type": "application/json",
               Authorization: `Bearer ${session.access_token}`,
             },
-            body: JSON.stringify({ handle }),
+            body: JSON.stringify({ leaderboardWeekId: entryId }),
           });
         }
       } catch {
         // Revert on failure
-        setBoostedHandles((prev) => {
+        setBoostedIds((prev) => {
           const next = new Set(prev);
-          next.delete(handle);
+          next.delete(entryId);
           return next;
         });
         setEntries((prev) =>
           prev.map((e) =>
-            e.handle === handle ? { ...e, boostCount: e.boostCount - 1 } : e
+            e.id === entryId ? { ...e, boostCount: e.boostCount - 1 } : e
           )
         );
       }
     },
-    [boostedHandles]
+    [boostedIds]
   );
 
-  return { entries, userEntry, nearby, isLoading, error, isDemo, boostEntry, boostedHandles };
+  return { entries, userEntry, nearby, isLoading, error, isDemo, boostEntry, boostedIds };
 }
