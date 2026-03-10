@@ -1,0 +1,18 @@
+<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="128" y2="128">
+      <stop stop-color="#0d9488"/>
+      <stop offset="1" stop-color="#06b6d4"/>
+    </linearGradient>
+  </defs>
+  <!-- Background -->
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <rect x="1" y="1" width="126" height="126" rx="27" stroke="white" stroke-opacity="0.15" stroke-width="2"/>
+  <!-- Stylized M with chart-line aesthetic -->
+  <path d="M30 96V48L50 28L64 56L78 28L98 48V96" 
+        stroke="white" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <!-- Small dot accents at the peaks -->
+  <circle cx="50" cy="28" r="4" fill="white" opacity="0.9"/>
+  <circle cx="64" cy="56" r="4" fill="white" opacity="0.9"/>
+  <circle cx="78" cy="28" r="4" fill="white" opacity="0.9"/>
+</svg>

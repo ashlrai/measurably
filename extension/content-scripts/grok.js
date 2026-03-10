@@ -43,7 +43,6 @@
       document.querySelector('button[aria-label="Send"]') ||
       document.querySelector('button[aria-label="Send message"]') ||
       document.querySelector('button[data-testid="send-button"]') ||
-      document.querySelector('form button:has(svg)') ||
       document.querySelector('button[data-testid="grok-send"]'),
 
     // Container to anchor the tooltip badge near
