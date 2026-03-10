@@ -203,20 +203,23 @@
     const plotW = w - padding * 2;
     const plotH = h - padding * 2;
 
-    // Draw area + line
-    ctx.beginPath();
-    ctx.moveTo(padding, h - padding);
-
     const points = scores.map((s, i) => ({
       x: padding + (i / (scores.length - 1)) * plotW,
       y: padding + plotH - ((s - min) / range) * plotH,
     }));
 
-    points.forEach((p, i) => {
-      if (i === 0) ctx.lineTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
-    });
+    // Helper to trace the sparkline path
+    function traceLine() {
+      points.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+    }
 
+    // Draw filled area under the line
+    ctx.beginPath();
+    ctx.moveTo(padding, h - padding);
+    points.forEach((p) => ctx.lineTo(p.x, p.y));
     ctx.lineTo(padding + plotW, h - padding);
     ctx.closePath();
 
@@ -226,12 +229,9 @@
     ctx.fillStyle = gradient;
     ctx.fill();
 
-    // Line
+    // Draw the line stroke
     ctx.beginPath();
-    points.forEach((p, i) => {
-      if (i === 0) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
-    });
+    traceLine();
     ctx.strokeStyle = "#0d9488";
     ctx.lineWidth = 2;
     ctx.lineJoin = "round";

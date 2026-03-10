@@ -81,7 +81,7 @@ function NavLink({
 }) {
   const Icon = item.icon;
 
-  const link = (
+  return (
     <Link
       href={item.href}
       onClick={onClick}
@@ -101,8 +101,6 @@ function NavLink({
       {!collapsed && item.label}
     </Link>
   );
-
-  return link;
 }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -115,6 +113,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [headerAES, setHeaderAES] = useState<number | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+
+  // Close More menu on pathname change (e.g. browser back/forward)
+  useEffect(() => {
+    setMoreMenuOpen(false);
+  }, [pathname]);
 
   // Load collapsed state from localStorage
   useEffect(() => {
@@ -170,6 +173,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <div className="w-8 h-8 border-3 border-[var(--primary)]/30 border-t-[var(--primary)] rounded-full animate-spin" />
       </div>
     );
+  }
+
+  if (!user) {
+    router.replace("/auth/login");
+    return null;
   }
 
   function isActive(href: string) {
@@ -489,13 +497,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </>
         );
       })()}
-
-      {/* Prevent flash of expanded sidebar on load */}
-      <script
-        dangerouslySetInnerHTML={{
-          __html: `try{if(localStorage.getItem('measurably-sidebar-collapsed')==='true'){document.documentElement.style.setProperty('--sidebar-width','4rem')}else{document.documentElement.style.setProperty('--sidebar-width','16rem')}}catch(e){}`,
-        }}
-      />
 
       {/* Feedback dialog */}
       <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />

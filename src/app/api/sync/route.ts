@@ -189,15 +189,9 @@ export async function POST(request: NextRequest) {
 
     const sessionInteractions = (rawSessionInteractions ?? []) as { prompt_score: number }[];
     const count = sessionInteractions.length || 1;
-    const avgPes =
-      count > 0
-        ? Math.round(
-            sessionInteractions.reduce(
-              (sum, i) => sum + i.prompt_score,
-              0
-            ) / count
-          )
-        : promptScore;
+    const avgPes = Math.round(
+      sessionInteractions.reduce((sum, i) => sum + i.prompt_score, 0) / count
+    );
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await (supabase.from("sessions") as any)

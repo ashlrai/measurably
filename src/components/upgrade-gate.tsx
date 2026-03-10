@@ -4,8 +4,9 @@ import { useState, useEffect, useCallback } from "react";
 import { Lock, Zap, ArrowRight, Sparkles, Check } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
-import { tiers, type SubscriptionTier } from "@/lib/stripe/config";
+import { type SubscriptionTier } from "@/lib/stripe/config";
 import { hasAccess } from "@/lib/stripe/gates";
+import { redirectToCheckout } from "@/lib/stripe/checkout";
 
 type Feature = Parameters<typeof hasAccess>[1];
 
@@ -49,30 +50,7 @@ export function UpgradeGate({ feature, children, featureLabel }: UpgradeGateProp
     if (!user) return;
     setUpgrading(true);
     try {
-      const supabase = createBrowserClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const res = await fetch("/api/stripe/checkout", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session?.access_token}`,
-        },
-        body: JSON.stringify({ priceId: tiers.pro.priceId }),
-      });
-      const { url, error } = await res.json();
-      if (error) throw new Error(error);
-      if (url) {
-        try {
-          const parsed = new URL(url);
-          if (parsed.hostname !== "checkout.stripe.com") {
-            console.error("Invalid checkout URL");
-            return;
-          }
-          window.location.href = url;
-        } catch {
-          console.error("Invalid checkout URL format");
-        }
-      }
+      await redirectToCheckout();
     } catch (err) {
       console.error("Checkout error:", err);
     } finally {

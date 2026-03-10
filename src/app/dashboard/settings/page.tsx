@@ -23,6 +23,7 @@ import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { tiers, type SubscriptionTier } from "@/lib/stripe/config";
+import { redirectToCheckout, redirectToBillingPortal } from "@/lib/stripe/checkout";
 
 export default function SettingsPage() {
   return (
@@ -94,30 +95,7 @@ function SettingsPageInner() {
     if (!user) return;
     setUpgrading(true);
     try {
-      const supabase = createBrowserClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const res = await fetch("/api/stripe/checkout", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session?.access_token}`,
-        },
-        body: JSON.stringify({ priceId: tiers.pro.priceId }),
-      });
-      const { url, error } = await res.json();
-      if (error) throw new Error(error);
-      if (url) {
-        try {
-          const parsed = new URL(url);
-          if (parsed.hostname !== "checkout.stripe.com") {
-            console.error("Invalid checkout URL");
-            return;
-          }
-          window.location.href = url;
-        } catch {
-          console.error("Invalid checkout URL format");
-        }
-      }
+      await redirectToCheckout();
     } catch (err) {
       console.error("Checkout error:", err);
     } finally {
@@ -128,30 +106,7 @@ function SettingsPageInner() {
   const handleManageBilling = useCallback(async () => {
     if (!user || !stripeCustomerId) return;
     try {
-      const supabase = createBrowserClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      const res = await fetch("/api/stripe/portal", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session?.access_token}`,
-        },
-        body: JSON.stringify({ customerId: stripeCustomerId }),
-      });
-      const { url, error } = await res.json();
-      if (error) throw new Error(error);
-      if (url) {
-        try {
-          const parsed = new URL(url);
-          if (parsed.hostname !== "billing.stripe.com") {
-            console.error("Invalid billing portal URL");
-            return;
-          }
-          window.location.href = url;
-        } catch {
-          console.error("Invalid billing portal URL format");
-        }
-      }
+      await redirectToBillingPortal(stripeCustomerId);
     } catch (err) {
       console.error("Portal error:", err);
     }

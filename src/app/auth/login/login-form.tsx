@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Mail, Lock, ArrowRight, Chrome, CheckCircle2 } from "lucide-react";
 import { createBrowserClient } from "@/lib/supabase/client";
+import { signInWithGoogle } from "@/hooks/use-google-oauth";
 
 export default function LoginForm() {
   return (
@@ -49,18 +50,9 @@ function LoginPageInner() {
     setLoading(true);
     setError("");
     try {
-      const supabase = createBrowserClient();
-      const callbackUrl = planParam
-        ? `${window.location.origin}/auth/callback?plan=${planParam}`
-        : `${window.location.origin}/auth/callback`;
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: callbackUrl,
-        },
-      });
-      if (error) {
-        setError(error.message);
+      const result = await signInWithGoogle(planParam);
+      if (result.error) {
+        setError(result.error);
         setLoading(false);
       }
     } catch (err: unknown) {
