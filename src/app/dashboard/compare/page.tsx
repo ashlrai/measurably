@@ -17,6 +17,7 @@ import {
 import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { getCommunityAggregates, getCurrentAES, getToolBreakdown } from "@/lib/supabase/queries";
+import { ToolBadge } from "@/components/tool-badge";
 
 // ── Dimension config ────────────────────────────────────────────────────────
 const dimensionConfig = [
@@ -28,12 +29,6 @@ const dimensionConfig = [
   { key: "outputSpecification", label: "Output Specification", icon: Star },
 ];
 
-const toolBadgeClasses: Record<string, string> = {
-  chatgpt: "tool-badge-chatgpt",
-  claude: "tool-badge-claude",
-  gemini: "tool-badge-gemini",
-  grok: "tool-badge-grok",
-};
 
 // ── Mock data (fallback when < 10 community users) ──────────────────────────
 const mockData = {
@@ -439,9 +434,7 @@ export default function ComparePage() {
                 style={{ animationDelay: `${500 + i * 100}ms` }}
               >
                 <div className="flex items-center justify-between mb-4">
-                  <span className={`text-xs font-semibold px-2.5 py-1 rounded-full ${toolBadgeClasses[tool.key] ?? "bg-white/[0.06] text-[var(--foreground)]"}`}>
-                    {tool.label}
-                  </span>
+                  <ToolBadge tool={tool.key} />
                 </div>
 
                 <div className="flex items-end gap-3 mb-3">

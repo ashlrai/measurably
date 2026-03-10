@@ -3,6 +3,7 @@
 import { useState, useMemo, useCallback } from "react";
 import { jsPDF } from "jspdf";
 import { UpgradeGate } from "@/components/upgrade-gate";
+import { ToolBadge } from "@/components/tool-badge";
 import {
   FileDown,
   Calendar,
@@ -598,11 +599,7 @@ export default function ExportPage() {
                     key={tool.tool}
                     className="glass-card rounded-lg p-4 flex items-center gap-4"
                   >
-                    <div
-                      className={`tool-badge-${tool.tool.toLowerCase()} px-2.5 py-1 rounded-md text-xs font-semibold`}
-                    >
-                      {tool.tool}
-                    </div>
+                    <ToolBadge tool={tool.tool.toLowerCase()} />
                     <div className="flex-1">
                       <div className="flex items-center justify-between mb-1.5">
                         <span className="text-sm text-[var(--foreground)]">

@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
 import { useAnalytics } from "@/hooks/use-dashboard-data";
 import { UpgradeGate } from "@/components/upgrade-gate";
+import { ToolIconTile, TOOL_META } from "@/components/tool-badge";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -43,17 +44,15 @@ function TrendBadge({ change }: { change: number }) {
 
 function ToolCard({
   name,
+  toolKey,
   data,
   color,
-  label,
-  accentClass,
   delay,
 }: {
   name: string;
+  toolKey: string;
   data: { avgPes: number; totalPrompts: number; avgTokens: number; topDimension: string; weakDimension: string; trend: { date: string; value: number }[] };
   color: string;
-  label: string;
-  accentClass: string;
   delay: string;
 }) {
   return (
@@ -75,12 +74,7 @@ function ToolCard({
       <div className="p-6">
         {/* Header row */}
         <div className="flex items-center gap-3 mb-5">
-          <div
-            className={`h-11 w-11 rounded-xl flex items-center justify-center text-sm font-bold text-white shadow-lg ${accentClass}`}
-            style={{ backgroundColor: color }}
-          >
-            {label}
-          </div>
+          <ToolIconTile tool={toolKey} size={44} />
           <div className="flex-1">
             <h3 className="text-sm font-semibold text-[var(--foreground)]">{name}</h3>
             <p className="text-xs text-[var(--muted-foreground)]">{data.totalPrompts} prompts this month</p>
@@ -241,26 +235,15 @@ export default function AnalyticsPage() {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {Object.entries(toolComparison).map(([key, toolData], idx) => {
-              const toolMeta: Record<string, { name: string; color: string; label: string }> = {
-                chatgpt: { name: "ChatGPT", color: "#10b981", label: "G" },
-                claude: { name: "Claude", color: "#f59e0b", label: "C" },
-                gemini: { name: "Gemini", color: "#4285f4", label: "Ge" },
-                grok: { name: "Grok", color: "#1d9bf0", label: "Gr" },
-                deepseek: { name: "DeepSeek", color: "#0066ff", label: "D" },
-                perplexity: { name: "Perplexity", color: "#20b2aa", label: "P" },
-                copilot: { name: "Copilot", color: "#14b8a6", label: "Co" },
-                cursor: { name: "Cursor", color: "#14b8a6", label: "Cu" },
-              };
-              const meta = toolMeta[key] || { name: key, color: "#14b8a6", label: key[0]?.toUpperCase() || "?" };
+              const meta = TOOL_META[key] || { label: key, color: "#14b8a6" };
               const delays = ["delay-100", "delay-200", "delay-300", "delay-400", "delay-500", "delay-600"];
               return (
                 <ToolCard
                   key={key}
-                  name={meta.name}
+                  name={meta.label}
+                  toolKey={key}
                   data={toolData}
                   color={meta.color}
-                  label={meta.label}
-                  accentClass={`shadow-[0_0_20px_${meta.color}40]`}
                   delay={delays[idx] || "delay-100"}
                 />
               );
