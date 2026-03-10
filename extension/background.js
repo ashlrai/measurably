@@ -364,6 +364,133 @@ async function syncToBackend() {
 }
 
 // ---------------------------------------------------------------------------
+// Custom Tool Injection
+// ---------------------------------------------------------------------------
+
+/**
+ * Register a persistent content script injection for a custom tool.
+ * Uses chrome.scripting.registerContentScripts so it auto-injects on navigation.
+ */
+async function registerCustomToolInjection(tool) {
+  if (!tool.enabled) return;
+
+  const matchPattern = tool.urlPattern || `https://${tool.domain}/*`;
+
+  try {
+    // Unregister first in case it already exists
+    try {
+      await chrome.scripting.unregisterContentScripts({ ids: [tool.id] });
+    } catch (e) { /* ignore */ }
+
+    await chrome.scripting.registerContentScripts([{
+      id: tool.id,
+      matches: [matchPattern],
+      js: [
+        "scoring-engine.js",
+        "suggestion-engine.js",
+        "prompt-improver.js",
+        "suggestion-ui.js",
+        "badge-ui.js",
+        "content-scripts/universal.js",
+      ],
+      runAt: "document_idle",
+    }]);
+
+    if (DEBUG) console.log(TAG, "Registered content script for custom tool:", tool.name, matchPattern);
+  } catch (err) {
+    console.error(TAG, "Error registering content script for", tool.name, ":", err);
+  }
+}
+
+/**
+ * Inject into any currently open tabs that match a custom tool's URL.
+ */
+async function injectIntoMatchingTabs(tool) {
+  const domain = tool.domain;
+  if (!domain) return;
+
+  try {
+    const tabs = await chrome.tabs.query({ url: `https://${domain}/*` });
+    for (const tab of tabs) {
+      try {
+        // Set the tool name before injecting the universal script
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          func: (name) => { self._measurablyToolName = name; },
+          args: [tool.name.toLowerCase().replace(/\s+/g, "-")],
+        });
+
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          files: [
+            "scoring-engine.js",
+            "suggestion-engine.js",
+            "prompt-improver.js",
+            "suggestion-ui.js",
+            "badge-ui.js",
+            "content-scripts/universal.js",
+          ],
+        });
+
+        if (DEBUG) console.log(TAG, "Injected into tab:", tab.id, tab.url);
+      } catch (err) {
+        // Tab may not be accessible (chrome:// pages, etc.)
+        if (DEBUG) console.warn(TAG, "Could not inject into tab:", tab.id, err.message);
+      }
+    }
+  } catch (err) {
+    console.error(TAG, "Error injecting into matching tabs:", err);
+  }
+}
+
+/**
+ * Re-register all enabled custom tools on service worker startup.
+ */
+async function restoreCustomToolRegistrations() {
+  try {
+    const { customTools = [] } = await getFromStorage(["customTools"]);
+    for (const tool of customTools) {
+      if (tool.enabled) {
+        await registerCustomToolInjection(tool);
+      }
+    }
+    if (customTools.length > 0 && DEBUG) {
+      console.log(TAG, "Restored", customTools.length, "custom tool registrations.");
+    }
+  } catch (err) {
+    console.error(TAG, "Error restoring custom tool registrations:", err);
+  }
+}
+
+/**
+ * Set tool name before universal.js runs on custom tool tabs.
+ * Listens for tab navigation and sets the global before content scripts execute.
+ */
+chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+  if (changeInfo.status !== "complete" || !tab.url) return;
+
+  try {
+    const { customTools = [] } = await getFromStorage(["customTools"]);
+    for (const tool of customTools) {
+      if (!tool.enabled) continue;
+      const domain = tool.domain;
+      if (domain && tab.url.includes(domain)) {
+        try {
+          await chrome.scripting.executeScript({
+            target: { tabId },
+            func: (name) => { self._measurablyToolName = name; },
+            args: [tool.name.toLowerCase().replace(/\s+/g, "-")],
+          });
+        } catch (e) { /* tab not accessible */ }
+        break;
+      }
+    }
+  } catch (err) {
+    // Ignore errors from restricted tabs
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Message Handlers
 // ---------------------------------------------------------------------------
 
@@ -525,6 +652,95 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
     }
 
+    // -----------------------------------------------------------------------
+    // Custom Tool Management
+    // -----------------------------------------------------------------------
+
+    case "GET_CUSTOM_TOOLS": {
+      (async () => {
+        const { customTools = [] } = await getFromStorage(["customTools"]);
+        sendResponse({ tools: customTools });
+      })();
+      return true;
+    }
+
+    case "ADD_CUSTOM_TOOL": {
+      (async () => {
+        try {
+          const { customTools = [] } = await getFromStorage(["customTools"]);
+          const tool = {
+            id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: message.name,
+            urlPattern: message.urlPattern,
+            domain: message.domain,
+            enabled: true,
+            addedAt: Date.now(),
+          };
+          customTools.push(tool);
+          await setToStorage({ customTools });
+
+          // Register to inject on matching tabs
+          await registerCustomToolInjection(tool);
+
+          // Inject into any currently open matching tabs
+          await injectIntoMatchingTabs(tool);
+
+          sendResponse({ success: true, tool });
+        } catch (err) {
+          console.error(TAG, "Error adding custom tool:", err);
+          sendResponse({ success: false, error: err.message });
+        }
+      })();
+      return true;
+    }
+
+    case "REMOVE_CUSTOM_TOOL": {
+      (async () => {
+        try {
+          const { customTools = [] } = await getFromStorage(["customTools"]);
+          const updated = customTools.filter((t) => t.id !== message.toolId);
+          await setToStorage({ customTools: updated });
+
+          // Unregister content script
+          try {
+            await chrome.scripting.unregisterContentScripts({ ids: [message.toolId] });
+          } catch (e) {
+            // May not exist if never registered
+          }
+
+          sendResponse({ success: true });
+        } catch (err) {
+          console.error(TAG, "Error removing custom tool:", err);
+          sendResponse({ success: false, error: err.message });
+        }
+      })();
+      return true;
+    }
+
+    case "TOGGLE_CUSTOM_TOOL": {
+      (async () => {
+        try {
+          const { customTools = [] } = await getFromStorage(["customTools"]);
+          const tool = customTools.find((t) => t.id === message.toolId);
+          if (tool) {
+            tool.enabled = !tool.enabled;
+            await setToStorage({ customTools });
+            if (tool.enabled) {
+              await registerCustomToolInjection(tool);
+            } else {
+              try {
+                await chrome.scripting.unregisterContentScripts({ ids: [tool.id] });
+              } catch (e) { /* ignore */ }
+            }
+          }
+          sendResponse({ success: true, enabled: tool ? tool.enabled : false });
+        } catch (err) {
+          sendResponse({ success: false, error: err.message });
+        }
+      })();
+      return true;
+    }
+
     case "OPEN_DASHBOARD": {
       chrome.tabs.create({ url: "https://measurably.dev/dashboard" });
       sendResponse({ success: true });
@@ -575,3 +791,4 @@ if (DEBUG) console.log(TAG, "Service worker started.");
 })();
 
 syncToBackend(); // attempt initial sync on load
+restoreCustomToolRegistrations(); // re-register custom tool content scripts

@@ -36,8 +36,8 @@
     sendButton: () =>
       document.querySelector('button[data-testid="send-button"]') ||
       document.querySelector('button[aria-label="Send prompt"]') ||
-      document.querySelector('form button[type="submit"]') ||
-      document.querySelector('form button:has(svg)'),
+      document.querySelector('button[aria-label="Send"]') ||
+      document.querySelector('form button[type="submit"]'),
 
     // Container to anchor the tooltip badge near
     inputContainer: () =>

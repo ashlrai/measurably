@@ -20,15 +20,14 @@
   // ---------------------------------------------------------------------------
 
   const Selectors = {
-    // The main prompt input (textarea, contenteditable div, or input)
+    // The main prompt input — grok.com uses a TipTap/ProseMirror contenteditable div
     promptInput: () =>
+      document.querySelector('.tiptap.ProseMirror[contenteditable="true"]') ||
+      document.querySelector('div[contenteditable="true"][role="textbox"]') ||
       document.querySelector('textarea[placeholder*="Ask"]') ||
       document.querySelector('textarea[placeholder*="ask"]') ||
       document.querySelector('textarea[placeholder*="message"]') ||
-      document.querySelector('textarea[placeholder*="Message"]') ||
       document.querySelector('textarea[data-testid="grok-composer"]') ||
-      document.querySelector('div[contenteditable="true"][role="textbox"]') ||
-      document.querySelector('div[contenteditable="true"][data-testid]') ||
       document.querySelector("textarea") ||
       document.querySelector('div[contenteditable="true"]'),
 
@@ -39,11 +38,11 @@
 
     // Send button
     sendButton: () =>
-      document.querySelector('button[data-testid="send-button"]') ||
-      document.querySelector('button[aria-label="Send"]') ||
-      document.querySelector('button[aria-label="Send message"]') ||
       document.querySelector('button[aria-label="Submit"]') ||
       document.querySelector('button[type="submit"]') ||
+      document.querySelector('button[aria-label="Send"]') ||
+      document.querySelector('button[aria-label="Send message"]') ||
+      document.querySelector('button[data-testid="send-button"]') ||
       document.querySelector('form button:has(svg)') ||
       document.querySelector('button[data-testid="grok-send"]'),
 

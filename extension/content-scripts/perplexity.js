@@ -20,37 +20,35 @@
   // ---------------------------------------------------------------------------
 
   const Selectors = {
-    // The main prompt input — Perplexity uses a textarea, contenteditable div,
-    // or a search-style input depending on page state (home vs. thread).
+    // The main prompt input — Perplexity uses a contenteditable div with id="ask-input"
     promptInput: () =>
-      document.querySelector('textarea[placeholder*="Ask"]') ||
-      document.querySelector('textarea[placeholder*="ask"]') ||
-      document.querySelector('textarea[placeholder*="Follow"]') ||
-      document.querySelector('textarea[placeholder*="follow"]') ||
-      document.querySelector('textarea[placeholder*="Search"]') ||
-      document.querySelector('textarea[placeholder*="search"]') ||
+      document.querySelector('#ask-input') ||
       document.querySelector('div[contenteditable="true"][role="textbox"]') ||
+      document.querySelector('textarea[placeholder*="Ask" i]') ||
+      document.querySelector('textarea[placeholder*="Follow" i]') ||
+      document.querySelector('textarea[placeholder*="Search" i]') ||
       document.querySelector('div[contenteditable="true"]') ||
-      document.querySelector("textarea") ||
-      document.querySelector('input[type="text"][placeholder*="Ask"]') ||
-      document.querySelector('input[type="text"][placeholder*="Search"]'),
+      document.querySelector("textarea"),
 
-    // The form / container that wraps the input
+    // The form / container that wraps the input (Perplexity may not use a <form>)
     form: () =>
       document.querySelector("form") ||
       (Selectors.promptInput() && Selectors.promptInput().closest("form")),
 
-    // Send button — Perplexity uses an arrow/submit button, often an SVG icon
+    // Send button — Perplexity uses "Research" or "Submit" aria-label
     sendButton: () =>
+      document.querySelector('button[aria-label="Research"]') ||
       document.querySelector('button[aria-label="Submit"]') ||
-      document.querySelector('button[aria-label="submit"]') ||
       document.querySelector('button[aria-label="Send"]') ||
-      document.querySelector('button[aria-label="send"]') ||
       document.querySelector('button[type="submit"]') ||
-      document.querySelector('form button:has(svg[data-icon="arrow-right"])') ||
-      document.querySelector('form button:has(svg)') ||
-      (Selectors.form() &&
-        Selectors.form().querySelector('button:last-of-type')),
+      document.querySelector('button[aria-label="Ask"]') ||
+      (function () {
+        // Fallback: find a button near the input with an SVG icon
+        var input = Selectors.promptInput();
+        if (!input) return null;
+        var container = input.closest('[class*="input"]') || input.parentElement;
+        return container ? container.querySelector('button:has(svg)') : null;
+      })(),
 
     // Container to anchor the tooltip badge near
     inputContainer: () =>

@@ -594,12 +594,14 @@
     if (host.includes("chatgpt") || host.includes("chat.openai")) return "chatgpt";
     if (host.includes("claude.ai")) return "claude";
     if (host.includes("gemini.google")) return "gemini";
-    if (host.includes("grok.x.ai") || host.includes("x.com")) return "grok";
+    if (host.includes("grok.com") || host.includes("grok.x.ai") || host.includes("x.com")) return "grok";
     if (host.includes("deepseek")) return "deepseek";
     if (host.includes("perplexity")) return "perplexity";
     if (host.includes("github.com/copilot")) return "github-copilot";
     if (host.includes("copilot.microsoft")) return "microsoft-copilot";
     if (host.includes("codex.openai")) return "openai-codex";
+    // Custom tool: use name set by background script, or derive from hostname
+    if (self._measurablyToolName) return self._measurablyToolName;
     return null;
   }
 
