@@ -37,6 +37,16 @@
   var _disclosureActive = false; // Whether disclosure panel is currently showing
 
   // ---------------------------------------------------------------------------
+  // Helpers
+  // ---------------------------------------------------------------------------
+
+  function escapeHtml(str) {
+    var d = document.createElement("div");
+    d.textContent = str;
+    return d.innerHTML;
+  }
+
+  // ---------------------------------------------------------------------------
   // Styles
   // ---------------------------------------------------------------------------
 
@@ -625,7 +635,10 @@
         range.selectNodeContents(inputEl);
         sel.removeAllRanges();
         sel.addRange(range);
-        document.execCommand("insertText", false, text);
+        if (!document.execCommand("insertText", false, text)) {
+          inputEl.textContent = text;
+          inputEl.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        }
       } else if (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT") {
         inputEl.focus();
         inputEl.value = text;
@@ -834,7 +847,7 @@
 
       // Show AI feedback if available
       if (_lastAiScore && _lastAiScore.feedback) {
-        html += '<div class="measurably-suggest-ai-feedback">' + _lastAiScore.feedback + '</div>';
+        html += '<div class="measurably-suggest-ai-feedback">' + escapeHtml(_lastAiScore.feedback) + '</div>';
       }
     } else if (canImprove) {
       // Button label changes based on auth status
@@ -1086,23 +1099,19 @@
       { type: "AI_SCORE", prompt: currentText },
       function (response) {
         _loading = false;
+
         if (response && response.success && response.aiScore && typeof response.aiScore.overall === 'number') {
           _lastAiScore = response.aiScore;
-          renderPanel(scoreResult);
-          positionPanel(_containerEl);
         } else if (response && response.error === "upgrade_required") {
-          renderPanel(scoreResult);
-          positionPanel(_containerEl);
           showToast("Upgrade to Pro for AI scoring");
         } else if (response && response.error === "not_authenticated") {
-          renderPanel(scoreResult);
-          positionPanel(_containerEl);
           showToast("Sign in for AI scoring");
         } else {
-          renderPanel(scoreResult);
-          positionPanel(_containerEl);
           showToast("AI scoring unavailable");
         }
+
+        renderPanel(scoreResult);
+        positionPanel(_containerEl);
       },
       10000
     );

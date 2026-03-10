@@ -32,9 +32,12 @@
       document.querySelector('div[contenteditable="true"]'),
 
     // The form / container that wraps the input
-    form: () =>
-      document.querySelector("form") ||
-      (Selectors.promptInput() && Selectors.promptInput().closest("form")),
+    form: () => {
+      var formEl = document.querySelector("form");
+      if (formEl) return formEl;
+      var input = Selectors.promptInput();
+      return input && input.closest("form");
+    },
 
     // Send button
     sendButton: () =>
@@ -47,13 +50,15 @@
 
     // Container to anchor the tooltip badge near
     // On grok.com the form is full-width — use the tighter div.relative wrapper instead
-    inputContainer: () =>
-      Selectors.promptInput() &&
-      (Selectors.promptInput().closest("div.relative") ||
-        Selectors.promptInput().closest('[class*="composer"]') ||
-        Selectors.promptInput().closest('[class*="input"]') ||
-        Selectors.promptInput().parentElement.parentElement ||
-        Selectors.promptInput().parentElement),
+    inputContainer: () => {
+      var input = Selectors.promptInput();
+      if (!input) return null;
+      return input.closest("div.relative") ||
+        input.closest('[class*="composer"]') ||
+        input.closest('[class*="input"]') ||
+        input.parentElement.parentElement ||
+        input.parentElement;
+    },
   };
 
   // ---------------------------------------------------------------------------

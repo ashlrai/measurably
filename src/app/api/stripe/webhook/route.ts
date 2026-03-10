@@ -55,14 +55,23 @@ export async function POST(request: NextRequest) {
         // Fetch the subscription to get the price ID
         const subscription = await stripe.subscriptions.retrieve(subscriptionId);
         const priceId = subscription.items.data[0]?.price.id;
-        const tier = priceId ? tierFromPriceId(priceId) : "pro";
+        if (!priceId) {
+          console.error("[Stripe Webhook] No price ID on subscription", subscriptionId);
+          break;
+        }
+        const tier = tierFromPriceId(priceId);
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await (supabase.from("users") as any).update({
+        const { error: checkoutErr } = await (supabase.from("users") as any).update({
           subscription_tier: tier,
           stripe_customer_id: session.customer as string,
           stripe_subscription_id: subscriptionId,
         }).eq("id", supabaseUserId);
+
+        if (checkoutErr) {
+          console.error("[Stripe Webhook] DB update failed (checkout):", checkoutErr);
+          return NextResponse.json({ error: "db_error" }, { status: 500 });
+        }
 
         break;
       }
@@ -70,13 +79,19 @@ export async function POST(request: NextRequest) {
       case "customer.subscription.updated": {
         const subscription = event.data.object;
         const priceId = subscription.items.data[0]?.price.id;
-        const tier = priceId ? tierFromPriceId(priceId) : "free";
+        const status = subscription.status;
+        const tier = status === "active" && priceId ? tierFromPriceId(priceId) : "free";
         const customerId = subscription.customer as string;
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await (supabase.from("users") as any).update({
+        const { error: updateErr } = await (supabase.from("users") as any).update({
           subscription_tier: tier,
         }).eq("stripe_customer_id", customerId);
+
+        if (updateErr) {
+          console.error("[Stripe Webhook] DB update failed (sub updated):", updateErr);
+          return NextResponse.json({ error: "db_error" }, { status: 500 });
+        }
 
         break;
       }
@@ -86,10 +101,15 @@ export async function POST(request: NextRequest) {
         const customerId = subscription.customer as string;
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        await (supabase.from("users") as any).update({
+        const { error: deleteErr } = await (supabase.from("users") as any).update({
           subscription_tier: "free",
           stripe_subscription_id: null,
         }).eq("stripe_customer_id", customerId);
+
+        if (deleteErr) {
+          console.error("[Stripe Webhook] DB update failed (sub deleted):", deleteErr);
+          return NextResponse.json({ error: "db_error" }, { status: 500 });
+        }
 
         break;
       }
@@ -104,9 +124,14 @@ export async function POST(request: NextRequest) {
         // After 3 failed attempts, downgrade to free
         if (attemptCount >= 3) {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          await (supabase.from("users") as any).update({
+          const { error: failErr } = await (supabase.from("users") as any).update({
             subscription_tier: "free",
           }).eq("stripe_customer_id", customerId);
+
+          if (failErr) {
+            console.error("[Stripe Webhook] DB update failed (payment failed):", failErr);
+            return NextResponse.json({ error: "db_error" }, { status: 500 });
+          }
         }
 
         break;

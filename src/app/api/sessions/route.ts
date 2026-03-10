@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
     if (insertError) {
       console.error("Session creation error:", insertError);
       return NextResponse.json(
-        { error: insertError.message },
+        { error: "Internal server error" },
         { status: 500 }
       );
     }
@@ -90,7 +90,7 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error("Sessions API error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Internal server error" },
+      { error: "Internal server error" },
       { status: 500 }
     );
   }
