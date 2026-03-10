@@ -34,11 +34,13 @@ function analyzeSpecificity(text) {
 function analyzeContext(text) {
   let score = 20;
   if (containsAny(text, ["you are","act as","as a","your role","pretend you","imagine you","you're a","behave as","role:","persona:"])) score += 15;
-  score += Math.min(countMatches(text, ["background:","context:","given that","assuming","here is the context","for context","currently","we have","our system","the project","the codebase","the requirements","the goal is","the problem is"]) * 8, 20);
-  score += Math.min(countMatches(text, ["must","must not","should","should not","do not","don't","avoid","only","ensure","make sure","constraint","requirement","limit","restriction","within","no more than","at least","at most","exactly","between","without"]) * 4, 16);
+  score += Math.min(countMatches(text, ["background:","context:","given that","assuming","here is the context","for context","currently","we have","our system","the project","the codebase","the requirements","the goal is","the problem is","for a","that uses","that handles","that processes","that manages","that connects","that integrates"]) * 8, 20);
+  score += Math.min(countMatches(text, ["must","must not","should","should not","do not","don't","avoid","only","ensure","make sure","constraint","requirement","limit","restriction","within","no more than","at least","at most","exactly","between","without","per user","per request","per minute","per second","rate limit","algorithm","pattern","approach","strategy","error handling","validation","logging","keep it simple","keep it clean","keep it minimal","keep it readable"]) * 4, 16);
   if (containsAny(text, ["for example","e.g.","such as","like this","example:","sample:"])) score += 10;
   if (text.includes("```") || text.includes("    ")) score += 8;
   if (containsAny(text, ["audience","target user","beginner","expert","non-technical","technical","developer"])) score += 8;
+  const mdHeaders = text.match(/^#{1,4}\s+.+/gm);
+  if (mdHeaders && mdHeaders.length >= 2) score += 8;
   const lines = text.split("\n").filter(l => l.trim().length > 0).length;
   if (lines >= 3) score += 5;
   if (lines >= 6) score += 5;
@@ -54,8 +56,7 @@ function analyzeDecomposition(text) {
   if (listCount >= 2) score += Math.min(listCount * 6, 25);
   score += Math.min(countMatches(text, ["step 1","step 2","first,","second,","third,","then,","next,","finally,","after that","followed by","phase","stage","part 1","part 2","lastly"]) * 6, 20);
   const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0).length;
-  if (sentences >= 3) score += 5;
-  if (sentences >= 5) score += 5;
+  score += Math.min(15, Math.max(0, (sentences - 1) * 5));
   const headings = text.match(/(?:^|\n)#+\s|(?:^|\n)[A-Z][A-Za-z\s]+:/gm);
   if (headings && headings.length >= 2) score += 10;
   if (words > 80 && text.split(/\n\s*\n/).filter(p => p.trim().length > 0).length === 1 && listCount === 0) score -= 10;

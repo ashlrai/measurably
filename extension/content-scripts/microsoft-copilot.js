@@ -13,6 +13,7 @@
 
   const TAG = "[Measurably][MicrosoftCopilot]";
   const DEBUG = false;
+  var _turnCount = 0;
 
   const Selectors = {
     promptInput: () => {
@@ -66,7 +67,8 @@
 
     try {
       if (!self.PromptScorer) { console.warn(TAG, "Scoring engine not loaded."); return; }
-      const scoreResult = self.PromptScorer.scorePrompt(text);
+      _turnCount++;
+      const scoreResult = self.PromptScorer.scorePrompt(text, { turnNumber: _turnCount });
       if (DEBUG) console.log(TAG, "Score:", scoreResult.overall, scoreResult);
       var container = Selectors.inputContainer();
       if (self.MeasurablyBadge && container) {

@@ -94,9 +94,12 @@ export function analyzeSpecificity(prompt: string): DimensionScore {
 const BACKGROUND_PATTERNS = [
   /\b(i'?m\s+(working\s+on|building|developing|creating)|we'?re\s+(building|working\s+on|developing)|the\s+project\s+(is|uses)|the\s+codebase\s+(is|uses)|our\s+(app|application|system|service|platform)\s+(is|uses))/i,
   /\b(given\s+that|assuming|the\s+current\s+(state|situation|setup))/i,
-  /\b(background|context):/i,
+  /\b(background|context)\s*:/i,
+  /^#{1,4}\s+(context|background|requirements?|task|goal|constraints?|setup)/im,
   /\b(tech\s+stack|stack\s+is|using\s+(react|vue|angular|next|express|django|flask|rails|typescript|python|rust|go|java|postgres|mysql|redis|supabase|prisma|drizzle))/i,
   /\b(i\s+need|we\s+need|the\s+goal\s+is|the\s+problem\s+is)/i,
+  /\b(for\s+a\s+\w+\s+(app|application|website|project|system|service|api|tool))/i,
+  /\b(that\s+(uses|handles|processes|manages|connects|integrates))\b/i,
 ];
 
 const ROLE_ASSIGNMENT = /\b(you\s+are\s+a|act\s+as\s+a|as\s+a\s+senior|as\s+an?\s+expert|your\s+role\s+is|imagine\s+you'?re)\b/i;
@@ -105,6 +108,10 @@ const CONSTRAINT_PATTERNS = [
   /\b(must\s+not|do\s+not|don'?t|never|avoid|constraint|requirement|limitation|restriction)\b/i,
   /\b(only\s+use|prefer|prioritize|ensure\s+that|make\s+sure)\b/i,
   /\b(compatible\s+with|support(?:s|ing)?|backward|forward)\b/i,
+  /\b(limit(?:s|ed)?\s+to|per\s+(user|ip|request|minute|second|hour|day))\b/i,
+  /\b(use\s+a?\s*[\w\s]{1,30}(algorithm|pattern|approach|strategy|method|technique))\b/i,
+  /\b(include\s+(error\s+handling|tests?|validation|logging|comments))\b/i,
+  /\b(keep\s+it\s+(simple|clean|production|minimal|readable|accessible))\b/i,
 ];
 
 const CODE_BLOCK = /```[\s\S]*?```/g;
@@ -144,6 +151,10 @@ export function analyzeContextEngineering(prompt: string): DimensionScore {
   // Examples
   const exampleMatches = EXAMPLE_PATTERNS.filter(p => p.test(prompt)).length;
   if (exampleMatches > 0) signals += 1;
+
+  // Markdown section headers show structured context
+  const contextHeaders = countMatches(prompt, /^#{1,4}\s+.+/gm);
+  if (contextHeaders >= 2) signals += 1;
 
   // Length bonus — longer prompts (with signals) tend to have more context
   if (words > 50 && signals >= 2) signals += 0.5;
@@ -230,7 +241,10 @@ export function analyzeTaskDecomposition(prompt: string): DimensionScore {
   // Multi-task detection: many sentences without structure
   const multiTaskPenalty = (sentences > 4 && structureScore < 10) ? 10 : 0;
 
-  const raw = 30 + structureScore - ramblingPenalty - chainPenalty - multiTaskPenalty;
+  // Sentence bonus: multiple clear sentences show some decomposition
+  const sentenceBonus = Math.min(15, Math.max(0, (sentences - 1) * 5));
+
+  const raw = 30 + structureScore + sentenceBonus - ramblingPenalty - chainPenalty - multiTaskPenalty;
   const score = clamp(raw);
 
   const tips: string[] = [];

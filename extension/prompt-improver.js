@@ -12,6 +12,22 @@
   "use strict";
 
   // ---------------------------------------------------------------------------
+  // Per-tool input length limits
+  // ---------------------------------------------------------------------------
+
+  var TOOL_MAX_LENGTHS = {
+    chatgpt: 4000,
+    claude: 16000,
+    gemini: 8000,
+    grok: 4000,
+    deepseek: 8000,
+    perplexity: 4000,
+    "github-copilot": 4000,
+    "microsoft-copilot": 4000,
+    "openai-codex": 8000,
+  };
+
+  // ---------------------------------------------------------------------------
   // Text replacement rules (filler → concise)
   // ---------------------------------------------------------------------------
 
@@ -101,7 +117,7 @@
   // Main improve function
   // ---------------------------------------------------------------------------
 
-  function improve(originalText, scoreResult) {
+  function improve(originalText, scoreResult, toolName) {
     if (!originalText || !scoreResult || !scoreResult.dimensions) {
       return null;
     }
@@ -136,21 +152,65 @@
       result = result.charAt(0).toUpperCase() + result.slice(1);
     }
 
-    // Step 2: Add structure if task decomposition is weak
+    // Snapshot after filler cleanup (used for length fallback)
+    var cleaned = result;
+
+    // Step 2: Highlight remaining vague terms that the user should specify
+    var VAGUE_HIGHLIGHTS = [
+      { regex: /\bsomething\b/gi, hint: "[specify what]" },
+      { regex: /\bstuff\b/gi, hint: "[specify what]" },
+      { regex: /\bthings\b/gi, hint: "[specify which]" },
+      { regex: /\bsomehow\b/gi, hint: "[specify how]" },
+      { regex: /\bwhatever\b/gi, hint: "[specify what]" },
+    ];
+
+    for (var v = 0; v < VAGUE_HIGHLIGHTS.length; v++) {
+      var rule = VAGUE_HIGHLIGHTS[v];
+      if (rule.regex.test(result)) {
+        var before = result;
+        result = result.replace(rule.regex, rule.hint);
+        if (result !== before) {
+          changes.push("Highlighted vague term for specificity");
+        }
+      }
+    }
+
+    // Step 3: Upgrade vague verbs to concrete alternatives
+    var VERB_UPGRADES = [
+      { regex: /\bMake\b/, replacement: "Create" },
+      { regex: /\bmake\b/g, replacement: "create" },
+      { regex: /\bDo\b(?!\s+not)/, replacement: "Implement" },
+      { regex: /\bdo\b(?!\s+not)/g, replacement: "implement" },
+      { regex: /\bGet\b/, replacement: "Retrieve" },
+      { regex: /\bget\b/g, replacement: "retrieve" },
+      { regex: /\bFix\b/, replacement: "Debug and resolve" },
+      { regex: /\bfix\b/g, replacement: "debug and resolve" },
+    ];
+
+    for (var u = 0; u < VERB_UPGRADES.length; u++) {
+      var vrule = VERB_UPGRADES[u];
+      var vbefore = result;
+      result = result.replace(vrule.regex, vrule.replacement);
+      if (result !== vbefore) {
+        changes.push("Upgraded vague verb");
+      }
+    }
+
+    // Step 4: Add structure if task decomposition is weak
     var beforeStructure = result;
     result = addStructure(result, dims);
     if (result !== beforeStructure) {
       changes.push("Added numbered structure");
     }
 
-    // Step 3: Add output format hint if output spec is weak
+    // Step 5: Add output format hint if output spec is weak
     var beforeOutput = result;
     result = addOutputHint(result, dims);
     if (result !== beforeOutput) {
       changes.push("Added output format guidance");
     }
 
-    // Step 4: Add context framing if context engineering is very weak
+    // Step 6: Add context framing if context engineering is very weak
     var ctxDim = getOrDefault(dims.contextEngineering);
     if (ctxDim.score < 30) {
       var hasRole = /\b(you\s+are\s+a|act\s+as\s+a|as\s+a\s+senior|as\s+an?\s+expert)\b/i.test(result);
@@ -176,6 +236,15 @@
     result = result.trim();
     if (result === text.trim()) {
       return null;
+    }
+
+    // Step 7: Validate against tool-specific limits
+    if (toolName && TOOL_MAX_LENGTHS[toolName]) {
+      var maxLen = TOOL_MAX_LENGTHS[toolName];
+      if (result.length > maxLen) {
+        // Trim output hint if it pushes over the limit
+        result = cleaned.trim();
+      }
     }
 
     return {

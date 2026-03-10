@@ -589,13 +589,28 @@
     }
   }
 
+  function detectToolName() {
+    var host = window.location.hostname;
+    if (host.includes("chatgpt") || host.includes("chat.openai")) return "chatgpt";
+    if (host.includes("claude.ai")) return "claude";
+    if (host.includes("gemini.google")) return "gemini";
+    if (host.includes("grok.x.ai") || host.includes("x.com")) return "grok";
+    if (host.includes("deepseek")) return "deepseek";
+    if (host.includes("perplexity")) return "perplexity";
+    if (host.includes("github.com/copilot")) return "github-copilot";
+    if (host.includes("copilot.microsoft")) return "microsoft-copilot";
+    if (host.includes("codex.openai")) return "openai-codex";
+    return null;
+  }
+
   function handleImprove(scoreResult) {
     if (!_inputEl || !self.PromptImprover) return;
 
     var currentText = getInputText(_inputEl);
     if (!currentText || currentText.length < 5) return;
 
-    var result = self.PromptImprover.improve(currentText, scoreResult);
+    var toolName = detectToolName();
+    var result = self.PromptImprover.improve(currentText, scoreResult, toolName);
     if (!result) return;
 
     // Save original for undo

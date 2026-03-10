@@ -630,7 +630,7 @@
   // Main Scoring Function
   // ---------------------------------------------------------------------------
 
-  function scorePrompt(text) {
+  function scorePrompt(text, context) {
     if (!text || typeof text !== "string") {
       text = "";
     }
@@ -662,6 +662,14 @@
       tokenEfficiency: analyzeTokenEfficiency(text),
       outputSpecification: analyzeOutputSpecification(text),
     };
+
+    // Multi-turn context boost: if we're in a conversation (turnNumber > 1)
+    // and iteration quality returned neutral 50 (not a detected refinement),
+    // give a small boost since the user IS iterating even if text doesn't show it
+    if (context && context.turnNumber > 1 && dimensions.iterationQuality.score === 50) {
+      dimensions.iterationQuality.score = 55;
+      dimensions.iterationQuality.feedback = "Multi-turn conversation detected. Slight boost applied.";
+    }
 
     // Weighted overall score
     var overall = 0;
