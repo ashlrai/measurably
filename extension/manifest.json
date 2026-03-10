@@ -3,7 +3,7 @@
   "name": "Measurably",
   "version": "0.3.0",
   "description": "Track and improve your AI prompting skills. Privacy-first: prompts never leave your device.",
-  "permissions": ["storage", "activeTab", "alarms"],
+  "permissions": ["storage", "alarms"],
   "host_permissions": [
     "https://chat.openai.com/*",
     "https://chatgpt.com/*",
@@ -19,8 +19,7 @@
     "https://codex.openai.com/*"
   ],
   "background": {
-    "service_worker": "background.js",
-    "type": "module"
+    "service_worker": "background.js"
   },
   "content_scripts": [
     {
