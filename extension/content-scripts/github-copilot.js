@@ -51,7 +51,7 @@
         position: absolute;
         top: -110px;
         right: 8px;
-        z-index: 99999;
+        z-index: 9999;
         display: flex;
         flex-direction: column;
         gap: 6px;
@@ -249,6 +249,45 @@
         if (DEBUG) console.log(TAG, "Attached keydown listener to input.");
       }
 
+      // Live suggestion panel: debounced input listener
+      if (input && !input.dataset.measurablySuggestBound) {
+        let _suggestTimer = null;
+        const onInputChange = () => {
+          clearTimeout(_suggestTimer);
+          _suggestTimer = setTimeout(() => {
+            const text = extractPromptText(input);
+            if (text && text.length >= 10 && self.PromptScorer && self.SuggestionPanel) {
+              const liveScore = self.PromptScorer.scorePrompt(text);
+              const container = Selectors.inputContainer();
+              if (container) {
+                self.SuggestionPanel.init(container, input);
+                self.SuggestionPanel.update(liveScore, text);
+              }
+            } else if (self.SuggestionPanel) {
+              self.SuggestionPanel.hide();
+            }
+          }, 400);
+        };
+        input.addEventListener("input", onInputChange);
+        input.addEventListener("keyup", onInputChange);
+        input.dataset.measurablySuggestBound = "true";
+      }
+
+      // Set up suggestion accept callback (once)
+      if (self.SuggestionPanel && !self._measurablySuggestCallbackSet) {
+        self.SuggestionPanel.onAccept((suggestion, inputEl) => {
+          chrome.runtime.sendMessage({
+            type: "SUGGESTION_EVENT",
+            payload: {
+              action: "accept",
+              dimension: suggestion.dimension,
+              scoreBefore: suggestion.currentScore,
+            },
+          });
+        });
+        self._measurablySuggestCallbackSet = true;
+      }
+
       const sendBtn = Selectors.sendButton();
       if (sendBtn && !sendBtn.dataset.measurablyBound) {
         sendBtn.addEventListener("click", () => setTimeout(onSubmit, 0));
@@ -260,8 +299,13 @@
     }
   }
 
+  let _observerTimer = null;
+
   function startObserver() {
-    const observer = new MutationObserver(() => attachListeners());
+    const observer = new MutationObserver(() => {
+      clearTimeout(_observerTimer);
+      _observerTimer = setTimeout(() => attachListeners(), 200);
+    });
     observer.observe(document.body, { childList: true, subtree: true });
     if (DEBUG) console.log(TAG, "MutationObserver started.");
   }

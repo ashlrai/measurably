@@ -746,6 +746,11 @@ export default function AchievementsPage() {
         pesImprovementTotal: Math.round(last7Avg - first7Avg),
         toolsUsed: ["chatgpt", "claude"],
         hasPerfect100: highestPes >= 100,
+        personalRecords: [],
+        suggestionAcceptanceRate: 0,
+        totalSuggestionsAccepted: 0,
+        leaderboardRank: null,
+        leaderboardPercentile: null,
       };
 
       const totalXp = estimateTotalXp(

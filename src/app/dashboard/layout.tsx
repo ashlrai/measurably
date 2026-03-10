@@ -9,6 +9,7 @@ import {
   MessageSquare,
   Lightbulb,
   Trophy,
+  Medal,
   Target,
   Share2,
   FileDown,
@@ -34,6 +35,7 @@ const navItems = [
   { href: "/dashboard/sessions", label: "Sessions", icon: MessageSquare },
   { href: "/dashboard/insights", label: "Insights", icon: Lightbulb },
   { href: "/dashboard/achievements", label: "Achievements", icon: Trophy },
+  { href: "/dashboard/leaderboard", label: "Leaderboard", icon: Medal },
   { href: "/dashboard/goals", label: "Goals", icon: Target },
   { href: "/dashboard/share", label: "Share", icon: Share2 },
   { href: "/dashboard/export", label: "Export", icon: FileDown },
@@ -303,7 +305,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           navItems[1], // Analytics
           navItems[2], // Sessions
           navItems[3], // Insights
-          navItems[8], // Settings
+          navItems[9], // Settings
         ].map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);

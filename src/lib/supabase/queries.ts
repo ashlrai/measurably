@@ -406,6 +406,165 @@ export async function insertInteraction(
 }
 
 // ---------------------------------------------------------------------------
+// LEADERBOARD queries
+// ---------------------------------------------------------------------------
+
+/** Helper to compute current/previous week boundaries */
+function getWeekBounds(period: "current" | "prev"): { start: string; end: string } {
+  const now = new Date();
+  const dayOfWeek = now.getUTCDay(); // 0=Sun
+  const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+
+  const monday = new Date(now);
+  monday.setUTCDate(now.getUTCDate() + mondayOffset);
+  monday.setUTCHours(0, 0, 0, 0);
+
+  if (period === "prev") {
+    monday.setUTCDate(monday.getUTCDate() - 7);
+  }
+
+  const sunday = new Date(monday);
+  sunday.setUTCDate(monday.getUTCDate() + 6);
+
+  return {
+    start: monday.toISOString().split("T")[0],
+    end: sunday.toISOString().split("T")[0],
+  };
+}
+
+/** Get top leaderboard entries for a period */
+export async function getLeaderboardData(
+  client: Client,
+  period: "current" | "prev",
+  limit: number = 100
+) {
+  const { start } = getWeekBounds(period);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (client.from("leaderboard_weeks") as any)
+    .select("*")
+    .eq("period_start", start)
+    .order("rank", { ascending: true })
+    .limit(limit);
+
+  if (error) throw error;
+  return (data ?? []) as Record<string, unknown>[];
+}
+
+/** Get the current user's leaderboard entry */
+export async function getUserLeaderboardEntry(
+  client: Client,
+  userId: string,
+  period: "current" | "prev"
+) {
+  const { start } = getWeekBounds(period);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (client.from("leaderboard_weeks") as any)
+    .select("*")
+    .eq("period_start", start)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error) throw error;
+  return (data ?? null) as Record<string, unknown> | null;
+}
+
+/** Get entries near the user's rank (±range positions) */
+export async function getNearbyEntries(
+  client: Client,
+  userId: string,
+  period: "current" | "prev",
+  range: number = 3
+) {
+  const userEntry = await getUserLeaderboardEntry(client, userId, period);
+  if (!userEntry || typeof userEntry.rank !== "number") return [];
+
+  const rank = userEntry.rank as number;
+  const { start } = getWeekBounds(period);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (client.from("leaderboard_weeks") as any)
+    .select("*")
+    .eq("period_start", start)
+    .gte("rank", Math.max(1, rank - range))
+    .lte("rank", rank + range)
+    .order("rank", { ascending: true });
+
+  if (error) throw error;
+  return (data ?? []) as Record<string, unknown>[];
+}
+
+/** Get all personal records for a user */
+export async function getPersonalRecords(
+  client: Client,
+  userId: string
+) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (client.from("personal_records") as any)
+    .select("*")
+    .eq("user_id", userId);
+
+  if (error) throw error;
+  return (data ?? []) as Record<string, unknown>[];
+}
+
+/** Upsert a personal record if the new score beats the current one */
+export async function upsertPersonalRecord(
+  client: Client,
+  userId: string,
+  dimension: string,
+  score: number,
+  tool: string
+) {
+  // Fetch current record
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: existing } = await (client.from("personal_records") as any)
+    .select("record_score")
+    .eq("user_id", userId)
+    .eq("dimension", dimension)
+    .maybeSingle();
+
+  const current = existing as { record_score: number } | null;
+
+  // Only upsert if it's a new record
+  if (current && current.record_score >= score) {
+    return { isNew: false };
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (client.from("personal_records") as any)
+    .upsert(
+      {
+        user_id: userId,
+        dimension,
+        record_score: score,
+        set_at: new Date().toISOString(),
+        tool,
+        previous_record: current?.record_score ?? null,
+      },
+      { onConflict: "user_id,dimension" }
+    );
+
+  if (error) throw error;
+  return { isNew: true, previousRecord: current?.record_score ?? null };
+}
+
+/** Insert a boost (kudos) for a leaderboard entry */
+export async function giveBoost(
+  client: Client,
+  userId: string,
+  leaderboardWeekId: string
+) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (client.from("leaderboard_boosts") as any)
+    .insert({
+      given_by: userId,
+      leaderboard_week_id: leaderboardWeekId,
+    });
+
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 

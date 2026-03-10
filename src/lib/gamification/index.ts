@@ -22,3 +22,6 @@ export type { LevelData } from "./levels";
 
 export { getActiveGoals, getAllGoals, checkGoalCompletion } from "./goals";
 export type { Goal, GoalType } from "./goals";
+
+export { checkPersonalRecord, formatPRMessage, PR_DIMENSIONS } from "./personal-records";
+export type { PRDimension, PRCheckResult } from "./personal-records";

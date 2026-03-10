@@ -40,6 +40,12 @@ export interface UserStats {
   pesImprovementTotal: number;
   toolsUsed: string[];
   hasPerfect100: boolean;
+  // Leaderboard & personal records extensions
+  personalRecords: { dimension: string; score: number; setAt: string }[];
+  suggestionAcceptanceRate: number;
+  totalSuggestionsAccepted: number;
+  leaderboardRank: number | null;
+  leaderboardPercentile: number | null;
 }
 
 const ACHIEVEMENTS: AchievementDef[] = [
@@ -242,6 +248,74 @@ const ACHIEVEMENTS: AchievementDef[] = [
     tier: "platinum",
     requirement: "Achieve a perfect AES score of 100 on a single prompt",
     check: (s) => (s.hasPerfect100 ? 100 : Math.min(99, s.highestPes)),
+  },
+
+  // --- Personal records & leaderboard achievements ---
+  {
+    id: "record_breaker",
+    name: "Record Breaker",
+    description: "Set 3 personal records",
+    icon: "Trophy",
+    tier: "silver",
+    requirement: "Set personal records in 3 different dimensions",
+    check: (s) => Math.min(100, Math.round((s.personalRecords.length / 3) * 100)),
+  },
+  {
+    id: "dimension_master",
+    name: "Dimension Master",
+    description: "Set a PR above 90 in any dimension",
+    icon: "Award",
+    tier: "gold",
+    requirement: "Set a personal record above 90 in any scoring dimension",
+    check: (s) => {
+      const best = s.personalRecords.reduce((max, pr) => Math.max(max, pr.score), 0);
+      return best >= 90 ? 100 : Math.min(99, Math.round((best / 90) * 100));
+    },
+  },
+  {
+    id: "suggestion_savant",
+    name: "Suggestion Savant",
+    description: "Accept 10 coaching suggestions",
+    icon: "Lightbulb",
+    tier: "silver",
+    requirement: "Accept 10 coaching suggestions to improve your prompts",
+    check: (s) => Math.min(100, Math.round((s.totalSuggestionsAccepted / 10) * 100)),
+  },
+  {
+    id: "score_climber",
+    name: "Score Climber",
+    description: "Improve a prompt by 15+ points via suggestion",
+    icon: "TrendingUp",
+    tier: "gold",
+    requirement: "Use a suggestion to improve a single prompt score by 15+ points",
+    // This is tracked as a flag — when it happens, totalSuggestionsAccepted > 0
+    // and the acceptance rate implies meaningful usage. We use a simple heuristic:
+    // if they've accepted suggestions and have high improvement, they've climbed.
+    check: (s) => (s.totalSuggestionsAccepted > 0 && s.pesImprovement30d >= 15) ? 100 : 0,
+  },
+  {
+    id: "top_10_percent",
+    name: "Top 10%",
+    description: "Reach top 10% on weekly leaderboard",
+    icon: "Star",
+    tier: "gold",
+    requirement: "Reach the top 10% on the weekly leaderboard",
+    check: (s) => {
+      if (s.leaderboardPercentile === null) return 0;
+      return s.leaderboardPercentile >= 90 ? 100 : Math.round((s.leaderboardPercentile / 90) * 100);
+    },
+  },
+  {
+    id: "podium_finish",
+    name: "Podium Finish",
+    description: "Reach top 3 on weekly leaderboard",
+    icon: "Crown",
+    tier: "platinum",
+    requirement: "Finish in the top 3 on the weekly leaderboard",
+    check: (s) => {
+      if (s.leaderboardRank === null) return 0;
+      return s.leaderboardRank <= 3 ? 100 : Math.max(0, Math.round(((10 - s.leaderboardRank) / 7) * 100));
+    },
   },
 ];
 

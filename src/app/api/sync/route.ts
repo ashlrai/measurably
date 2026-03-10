@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { Database } from "@/lib/supabase/types";
-import { insertInteraction, upsertDailyMetrics } from "@/lib/supabase/queries";
+import { insertInteraction, upsertDailyMetrics, upsertPersonalRecord } from "@/lib/supabase/queries";
 import { rateLimit } from "@/lib/rate-limit";
 
 /**
@@ -81,6 +81,13 @@ export async function POST(request: NextRequest) {
       outputSpecification: number;
     } | undefined;
 
+    // Optional suggestion telemetry fields
+    const suggestionShown = body.suggestionShown as boolean | undefined;
+    const suggestionAccepted = body.suggestionAccepted as boolean | undefined;
+    const suggestionDimension = body.suggestionDimension as string | undefined;
+    const scoreBeforeSuggestion = body.scoreBeforeSuggestion as number | undefined;
+    const scoreAfterSuggestion = body.scoreAfterSuggestion as number | undefined;
+
     if (!sessionId || typeof promptScore !== "number" || !dimensionsJson) {
       return NextResponse.json(
         { error: "Missing required fields: sessionId, promptScore, dimensionsJson" },
@@ -88,15 +95,90 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Validate numeric bounds
+    const ALLOWED_TOOLS = [
+      "chatgpt", "claude", "gemini", "grok", "deepseek",
+      "perplexity", "github-copilot", "microsoft-copilot", "openai-codex", "other",
+    ];
+    const validTool = ALLOWED_TOOLS.includes(tool ?? "other") ? (tool ?? "other") : "other";
+
+    if (promptScore < 0 || promptScore > 100 || !Number.isFinite(promptScore)) {
+      return NextResponse.json(
+        { error: "promptScore must be a finite number between 0 and 100" },
+        { status: 400 }
+      );
+    }
+
+    if (tokenCount !== undefined && (tokenCount < 0 || !Number.isFinite(tokenCount))) {
+      return NextResponse.json(
+        { error: "tokenCount must be a non-negative finite number" },
+        { status: 400 }
+      );
+    }
+
+    // Validate dimensionsJson has all 6 required fields with valid scores
+    const REQUIRED_DIMS = [
+      "specificity", "contextEngineering", "taskDecomposition",
+      "iterationQuality", "tokenEfficiency", "outputSpecification",
+    ];
+    for (const dim of REQUIRED_DIMS) {
+      const val = (dimensionsJson as Record<string, unknown>)[dim];
+      if (typeof val !== "number" || val < 0 || val > 100 || !Number.isFinite(val)) {
+        return NextResponse.json(
+          { error: `dimensionsJson.${dim} must be a finite number between 0 and 100` },
+          { status: 400 }
+        );
+      }
+    }
+
     // ---------- Insert interaction ----------
     const interaction = await insertInteraction(supabase, {
       session_id: sessionId,
       user_id: user.id,
-      tool: tool ?? "other",
+      tool: validTool,
       prompt_score: promptScore,
       token_count: tokenCount ?? 0,
       dimensions_json: dimensionsJson,
     });
+
+    // Write suggestion telemetry columns if provided
+    if (suggestionShown !== undefined) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (supabase.from("interactions") as any)
+        .update({
+          suggestion_shown: suggestionShown ?? false,
+          suggestion_accepted: suggestionAccepted ?? false,
+          suggestion_dimension: suggestionDimension ?? null,
+          score_before_suggestion: scoreBeforeSuggestion ?? null,
+          score_after_suggestion: scoreAfterSuggestion ?? null,
+        })
+        .eq("id", interaction.id);
+    }
+
+    // ---------- Check personal records ----------
+    const newRecords: { dimension: string; score: number; previousRecord: number | null }[] = [];
+    const dimensionEntries = Object.entries(dimensionsJson) as [string, number][];
+
+    // Check each dimension + overall score
+    const prChecks = [
+      ...dimensionEntries.map(([dim, score]) => ({ dimension: dim, score })),
+      { dimension: "overall", score: promptScore },
+    ];
+
+    for (const { dimension, score } of prChecks) {
+      try {
+        const result = await upsertPersonalRecord(supabase, user.id, dimension, score, validTool);
+        if (result.isNew) {
+          newRecords.push({
+            dimension,
+            score,
+            previousRecord: result.previousRecord ?? null,
+          });
+        }
+      } catch {
+        // Non-critical — don't fail the sync for PR tracking
+      }
+    }
 
     // ---------- Update session stats ----------
     // Fetch all interactions for this session to recompute averages
@@ -194,6 +276,7 @@ export async function POST(request: NextRequest) {
         totalPrompts,
         avgPes: dailyAvgPes,
       },
+      newRecords: newRecords.length > 0 ? newRecords : undefined,
     });
   } catch (err) {
     console.error("Sync API error:", err);

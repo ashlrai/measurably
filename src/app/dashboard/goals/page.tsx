@@ -35,6 +35,11 @@ function buildMockUserStats(): UserStats {
     pesImprovementTotal: Math.round(last7Avg - first7Avg),
     toolsUsed: ["chatgpt", "claude"],
     hasPerfect100: false,
+    personalRecords: [],
+    suggestionAcceptanceRate: 0,
+    totalSuggestionsAccepted: 0,
+    leaderboardRank: null,
+    leaderboardPercentile: null,
   };
 }
 

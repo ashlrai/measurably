@@ -542,6 +542,24 @@
     }
     text = text.trim();
 
+    // Return a meaningful baseline for empty or very short prompts
+    if (text.length < 2) {
+      return {
+        overall: 0,
+        dimensions: {
+          specificity: { name: "Specificity", score: 0, feedback: "No prompt provided.", tips: [] },
+          contextEngineering: { name: "Context Engineering", score: 0, feedback: "No prompt provided.", tips: [] },
+          taskDecomposition: { name: "Task Decomposition", score: 0, feedback: "No prompt provided.", tips: [] },
+          iterationQuality: { name: "Iteration Quality", score: 0, feedback: "No prompt provided.", tips: [] },
+          tokenEfficiency: { name: "Token Efficiency", score: 0, feedback: "No prompt provided.", tips: [] },
+          outputSpecification: { name: "Output Specification", score: 0, feedback: "No prompt provided.", tips: [] },
+        },
+        promptLength: text.length,
+        estimatedTokens: 0,
+        timestamp: Date.now(),
+      };
+    }
+
     const dimensions = {
       specificity: analyzeSpecificity(text),
       contextEngineering: analyzeContextEngineering(text),

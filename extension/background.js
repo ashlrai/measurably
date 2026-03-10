@@ -474,6 +474,52 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
     }
 
+    case "SUGGESTION_EVENT": {
+      (async () => {
+        try {
+          const { suggestionEvents = [], suggestionStats = { shown: 0, accepted: 0, dismissed: 0, avgScoreLift: 0 } } =
+            await getFromStorage(["suggestionEvents", "suggestionStats"]);
+
+          const event = {
+            action: message.payload.action,
+            dimension: message.payload.dimension,
+            scoreBefore: message.payload.scoreBefore,
+            timestamp: Date.now(),
+          };
+
+          // Ring buffer: keep last 500 events
+          suggestionEvents.push(event);
+          const trimmedEvents = suggestionEvents.slice(-500);
+
+          // Update aggregate stats
+          if (event.action === "accept") {
+            suggestionStats.accepted += 1;
+          } else if (event.action === "dismiss") {
+            suggestionStats.dismissed += 1;
+          } else if (event.action === "shown") {
+            suggestionStats.shown += 1;
+          }
+
+          await setToStorage({ suggestionEvents: trimmedEvents, suggestionStats });
+          if (DEBUG) console.log(TAG, "Suggestion event stored:", event.action);
+          sendResponse({ success: true });
+        } catch (err) {
+          console.error(TAG, "Error storing suggestion event:", err);
+          sendResponse({ success: false });
+        }
+      })();
+      return true;
+    }
+
+    case "GET_SUGGESTION_STATS": {
+      (async () => {
+        const { suggestionStats = { shown: 0, accepted: 0, dismissed: 0, avgScoreLift: 0 } } =
+          await getFromStorage(["suggestionStats"]);
+        sendResponse({ stats: suggestionStats });
+      })();
+      return true;
+    }
+
     case "FORCE_SYNC": {
       syncToBackend().then(() => sendResponse({ success: true }));
       return true;

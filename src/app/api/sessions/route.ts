@@ -58,7 +58,12 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    const tool = (body.tool as string) ?? "other";
+    const ALLOWED_TOOLS = [
+      "chatgpt", "claude", "gemini", "grok", "deepseek",
+      "perplexity", "github-copilot", "microsoft-copilot", "openai-codex", "other",
+    ];
+    const rawTool = (body.tool as string) ?? "other";
+    const tool = ALLOWED_TOOLS.includes(rawTool) ? rawTool : "other";
 
     // Create a new session
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
