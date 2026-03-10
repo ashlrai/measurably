@@ -324,9 +324,10 @@
       var topDimName = topDim ? (DIM_NAMES[topDim] || topDim) : "";
       var topDimScore = "";
       if (topDim && scoreResult.dimensions[topDim]) {
-        topDimScore = typeof scoreResult.dimensions[topDim] === "object"
+        var rawScore = typeof scoreResult.dimensions[topDim] === "object"
           ? scoreResult.dimensions[topDim].score
           : scoreResult.dimensions[topDim];
+        topDimScore = Math.round(rawScore);
       }
 
       // Close icon SVG

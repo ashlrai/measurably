@@ -35,6 +35,10 @@
   var _scoreBeforeRewrite = null; // Heuristic score before AI rewrite
   var _pendingDisclosureCb = null; // Callback after disclosure accepted
   var _disclosureActive = false; // Whether disclosure panel is currently showing
+  var _userDragged = false; // Whether user has manually repositioned the panel
+  var _isDragging = false;
+  var _dragOffsetX = 0;
+  var _dragOffsetY = 0;
 
   // ---------------------------------------------------------------------------
   // Helpers
@@ -44,6 +48,44 @@
     var d = document.createElement("div");
     d.textContent = str;
     return d.innerHTML;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Drag handling
+  // ---------------------------------------------------------------------------
+
+  function onDragStart(e) {
+    if (e.target.closest("button")) return; // Don't drag when clicking buttons
+    e.preventDefault();
+    _isDragging = true;
+    var rect = _panelEl.getBoundingClientRect();
+    _dragOffsetX = e.clientX - rect.left;
+    _dragOffsetY = e.clientY - rect.top;
+    var header = _panelEl.querySelector(".measurably-suggest-header");
+    if (header) header.classList.add("measurably-dragging");
+    document.addEventListener("mousemove", onDragMove);
+    document.addEventListener("mouseup", onDragEnd);
+  }
+
+  function onDragMove(e) {
+    if (!_isDragging || !_panelEl) return;
+    var left = e.clientX - _dragOffsetX;
+    var top = e.clientY - _dragOffsetY;
+    // Clamp to viewport
+    left = Math.max(0, Math.min(left, window.innerWidth - 60));
+    top = Math.max(0, Math.min(top, window.innerHeight - 60));
+    _panelEl.style.left = left + "px";
+    _panelEl.style.top = top + "px";
+  }
+
+  function onDragEnd() {
+    if (!_isDragging) return;
+    _isDragging = false;
+    _userDragged = true;
+    var header = _panelEl.querySelector(".measurably-suggest-header");
+    if (header) header.classList.remove("measurably-dragging");
+    document.removeEventListener("mousemove", onDragMove);
+    document.removeEventListener("mouseup", onDragEnd);
   }
 
   // ---------------------------------------------------------------------------
@@ -96,6 +138,11 @@
         align-items: center;\
         gap: 10px;\
         padding: 10px 12px;\
+        cursor: grab;\
+        user-select: none;\
+      }\
+      .measurably-suggest-header.measurably-dragging {\
+        cursor: grabbing;\
       }\
       .measurably-suggest-ring {\
         flex-shrink: 0;\
@@ -672,6 +719,7 @@
 
   function positionPanel(containerEl) {
     if (!_panelEl || !containerEl) return;
+    if (_userDragged) return; // User manually positioned — don't override
 
     var containerRect = containerEl.getBoundingClientRect();
     var panelWidth = _collapsed ? 48 : 220;
@@ -770,7 +818,7 @@
     // Don't overwrite panel while disclosure is showing
     if (_disclosureActive) return;
 
-    var score = scoreResult.overall || 0;
+    var score = Math.round(scoreResult.overall || 0);
 
     // Collapsed: just the ring
     if (_collapsed) {
@@ -887,6 +935,12 @@
 
   function bindEvents(scoreResult) {
     if (!_panelEl) return;
+
+    // Drag handle on header
+    var headerEl = _panelEl.querySelector(".measurably-suggest-header");
+    if (headerEl) {
+      headerEl.addEventListener("mousedown", onDragStart);
+    }
 
     // Collapse toggle
     var toggleBtn = _panelEl.querySelector(".measurably-suggest-toggle");
@@ -1299,6 +1353,8 @@
     _lastAiScore = null;
     _scoreBeforeRewrite = null;
     _pendingDisclosureCb = null;
+    _userDragged = false;
+    _isDragging = false;
     window.removeEventListener("scroll", onScrollOrResize, { capture: true });
     window.removeEventListener("resize", onScrollOrResize);
   }
