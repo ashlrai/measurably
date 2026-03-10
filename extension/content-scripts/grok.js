@@ -47,11 +47,13 @@
       document.querySelector('button[data-testid="grok-send"]'),
 
     // Container to anchor the tooltip badge near
+    // On grok.com the form is full-width — use the tighter div.relative wrapper instead
     inputContainer: () =>
       Selectors.promptInput() &&
-      (Selectors.promptInput().closest("form") ||
-        Selectors.promptInput().closest("div.relative") ||
-        Selectors.promptInput().closest('[data-testid]') ||
+      (Selectors.promptInput().closest("div.relative") ||
+        Selectors.promptInput().closest('[class*="composer"]') ||
+        Selectors.promptInput().closest('[class*="input"]') ||
+        Selectors.promptInput().parentElement.parentElement ||
         Selectors.promptInput().parentElement),
   };
 

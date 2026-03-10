@@ -412,8 +412,15 @@
     var panelWidth = _collapsed ? 48 : 220;
     var gap = 8;
 
+    // If container is very wide (full-width form), narrow the reference
+    var refRight = containerRect.right;
+    if (containerRect.width > 700) {
+      var center = (containerRect.left + containerRect.right) / 2;
+      refRight = center + 300;
+    }
+
     // Default: above input, right-aligned
-    var left = containerRect.right - panelWidth;
+    var left = refRight - panelWidth;
     if (left < 8) left = 8;
     if (left + panelWidth > window.innerWidth - 8) {
       left = window.innerWidth - panelWidth - 8;

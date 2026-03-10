@@ -261,9 +261,20 @@
     var badgeWidth = 260;
     var gap = 8;
 
+    // If container is very wide (likely a full-width form), use a narrower
+    // reference to keep the badge near the actual input area
+    var refRight = rect.right;
+    var refLeft = rect.left;
+    if (rect.width > 700) {
+      // Center the reference on the container, capped at 600px
+      var center = (rect.left + rect.right) / 2;
+      var halfRef = 300;
+      refLeft = center - halfRef;
+      refRight = center + halfRef;
+    }
+
     // Place above the input container, right-aligned
-    var top = rect.top - gap;
-    var left = rect.right - badgeWidth;
+    var left = refRight - badgeWidth;
 
     // Clamp to viewport
     if (left < 8) left = 8;
