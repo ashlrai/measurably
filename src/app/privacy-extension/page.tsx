@@ -149,12 +149,6 @@ export default function ExtensionPrivacyPage() {
               </li>
               <li>
                 <code className="text-[var(--foreground)] bg-[var(--secondary)] px-1.5 py-0.5 rounded">
-                  activeTab
-                </code>{" "}
-                &mdash; Access the current tab to read prompt text for scoring.
-              </li>
-              <li>
-                <code className="text-[var(--foreground)] bg-[var(--secondary)] px-1.5 py-0.5 rounded">
                   alarms
                 </code>{" "}
                 &mdash; Schedule periodic background sync (every 5 minutes when signed in).
