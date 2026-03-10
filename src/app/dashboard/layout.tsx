@@ -20,6 +20,9 @@ import {
   Sun,
   Moon,
   Monitor,
+  ChevronsLeft,
+  ChevronsRight,
+  MessageSquarePlus,
 } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
 import NotificationsDropdown from "@/components/notifications";
@@ -28,6 +31,7 @@ import { useAuth } from "@/components/auth-provider";
 import { useTheme } from "@/components/theme-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { getCurrentAES } from "@/lib/supabase/queries";
+import { FeedbackDialog } from "@/components/feedback-dialog";
 
 const navItems = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -68,30 +72,38 @@ function MeasurablyLogo({ id = "mg-sidebar" }: { id?: string }) {
 function NavLink({
   item,
   active,
+  collapsed,
   onClick,
 }: {
   item: (typeof navItems)[number];
   active: boolean;
+  collapsed?: boolean;
   onClick?: () => void;
 }) {
   const Icon = item.icon;
-  return (
+
+  const link = (
     <Link
       href={item.href}
       onClick={onClick}
-      className={`group relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200 ${
+      title={collapsed ? item.label : undefined}
+      className={`group relative flex items-center rounded-lg text-sm font-medium transition-all duration-200 ${
+        collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"
+      } ${
         active
           ? "bg-[var(--primary)]/10 text-[var(--primary)] nav-active-glow"
           : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)]"
       }`}
     >
-      {active && (
+      {active && !collapsed && (
         <span className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 rounded-r-full bg-[var(--primary)]" />
       )}
-      <Icon className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
-      {item.label}
+      <Icon className="h-[18px] w-[18px] flex-shrink-0 transition-transform duration-200 group-hover:scale-105" />
+      {!collapsed && item.label}
     </Link>
   );
+
+  return link;
 }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -100,7 +112,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const { user, loading, signOut } = useAuth();
   const { theme, cycleTheme } = useTheme();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [headerAES, setHeaderAES] = useState<number | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+
+  // Load collapsed state from localStorage
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("measurably-sidebar-collapsed");
+      if (saved === "true") setCollapsed(true);
+    } catch {}
+  }, []);
+
+  // Sync CSS variable for layout
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      "--sidebar-width",
+      collapsed ? "4rem" : "16rem"
+    );
+  }, [collapsed]);
 
   useEffect(() => {
     if (!user) return;
@@ -110,12 +140,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     });
   }, [user]);
 
+  function toggleCollapsed() {
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      localStorage.setItem("measurably-sidebar-collapsed", String(next));
+    } catch {}
+  }
+
   async function handleSignOut() {
     await signOut();
     router.push("/auth/login");
   }
 
-  // Derive display values from auth user
   const userEmail = user?.email ?? "";
   const displayName = user?.user_metadata?.display_name ?? userEmail;
   const initials = displayName
@@ -140,50 +177,103 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return pathname.startsWith(href);
   }
 
+  const ThemeIcon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
+  const themeLabel = theme === "light" ? "Light" : theme === "dark" ? "Dark" : "System";
+
   return (
     <div className="min-h-screen bg-[var(--background)] flex">
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex flex-col w-64 sidebar-glass fixed inset-y-0 left-0 z-30">
-        {/* Brand */}
-        <div className="flex items-center gap-2.5 px-6 py-5 border-b border-[var(--border)]">
-          <div className="h-8 w-8 flex items-center justify-center">
-            <MeasurablyLogo id="mg-desktop" />
-          </div>
-          <span className="text-lg font-bold text-[var(--foreground)] tracking-tight">
-            Measurably
-          </span>
+      <aside
+        className={`hidden lg:flex flex-col sidebar-glass fixed inset-y-0 left-0 z-30 transition-all duration-300 ease-out ${
+          collapsed ? "w-16" : "w-64"
+        }`}
+      >
+        {/* Brand + collapse toggle */}
+        <div className={`flex items-center border-b border-[var(--border)] ${collapsed ? "justify-center px-3 py-5" : "justify-between px-6 py-5"}`}>
+          {collapsed ? (
+            <div className="flex flex-col items-center gap-2">
+              <Link href="/dashboard">
+                <MeasurablyLogo id="mg-desktop" />
+              </Link>
+              <button
+                onClick={toggleCollapsed}
+                title="Expand sidebar"
+                className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition-all"
+              >
+                <ChevronsRight className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <>
+              <Link href="/dashboard" className="flex items-center gap-2.5">
+                <div className="h-8 w-8 flex items-center justify-center">
+                  <MeasurablyLogo id="mg-desktop" />
+                </div>
+                <span className="text-lg font-bold text-[var(--foreground)] tracking-tight font-display">
+                  Measurably
+                </span>
+              </Link>
+              <button
+                onClick={toggleCollapsed}
+                title="Collapse sidebar"
+                className="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] transition-all"
+              >
+                <ChevronsLeft className="h-4 w-4" />
+              </button>
+            </>
+          )}
         </div>
 
         {/* Nav links */}
-        <nav className="flex-1 px-3 py-4 space-y-1">
+        <nav className={`flex-1 space-y-1 ${collapsed ? "px-2 py-4" : "px-3 py-4"}`}>
           {navItems.map((item) => (
-            <NavLink key={item.href} item={item} active={isActive(item.href)} />
+            <NavLink
+              key={item.href}
+              item={item}
+              active={isActive(item.href)}
+              collapsed={collapsed}
+            />
           ))}
         </nav>
 
-        {/* Separator + Theme Toggle + Logout */}
-        <div className="px-3 pb-4">
+        {/* Footer: Theme, Feedback, Sign Out */}
+        <div className={`${collapsed ? "px-2 pb-4" : "px-3 pb-4"}`}>
           <div className="sidebar-separator mb-3" />
+
+          {/* Theme toggle */}
           <button
             onClick={cycleTheme}
-            className="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] w-full transition-all duration-200"
-            title={`Theme: ${theme}`}
+            title={collapsed ? `Theme: ${themeLabel}` : undefined}
+            className={`group flex items-center rounded-lg text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] w-full transition-all duration-200 ${
+              collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"
+            }`}
           >
-            {theme === "light" ? (
-              <Sun className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
-            ) : theme === "dark" ? (
-              <Moon className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
-            ) : (
-              <Monitor className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
-            )}
-            {theme === "light" ? "Light" : theme === "dark" ? "Dark" : "System"}
+            <ThemeIcon className="h-[18px] w-[18px] flex-shrink-0 transition-transform duration-200 group-hover:scale-105" />
+            {!collapsed && themeLabel}
           </button>
+
+          {/* Feedback button */}
+          <button
+            onClick={() => setFeedbackOpen(true)}
+            title={collapsed ? "Send Feedback" : undefined}
+            className={`group flex items-center rounded-lg text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--primary)] hover:bg-[var(--primary)]/8 w-full transition-all duration-200 ${
+              collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"
+            }`}
+          >
+            <MessageSquarePlus className="h-[18px] w-[18px] flex-shrink-0 transition-transform duration-200 group-hover:scale-105" />
+            {!collapsed && "Feedback"}
+          </button>
+
+          {/* Sign out */}
           <button
             onClick={handleSignOut}
-            className="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--destructive)] hover:bg-red-500/8 w-full transition-all duration-200"
+            title={collapsed ? "Sign Out" : undefined}
+            className={`group flex items-center rounded-lg text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--destructive)] hover:bg-red-500/8 w-full transition-all duration-200 ${
+              collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"
+            }`}
           >
-            <LogOut className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
-            Sign Out
+            <LogOut className="h-[18px] w-[18px] flex-shrink-0 transition-transform duration-200 group-hover:scale-105" />
+            {!collapsed && "Sign Out"}
           </button>
         </div>
       </aside>
@@ -201,7 +291,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <div className="h-8 w-8 flex items-center justify-center">
                   <MeasurablyLogo id="mg-mobile" />
                 </div>
-                <span className="text-lg font-bold text-[var(--foreground)] tracking-tight">
+                <span className="text-lg font-bold text-[var(--foreground)] tracking-tight font-display">
                   Measurably
                 </span>
               </div>
@@ -227,16 +317,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <button
                 onClick={cycleTheme}
                 className="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--secondary)] w-full transition-all duration-200"
-                title={`Theme: ${theme}`}
               >
-                {theme === "light" ? (
-                  <Sun className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
-                ) : theme === "dark" ? (
-                  <Moon className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
-                ) : (
-                  <Monitor className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
-                )}
-                {theme === "light" ? "Light" : theme === "dark" ? "Dark" : "System"}
+                <ThemeIcon className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
+                {themeLabel}
+              </button>
+              <button
+                onClick={() => {
+                  setSidebarOpen(false);
+                  setFeedbackOpen(true);
+                }}
+                className="group flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-[var(--muted-foreground)] hover:text-[var(--primary)] hover:bg-[var(--primary)]/8 w-full transition-all duration-200"
+              >
+                <MessageSquarePlus className="h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-105" />
+                Feedback
               </button>
               <button
                 onClick={handleSignOut}
@@ -251,7 +344,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       )}
 
       {/* Main content area */}
-      <div className="flex-1 lg:ml-64 flex flex-col min-h-screen">
+      <div
+        className="flex-1 flex flex-col min-h-screen transition-all duration-300 ease-out"
+        style={{ marginLeft: "var(--sidebar-width, 16rem)" }}
+      >
         {/* Top bar */}
         <header className="sticky top-0 z-20 bg-[var(--card)]/80 backdrop-blur-xl header-gradient-border px-4 lg:px-8 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -267,7 +363,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-4">
-            {/* AES Score badge — live from DB or demo fallback */}
             <div className="flex items-center gap-2">
               <span className="text-xs text-[var(--muted-foreground)] hidden sm:inline">
                 Current AES
@@ -277,10 +372,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </div>
             </div>
 
-            {/* Notification dropdown */}
             <NotificationsDropdown notifications={mockNotifications} />
 
-            {/* Avatar */}
             <div className="flex items-center gap-2">
               <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[var(--primary)] to-[var(--primary-dark)] flex items-center justify-center text-xs font-bold text-white ring-2 ring-[var(--primary)]/20">
                 {initials}
@@ -292,7 +385,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
         </header>
 
-        {/* Page content with entrance animation */}
+        {/* Page content */}
         <main key={pathname} className="flex-1 p-4 lg:p-8 animate-page-enter">
           {children}
         </main>
@@ -326,6 +419,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           );
         })}
       </nav>
+
+      {/* Prevent flash of expanded sidebar on load */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html: `try{if(localStorage.getItem('measurably-sidebar-collapsed')==='true'){document.documentElement.style.setProperty('--sidebar-width','4rem')}else{document.documentElement.style.setProperty('--sidebar-width','16rem')}}catch(e){}`,
+        }}
+      />
+
+      {/* Feedback dialog */}
+      <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
     </div>
   );
 }

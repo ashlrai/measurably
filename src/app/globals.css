@@ -87,6 +87,7 @@
   --color-ring: var(--ring);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-outfit);
 }
 
 body {
@@ -589,11 +590,28 @@ html {
 }
 .feature-card:hover::after { opacity: 1; }
 
+/* Display font for headings */
+.font-display {
+  font-family: var(--font-display), var(--font-sans), system-ui, sans-serif;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display), var(--font-sans), system-ui, sans-serif;
+}
+
 /* Mono readout style */
 .readout {
   font-family: var(--font-mono), monospace;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
+}
+
+/* Premium score display */
+.score-display {
+  font-family: var(--font-display), var(--font-sans), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
 /* Luminous dot */
