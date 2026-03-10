@@ -150,6 +150,45 @@
         outline: 2px solid #5eead4;\
         outline-offset: 2px;\
       }\
+      @media (prefers-color-scheme: light) {\
+        .measurably-badge {\
+          background: #ffffff;\
+          color: #1e293b;\
+          border-color: rgba(13, 148, 136, 0.15);\
+          box-shadow: 0 8px 32px rgba(0,0,0,0.12), 0 0 1px rgba(0,0,0,0.08);\
+        }\
+        .measurably-badge-header {\
+          border-bottom-color: rgba(0,0,0,0.06);\
+        }\
+        .measurably-badge-label {\
+          color: #94a3b8;\
+        }\
+        .measurably-badge-top-dim {\
+          color: #64748b;\
+        }\
+        .measurably-badge-top-dim strong {\
+          color: #0d9488;\
+        }\
+        .measurably-badge-close {\
+          color: #94a3b8;\
+        }\
+        .measurably-badge-close:hover {\
+          color: #64748b;\
+          background: rgba(0,0,0,0.04);\
+        }\
+        .measurably-badge-tip {\
+          color: #64748b;\
+        }\
+        .measurably-badge-footer {\
+          border-top-color: rgba(0,0,0,0.06);\
+        }\
+        .measurably-badge-branding {\
+          color: #cbd5e1;\
+        }\
+        .measurably-badge-link:hover {\
+          color: #0d9488;\
+        }\
+      }\
     ';
     document.head.appendChild(style);
   }
@@ -292,7 +331,7 @@
         '</div>' +
         (tip ? '<div class="measurably-badge-tip">' + tip + '</div>' : '') +
         '<div class="measurably-badge-footer">' +
-          '<span class="measurably-badge-branding">Measurably</span>' +
+          '<a href="https://measurably.dev" target="_blank" rel="noopener" class="measurably-badge-branding" style="text-decoration:none">measurably.dev</a>' +
           '<span class="measurably-badge-link" data-action="dashboard">View Dashboard</span>' +
         '</div>';
 

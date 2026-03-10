@@ -1,14 +1,13 @@
 /**
  * Measurably Suggestion Panel UI (Vanilla JS)
  *
- * Renders a floating panel above the prompt input that shows a live AES
- * score ring and up to 3 actionable suggestion chips with inline SVG icons.
- * Clicking a chip's action button appends template text to the input.
+ * Renders a compact floating panel near the prompt input showing:
+ * - Live AES score ring
+ * - One-click "Improve Prompt" button that optimizes the prompt
+ * - Undo to revert to original
+ * - Link to measurably.dev dashboard
  *
- * Positioning: anchored above the input container, right-aligned, with
- * smart viewport collision detection to stay fully on-screen.
- *
- * Exported via self.SuggestionPanel (same pattern as self.PromptScorer).
+ * Exported via self.SuggestionPanel.
  */
 
 (function () {
@@ -27,9 +26,11 @@
   var _acceptCallbacks = [];
   var _lastScore = null;
   var _visible = false;
+  var _originalText = null; // For undo
+  var _improved = false;
 
   // ---------------------------------------------------------------------------
-  // Styles — injected once, scoped with .measurably-suggest-* prefix
+  // Styles
   // ---------------------------------------------------------------------------
 
   function ensureStyles() {
@@ -40,7 +41,7 @@
       .measurably-suggest-panel {\
         position: fixed;\
         z-index: 10000;\
-        width: 260px;\
+        width: 220px;\
         display: flex;\
         flex-direction: column;\
         gap: 0;\
@@ -51,8 +52,8 @@
         line-height: 1.4;\
         color: #e2e8f0;\
         background: #1a1a2e;\
-        border: 1px solid rgba(13, 148, 136, 0.25);\
-        box-shadow: 0 12px 40px rgba(0,0,0,0.5), 0 0 1px rgba(13,148,136,0.2);\
+        border: 1px solid rgba(13, 148, 136, 0.2);\
+        box-shadow: 0 12px 40px rgba(0,0,0,0.5), 0 0 1px rgba(13,148,136,0.15);\
         opacity: 0;\
         transform: translateY(6px);\
         transition: opacity 0.25s ease-out, transform 0.25s ease-out;\
@@ -67,10 +68,7 @@
       }\
       .measurably-suggest-panel.measurably-suggest-collapsed {\
         width: auto;\
-        padding: 0;\
-        gap: 0;\
         border-radius: 50%;\
-        background: #1a1a2e;\
         overflow: visible;\
       }\
       .measurably-suggest-panel.measurably-suggest-collapsed .measurably-suggest-ring {\
@@ -80,8 +78,7 @@
         display: flex;\
         align-items: center;\
         gap: 10px;\
-        padding: 10px 12px 8px;\
-        border-bottom: 1px solid rgba(255,255,255,0.06);\
+        padding: 10px 12px;\
       }\
       .measurably-suggest-ring {\
         flex-shrink: 0;\
@@ -94,154 +91,209 @@
         flex: 1;\
         min-width: 0;\
       }\
-      .measurably-suggest-ring-label {\
+      .measurably-suggest-score-label {\
         font-size: 10px;\
         text-transform: uppercase;\
         letter-spacing: 0.1em;\
         color: #64748b;\
         font-weight: 700;\
       }\
-      .measurably-suggest-ring-sublabel {\
+      .measurably-suggest-hint {\
         font-size: 10px;\
         color: #475569;\
         margin-top: 1px;\
+        white-space: nowrap;\
+        overflow: hidden;\
+        text-overflow: ellipsis;\
       }\
       .measurably-suggest-toggle {\
-        margin-left: auto;\
         background: none;\
         border: none;\
         color: #475569;\
         cursor: pointer;\
-        font-size: 16px;\
         padding: 4px;\
         border-radius: 6px;\
         line-height: 1;\
         transition: color 0.15s ease, background 0.15s ease;\
-        font-family: inherit;\
         display: flex;\
         align-items: center;\
         justify-content: center;\
         width: 24px;\
         height: 24px;\
+        flex-shrink: 0;\
       }\
       .measurably-suggest-toggle:hover {\
         color: #94a3b8;\
         background: rgba(255,255,255,0.06);\
       }\
-      .measurably-suggest-chips {\
-        display: flex;\
-        flex-direction: column;\
-        gap: 1px;\
-        padding: 4px;\
+      .measurably-suggest-body {\
+        padding: 0 12px 10px;\
       }\
-      .measurably-suggest-chip {\
-        display: flex;\
-        align-items: center;\
-        gap: 8px;\
-        padding: 8px 10px;\
-        border-radius: 8px;\
-        background: transparent;\
-        transition: background 0.15s ease;\
-        cursor: default;\
-      }\
-      .measurably-suggest-chip:hover {\
-        background: rgba(255,255,255,0.04);\
-      }\
-      .measurably-suggest-chip-icon {\
-        flex-shrink: 0;\
-        width: 28px;\
-        height: 28px;\
-        border-radius: 7px;\
+      .measurably-suggest-improve-btn {\
+        width: 100%;\
         display: flex;\
         align-items: center;\
         justify-content: center;\
-        background: rgba(13, 148, 136, 0.1);\
-        color: #5eead4;\
-      }\
-      .measurably-suggest-chip-body {\
-        flex: 1;\
-        min-width: 0;\
-      }\
-      .measurably-suggest-chip-label {\
+        gap: 6px;\
+        padding: 8px 12px;\
+        border-radius: 8px;\
+        border: none;\
+        background: linear-gradient(135deg, #0d9488, #0891b2);\
+        color: #fff;\
         font-size: 12px;\
         font-weight: 600;\
-        color: #e2e8f0;\
-        white-space: nowrap;\
-        overflow: hidden;\
-        text-overflow: ellipsis;\
-        display: flex;\
-        align-items: center;\
-        gap: 6px;\
-      }\
-      .measurably-suggest-chip-score {\
-        font-size: 10px;\
-        font-weight: 700;\
-        font-variant-numeric: tabular-nums;\
-        padding: 1px 5px;\
-        border-radius: 4px;\
-        background: rgba(255,255,255,0.06);\
-        color: #64748b;\
-      }\
-      .measurably-suggest-chip-apply {\
-        flex-shrink: 0;\
-        background: none;\
-        color: #0d9488;\
-        border: 1px solid rgba(13, 148, 136, 0.25);\
-        border-radius: 6px;\
-        padding: 4px 10px;\
-        font-size: 11px;\
-        font-weight: 600;\
-        cursor: pointer;\
         font-family: inherit;\
-        transition: all 0.15s ease;\
-        letter-spacing: 0.02em;\
+        cursor: pointer;\
+        transition: all 0.2s ease;\
+        letter-spacing: 0.01em;\
       }\
-      .measurably-suggest-chip-apply:hover {\
-        background: rgba(13, 148, 136, 0.12);\
-        border-color: rgba(13, 148, 136, 0.4);\
-        color: #5eead4;\
+      .measurably-suggest-improve-btn:hover {\
+        filter: brightness(1.15);\
+        transform: translateY(-1px);\
+        box-shadow: 0 4px 16px rgba(13, 148, 136, 0.3);\
       }\
-      .measurably-suggest-chip-apply.measurably-suggest-applied {\
-        background: rgba(34, 197, 94, 0.12);\
-        border-color: rgba(34, 197, 94, 0.3);\
-        color: #86efac;\
+      .measurably-suggest-improve-btn:active {\
+        transform: translateY(0);\
       }\
-      .measurably-suggest-chip-detail {\
-        font-size: 10px;\
-        color: #475569;\
-        margin-top: 2px;\
-        line-height: 1.3;\
-        display: block;\
-        overflow: hidden;\
-        text-overflow: ellipsis;\
-        white-space: nowrap;\
+      .measurably-suggest-improve-btn:disabled {\
+        opacity: 0.5;\
+        cursor: default;\
+        filter: none;\
+        transform: none;\
+        box-shadow: none;\
       }\
-      .measurably-suggest-branding {\
+      .measurably-suggest-improve-btn svg {\
+        flex-shrink: 0;\
+      }\
+      .measurably-suggest-undo-row {\
         display: flex;\
         align-items: center;\
-        justify-content: center;\
-        padding: 5px 12px 7px;\
-        border-top: 1px solid rgba(255,255,255,0.04);\
+        justify-content: space-between;\
+        margin-top: 6px;\
       }\
-      .measurably-suggest-branding-text {\
+      .measurably-suggest-undo-btn {\
+        background: none;\
+        border: none;\
+        color: #64748b;\
+        font-size: 11px;\
+        font-family: inherit;\
+        cursor: pointer;\
+        padding: 2px 6px;\
+        border-radius: 4px;\
+        transition: color 0.15s ease, background 0.15s ease;\
+        display: flex;\
+        align-items: center;\
+        gap: 4px;\
+      }\
+      .measurably-suggest-undo-btn:hover {\
+        color: #94a3b8;\
+        background: rgba(255,255,255,0.06);\
+      }\
+      .measurably-suggest-improved-label {\
+        font-size: 10px;\
+        font-weight: 600;\
+        color: #34d399;\
+        display: flex;\
+        align-items: center;\
+        gap: 4px;\
+      }\
+      .measurably-suggest-weak-dims {\
+        display: flex;\
+        flex-wrap: wrap;\
+        gap: 4px;\
+        margin-top: 8px;\
+      }\
+      .measurably-suggest-dim-tag {\
         font-size: 9px;\
         font-weight: 600;\
-        letter-spacing: 0.12em;\
+        padding: 2px 6px;\
+        border-radius: 4px;\
+        background: rgba(255,255,255,0.04);\
+        color: #64748b;\
+        letter-spacing: 0.02em;\
+      }\
+      .measurably-suggest-footer {\
+        display: flex;\
+        align-items: center;\
+        justify-content: space-between;\
+        padding: 6px 12px 7px;\
+        border-top: 1px solid rgba(255,255,255,0.04);\
+      }\
+      .measurably-suggest-brand-link {\
+        font-size: 9px;\
+        font-weight: 600;\
+        letter-spacing: 0.08em;\
         text-transform: uppercase;\
         color: #334155;\
+        text-decoration: none;\
+        transition: color 0.15s ease;\
       }\
-      .measurably-suggest-chip-apply:focus-visible,\
+      .measurably-suggest-brand-link:hover {\
+        color: #0d9488;\
+      }\
+      .measurably-suggest-dash-link {\
+        font-size: 10px;\
+        color: #0d9488;\
+        text-decoration: none;\
+        font-weight: 600;\
+        cursor: pointer;\
+        transition: color 0.15s ease;\
+      }\
+      .measurably-suggest-dash-link:hover {\
+        color: #5eead4;\
+      }\
+      .measurably-suggest-improve-btn:focus-visible,\
+      .measurably-suggest-undo-btn:focus-visible,\
       .measurably-suggest-toggle:focus-visible {\
         outline: 2px solid #5eead4;\
         outline-offset: 2px;\
       }\
-      @keyframes measurably-pulse-green {\
-        0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); }\
-        70% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); }\
-        100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }\
-      }\
-      .measurably-suggest-chip.measurably-suggest-chip-pulsing {\
-        animation: measurably-pulse-green 0.6s ease-out;\
+      @media (prefers-color-scheme: light) {\
+        .measurably-suggest-panel {\
+          background: #ffffff;\
+          color: #1e293b;\
+          border-color: rgba(13, 148, 136, 0.15);\
+          box-shadow: 0 8px 32px rgba(0,0,0,0.12), 0 0 1px rgba(0,0,0,0.08);\
+        }\
+        .measurably-suggest-header {\
+          border-bottom-color: rgba(0,0,0,0.06);\
+        }\
+        .measurably-suggest-score-label {\
+          color: #94a3b8;\
+        }\
+        .measurably-suggest-hint {\
+          color: #94a3b8;\
+        }\
+        .measurably-suggest-toggle {\
+          color: #94a3b8;\
+        }\
+        .measurably-suggest-toggle:hover {\
+          color: #64748b;\
+          background: rgba(0,0,0,0.04);\
+        }\
+        .measurably-suggest-dim-tag {\
+          background: rgba(0,0,0,0.04);\
+          color: #94a3b8;\
+        }\
+        .measurably-suggest-undo-btn {\
+          color: #94a3b8;\
+        }\
+        .measurably-suggest-undo-btn:hover {\
+          color: #64748b;\
+          background: rgba(0,0,0,0.04);\
+        }\
+        .measurably-suggest-footer {\
+          border-top-color: rgba(0,0,0,0.06);\
+        }\
+        .measurably-suggest-brand-link {\
+          color: #cbd5e1;\
+        }\
+        .measurably-suggest-brand-link:hover {\
+          color: #0d9488;\
+        }\
+        .measurably-suggest-dash-link {\
+          color: #0d9488;\
+        }\
       }\
     ';
     document.head.appendChild(style);
@@ -281,231 +333,60 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Text insertion helpers
+  // Icons (inline SVG)
   // ---------------------------------------------------------------------------
 
-  function appendToInput(inputEl, text) {
-    if (!inputEl || !text) return;
+  var ICONS = {
+    improve: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 1v4M8 11v4M1 8h4M11 8h4M3.5 3.5l2.5 2.5M10 10l2.5 2.5M12.5 3.5L10 6M6 10l-2.5 2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+    undo: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3 7h7a3 3 0 010 6H8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 4L3 7l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    check: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3 8.5l3.5 3.5 6.5-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    collapse: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    arrow: '<svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  };
+
+  // ---------------------------------------------------------------------------
+  // Dimension short names for tags
+  // ---------------------------------------------------------------------------
+
+  var DIM_SHORT = {
+    specificity: "Specificity",
+    contextEngineering: "Context",
+    taskDecomposition: "Structure",
+    iterationQuality: "Iteration",
+    tokenEfficiency: "Efficiency",
+    outputSpecification: "Format",
+  };
+
+  // ---------------------------------------------------------------------------
+  // Text insertion
+  // ---------------------------------------------------------------------------
+
+  function setInputText(inputEl, text) {
+    if (!inputEl || typeof text !== "string") return;
 
     try {
       if (inputEl.getAttribute("contenteditable") === "true") {
         inputEl.focus();
+        // Select all content and replace
         var sel = window.getSelection();
         var range = document.createRange();
         range.selectNodeContents(inputEl);
-        range.collapse(false);
         sel.removeAllRanges();
         sel.addRange(range);
         document.execCommand("insertText", false, text);
       } else if (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT") {
         inputEl.focus();
-        var curVal = inputEl.value;
-        inputEl.value = curVal + text;
+        inputEl.value = text;
         inputEl.dispatchEvent(new Event("input", { bubbles: true }));
         inputEl.dispatchEvent(new Event("change", { bubbles: true }));
-        inputEl.selectionStart = inputEl.selectionEnd = inputEl.value.length;
+        inputEl.selectionStart = inputEl.selectionEnd = text.length;
       }
     } catch (err) {
-      console.error(TAG, "Error appending text to input:", err);
+      console.error(TAG, "Error setting input text:", err);
     }
   }
 
-  // ---------------------------------------------------------------------------
-  // Positioning — place panel above input, right-aligned, fully on-screen
-  // ---------------------------------------------------------------------------
-
-  function positionPanel(containerEl) {
-    if (!_panelEl || !containerEl) return;
-
-    var containerRect = containerEl.getBoundingClientRect();
-    var panelWidth = 260;
-    var gap = 8;
-
-    // Default: above the input, right-aligned with container
-    var top = containerRect.top - gap;
-    var left = containerRect.right - panelWidth;
-
-    // Clamp left edge so panel doesn't go off-screen left
-    if (left < 8) left = 8;
-
-    // Clamp right edge
-    if (left + panelWidth > window.innerWidth - 8) {
-      left = window.innerWidth - panelWidth - 8;
-    }
-
-    // If not enough room above, place below
-    if (top < 60) {
-      top = containerRect.bottom + gap;
-    }
-
-    _panelEl.style.top = top + "px";
-    _panelEl.style.left = left + "px";
-
-    // Let panel height determine anchor: bottom of panel at `top` position
-    // Measure panel to anchor from bottom
-    requestAnimationFrame(function () {
-      if (!_panelEl) return;
-      var panelRect = _panelEl.getBoundingClientRect();
-      // If panel was placed above, adjust so bottom of panel is at the gap
-      if (panelRect.bottom > containerRect.top && top < containerRect.top) {
-        _panelEl.style.top = (containerRect.top - panelRect.height - gap) + "px";
-      }
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // Panel rendering
-  // ---------------------------------------------------------------------------
-
-  function createPanel() {
-    var panel = document.createElement("div");
-    panel.className = "measurably-suggest-panel";
-    panel.setAttribute("role", "complementary");
-    panel.setAttribute("aria-label", "Prompt improvement suggestions");
-    return panel;
-  }
-
-  function renderPanel(scoreResult, suggestions) {
-    if (!_panelEl) return;
-
-    var score = scoreResult.overall || 0;
-
-    if (_collapsed) {
-      _panelEl.innerHTML =
-        '<div class="measurably-suggest-ring" title="AES ' + score + ' — click to expand">' +
-          renderRing(score, 36) +
-        '</div>';
-
-      var ring = _panelEl.querySelector(".measurably-suggest-ring");
-      if (ring) {
-        ring.setAttribute("aria-label", "Expand suggestion panel");
-        ring.addEventListener("click", function (e) {
-          e.stopPropagation();
-          _collapsed = false;
-          _panelEl.classList.remove("measurably-suggest-collapsed");
-          renderPanel(scoreResult, suggestions);
-          positionPanel(_containerEl);
-        });
-      }
-      return;
-    }
-
-    // Collapse chevron SVG
-    var collapseIcon = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
-    // Build panel HTML
-    var html = '<div class="measurably-suggest-header">' +
-      '<div class="measurably-suggest-ring">' + renderRing(score, 36) + '</div>' +
-      '<div class="measurably-suggest-header-text">' +
-        '<div class="measurably-suggest-ring-label">Live AES</div>' +
-        (suggestions.length > 0 ? '<div class="measurably-suggest-ring-sublabel">' + suggestions.length + ' suggestion' + (suggestions.length > 1 ? 's' : '') + '</div>' : '<div class="measurably-suggest-ring-sublabel">Looking good</div>') +
-      '</div>' +
-      '<button class="measurably-suggest-toggle" title="Minimize" aria-label="Minimize suggestion panel">' + collapseIcon + '</button>' +
-    '</div>';
-
-    if (suggestions && suggestions.length > 0) {
-      html += '<div class="measurably-suggest-chips">';
-      for (var i = 0; i < suggestions.length; i++) {
-        var s = suggestions[i];
-        var hasTemplate = s.template !== null;
-        var btnLabel = hasTemplate ? "Fix" : "View";
-        var ariaLabel = hasTemplate ? "Apply: " + escapeHtml(s.label) : "Review: " + escapeHtml(s.label);
-        html += '<div class="measurably-suggest-chip" data-idx="' + i + '">' +
-          '<div class="measurably-suggest-chip-icon">' + s.icon + '</div>' +
-          '<div class="measurably-suggest-chip-body">' +
-            '<div class="measurably-suggest-chip-label">' + escapeHtml(s.label) + ' <span class="measurably-suggest-chip-score">' + s.currentScore + '</span></div>' +
-            (s.detail ? '<div class="measurably-suggest-chip-detail">' + escapeHtml(s.detail) + '</div>' : '') +
-          '</div>' +
-          '<button class="measurably-suggest-chip-apply" data-idx="' + i + '" aria-label="' + ariaLabel + '">' + btnLabel + '</button>' +
-        '</div>';
-      }
-      html += '</div>';
-    }
-
-    // Branding footer
-    html += '<div class="measurably-suggest-branding"><span class="measurably-suggest-branding-text">Measurably</span></div>';
-
-    _panelEl.innerHTML = html;
-
-    // Bind collapse toggle
-    var toggleBtn = _panelEl.querySelector(".measurably-suggest-toggle");
-    if (toggleBtn) {
-      toggleBtn.addEventListener("click", function (e) {
-        e.stopPropagation();
-        _collapsed = true;
-        _panelEl.classList.add("measurably-suggest-collapsed");
-        renderPanel(scoreResult, suggestions);
-        positionPanel(_containerEl);
-      });
-    }
-
-    // Bind apply buttons
-    var applyBtns = _panelEl.querySelectorAll(".measurably-suggest-chip-apply");
-    for (var j = 0; j < applyBtns.length; j++) {
-      (function (btn) {
-        btn.addEventListener("click", function (e) {
-          e.stopPropagation();
-          var idx = parseInt(btn.getAttribute("data-idx"), 10);
-          var suggestion = suggestions[idx];
-          if (!suggestion) return;
-
-          if (suggestion.template) {
-            appendToInput(_inputEl, suggestion.template);
-          }
-
-          // Visual feedback
-          var chip = btn.closest(".measurably-suggest-chip");
-          btn.classList.add("measurably-suggest-applied");
-          // Checkmark SVG
-          btn.innerHTML = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3 8.5l3.5 3.5 6.5-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-          if (chip) {
-            chip.classList.add("measurably-suggest-chip-pulsing");
-          }
-          setTimeout(function () {
-            btn.classList.remove("measurably-suggest-applied");
-            btn.textContent = suggestion.template ? "Fix" : "View";
-            if (chip) {
-              chip.classList.remove("measurably-suggest-chip-pulsing");
-            }
-          }, 1500);
-
-          // Fire accept callbacks
-          for (var c = 0; c < _acceptCallbacks.length; c++) {
-            try {
-              _acceptCallbacks[c](suggestion, _inputEl);
-            } catch (err) {
-              console.error(TAG, "Accept callback error:", err);
-            }
-          }
-
-          // Re-score after a short delay
-          setTimeout(function () {
-            if (!_inputEl || !self.PromptScorer || !self.SuggestionEngine) return;
-            var text = extractText(_inputEl);
-            if (text && text.length >= 10) {
-              var newScore = self.PromptScorer.scorePrompt(text);
-              var newSuggestions = self.SuggestionEngine.getSuggestions(newScore);
-              _lastScore = newScore;
-              renderPanel(newScore, newSuggestions);
-              positionPanel(_containerEl);
-            }
-          }, 200);
-        });
-      })(applyBtns[j]);
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // Helpers
-  // ---------------------------------------------------------------------------
-
-  function escapeHtml(str) {
-    if (!str) return "";
-    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-              .replace(/"/g, "&quot;").replace(/'/g, "&#039;");
-  }
-
-  function extractText(inputEl) {
+  function getInputText(inputEl) {
     try {
       if (!inputEl) return "";
       if (inputEl.getAttribute("contenteditable") === "true") {
@@ -521,7 +402,253 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Scroll / resize handler to keep panel positioned
+  // Positioning
+  // ---------------------------------------------------------------------------
+
+  function positionPanel(containerEl) {
+    if (!_panelEl || !containerEl) return;
+
+    var containerRect = containerEl.getBoundingClientRect();
+    var panelWidth = _collapsed ? 48 : 220;
+    var gap = 8;
+
+    // Default: above input, right-aligned
+    var left = containerRect.right - panelWidth;
+    if (left < 8) left = 8;
+    if (left + panelWidth > window.innerWidth - 8) {
+      left = window.innerWidth - panelWidth - 8;
+    }
+
+    _panelEl.style.left = left + "px";
+
+    requestAnimationFrame(function () {
+      if (!_panelEl) return;
+      var panelRect = _panelEl.getBoundingClientRect();
+      var panelHeight = panelRect.height || 100;
+      var finalTop = containerRect.top - panelHeight - gap;
+      if (finalTop < 8) {
+        finalTop = containerRect.bottom + gap;
+      }
+      _panelEl.style.top = finalTop + "px";
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Panel rendering
+  // ---------------------------------------------------------------------------
+
+  function createPanel() {
+    var panel = document.createElement("div");
+    panel.className = "measurably-suggest-panel";
+    panel.setAttribute("role", "complementary");
+    panel.setAttribute("aria-label", "Measurably prompt improvement");
+    return panel;
+  }
+
+  function getWeakDimensions(scoreResult) {
+    if (!scoreResult || !scoreResult.dimensions) return [];
+    var weak = [];
+    for (var key in scoreResult.dimensions) {
+      var dim = scoreResult.dimensions[key];
+      var score = typeof dim === "object" ? dim.score : dim;
+      if (score < 65 && DIM_SHORT[key]) {
+        weak.push({ key: key, name: DIM_SHORT[key], score: score });
+      }
+    }
+    weak.sort(function (a, b) { return a.score - b.score; });
+    return weak.slice(0, 3);
+  }
+
+  function getHintText(scoreResult, weakDims) {
+    if (scoreResult.overall >= 80) return "Looking good";
+    if (scoreResult.overall >= 65) return "Minor improvements possible";
+    if (weakDims.length > 0) return weakDims.length + " area" + (weakDims.length > 1 ? "s" : "") + " to improve";
+    return "Room to improve";
+  }
+
+  function renderPanel(scoreResult) {
+    if (!_panelEl) return;
+
+    var score = scoreResult.overall || 0;
+
+    // Collapsed: just the ring
+    if (_collapsed) {
+      _panelEl.innerHTML =
+        '<div class="measurably-suggest-ring" title="AES ' + score + ' — click to expand">' +
+          renderRing(score, 36) +
+        '</div>';
+
+      var ring = _panelEl.querySelector(".measurably-suggest-ring");
+      if (ring) {
+        ring.addEventListener("click", function (e) {
+          e.stopPropagation();
+          _collapsed = false;
+          _panelEl.classList.remove("measurably-suggest-collapsed");
+          renderPanel(scoreResult);
+          positionPanel(_containerEl);
+        });
+      }
+      return;
+    }
+
+    var weakDims = getWeakDimensions(scoreResult);
+    var hint = getHintText(scoreResult, weakDims);
+    var canImprove = score < 80 && self.PromptImprover;
+
+    var html = '';
+
+    // Header: ring + label + collapse
+    html += '<div class="measurably-suggest-header">';
+    html += '<div class="measurably-suggest-ring">' + renderRing(score, 36) + '</div>';
+    html += '<div class="measurably-suggest-header-text">';
+    html += '<div class="measurably-suggest-score-label">Live AES</div>';
+    html += '<div class="measurably-suggest-hint">' + hint + '</div>';
+    html += '</div>';
+    html += '<button class="measurably-suggest-toggle" title="Minimize">' + ICONS.collapse + '</button>';
+    html += '</div>';
+
+    // Body: improve button or improved state
+    html += '<div class="measurably-suggest-body">';
+
+    if (_improved) {
+      // Show "Improved" state with undo
+      html += '<div class="measurably-suggest-undo-row">';
+      html += '<span class="measurably-suggest-improved-label">' + ICONS.check + ' Improved</span>';
+      html += '<button class="measurably-suggest-undo-btn">' + ICONS.undo + ' Undo</button>';
+      html += '</div>';
+    } else if (canImprove) {
+      // Show improve button
+      html += '<button class="measurably-suggest-improve-btn">';
+      html += ICONS.improve + ' Improve Prompt';
+      html += '</button>';
+
+      // Show weak dimension tags
+      if (weakDims.length > 0) {
+        html += '<div class="measurably-suggest-weak-dims">';
+        for (var i = 0; i < weakDims.length; i++) {
+          html += '<span class="measurably-suggest-dim-tag">' + weakDims[i].name + ' ' + weakDims[i].score + '</span>';
+        }
+        html += '</div>';
+      }
+    }
+
+    html += '</div>';
+
+    // Footer: branding + dashboard link
+    html += '<div class="measurably-suggest-footer">';
+    html += '<a href="https://measurably.dev" target="_blank" rel="noopener" class="measurably-suggest-brand-link">measurably.dev</a>';
+    html += '<span class="measurably-suggest-dash-link" data-action="dashboard">Dashboard ' + ICONS.arrow + '</span>';
+    html += '</div>';
+
+    _panelEl.innerHTML = html;
+
+    // Bind events
+    bindEvents(scoreResult);
+  }
+
+  function bindEvents(scoreResult) {
+    if (!_panelEl) return;
+
+    // Collapse toggle
+    var toggleBtn = _panelEl.querySelector(".measurably-suggest-toggle");
+    if (toggleBtn) {
+      toggleBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        _collapsed = true;
+        _panelEl.classList.add("measurably-suggest-collapsed");
+        renderPanel(scoreResult);
+        positionPanel(_containerEl);
+      });
+    }
+
+    // Improve button
+    var improveBtn = _panelEl.querySelector(".measurably-suggest-improve-btn");
+    if (improveBtn) {
+      improveBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        handleImprove(scoreResult);
+      });
+    }
+
+    // Undo button
+    var undoBtn = _panelEl.querySelector(".measurably-suggest-undo-btn");
+    if (undoBtn) {
+      undoBtn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        handleUndo();
+      });
+    }
+
+    // Dashboard link
+    var dashLink = _panelEl.querySelector('[data-action="dashboard"]');
+    if (dashLink) {
+      dashLink.addEventListener("click", function (e) {
+        e.stopPropagation();
+        chrome.runtime.sendMessage({ type: "OPEN_DASHBOARD" });
+      });
+    }
+  }
+
+  function handleImprove(scoreResult) {
+    if (!_inputEl || !self.PromptImprover) return;
+
+    var currentText = getInputText(_inputEl);
+    if (!currentText || currentText.length < 5) return;
+
+    var result = self.PromptImprover.improve(currentText, scoreResult);
+    if (!result) return;
+
+    // Save original for undo
+    _originalText = currentText;
+    _improved = true;
+
+    // Replace input text
+    setInputText(_inputEl, result.improved);
+
+    // Fire accept callbacks
+    for (var c = 0; c < _acceptCallbacks.length; c++) {
+      try {
+        _acceptCallbacks[c]({ action: "improve", changes: result.changes }, _inputEl);
+      } catch (err) {
+        console.error(TAG, "Accept callback error:", err);
+      }
+    }
+
+    // Re-score and re-render after a tick
+    setTimeout(function () {
+      if (!_inputEl || !self.PromptScorer) return;
+      var newText = getInputText(_inputEl);
+      if (newText && newText.length >= 5) {
+        var newScore = self.PromptScorer.scorePrompt(newText);
+        _lastScore = newScore;
+        renderPanel(newScore);
+        positionPanel(_containerEl);
+      }
+    }, 150);
+  }
+
+  function handleUndo() {
+    if (!_inputEl || !_originalText) return;
+
+    setInputText(_inputEl, _originalText);
+    _improved = false;
+    _originalText = null;
+
+    // Re-score and re-render
+    setTimeout(function () {
+      if (!_inputEl || !self.PromptScorer) return;
+      var text = getInputText(_inputEl);
+      if (text && text.length >= 5) {
+        var newScore = self.PromptScorer.scorePrompt(text);
+        _lastScore = newScore;
+        renderPanel(newScore);
+        positionPanel(_containerEl);
+      }
+    }, 150);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Scroll / resize handler
   // ---------------------------------------------------------------------------
 
   var _rafId = null;
@@ -549,19 +676,18 @@
       return;
     }
 
-    // Clean up old panel
     if (_panelEl && _panelEl.parentNode) {
       _panelEl.parentNode.removeChild(_panelEl);
     }
 
     _containerEl = container;
     _inputEl = inputEl;
+    _improved = false;
+    _originalText = null;
 
     _panelEl = createPanel();
-    // Append to body for fixed positioning
     document.body.appendChild(_panelEl);
 
-    // Listen for scroll/resize to keep position updated
     window.addEventListener("scroll", onScrollOrResize, { passive: true, capture: true });
     window.addEventListener("resize", onScrollOrResize, { passive: true });
   }
@@ -571,21 +697,24 @@
 
     _lastScore = scoreResult;
 
-    // Only show if text is 10+ characters
     if (!currentText || currentText.length < 10) {
       hide();
       return;
     }
 
-    var suggestions = [];
-    if (self.SuggestionEngine) {
-      suggestions = self.SuggestionEngine.getSuggestions(scoreResult);
+    // Reset improved state if user changed the text manually
+    if (_improved && _originalText) {
+      var current = getInputText(_inputEl);
+      // If text changed from what we set, user edited it — reset improved state
+      if (_originalText !== current) {
+        _improved = false;
+        _originalText = null;
+      }
     }
 
-    renderPanel(scoreResult, suggestions);
+    renderPanel(scoreResult);
     positionPanel(_containerEl);
 
-    // Show panel
     if (!_visible) {
       _visible = true;
       requestAnimationFrame(function () {
@@ -601,6 +730,8 @@
       _panelEl.classList.remove("measurably-suggest-visible");
     }
     _visible = false;
+    _improved = false;
+    _originalText = null;
   }
 
   function destroy() {
@@ -613,6 +744,8 @@
     _collapsed = false;
     _visible = false;
     _lastScore = null;
+    _improved = false;
+    _originalText = null;
     window.removeEventListener("scroll", onScrollOrResize, { capture: true });
     window.removeEventListener("resize", onScrollOrResize);
   }
