@@ -2,8 +2,8 @@
  * Measurably Prompt Improver (Vanilla JS)
  *
  * Takes a raw prompt and its score result, then produces an improved version
- * by adding structure, context framing, and specificity based on which
- * dimensions scored low. Runs entirely locally — no API calls.
+ * by cleaning filler, restructuring, and adding missing elements.
+ * Runs entirely locally — no API calls.
  *
  * Exported via self.PromptImprover.
  */
@@ -12,137 +12,95 @@
   "use strict";
 
   // ---------------------------------------------------------------------------
-  // Improvement strategies per dimension
+  // Text replacement rules (filler → concise)
+  // ---------------------------------------------------------------------------
+
+  var REPLACEMENTS = [
+    // Preamble/greeting removal
+    { regex: /^(hi|hey|hello|greetings)[,!.\s]*/i, replacement: "" },
+    { regex: /^(dear\s+ai|dear\s+assistant)[,!.\s]*/i, replacement: "" },
+    // Hedging → direct
+    { regex: /\bi was wondering if you could\b/gi, replacement: "" },
+    { regex: /\bi would like you to\b/gi, replacement: "" },
+    { regex: /\bi want you to\b/gi, replacement: "" },
+    { regex: /\bi need you to\b/gi, replacement: "" },
+    { regex: /\bcan you please\b/gi, replacement: "" },
+    { regex: /\bcould you please\b/gi, replacement: "" },
+    { regex: /\bplease help me\b/gi, replacement: "" },
+    { regex: /\bwould you be so kind as to\b/gi, replacement: "" },
+    { regex: /\bif you don't mind\b/gi, replacement: "" },
+    // Wordy → concise
+    { regex: /\bin order to\b/gi, replacement: "to" },
+    { regex: /\bdue to the fact that\b/gi, replacement: "because" },
+    { regex: /\bat this point in time\b/gi, replacement: "now" },
+    { regex: /\bfor the purpose of\b/gi, replacement: "to" },
+    { regex: /\bin the event that\b/gi, replacement: "if" },
+    { regex: /\bit is important to note that\b/gi, replacement: "" },
+    { regex: /\bas a matter of fact\b/gi, replacement: "" },
+    { regex: /\bthe thing is\b/gi, replacement: "" },
+    { regex: /\bwhat i mean is\b/gi, replacement: "" },
+    { regex: /\bwhat i'm trying to say is\b/gi, replacement: "" },
+  ];
+
+  // ---------------------------------------------------------------------------
+  // Structure builders
   // ---------------------------------------------------------------------------
 
   /**
-   * Each strategy checks if improvement is needed (score < threshold)
-   * and returns additions/modifications to apply.
+   * If prompt is long (>40 words) and has no structure, try to split
+   * on sentence boundaries and number them.
    */
+  function addStructure(text, dims) {
+    var decomp = getOrDefault(dims.taskDecomposition);
+    if (decomp.score >= 55) return text;
 
-  function improveSpecificity(text, dim) {
-    if (dim.score >= 65) return null;
+    // Don't restructure if already has lists/steps
+    if (/^\s*\d+[.)]\s/m.test(text)) return text;
+    if (/^\s*[-*]\s/m.test(text)) return text;
 
-    // Check what's missing
-    var hasNumbers = /\d/.test(text);
-    var hasConstraints = /\b(must|should|at least|no more than|between|within|limit|maximum|minimum|exactly|only)\b/i.test(text);
-    var hasScope = /\b(specifically|in particular|focus on|regarding|about|related to)\b/i.test(text);
+    var words = text.split(/\s+/).filter(Boolean).length;
+    if (words < 40) return text;
 
-    var additions = [];
+    // Split into sentences
+    var sentences = text.split(/(?<=[.!?])\s+/).filter(function (s) {
+      return s.trim().length > 5;
+    });
 
-    if (!hasScope) {
-      additions.push("Be specific about the scope and focus area.");
-    }
-    if (!hasConstraints) {
-      additions.push("Include any constraints, requirements, or boundaries.");
-    }
-    if (!hasNumbers) {
-      additions.push("Add concrete numbers, quantities, or measurable criteria where relevant.");
-    }
+    if (sentences.length < 3) return text;
 
-    return additions.length > 0 ? { section: "Specificity", tips: additions } : null;
+    // Number them
+    var numbered = sentences.map(function (s, i) {
+      return (i + 1) + ". " + s.trim();
+    });
+
+    return numbered.join("\n");
   }
-
-  function improveContext(text, dim) {
-    if (dim.score >= 65) return null;
-
-    var hasRole = /\b(you are|act as|as a|role of|expert in|specialist)\b/i.test(text);
-    var hasBackground = /\b(background|context|situation|scenario|given that|assuming)\b/i.test(text);
-    var hasAudience = /\b(audience|reader|user|beginner|advanced|technical|non-technical)\b/i.test(text);
-
-    var additions = [];
-
-    if (!hasRole) {
-      additions.push("Define the role or expertise level for the AI (e.g., 'You are an experienced...').");
-    }
-    if (!hasBackground) {
-      additions.push("Provide relevant background context for your situation.");
-    }
-    if (!hasAudience) {
-      additions.push("Specify the target audience or skill level.");
-    }
-
-    return additions.length > 0 ? { section: "Context", tips: additions } : null;
-  }
-
-  function improveDecomposition(text, dim) {
-    if (dim.score >= 65) return null;
-
-    var hasSteps = /\b(step[s]?|first|then|next|finally|phase|stage)\b/i.test(text);
-    var hasList = /\b(\d+[\.\)]\s|[-*]\s)/m.test(text);
-    var isLong = text.length > 200;
-
-    var additions = [];
-
-    if (!hasSteps && !hasList && isLong) {
-      additions.push("Break this into numbered steps or phases for clarity.");
-    } else if (!hasSteps && !hasList) {
-      additions.push("Consider structuring as sequential steps if the task has multiple parts.");
-    }
-
-    return additions.length > 0 ? { section: "Structure", tips: additions } : null;
-  }
-
-  function improveOutputSpec(text, dim) {
-    if (dim.score >= 65) return null;
-
-    var hasFormat = /\b(format|markdown|json|table|list|bullet|heading|paragraph|code block|csv)\b/i.test(text);
-    var hasLength = /\b(brief|concise|detailed|short|long|words|sentences|paragraphs|pages)\b/i.test(text);
-    var hasStructure = /\b(include|sections|with a|containing|organized|structured)\b/i.test(text);
-
-    var additions = [];
-
-    if (!hasFormat) {
-      additions.push("Specify the desired output format (e.g., bullet points, numbered list, table, code block).");
-    }
-    if (!hasLength) {
-      additions.push("Indicate the desired length or level of detail.");
-    }
-    if (!hasStructure) {
-      additions.push("Describe what sections or elements the response should include.");
-    }
-
-    return additions.length > 0 ? { section: "Output format", tips: additions } : null;
-  }
-
-  function improveTokenEfficiency(text, dim) {
-    if (dim.score >= 65) return null;
-
-    // Detect common filler patterns
-    var fillerPatterns = [
-      { regex: /\bi want you to\b/gi, fix: "Direct instruction instead of 'I want you to'" },
-      { regex: /\bcan you please\b/gi, fix: "Direct instruction instead of 'can you please'" },
-      { regex: /\bplease help me\b/gi, fix: "State what you need directly" },
-      { regex: /\bi would like you to\b/gi, fix: "Direct instruction instead of 'I would like you to'" },
-      { regex: /\bi need you to\b/gi, fix: "Direct instruction instead of 'I need you to'" },
-      { regex: /\bcould you\b/gi, fix: "Use direct instructions" },
-      { regex: /\bif you don't mind\b/gi, fix: "Remove hedging language" },
-      { regex: /\bkind of\b/gi, fix: "Be precise instead of 'kind of'" },
-      { regex: /\bsort of\b/gi, fix: "Be precise instead of 'sort of'" },
-    ];
-
-    var found = [];
-    for (var i = 0; i < fillerPatterns.length; i++) {
-      if (fillerPatterns[i].regex.test(text)) {
-        found.push(fillerPatterns[i].fix);
-      }
-    }
-
-    if (found.length > 0) {
-      return { section: "Efficiency", tips: found.slice(0, 2) };
-    }
-
-    return null;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Main: buildImprovedPrompt
-  // ---------------------------------------------------------------------------
 
   /**
-   * Generates an improved version of the prompt.
-   * Returns { improved: string, changes: string[] } or null if no improvement needed.
+   * Add a "Please respond with..." suffix if output spec is weak.
    */
+  function addOutputHint(text, dims) {
+    var outputSpec = getOrDefault(dims.outputSpecification);
+    if (outputSpec.score >= 40) return text;
+
+    // Don't add if already has format indicators
+    if (/\b(format|return as|respond with|give me a|as json|as a table|as a list|in markdown)\b/i.test(text)) {
+      return text;
+    }
+
+    // Detect likely code request
+    var isCodeRequest = /\b(function|class|component|implement|build|create|write|code|script|api|endpoint)\b/i.test(text);
+    if (isCodeRequest) {
+      return text + "\n\nInclude clear code with comments explaining key decisions.";
+    }
+
+    return text + "\n\nProvide a structured response with clear sections.";
+  }
+
+  // ---------------------------------------------------------------------------
+  // Main improve function
+  // ---------------------------------------------------------------------------
+
   function improve(originalText, scoreResult) {
     if (!originalText || !scoreResult || !scoreResult.dimensions) {
       return null;
@@ -151,83 +109,80 @@
     var text = originalText.trim();
     if (text.length < 5) return null;
 
-    // If score is already good, minor polish only
+    // If score is already good, no improvement needed
     if (scoreResult.overall >= 75) {
       return null;
     }
 
     var dims = scoreResult.dimensions;
-    var improvements = [];
     var changes = [];
+    var result = text;
 
-    // Step 1: Clean up the original text
-    var cleaned = text;
-
-    // Remove common filler openings
-    var fillerOpenings = [
-      /^(hi|hey|hello)[,!.]?\s*/i,
-      /^(i want you to|can you|could you|please|i need you to|i would like you to)\s*/i,
-    ];
-
-    for (var f = 0; f < fillerOpenings.length; f++) {
-      var before = cleaned;
-      cleaned = cleaned.replace(fillerOpenings[f], "");
-      if (cleaned !== before && cleaned.length > 0) {
-        // Capitalize first letter after removal
-        cleaned = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
-        changes.push("Removed filler opening");
+    // Step 1: Apply text replacements (remove filler, simplify wordy phrases)
+    for (var i = 0; i < REPLACEMENTS.length; i++) {
+      var rule = REPLACEMENTS[i];
+      var before = result;
+      result = result.replace(rule.regex, rule.replacement);
+      if (result !== before) {
+        changes.push("Removed filler/wordy phrase");
       }
     }
 
-    // Step 2: Analyze what's missing and build structured additions
-    var specResult = improveSpecificity(text, getOrDefault(dims.specificity));
-    var ctxResult = improveContext(text, getOrDefault(dims.contextEngineering));
-    var decompResult = improveDecomposition(text, getOrDefault(dims.taskDecomposition));
-    var outputResult = improveOutputSpec(text, getOrDefault(dims.outputSpecification));
-    var effResult = improveTokenEfficiency(text, getOrDefault(dims.tokenEfficiency));
+    // Clean up: collapse multiple spaces, trim leading space
+    result = result.replace(/\s{2,}/g, " ").trim();
 
-    if (specResult) improvements.push(specResult);
-    if (ctxResult) improvements.push(ctxResult);
-    if (decompResult) improvements.push(decompResult);
-    if (outputResult) improvements.push(outputResult);
-    if (effResult) improvements.push(effResult);
-
-    if (improvements.length === 0 && cleaned === text) {
-      return null;
+    // Capitalize first letter if it was lowered by removal
+    if (result.length > 0 && result[0] !== result[0].toUpperCase()) {
+      result = result.charAt(0).toUpperCase() + result.slice(1);
     }
 
-    // Step 3: Build the improved prompt
-    var result = cleaned;
+    // Step 2: Add structure if task decomposition is weak
+    var beforeStructure = result;
+    result = addStructure(result, dims);
+    if (result !== beforeStructure) {
+      changes.push("Added numbered structure");
+    }
 
-    // Add a structured improvement guide as inline comments
-    if (improvements.length > 0) {
-      result += "\n";
+    // Step 3: Add output format hint if output spec is weak
+    var beforeOutput = result;
+    result = addOutputHint(result, dims);
+    if (result !== beforeOutput) {
+      changes.push("Added output format guidance");
+    }
 
-      for (var j = 0; j < improvements.length; j++) {
-        var imp = improvements[j];
-        changes.push(imp.section);
+    // Step 4: Add context framing if context engineering is very weak
+    var ctxDim = getOrDefault(dims.contextEngineering);
+    if (ctxDim.score < 30) {
+      var hasRole = /\b(you\s+are\s+a|act\s+as\s+a|as\s+a\s+senior|as\s+an?\s+expert)\b/i.test(result);
+      if (!hasRole) {
+        // Detect domain to suggest appropriate role
+        var isCode = /\b(function|class|component|api|code|typescript|javascript|python|react|css|html|sql)\b/i.test(result);
+        var isWriting = /\b(write|draft|essay|article|blog|email|letter|copy|content)\b/i.test(result);
+        var isData = /\b(data|analysis|chart|report|metrics|statistics|dashboard)\b/i.test(result);
 
-        // Add the most impactful tip as actual prompt text
-        if (imp.section === "Context" && !hasContextSection(text)) {
-          result += "\n" + "Context: [Add your relevant background, role, or situation here]";
-        } else if (imp.section === "Structure" && !hasStepsSection(text)) {
-          result += "\n" + "Please approach this step by step.";
-        } else if (imp.section === "Output format" && !hasFormatSection(text)) {
-          result += "\n" + "Format: [Specify your preferred format — bullet points, table, code, etc.]";
+        var rolePrefix = "";
+        if (isCode) rolePrefix = "You are an experienced software engineer. ";
+        else if (isWriting) rolePrefix = "You are a skilled writer. ";
+        else if (isData) rolePrefix = "You are a data analyst. ";
+
+        if (rolePrefix) {
+          result = rolePrefix + result;
+          changes.push("Added role context");
         }
       }
     }
 
     // Only return if we actually changed something meaningful
-    if (result.trim() === text.trim()) {
+    result = result.trim();
+    if (result === text.trim()) {
       return null;
     }
 
     return {
-      improved: result.trim(),
+      improved: result,
       changes: changes,
       originalLength: text.length,
-      improvedLength: result.trim().length,
+      improvedLength: result.length,
     };
   }
 
@@ -239,18 +194,6 @@
     if (!dim) return { score: 100 };
     if (typeof dim === "number") return { score: dim };
     return dim;
-  }
-
-  function hasContextSection(text) {
-    return /\bcontext\s*:/i.test(text);
-  }
-
-  function hasStepsSection(text) {
-    return /\bstep[s]?\s*:/i.test(text) || /^\s*\d+[\.\)]/m.test(text);
-  }
-
-  function hasFormatSection(text) {
-    return /\bformat\s*:/i.test(text) || /\brespond (as|in|with|using)\b/i.test(text);
   }
 
   // ---------------------------------------------------------------------------
