@@ -69,5 +69,6 @@ const TOOL_HINTS: Record<string, string> = {
 export function toolContext(tool: string): string {
   if (!tool) return "";
   const lower = tool.toLowerCase();
-  return TOOL_HINTS[lower] ?? `[Target: ${tool}]`;
+  // Only allow known tool names to prevent user-controlled text in LLM prompt
+  return TOOL_HINTS[lower] ?? "";
 }

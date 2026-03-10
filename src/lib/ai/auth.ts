@@ -7,13 +7,12 @@
  */
 
 import { NextResponse } from "next/server";
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { createClient } from "@supabase/supabase-js";
 
 type AuthSuccess = {
   ok: true;
   userId: string;
   tier: string;
-  supabase: SupabaseClient;
 };
 
 type AuthFailure = {
@@ -81,5 +80,5 @@ export async function authenticateProUser(
     };
   }
 
-  return { ok: true, userId: user.id, tier: tier as string, supabase };
+  return { ok: true, userId: user.id, tier: tier as string };
 }

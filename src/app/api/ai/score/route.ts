@@ -67,6 +67,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Validate AI score has required shape
+    const DIMS = ["specificity", "contextEngineering", "taskDecomposition", "iterationQuality", "tokenEfficiency", "outputSpecification"] as const;
+    const dimsValid = DIMS.every(d => typeof aiScore[d] === "number" && (aiScore[d] as number) >= 0 && (aiScore[d] as number) <= 100);
+    if (typeof aiScore.overall !== "number" || (aiScore.overall as number) < 0 || (aiScore.overall as number) > 100 || !dimsValid) {
+      return NextResponse.json(
+        { error: "api_error", message: "Invalid score structure from AI" },
+        { status: 502 }
+      );
+    }
+
+    console.log("[AI Score]", { userId: auth.userId, promptLength: (prompt as string).length, tokens: response?.usage });
+
     return NextResponse.json(aiScore);
   } catch (err: unknown) {
     if (err instanceof Error && err.name === "AbortError") {

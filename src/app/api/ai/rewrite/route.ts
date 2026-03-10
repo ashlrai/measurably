@@ -95,10 +95,20 @@ export async function POST(request: NextRequest) {
     const scoreText = extractContent(scoreResponse);
     let aiScore: Record<string, unknown> | null = null;
     try {
-      aiScore = JSON.parse(scoreText);
+      const parsed = JSON.parse(scoreText);
+      // Validate AI score has required shape
+      if (parsed && typeof parsed.overall === "number") {
+        const DIMS = ["specificity", "contextEngineering", "taskDecomposition", "iterationQuality", "tokenEfficiency", "outputSpecification"] as const;
+        const valid = DIMS.every(d => typeof parsed[d] === "number" && parsed[d] >= 0 && parsed[d] <= 100);
+        if (valid && parsed.overall >= 0 && parsed.overall <= 100) {
+          aiScore = parsed;
+        }
+      }
     } catch {
       // JSON parse failed — return rewrite without score
     }
+
+    console.log("[AI Rewrite]", { userId: auth.userId, promptLength: (prompt as string).length, rewriteTokens: rewriteResponse?.usage, scoreTokens: scoreResponse?.usage });
 
     return NextResponse.json({ rewritten, aiScore });
   } catch (err: unknown) {

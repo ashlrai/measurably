@@ -247,7 +247,8 @@
     var stuffingPenalty = (technicalRatio > 0.3) ? 20 : 0;
 
     // Anti-gaming: coherence check — require at least one imperative verb or question mark
-    var hasImperative = CONCRETE_VERBS.test(text);
+    // Use .match() instead of .test() to avoid stateful lastIndex issue with /gi regex
+    var hasImperative = text.match(CONCRETE_VERBS) !== null;
     var hasQuestion = /\?/.test(text);
     var coherencePenalty = (!hasImperative && !hasQuestion && words > 5) ? 15 : 0;
 

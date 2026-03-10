@@ -34,6 +34,7 @@
   var _lastAiScore = null; // AI LLM score result
   var _scoreBeforeRewrite = null; // Heuristic score before AI rewrite
   var _pendingDisclosureCb = null; // Callback after disclosure accepted
+  var _disclosureActive = false; // Whether disclosure panel is currently showing
 
   // ---------------------------------------------------------------------------
   // Styles
@@ -168,18 +169,18 @@
         transform: none;\
         box-shadow: none;\
       }\
-      .measurably-suggest-improve-btn.measurably-loading {\
+      .measurably-suggest-improve-btn.measurably-suggest-loading {\
         pointer-events: none;\
         opacity: 0.7;\
       }\
-      .measurably-suggest-improve-btn.measurably-loading .measurably-spinner {\
+      .measurably-suggest-improve-btn.measurably-suggest-loading .measurably-suggest-spinner {\
         animation: measurably-spin 0.8s linear infinite;\
       }\
       @keyframes measurably-spin {\
         from { transform: rotate(0deg); }\
         to { transform: rotate(360deg); }\
       }\
-      .measurably-suggest-panel.measurably-loading-border {\
+      .measurably-suggest-panel.measurably-suggest-loading-border {\
         border-color: rgba(13, 148, 136, 0.5);\
         animation: measurably-pulse-border 1.5s ease-in-out infinite;\
       }\
@@ -476,6 +477,7 @@
   }
 
   function renderRing(score, size) {
+    score = Math.round(score);
     var s = size || 36;
     var strokeWidth = 3;
     var radius = (s - strokeWidth) / 2;
@@ -504,7 +506,7 @@
 
   var ICONS = {
     improve: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 1v4M8 11v4M1 8h4M11 8h4M3.5 3.5l2.5 2.5M10 10l2.5 2.5M12.5 3.5L10 6M6 10l-2.5 2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
-    spinner: '<svg class="measurably-spinner" width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="8" stroke-linecap="round"/></svg>',
+    spinner: '<svg class="measurably-suggest-spinner" width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="8" stroke-linecap="round"/></svg>',
     undo: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3 7h7a3 3 0 010 6H8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 4L3 7l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     check: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3 8.5l3.5 3.5 6.5-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     collapse: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
@@ -515,20 +517,62 @@
   // Toast notification
   // ---------------------------------------------------------------------------
 
+  var _activeToast = null;
+
   function showToast(message) {
+    // Remove previous toast to prevent stacking
+    if (_activeToast && _activeToast.parentNode) {
+      _activeToast.parentNode.removeChild(_activeToast);
+    }
     var toast = document.createElement("div");
     toast.className = "measurably-suggest-toast";
     toast.textContent = message;
     document.body.appendChild(toast);
+    _activeToast = toast;
     requestAnimationFrame(function () {
-      toast.classList.add("measurably-toast-visible");
+      toast.classList.add("measurably-suggest-toast-visible");
     });
     setTimeout(function () {
-      toast.classList.remove("measurably-toast-visible");
+      toast.classList.remove("measurably-suggest-toast-visible");
       setTimeout(function () {
         if (toast.parentNode) toast.parentNode.removeChild(toast);
+        if (_activeToast === toast) _activeToast = null;
       }, 300);
     }, 2500);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Safe chrome.runtime.sendMessage wrapper
+  // ---------------------------------------------------------------------------
+
+  function safeSendMessage(msg, cb, timeoutMs) {
+    timeoutMs = timeoutMs || 10000;
+    if (!chrome || !chrome.runtime || !chrome.runtime.id) {
+      if (cb) cb(null);
+      return;
+    }
+    var done = false;
+    var timer = setTimeout(function () {
+      if (!done) {
+        done = true;
+        if (cb) cb(null);
+      }
+    }, timeoutMs);
+    try {
+      chrome.runtime.sendMessage(msg, function (response) {
+        if (!done) {
+          done = true;
+          clearTimeout(timer);
+          if (cb) cb(response);
+        }
+      });
+    } catch (e) {
+      if (!done) {
+        done = true;
+        clearTimeout(timer);
+        if (cb) cb(null);
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -536,12 +580,12 @@
   // ---------------------------------------------------------------------------
 
   function checkAuthStatus() {
+    safeSendMessage({ type: "GET_AUTH_STATUS" }, function (resp) {
+      if (resp && resp.authenticated) {
+        _authenticated = true;
+      }
+    });
     try {
-      chrome.runtime.sendMessage({ type: "GET_AUTH_STATUS" }, function (resp) {
-        if (resp && resp.authenticated) {
-          _authenticated = true;
-        }
-      });
       // Check AI disclosure
       chrome.storage.local.get(["ai_disclosure_shown"], function (result) {
         _aiDisclosureShown = !!result.ai_disclosure_shown;
@@ -667,7 +711,7 @@
       var dim = scoreResult.dimensions[key];
       var score = typeof dim === "object" ? dim.score : dim;
       if (score < 65 && DIM_SHORT[key]) {
-        weak.push({ key: key, name: DIM_SHORT[key], score: score });
+        weak.push({ key: key, name: DIM_SHORT[key], score: Math.round(score) });
       }
     }
     weak.sort(function (a, b) { return a.score - b.score; });
@@ -710,6 +754,9 @@
   function renderPanel(scoreResult) {
     if (!_panelEl) return;
 
+    // Don't overwrite panel while disclosure is showing
+    if (_disclosureActive) return;
+
     var score = scoreResult.overall || 0;
 
     // Collapsed: just the ring
@@ -738,9 +785,9 @@
 
     // Toggle loading border animation
     if (_loading) {
-      _panelEl.classList.add("measurably-loading-border");
+      _panelEl.classList.add("measurably-suggest-loading-border");
     } else {
-      _panelEl.classList.remove("measurably-loading-border");
+      _panelEl.classList.remove("measurably-suggest-loading-border");
     }
 
     var html = '';
@@ -773,11 +820,12 @@
       html += '<span class="measurably-suggest-improved-label">' + ICONS.check + ' Improved';
       // Show score delta if we have before/after
       if (_scoreBeforeRewrite !== null) {
-        var delta = score - _scoreBeforeRewrite;
+        var displayScore = (_lastAiScore && typeof _lastAiScore.overall === 'number') ? Math.round(_lastAiScore.overall) : score;
+        var delta = displayScore - _scoreBeforeRewrite;
         if (delta > 0) {
-          html += '<span class="measurably-suggest-score-delta positive">+' + delta + '</span>';
+          html += '<span class="measurably-suggest-score-delta positive">+' + Math.round(delta) + '</span>';
         } else if (delta < 0) {
-          html += '<span class="measurably-suggest-score-delta negative">' + delta + '</span>';
+          html += '<span class="measurably-suggest-score-delta negative">' + Math.round(delta) + '</span>';
         }
       }
       html += '</span>';
@@ -862,7 +910,7 @@
     if (dashLink) {
       dashLink.addEventListener("click", function (e) {
         e.stopPropagation();
-        chrome.runtime.sendMessage({ type: "OPEN_DASHBOARD" });
+        safeSendMessage({ type: "OPEN_DASHBOARD" });
       });
     }
 
@@ -918,69 +966,76 @@
       renderPanel(scoreResult);
       positionPanel(_containerEl);
 
-      try {
-        chrome.runtime.sendMessage(
-          {
-            type: "AI_REWRITE",
-            prompt: currentText,
-            tool: toolName,
-            scoreBefore: scoreResult.overall,
-          },
-          function (response) {
-            _loading = false;
+      // Snapshot text before request to detect race condition
+      var textSnapshot = currentText;
 
-            if (response && response.success && response.rewritten) {
-              // AI rewrite succeeded
-              _originalText = currentText;
-              _improved = true;
-              setInputText(_inputEl, response.rewritten);
+      safeSendMessage(
+        {
+          type: "AI_REWRITE",
+          prompt: currentText,
+          tool: toolName,
+          scoreBefore: scoreResult.overall,
+        },
+        function (response) {
+          _loading = false;
 
-              // Update AI score if available
-              if (response.aiScore) {
-                _lastAiScore = response.aiScore;
-              }
-
-              // Fire accept callbacks
-              for (var c = 0; c < _acceptCallbacks.length; c++) {
-                try {
-                  _acceptCallbacks[c]({ action: "improve", method: "ai" }, _inputEl);
-                } catch (err) {
-                  console.error(TAG, "Accept callback error:", err);
-                }
-              }
-
-              // Re-score locally and re-render
-              setTimeout(function () {
-                if (!_inputEl || !self.PromptScorer) return;
-                var newText = getInputText(_inputEl);
-                if (newText && newText.length >= 5) {
-                  var newScore = self.PromptScorer.scorePrompt(newText);
-                  _lastScore = newScore;
-                  renderPanel(newScore);
-                  positionPanel(_containerEl);
-                }
-              }, 150);
-            } else if (response && response.error === "upgrade_required") {
-              // Show upgrade message in panel
+          if (response && response.success && response.rewritten) {
+            // Race condition guard: check if user edited input while request was in-flight
+            var liveText = getInputText(_inputEl);
+            if (liveText !== textSnapshot) {
+              showToast("Prompt changed — AI rewrite discarded");
               renderPanel(scoreResult);
               positionPanel(_containerEl);
-              showToast("Upgrade to Pro for AI-powered rewriting");
-            } else if (response && response.error === "not_authenticated") {
-              renderPanel(scoreResult);
-              positionPanel(_containerEl);
-              showToast("Sign in for AI-powered improvement");
-            } else {
-              // Fallback to heuristic
-              fallbackHeuristicImprove(currentText, scoreResult, toolName);
-              showToast("Used local improvement");
+              return;
             }
+
+            // AI rewrite succeeded
+            _originalText = currentText;
+            _improved = true;
+            setInputText(_inputEl, response.rewritten);
+
+            // Update AI score if available (with shape validation)
+            if (response.aiScore && typeof response.aiScore.overall === 'number') {
+              _lastAiScore = response.aiScore;
+            }
+
+            // Fire accept callbacks
+            for (var c = 0; c < _acceptCallbacks.length; c++) {
+              try {
+                _acceptCallbacks[c]({ action: "improve", method: "ai" }, _inputEl);
+              } catch (err) {
+                console.error(TAG, "Accept callback error:", err);
+              }
+            }
+
+            // Re-score locally and re-render
+            setTimeout(function () {
+              if (!_inputEl || !self.PromptScorer) return;
+              var newText = getInputText(_inputEl);
+              if (newText && newText.length >= 5) {
+                var newScore = self.PromptScorer.scorePrompt(newText);
+                _lastScore = newScore;
+                renderPanel(newScore);
+                positionPanel(_containerEl);
+              }
+            }, 150);
+          } else if (response && response.error === "upgrade_required") {
+            // Show upgrade message in panel
+            renderPanel(scoreResult);
+            positionPanel(_containerEl);
+            showToast("Upgrade to Pro for AI-powered rewriting");
+          } else if (response && response.error === "not_authenticated") {
+            renderPanel(scoreResult);
+            positionPanel(_containerEl);
+            showToast("Sign in for AI-powered improvement");
+          } else {
+            // Fallback to heuristic (null response = timeout or extension died)
+            fallbackHeuristicImprove(currentText, scoreResult, toolName);
+            showToast("Used local improvement");
           }
-        );
-      } catch (err) {
-        _loading = false;
-        fallbackHeuristicImprove(currentText, scoreResult, toolName);
-        showToast("Used local improvement");
-      }
+        },
+        15000 // 15s timeout for AI rewrite
+      );
     } else {
       // Not authenticated — use heuristic directly
       fallbackHeuristicImprove(currentText, scoreResult, toolName);
@@ -1023,30 +1078,42 @@
     var currentText = getInputText(_inputEl);
     if (!currentText || currentText.length < 5) return;
 
-    try {
-      chrome.runtime.sendMessage(
-        { type: "AI_SCORE", prompt: currentText },
-        function (response) {
-          if (response && response.success && response.aiScore) {
-            _lastAiScore = response.aiScore;
-            renderPanel(scoreResult);
-            positionPanel(_containerEl);
-          } else if (response && response.error === "upgrade_required") {
-            showToast("Upgrade to Pro for AI scoring");
-          } else if (response && response.error === "not_authenticated") {
-            showToast("Sign in for AI scoring");
-          } else {
-            showToast("AI scoring unavailable");
-          }
+    _loading = true;
+    renderPanel(scoreResult);
+    positionPanel(_containerEl);
+
+    safeSendMessage(
+      { type: "AI_SCORE", prompt: currentText },
+      function (response) {
+        _loading = false;
+        if (response && response.success && response.aiScore && typeof response.aiScore.overall === 'number') {
+          _lastAiScore = response.aiScore;
+          renderPanel(scoreResult);
+          positionPanel(_containerEl);
+        } else if (response && response.error === "upgrade_required") {
+          renderPanel(scoreResult);
+          positionPanel(_containerEl);
+          showToast("Upgrade to Pro for AI scoring");
+        } else if (response && response.error === "not_authenticated") {
+          renderPanel(scoreResult);
+          positionPanel(_containerEl);
+          showToast("Sign in for AI scoring");
+        } else {
+          renderPanel(scoreResult);
+          positionPanel(_containerEl);
+          showToast("AI scoring unavailable");
         }
-      );
-    } catch (err) {
-      showToast("AI scoring unavailable");
-    }
+      },
+      10000
+    );
   }
 
   function showDisclosure(scoreResult) {
     if (!_panelEl) return;
+    // Clear any existing disclosure before showing new one
+    var existing = _panelEl.querySelector(".measurably-suggest-disclosure");
+    if (existing) existing.parentNode.removeChild(existing);
+    _disclosureActive = true;
     // Inject disclosure inline into the panel
     var disclosureHtml = '<div class="measurably-suggest-disclosure">' +
       'Your prompt will be sent to xAI (Grok) for AI-powered improvement. Prompts are not stored by Measurably.' +
@@ -1069,6 +1136,7 @@
       acceptBtn.addEventListener("click", function (e) {
         e.stopPropagation();
         _aiDisclosureShown = true;
+        _disclosureActive = false;
         try {
           chrome.storage.local.set({ ai_disclosure_shown: true });
         } catch (ex) { /* ignore */ }
@@ -1087,6 +1155,7 @@
       declineBtn.addEventListener("click", function (e) {
         e.stopPropagation();
         _pendingDisclosureCb = null;
+        _disclosureActive = false;
         // Remove disclosure
         var disc = _panelEl.querySelector(".measurably-suggest-disclosure");
         if (disc) disc.parentNode.removeChild(disc);

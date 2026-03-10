@@ -204,6 +204,7 @@
   }
 
   function renderRing(score, size) {
+    score = Math.round(score);
     var s = size || 36;
     var strokeWidth = 3;
     var radius = (s - strokeWidth) / 2;
