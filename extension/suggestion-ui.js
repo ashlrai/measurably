@@ -57,6 +57,7 @@
         transform: translateX(12px);\
         transition: opacity 0.3s ease-out, transform 0.3s ease-out;\
         pointer-events: none;\
+        will-change: transform, opacity;\
       }\
       .measurably-suggest-panel.measurably-suggest-visible {\
         opacity: 1;\
@@ -68,6 +69,11 @@
         padding: 4px;\
         gap: 0;\
         right: -52px;\
+      }\
+      .measurably-suggest-panel.measurably-suggest-above {\
+        right: 0;\
+        top: auto;\
+        bottom: calc(100% + 8px);\
       }\
       .measurably-suggest-header {\
         display: flex;\
@@ -168,13 +174,24 @@
       }\
       .measurably-suggest-chip-detail {\
         font-size: 10px;\
-        color: #94a3b8;\
+        color: #78859b;\
         margin-top: 2px;\
         line-height: 1.3;\
-        display: none;\
-      }\
-      .measurably-suggest-chip:hover .measurably-suggest-chip-detail {\
         display: block;\
+      }\
+      .measurably-suggest-apply:focus-visible,\
+      .measurably-suggest-chip-apply:focus-visible,\
+      .measurably-suggest-toggle:focus-visible {\
+        outline: 2px solid #5eead4;\
+        outline-offset: 2px;\
+      }\
+      @keyframes measurably-pulse-green {\
+        0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); }\
+        70% { box-shadow: 0 0 0 6px rgba(34, 197, 94, 0); }\
+        100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }\
+      }\
+      .measurably-suggest-chip.measurably-suggest-chip-pulsing {\
+        animation: measurably-pulse-green 0.6s ease-out;\
       }\
     ';
     document.head.appendChild(style);
@@ -259,6 +276,8 @@
   function createPanel() {
     var panel = document.createElement("div");
     panel.className = "measurably-suggest-panel";
+    panel.setAttribute("role", "complementary");
+    panel.setAttribute("aria-label", "Prompt improvement suggestions");
     return panel;
   }
 
@@ -276,6 +295,7 @@
       // Expand on click
       var ring = _panelEl.querySelector(".measurably-suggest-ring");
       if (ring) {
+        ring.setAttribute("aria-label", "Expand suggestion panel");
         ring.addEventListener("click", function (e) {
           e.stopPropagation();
           _collapsed = false;
@@ -292,7 +312,7 @@
       '<div>' +
         '<div class="measurably-suggest-ring-label">Live AES</div>' +
       '</div>' +
-      '<button class="measurably-suggest-toggle" title="Collapse">\u2039</button>' +
+      '<button class="measurably-suggest-toggle" title="Collapse" aria-label="Collapse suggestion panel">\u2039</button>' +
     '</div>';
 
     if (suggestions && suggestions.length > 0) {
@@ -300,13 +320,15 @@
       for (var i = 0; i < suggestions.length; i++) {
         var s = suggestions[i];
         var hasTemplate = s.template !== null;
+        var btnLabel = hasTemplate ? 'Apply' : 'Review';
+        var ariaLabel = hasTemplate ? 'Apply suggestion: ' + escapeHtml(s.label) : 'Review suggestion: ' + escapeHtml(s.label);
         html += '<div class="measurably-suggest-chip" data-idx="' + i + '">' +
           '<span class="measurably-suggest-chip-emoji">' + s.emoji + '</span>' +
           '<div class="measurably-suggest-chip-body">' +
             '<div class="measurably-suggest-chip-label">' + escapeHtml(s.label) + ' <span class="measurably-suggest-chip-score">(' + s.currentScore + ')</span></div>' +
             (s.detail ? '<div class="measurably-suggest-chip-detail">' + escapeHtml(s.detail) + '</div>' : '') +
           '</div>' +
-          (hasTemplate ? '<button class="measurably-suggest-chip-apply" data-idx="' + i + '">Apply</button>' : '') +
+          '<button class="measurably-suggest-chip-apply" data-idx="' + i + '" aria-label="' + ariaLabel + '">' + btnLabel + '</button>' +
         '</div>';
       }
       html += '</div>';
@@ -333,18 +355,27 @@
           e.stopPropagation();
           var idx = parseInt(btn.getAttribute("data-idx"), 10);
           var suggestion = suggestions[idx];
-          if (!suggestion || !suggestion.template) return;
+          if (!suggestion) return;
 
-          // Append template to input
-          appendToInput(_inputEl, suggestion.template);
+          // If template is null (e.g. token efficiency), don't append text
+          if (suggestion.template) {
+            appendToInput(_inputEl, suggestion.template);
+          }
 
-          // Visual feedback: flash green
+          // Visual feedback: checkmark + green pulse on chip
+          var chip = btn.closest(".measurably-suggest-chip");
           btn.classList.add("measurably-suggest-applied");
           btn.textContent = "\u2713";
+          if (chip) {
+            chip.classList.add("measurably-suggest-chip-pulsing");
+          }
           setTimeout(function () {
             btn.classList.remove("measurably-suggest-applied");
-            btn.textContent = "Apply";
-          }, 1200);
+            btn.textContent = suggestion.template ? "Apply" : "Review";
+            if (chip) {
+              chip.classList.remove("measurably-suggest-chip-pulsing");
+            }
+          }, 1500);
 
           // Fire accept callbacks
           for (var c = 0; c < _acceptCallbacks.length; c++) {
@@ -454,6 +485,18 @@
       requestAnimationFrame(function () {
         if (_panelEl) {
           _panelEl.classList.add("measurably-suggest-visible");
+
+          // Viewport collision: flip above if extending beyond right edge
+          requestAnimationFrame(function () {
+            if (_panelEl) {
+              var rect = _panelEl.getBoundingClientRect();
+              if (rect.right > window.innerWidth - 8) {
+                _panelEl.classList.add('measurably-suggest-above');
+              } else {
+                _panelEl.classList.remove('measurably-suggest-above');
+              }
+            }
+          });
         }
       });
     }

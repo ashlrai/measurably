@@ -164,6 +164,11 @@
       }
       .measurably-badge-link:hover {
         color: #5eead4;
+        text-decoration: underline;
+      }
+      .measurably-badge-close:focus-visible {
+        outline: 2px solid #5eead4;
+        outline-offset: 2px;
       }
     `;
     document.head.appendChild(style);
@@ -248,7 +253,7 @@
             <span class="measurably-badge-label">Prompt Score</span>
             <span class="measurably-badge-score" style="color:${getScoreColor(scoreResult.overall)}">${scoreResult.overall}</span>
           </div>
-          <button class="measurably-badge-close" title="Dismiss">&times;</button>
+          <button class="measurably-badge-close" title="Dismiss" aria-label="Dismiss score badge">&times;</button>
         </div>
         ${topDim ? `<div class="measurably-badge-top-dim">Top: <strong>${topDimName}</strong> (${topDimScore})</div>` : ""}
         ${tip ? `<div class="measurably-badge-tip">${tip}</div>` : ""}
@@ -278,6 +283,17 @@
       // Show with animation
       requestAnimationFrame(() => {
         badgeEl.classList.add("visible");
+
+        // Check if badge is above viewport, flip to below input if needed
+        requestAnimationFrame(() => {
+          if (badgeEl) {
+            var rect = badgeEl.getBoundingClientRect();
+            if (rect.top < 0) {
+              badgeEl.style.top = 'auto';
+              badgeEl.style.bottom = '-110px';
+            }
+          }
+        });
       });
 
       // Auto-hide after 8 seconds

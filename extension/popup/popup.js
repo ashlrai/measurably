@@ -16,6 +16,9 @@
     todayCount: document.getElementById("today-count"),
     todayAvg: document.getElementById("today-avg"),
     todayBest: document.getElementById("today-best"),
+    todayCard: document.getElementById("today-card"),
+    todayStatsContent: document.getElementById("today-stats-content"),
+    todayEmpty: document.getElementById("today-empty"),
     sessionTool: document.getElementById("session-tool"),
     sessionDetail: document.getElementById("session-detail"),
     sparkline: document.getElementById("sparkline"),
@@ -23,6 +26,7 @@
     authIndicator: document.getElementById("auth-indicator"),
     authLink: document.getElementById("auth-link"),
     mainContent: document.getElementById("main-content"),
+    skeletonContent: document.getElementById("skeleton-content"),
     authPanel: document.getElementById("auth-panel"),
     demoBanner: document.getElementById("demo-banner"),
     demoLoginLink: document.getElementById("demo-login-link"),
@@ -38,6 +42,9 @@
     "outputSpecification",
   ];
 
+  // Track previous values for pulse animation
+  let prevTodayCount = null;
+
   // ---------------------------------------------------------------------------
   // Data Loading
   // ---------------------------------------------------------------------------
@@ -47,20 +54,33 @@
       const response = await sendMessage({ type: "GET_TODAY_STATS" });
       const stats = response && response.stats;
 
-      if (stats) {
+      if (stats && stats.promptCount > 0) {
+        // Show stats, hide empty state
+        el.todayStatsContent.classList.remove("hidden");
+        el.todayEmpty.classList.add("hidden");
+
         el.todayCount.textContent = stats.promptCount || 0;
         el.todayAvg.textContent = stats.avgScore || 0;
         el.todayBest.textContent = stats.bestScore || 0;
 
-        // Color the avg score
+        // Color the avg score with smooth transition
         el.todayAvg.style.color = getScoreColor(stats.avgScore || 0);
         el.todayBest.style.color = getScoreColor(stats.bestScore || 0);
+
+        // Pulse the Today card if count changed (new data)
+        if (prevTodayCount !== null && prevTodayCount !== stats.promptCount) {
+          el.todayCard.classList.remove("card-pulse");
+          // Force reflow to restart animation
+          void el.todayCard.offsetWidth;
+          el.todayCard.classList.add("card-pulse");
+        }
+        prevTodayCount = stats.promptCount;
 
         // Show motivational message based on avg score
         showMotivation(stats.avgScore || 0);
 
         // Update dimension bars
-        if (stats.dimensionTotals && stats.promptCount > 0) {
+        if (stats.dimensionTotals) {
           for (const key of dimKeys) {
             const bar = document.getElementById(`dim-${key}`);
             if (bar && stats.dimensionTotals[key] !== undefined) {
@@ -71,9 +91,9 @@
           }
         }
       } else {
-        el.todayCount.textContent = "0";
-        el.todayAvg.textContent = "--";
-        el.todayBest.textContent = "--";
+        // No prompts today — show empty state
+        el.todayStatsContent.classList.add("hidden");
+        el.todayEmpty.classList.remove("hidden");
         showMotivation(0);
       }
     } catch (err) {
@@ -204,6 +224,17 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Skeleton → Content Transition
+  // ---------------------------------------------------------------------------
+
+  function showRealContent() {
+    // Hide skeleton, show real content
+    el.skeletonContent.classList.add("hidden");
+    el.mainContent.classList.remove("hidden", "loading");
+    el.mainContent.classList.add("loaded");
+  }
+
+  // ---------------------------------------------------------------------------
   // Auth Status
   // ---------------------------------------------------------------------------
 
@@ -257,6 +288,7 @@
 
   function openAuthPanel() {
     el.mainContent.classList.add("hidden");
+    el.skeletonContent.classList.add("hidden");
     el.demoBanner.classList.add("hidden");
     el.motivation.classList.add("hidden");
     el.authPanel.classList.remove("hidden");
@@ -299,6 +331,8 @@
 
   async function init() {
     if (DEBUG) console.log(TAG, "Popup opened.");
+
+    // Skeleton is visible by default — load data in parallel
     await Promise.all([
       loadTodayStats(),
       loadSession(),
@@ -306,9 +340,9 @@
       checkAuthStatus(),
     ]);
 
-    // Reveal content with smooth transition once data is loaded
-    el.mainContent.classList.remove("loading");
-    el.mainContent.classList.add("loaded");
+    // Swap skeleton for real content
+    showRealContent();
+
     if (DEBUG) console.log(TAG, "Data loaded.");
   }
 

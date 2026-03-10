@@ -87,7 +87,8 @@
       .measurably-badge-tip { color: #cbd5e1; font-size: 12px; line-height: 1.4; }
       .measurably-badge-footer { display: flex; justify-content: flex-end; margin-top: 2px; }
       .measurably-badge-link { font-size: 11px; color: #0d9488; text-decoration: none; font-weight: 600; transition: color 0.15s ease; cursor: pointer; }
-      .measurably-badge-link:hover { color: #5eead4; }
+      .measurably-badge-link:hover { color: #5eead4; text-decoration: underline; }
+      .measurably-badge-close:focus-visible { outline: 2px solid #5eead4; outline-offset: 2px; }
     `;
     document.head.appendChild(style);
   }
@@ -154,7 +155,7 @@
             <span class="measurably-badge-label">Prompt Score</span>
             <span class="measurably-badge-score" style="color:${getScoreColor(scoreResult.overall)}">${scoreResult.overall}</span>
           </div>
-          <button class="measurably-badge-close" title="Dismiss">&times;</button>
+          <button class="measurably-badge-close" title="Dismiss" aria-label="Dismiss score badge">&times;</button>
         </div>
         ${topDim ? `<div class="measurably-badge-top-dim">Top: <strong>${topDimName}</strong> (${topDimScore})</div>` : ""}
         ${tip ? `<div class="measurably-badge-tip">${tip}</div>` : ""}
@@ -166,7 +167,20 @@
       badgeEl.querySelector(".measurably-badge-close")?.addEventListener("click", (e) => { e.stopPropagation(); dismissBadge(); });
       badgeEl.querySelector('[data-action="dashboard"]')?.addEventListener("click", (e) => { e.stopPropagation(); chrome.runtime.sendMessage({ type: "OPEN_DASHBOARD" }); });
 
-      requestAnimationFrame(() => badgeEl.classList.add("visible"));
+      requestAnimationFrame(() => {
+        badgeEl.classList.add("visible");
+
+        // Check if badge is above viewport, flip to below input if needed
+        requestAnimationFrame(() => {
+          if (badgeEl) {
+            var rect = badgeEl.getBoundingClientRect();
+            if (rect.top < 0) {
+              badgeEl.style.top = 'auto';
+              badgeEl.style.bottom = '-110px';
+            }
+          }
+        });
+      });
       clearTimeout(fadeTimer);
       fadeTimer = setTimeout(() => { if (badgeEl) badgeEl.classList.remove("visible"); }, 8000);
     } catch (err) {
