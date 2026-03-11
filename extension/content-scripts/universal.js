@@ -224,8 +224,8 @@
       if (DEBUG) console.log(TAG, "Score:", scoreResult.overall, scoreResult);
 
       var container = Selectors.inputContainer();
-      if (self.MeasurablyBadge && container) {
-        self.MeasurablyBadge.show(scoreResult, container);
+      if (self.SuggestionPanel && container) {
+        self.SuggestionPanel.onSubmit(scoreResult, container, Selectors.promptInput());
       }
 
       chrome.runtime && chrome.runtime.id && chrome.runtime.sendMessage({

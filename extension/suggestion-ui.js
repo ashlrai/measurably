@@ -1,11 +1,12 @@
 /**
- * Measurably Suggestion Panel UI v3 — Premium Redesign
+ * Measurably Suggestion Panel UI v4 — Branded, Input-Anchored, Unified
  *
  * Features:
- * - 340px expanded panel with Inter font, animated AES ring, progress bars
- * - Input-anchored positioning (above/below prompt input)
- * - Collapsed score orb (42x42 circle)
- * - Before/After improvement view with SVG icons
+ * - Branded collapsed pill (M logo + arc gauge + 6 dimension dots)
+ * - Two-column expanded panel (360px) with score ring + coaching tip
+ * - Unified submit handling (badge merge — replaces badge-ui.js)
+ * - State machine: HIDDEN → PILL → EXPANDED → IMPROVE_RESULT
+ * - Input-anchored positioning with container re-discovery
  * - Gamification: streak counter, daily best, personal records
  * - First-use onboarding tooltip tour
  * - Smooth score animations with spring easing
@@ -39,18 +40,41 @@
   };
 
   // ---------------------------------------------------------------------------
+  // M Logo SVG — Teal gradient mark with unique ID per instance
+  // ---------------------------------------------------------------------------
+
+  var _logoUid = Math.random().toString(36).slice(2, 8);
+
+  function mLogo(size) {
+    size = size || 16;
+    return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none">' +
+      '<defs><linearGradient id="m-grad-' + _logoUid + '" x1="0" y1="0" x2="1" y2="1">' +
+      '<stop offset="0%" stop-color="#0d9488"/>' +
+      '<stop offset="100%" stop-color="#06b6d4"/>' +
+      '</linearGradient></defs>' +
+      '<path d="M4 20V7l8 8 8-8v13" stroke="url(#m-grad-' + _logoUid + ')" stroke-width="2.5" ' +
+      'stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+  }
+
+  // ---------------------------------------------------------------------------
+  // State Machine
+  // ---------------------------------------------------------------------------
+
+  var STATE = { HIDDEN: 0, PILL: 1, EXPANDED: 2, IMPROVE_RESULT: 3 };
+  var _state = STATE.HIDDEN;
+
+  // ---------------------------------------------------------------------------
   // State
   // ---------------------------------------------------------------------------
 
   var _panelEl = null;
   var _containerEl = null;
   var _inputEl = null;
-  var _collapsed = true; // Start collapsed
+  var _containerFinder = null; // function set by setContainerFinder
   var _acceptCallbacks = [];
   var _lastScore = null;
   var _lastDimensions = null;
-  var _previousScore = null; // Score before current one (for delta)
-  var _visible = false;
+  var _previousScore = null;
   var _originalText = null;
   var _improved = false;
   var _improvedScore = null;
@@ -64,19 +88,19 @@
   var _dragOffsetY = 0;
   var _freeUsesRemaining = 3;
   var _freeUsesTotal = 3;
-  var _promptText = ""; // Current prompt text for contextual suggestions
+  var _promptText = "";
+  var _dimsDetailVisible = false;
 
   // Gamification state
   var _streak = 0;
   var _todayBest = 0;
   var _todayPromptCount = 0;
   var _personalRecord = 0;
-  var _showingImproveResult = false;
-  var _rewrittenText = null; // Stores the improved prompt text (from AI or local)
-  var _isLocalImprovement = false; // true if local fallback was used
+  var _rewrittenText = null;
+  var _isLocalImprovement = false;
 
   // Onboarding
-  var _onboardingStep = -1; // -1 = not active
+  var _onboardingStep = -1;
 
   // Animation
   var _animatedScore = 0;
@@ -85,6 +109,10 @@
   // Positioning
   var _scrollThrottleTimer = null;
   var _resizeThrottleTimer = null;
+  var _containerObserver = null;
+
+  // Submit flash
+  var _submitFlashTimer = null;
 
   // ---------------------------------------------------------------------------
   // Helpers
@@ -122,6 +150,12 @@
     return Math.max(min, Math.min(max, val));
   }
 
+  function dotOpacity(score) {
+    if (score >= 70) return 1;
+    if (score >= 40) return 0.5;
+    return 0.25;
+  }
+
   // Smooth number animation
   function animateScoreTo(target, duration) {
     if (_scoreAnimFrame) cancelAnimationFrame(_scoreAnimFrame);
@@ -132,7 +166,6 @@
     function step(now) {
       var elapsed = now - startTime;
       var progress = Math.min(elapsed / duration, 1);
-      // Ease out cubic
       var eased = 1 - Math.pow(1 - progress, 3);
       _animatedScore = Math.round(start + (target - start) * eased);
       updateScoreDisplay();
@@ -145,24 +178,32 @@
 
   function updateScoreDisplay() {
     if (!_panelEl) return;
+
+    // Expanded score ring
     var scoreNum = _panelEl.querySelector(".measurably-score-number");
     if (scoreNum) scoreNum.textContent = _animatedScore;
 
     var scoreRing = _panelEl.querySelector(".measurably-score-ring-fg");
     if (scoreRing) {
-      var circumference = 2 * Math.PI * 24;
+      var circumference = 2 * Math.PI * 21;
       var offset = circumference - (circumference * _animatedScore / 100);
       scoreRing.style.strokeDashoffset = offset;
       scoreRing.style.stroke = scoreColor(_animatedScore);
     }
 
-    // Update collapsed orb
-    var orb = _panelEl.querySelector(".measurably-orb");
-    if (orb) {
-      var orbScore = orb.querySelector(".measurably-orb-score");
-      if (orbScore) orbScore.textContent = _animatedScore;
-      orb.style.borderColor = scoreColor(_animatedScore);
+    // Collapsed pill arc gauge
+    var arcGauge = _panelEl.querySelector(".measurably-pill-arc-fg");
+    if (arcGauge) {
+      var arcR = 11;
+      var arcCirc = 2 * Math.PI * arcR;
+      var arcFraction = 0.75; // 270 degrees
+      var arcLen = arcCirc * arcFraction;
+      var arcOffset = arcLen - (arcLen * _animatedScore / 100);
+      arcGauge.style.strokeDashoffset = arcOffset;
+      arcGauge.style.stroke = scoreColor(_animatedScore);
     }
+    var pillScore = _panelEl.querySelector(".measurably-pill-score-text");
+    if (pillScore) pillScore.textContent = _animatedScore;
   }
 
   // ---------------------------------------------------------------------------
@@ -183,640 +224,735 @@
   }
 
   function injectStyles() {
-    if (document.getElementById("measurably-suggest-v2-styles")) return;
+    if (document.getElementById("measurably-suggest-v4-styles")) return;
+    // Remove v2 styles if present
+    var old = document.getElementById("measurably-suggest-v2-styles");
+    if (old) old.remove();
     var style = document.createElement("style");
-    style.id = "measurably-suggest-v2-styles";
-    style.textContent = `
-      .measurably-panel-v2 {
-        position: fixed;
-        z-index: 10000;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-        font-size: 13px;
-        line-height: 1.4;
-        color: #e2e8f0;
-        pointer-events: auto;
-        transition: opacity 0.25s ease-out;
-      }
-      .measurably-panel-v2 * { box-sizing: border-box; margin: 0; padding: 0; }
-
-      /* Expanded panel */
-      .measurably-expanded {
-        width: 340px;
-        background: rgba(8, 10, 18, 0.92);
-        backdrop-filter: blur(24px) saturate(150%);
-        -webkit-backdrop-filter: blur(24px) saturate(150%);
-        border: 1px solid rgba(255,255,255,0.06);
-        border-radius: 20px;
-        box-shadow: 0 24px 48px -12px rgba(0,0,0,0.5), 0 0 0 0.5px rgba(255,255,255,0.06);
-        overflow: visible;
-        transform-origin: bottom center;
-        animation: measurably-slide-in 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
-        position: relative;
-      }
-
-      /* Caret arrow pointing toward input */
-      .measurably-expanded::after {
-        content: "";
-        position: absolute;
-        bottom: -8px;
-        left: 50%;
-        transform: translateX(-50%);
-        width: 0;
-        height: 0;
-        border-left: 8px solid transparent;
-        border-right: 8px solid transparent;
-        border-top: 8px solid rgba(8, 10, 18, 0.92);
-      }
-      .measurably-expanded.measurably-caret-top::after {
-        bottom: auto;
-        top: -8px;
-        border-top: none;
-        border-bottom: 8px solid rgba(8, 10, 18, 0.92);
-      }
-
-      @keyframes measurably-slide-in {
-        from { opacity: 0; transform: translateY(6px) scale(0.97); }
-        to { opacity: 1; transform: translateY(0) scale(1); }
-      }
-
-      /* Collapsed orb */
-      .measurably-orb {
-        width: 42px;
-        height: 42px;
-        border-radius: 50%;
-        background: rgba(8, 10, 18, 0.92);
-        backdrop-filter: blur(24px);
-        -webkit-backdrop-filter: blur(24px);
-        border: 2px solid #10b981;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        box-shadow: 0 8px 24px rgba(0,0,0,0.3), 0 0 0 0.5px rgba(255,255,255,0.06);
-        transition: transform 0.2s ease, box-shadow 0.2s ease;
-        animation: measurably-orb-in 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
-        position: relative;
-      }
-      .measurably-orb:hover {
-        transform: scale(1.06);
-      }
-      @keyframes measurably-orb-in {
-        from { opacity: 0; transform: scale(0.8); }
-        to { opacity: 1; transform: scale(1); }
-      }
-      .measurably-orb-score {
-        font-size: 15px;
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
-        line-height: 1;
-      }
-      .measurably-orb-pulse {
-        animation: measurably-orb-pulse 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
-      }
-      @keyframes measurably-orb-pulse {
-        0%, 100% { transform: scale(1); }
-        40% { transform: scale(1.1); }
-      }
-      .measurably-orb-streak {
-        position: absolute;
-        top: -4px;
-        right: -4px;
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        background: #f59e0b;
-        color: #fff;
-        font-size: 9px;
-        font-weight: 700;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        line-height: 1;
-      }
-
-      /* Header */
-      .measurably-header {
-        padding: 16px 16px 12px;
-        display: flex;
-        align-items: center;
-        gap: 12px;
-        cursor: grab;
-        user-select: none;
-      }
-      .measurably-header:active { cursor: grabbing; }
-
-      /* Score ring */
-      .measurably-ring-wrap {
-        position: relative;
-        width: 56px;
-        height: 56px;
-        flex-shrink: 0;
-      }
-      .measurably-ring-wrap svg {
-        width: 56px;
-        height: 56px;
-        transform: rotate(-90deg);
-      }
-      .measurably-score-ring-bg {
-        fill: none;
-        stroke: rgba(255,255,255,0.06);
-        stroke-width: 3.5;
-      }
-      .measurably-score-ring-fg {
-        fill: none;
-        stroke-width: 3.5;
-        stroke-linecap: round;
-        transition: stroke-dashoffset 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), stroke 0.4s ease;
-      }
-      .measurably-score-center {
-        position: absolute;
-        inset: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-      }
-      .measurably-score-number {
-        font-size: 20px;
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
-        line-height: 1;
-      }
-
-      /* Score meta (delta + streak) */
-      .measurably-score-meta {
-        flex: 1;
-        min-width: 0;
-      }
-      .measurably-score-title {
-        font-size: 12px;
-        font-weight: 500;
-        color: rgba(255,255,255,0.45);
-        margin-bottom: 4px;
-      }
-      .measurably-delta {
-        font-size: 12px;
-        font-weight: 600;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-      .measurably-delta-positive { color: #10b981; }
-      .measurably-delta-negative { color: #ef4444; }
-      .measurably-delta-neutral { color: rgba(255,255,255,0.4); }
-      .measurably-delta svg { flex-shrink: 0; }
-      .measurably-streak-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 3px;
-        font-size: 11px;
-        font-weight: 600;
-        color: #f59e0b;
-        background: rgba(245,158,11,0.1);
-        padding: 2px 7px;
-        border-radius: 8px;
-      }
-      .measurably-streak-pill svg { color: #f59e0b; }
-
-      /* Collapse button */
-      .measurably-collapse-btn {
-        width: 26px;
-        height: 26px;
-        border-radius: 50%;
-        border: none;
-        background: rgba(255,255,255,0.04);
-        color: rgba(255,255,255,0.5);
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        transition: all 0.15s;
-        flex-shrink: 0;
-      }
-      .measurably-collapse-btn:hover {
-        background: rgba(255,255,255,0.1);
-        color: #fff;
-      }
-
-      /* Reset position button — hidden until user drags */
-      .measurably-reset-pos-btn {
-        display: none;
-      }
-      .measurably-panel--dragged .measurably-reset-pos-btn {
-        display: flex;
-      }
-
-      /* Dimension progress bars */
-      .measurably-dims {
-        padding: 6px 16px 14px;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-      .measurably-dim-row {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-      }
-      .measurably-dim-label-row {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-      .measurably-dim-icon {
-        flex-shrink: 0;
-        width: 12px;
-        height: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-      .measurably-dim-icon svg {
-        width: 12px;
-        height: 12px;
-      }
-      .measurably-dim-name {
-        font-size: 11px;
-        font-weight: 500;
-        color: rgba(255,255,255,0.5);
-        flex: 1;
-      }
-      .measurably-dim-score {
-        font-size: 11px;
-        font-weight: 600;
-        font-variant-numeric: tabular-nums;
-      }
-      .measurably-dim-bar-track {
-        width: 100%;
-        height: 3px;
-        border-radius: 1.5px;
-        background: rgba(255,255,255,0.04);
-        overflow: hidden;
-      }
-      .measurably-dim-bar-fill {
-        height: 100%;
-        border-radius: 1.5px;
-        width: 0%;
-        transition: width 600ms cubic-bezier(0.34, 1.56, 0.64, 1);
-      }
-      .measurably-dim-bar-pulse {
-        animation: measurably-bar-pulse 2s ease-in-out infinite;
-      }
-      @keyframes measurably-bar-pulse {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0.7; }
-      }
-
-      /* Suggestion coach card */
-      .measurably-coach-card {
-        padding: 14px 16px;
-        margin: 0 16px 12px;
-        background: rgba(13, 148, 136, 0.05);
-        border: 1px solid rgba(13, 148, 136, 0.08);
-        border-radius: 14px;
-        animation: measurably-card-in 0.25s ease-out 0.15s both;
-      }
-      @keyframes measurably-card-in {
-        from { opacity: 0; transform: translateY(4px); }
-        to { opacity: 1; transform: translateY(0); }
-      }
-      .measurably-coach-dim {
-        font-size: 10px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        display: flex;
-        align-items: center;
-        gap: 5px;
-        margin-bottom: 6px;
-      }
-      .measurably-coach-dim svg {
-        width: 12px;
-        height: 12px;
-      }
-      .measurably-coach-text {
-        font-size: 13px;
-        font-weight: 400;
-        color: rgba(255,255,255,0.8);
-        line-height: 1.55;
-      }
-      .measurably-coach-secondary {
-        font-size: 11.5px;
-        font-weight: 400;
-        color: rgba(255,255,255,0.35);
-        line-height: 1.5;
-        margin-top: 8px;
-        padding-left: 10px;
-        border-left: 2px solid currentColor;
-      }
-      .measurably-coach-good {
-        font-size: 13px;
-        font-weight: 500;
-        color: #10b981;
-        line-height: 1.55;
-      }
-
-      /* Enhance button */
-      .measurably-enhance-wrap {
-        padding: 0 16px 12px;
-      }
-      .measurably-enhance-btn {
-        width: 100%;
-        padding: 11px 16px;
-        border: none;
-        border-radius: 12px;
-        background: #0d9488;
-        color: #fff;
-        font-size: 13px;
-        font-weight: 600;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        transition: all 0.2s;
-        position: relative;
-        overflow: hidden;
-      }
-      .measurably-enhance-btn:hover:not(:disabled) {
-        background: #0f766e;
-        box-shadow: 0 0 0 3px rgba(13,148,136,0.12);
-      }
-      .measurably-enhance-btn:active:not(:disabled) {
-        transform: scale(0.98);
-      }
-      .measurably-enhance-btn:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-      .measurably-enhance-btn svg {
-        flex-shrink: 0;
-      }
-      .measurably-uses-badge {
-        font-size: 11px;
-        font-weight: 500;
-        color: rgba(255,255,255,0.45);
-        margin-left: auto;
-      }
-      .measurably-upgrade-link {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        font-size: 11px;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-        color: #f59e0b;
-        text-decoration: none;
-        padding: 10px 16px 12px;
-        transition: color 0.15s;
-      }
-      .measurably-upgrade-link:hover { color: #fbbf24; }
-      .measurably-upgrade-link svg { flex-shrink: 0; }
-
-      /* Loading spinner */
-      .measurably-spinner {
-        width: 14px;
-        height: 14px;
-        border: 2px solid rgba(255,255,255,0.2);
-        border-top-color: #fff;
-        border-radius: 50%;
-        animation: measurably-spin 0.6s linear infinite;
-      }
-      @keyframes measurably-spin {
-        to { transform: rotate(360deg); }
-      }
-
-      /* Footer stats */
-      .measurably-footer {
-        padding: 6px 16px 14px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        font-size: 11px;
-        color: rgba(255,255,255,0.28);
-      }
-      .measurably-footer-left {
-        font-weight: 400;
-      }
-      .measurably-pr {
-        display: flex;
-        align-items: center;
-        gap: 3px;
-        color: #f59e0b;
-        font-weight: 600;
-      }
-      .measurably-pr svg { color: #f59e0b; }
-
-      /* Improvement result view */
-      .measurably-improve-result {
-        padding: 12px 16px;
-      }
-      .measurably-before-after {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        margin-bottom: 12px;
-      }
-      .measurably-ba-score {
-        font-size: 22px;
-        font-weight: 800;
-        font-variant-numeric: tabular-nums;
-        letter-spacing: -0.03em;
-      }
-      .measurably-ba-arrow {
-        color: rgba(255,255,255,0.3);
-        font-size: 16px;
-      }
-      .measurably-improve-method {
-        text-align: center;
-        margin-bottom: 8px;
-        font-size: 11px;
-        font-weight: 600;
-        letter-spacing: 0.04em;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 5px;
-      }
-      .measurably-dim-delta {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 6px 0;
-        border-bottom: 1px solid rgba(255,255,255,0.04);
-        font-size: 12px;
-      }
-      .measurably-dim-delta:last-child { border-bottom: none; }
-      .measurably-dim-delta-change {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-      }
-      .measurably-action-btns {
-        display: flex;
-        gap: 6px;
-        margin-top: 12px;
-      }
-      .measurably-action-btn {
-        flex: 1;
-        padding: 10px 12px;
-        border-radius: 12px;
-        border: 1px solid rgba(255,255,255,0.08);
-        background: rgba(255,255,255,0.04);
-        color: #e2e8f0;
-        font-size: 13px;
-        font-weight: 600;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-        cursor: pointer;
-        text-align: center;
-        transition: all 0.15s;
-      }
-      .measurably-action-btn:hover {
-        background: rgba(255,255,255,0.08);
-        border-color: rgba(255,255,255,0.15);
-      }
-      .measurably-action-btn-primary {
-        background: #0d9488;
-        border-color: transparent;
-        color: #fff;
-      }
-      .measurably-action-btn-primary:hover {
-        background: #0f766e;
-        box-shadow: 0 0 0 3px rgba(13,148,136,0.12);
-      }
-
-      /* Loading skeleton */
-      .measurably-skeleton {
-        background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.04) 75%);
-        background-size: 200% 100%;
-        animation: measurably-shimmer 1.5s infinite;
-        border-radius: 8px;
-      }
-      @keyframes measurably-shimmer {
-        0% { background-position: 200% 0; }
-        100% { background-position: -200% 0; }
-      }
-
-      /* Celebration */
-      .measurably-celebration {
-        position: absolute;
-        inset: 0;
-        pointer-events: none;
-        overflow: hidden;
-      }
-      .measurably-confetti {
-        position: absolute;
-        width: 6px;
-        height: 6px;
-        border-radius: 1px;
-        animation: measurably-confetti-fall 1.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
-      }
-      @keyframes measurably-confetti-fall {
-        0% { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
-        100% { transform: translateY(100px) rotate(720deg) scale(0.3); opacity: 0; }
-      }
-
-      /* Onboarding tooltip */
-      .measurably-tooltip {
-        position: absolute;
-        background: #0d9488;
-        color: #fff;
-        padding: 10px 14px;
-        border-radius: 12px;
-        font-size: 12px;
-        line-height: 1.4;
-        max-width: 220px;
-        box-shadow: 0 8px 30px rgba(0,0,0,0.3);
-        z-index: 10001;
-        animation: measurably-tooltip-in 0.3s ease-out;
-      }
-      .measurably-tooltip::after {
-        content: "";
-        position: absolute;
-        border: 6px solid transparent;
-      }
-      .measurably-tooltip-top::after {
-        bottom: -12px;
-        left: 50%;
-        transform: translateX(-50%);
-        border-top-color: #0d9488;
-      }
-      @keyframes measurably-tooltip-in {
-        from { opacity: 0; transform: translateY(-4px); }
-        to { opacity: 1; transform: translateY(0); }
-      }
-      .measurably-tooltip-actions {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-top: 8px;
-      }
-      .measurably-tooltip-skip {
-        font-size: 11px;
-        opacity: 0.7;
-        cursor: pointer;
-        background: none;
-        border: none;
-        color: #fff;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      }
-      .measurably-tooltip-next {
-        font-size: 11px;
-        font-weight: 600;
-        cursor: pointer;
-        background: rgba(255,255,255,0.2);
-        border: none;
-        color: #fff;
-        padding: 4px 12px;
-        border-radius: 6px;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      }
-
-      /* Light mode */
-      @media (prefers-color-scheme: light) {
-        .measurably-expanded {
-          background: rgba(255, 255, 255, 0.94);
-          border-color: rgba(0,0,0,0.06);
-          box-shadow: 0 24px 48px -12px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04);
-          color: #1e293b;
-        }
-        .measurably-expanded::after {
-          border-top-color: rgba(255, 255, 255, 0.94);
-        }
-        .measurably-expanded.measurably-caret-top::after {
-          border-top-color: transparent;
-          border-bottom-color: rgba(255, 255, 255, 0.94);
-        }
-        .measurably-orb {
-          background: rgba(255, 255, 255, 0.94);
-          box-shadow: 0 8px 24px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04);
-        }
-        .measurably-orb-score { color: #0f172a; }
-        .measurably-header { cursor: grab; }
-        .measurably-score-ring-bg { stroke: rgba(0,0,0,0.06); }
-        .measurably-score-number { color: #0f172a; }
-        .measurably-score-title { color: rgba(0,0,0,0.4); }
-        .measurably-dim-name { color: rgba(0,0,0,0.4); }
-        .measurably-dim-bar-track { background: rgba(0,0,0,0.04); }
-        .measurably-coach-card {
-          background: rgba(13, 148, 136, 0.03);
-          border-color: rgba(13, 148, 136, 0.06);
-        }
-        .measurably-coach-text { color: #475569; }
-        .measurably-coach-secondary { color: rgba(0,0,0,0.3); }
-        .measurably-footer { color: rgba(0,0,0,0.25); }
-        .measurably-collapse-btn { background: rgba(0,0,0,0.04); color: rgba(0,0,0,0.4); }
-        .measurably-collapse-btn:hover { background: rgba(0,0,0,0.08); color: #1e293b; }
-        .measurably-action-btn { border-color: rgba(0,0,0,0.08); background: rgba(0,0,0,0.02); color: #1e293b; }
-        .measurably-action-btn:hover { background: rgba(0,0,0,0.05); }
-        .measurably-dim-delta { border-bottom-color: rgba(0,0,0,0.04); color: #475569; }
-        .measurably-ba-arrow { color: rgba(0,0,0,0.25); }
-        .measurably-delta-neutral { color: rgba(0,0,0,0.35); }
-        .measurably-ba-score { color: #0f172a; }
-        .measurably-enhance-btn { color: #fff; }
-      }
-    `;
+    style.id = "measurably-suggest-v4-styles";
+    style.textContent = '\
+      .measurably-panel-v2 {\
+        position: fixed;\
+        z-index: 10000;\
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\
+        font-size: 13px;\
+        line-height: 1.4;\
+        color: #e2e8f0;\
+        pointer-events: auto;\
+        transition: opacity 0.25s ease-out;\
+      }\
+      .measurably-panel-v2 * { box-sizing: border-box; margin: 0; padding: 0; }\
+\
+      /* ─── Collapsed Pill ─── */\
+      .measurably-pill {\
+        display: flex;\
+        align-items: center;\
+        gap: 8px;\
+        height: 36px;\
+        padding: 0 12px 0 8px;\
+        border-radius: 18px;\
+        background: rgba(8, 10, 18, 0.92);\
+        backdrop-filter: blur(24px) saturate(150%);\
+        -webkit-backdrop-filter: blur(24px) saturate(150%);\
+        border: 1px solid rgba(255,255,255,0.06);\
+        box-shadow: 0 8px 24px rgba(0,0,0,0.3);\
+        cursor: pointer;\
+        transition: transform 0.2s ease, box-shadow 0.2s ease;\
+        animation: measurably-pill-in 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);\
+        position: relative;\
+        user-select: none;\
+        white-space: nowrap;\
+      }\
+      .measurably-pill:hover {\
+        transform: scale(1.02);\
+        box-shadow: 0 12px 32px rgba(0,0,0,0.4);\
+      }\
+      @keyframes measurably-pill-in {\
+        from { opacity: 0; transform: scale(0.9) translateX(10px); }\
+        to { opacity: 1; transform: scale(1) translateX(0); }\
+      }\
+      .measurably-pill-logo {\
+        display: flex;\
+        align-items: center;\
+        justify-content: center;\
+        flex-shrink: 0;\
+      }\
+      .measurably-pill-gauge {\
+        position: relative;\
+        width: 28px;\
+        height: 28px;\
+        flex-shrink: 0;\
+      }\
+      .measurably-pill-gauge svg {\
+        display: block;\
+      }\
+      .measurably-pill-score-text {\
+        position: absolute;\
+        inset: 0;\
+        display: flex;\
+        align-items: center;\
+        justify-content: center;\
+        font-size: 10px;\
+        font-weight: 700;\
+        font-variant-numeric: tabular-nums;\
+        line-height: 1;\
+      }\
+      .measurably-pill-arc-bg {\
+        fill: none;\
+        stroke: rgba(255,255,255,0.06);\
+        stroke-width: 2.5;\
+      }\
+      .measurably-pill-arc-fg {\
+        fill: none;\
+        stroke-width: 2.5;\
+        stroke-linecap: round;\
+        transition: stroke-dashoffset 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), stroke 0.4s ease;\
+      }\
+      .measurably-pill-dots {\
+        display: flex;\
+        align-items: center;\
+        gap: 3px;\
+      }\
+      .measurably-pill-dot {\
+        width: 5px;\
+        height: 5px;\
+        border-radius: 50%;\
+        transition: opacity 0.3s ease;\
+      }\
+      .measurably-pill-streak {\
+        position: absolute;\
+        top: -4px;\
+        right: -4px;\
+        min-width: 16px;\
+        height: 16px;\
+        border-radius: 8px;\
+        background: #f59e0b;\
+        color: #fff;\
+        font-size: 9px;\
+        font-weight: 700;\
+        display: flex;\
+        align-items: center;\
+        justify-content: center;\
+        padding: 0 3px;\
+        line-height: 1;\
+      }\
+      .measurably-pill-flash {\
+        animation: measurably-pill-flash-anim 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);\
+      }\
+      @keyframes measurably-pill-flash-anim {\
+        0% { transform: scale(1); box-shadow: 0 8px 24px rgba(0,0,0,0.3); }\
+        40% { transform: scale(1.08); box-shadow: 0 8px 24px rgba(0,0,0,0.3), 0 0 20px rgba(13,148,136,0.4); }\
+        100% { transform: scale(1); box-shadow: 0 8px 24px rgba(0,0,0,0.3); }\
+      }\
+\
+      /* ─── Expanded Panel ─── */\
+      .measurably-expanded {\
+        width: 360px;\
+        background: rgba(8, 10, 18, 0.92);\
+        backdrop-filter: blur(24px) saturate(150%);\
+        -webkit-backdrop-filter: blur(24px) saturate(150%);\
+        border: 1px solid rgba(255,255,255,0.06);\
+        border-radius: 20px;\
+        box-shadow: 0 24px 48px -12px rgba(0,0,0,0.5), 0 0 0 0.5px rgba(255,255,255,0.06);\
+        overflow: visible;\
+        transform-origin: bottom center;\
+        animation: measurably-slide-in 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);\
+        position: relative;\
+      }\
+      @keyframes measurably-slide-in {\
+        from { opacity: 0; transform: translateY(6px) scale(0.97); }\
+        to { opacity: 1; transform: translateY(0) scale(1); }\
+      }\
+\
+      /* ─── Header bar ─── */\
+      .measurably-header-bar {\
+        display: flex;\
+        align-items: center;\
+        padding: 10px 12px;\
+        border-bottom: 1px solid rgba(255,255,255,0.04);\
+      }\
+      .measurably-header-brand {\
+        display: flex;\
+        align-items: center;\
+        gap: 6px;\
+        flex: 1;\
+        min-width: 0;\
+      }\
+      .measurably-header-brand svg {\
+        flex-shrink: 0;\
+      }\
+      .measurably-header-wordmark {\
+        font-size: 13px;\
+        font-weight: 500;\
+        color: rgba(255,255,255,0.5);\
+      }\
+      .measurably-header-saved {\
+        font-size: 11px;\
+        font-weight: 600;\
+        color: #10b981;\
+        margin-left: 8px;\
+        opacity: 1;\
+        transition: opacity 0.4s ease;\
+      }\
+      .measurably-header-saved.measurably-fade-out {\
+        opacity: 0;\
+      }\
+      .measurably-header-actions {\
+        display: flex;\
+        align-items: center;\
+        gap: 4px;\
+      }\
+\
+      /* ─── Two-column main ─── */\
+      .measurably-main {\
+        display: flex;\
+        align-items: flex-start;\
+        gap: 14px;\
+        padding: 14px 16px;\
+        cursor: grab;\
+        user-select: none;\
+      }\
+      .measurably-main:active { cursor: grabbing; }\
+\
+      /* Left column — score ring */\
+      .measurably-main-left {\
+        display: flex;\
+        flex-direction: column;\
+        align-items: center;\
+        width: 80px;\
+        flex-shrink: 0;\
+        gap: 6px;\
+      }\
+      .measurably-ring-wrap {\
+        position: relative;\
+        width: 48px;\
+        height: 48px;\
+        flex-shrink: 0;\
+      }\
+      .measurably-ring-wrap svg {\
+        width: 48px;\
+        height: 48px;\
+        transform: rotate(-90deg);\
+      }\
+      .measurably-score-ring-bg {\
+        fill: none;\
+        stroke: rgba(255,255,255,0.06);\
+        stroke-width: 3;\
+      }\
+      .measurably-score-ring-fg {\
+        fill: none;\
+        stroke-width: 3;\
+        stroke-linecap: round;\
+        transition: stroke-dashoffset 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), stroke 0.4s ease;\
+      }\
+      .measurably-score-center {\
+        position: absolute;\
+        inset: 0;\
+        display: flex;\
+        flex-direction: column;\
+        align-items: center;\
+        justify-content: center;\
+      }\
+      .measurably-score-number {\
+        font-size: 17px;\
+        font-weight: 700;\
+        font-variant-numeric: tabular-nums;\
+        line-height: 1;\
+      }\
+      .measurably-delta {\
+        font-size: 11px;\
+        font-weight: 600;\
+        display: flex;\
+        align-items: center;\
+        gap: 4px;\
+      }\
+      .measurably-delta-positive { color: #10b981; }\
+      .measurably-delta-negative { color: #ef4444; }\
+      .measurably-delta-neutral { color: rgba(255,255,255,0.4); }\
+      .measurably-delta svg { flex-shrink: 0; }\
+      .measurably-streak-pill {\
+        display: inline-flex;\
+        align-items: center;\
+        gap: 3px;\
+        font-size: 11px;\
+        font-weight: 600;\
+        color: #f59e0b;\
+        background: rgba(245,158,11,0.1);\
+        padding: 2px 7px;\
+        border-radius: 8px;\
+      }\
+      .measurably-streak-pill svg { color: #f59e0b; }\
+\
+      /* Right column — coaching */\
+      .measurably-main-right {\
+        flex: 1;\
+        min-width: 0;\
+        display: flex;\
+        flex-direction: column;\
+        gap: 6px;\
+      }\
+      .measurably-coach-dim-tag {\
+        font-size: 10px;\
+        font-weight: 600;\
+        text-transform: uppercase;\
+        letter-spacing: 0.06em;\
+        display: flex;\
+        align-items: center;\
+        gap: 5px;\
+      }\
+      .measurably-coach-dim-tag svg {\
+        width: 12px;\
+        height: 12px;\
+      }\
+      .measurably-coach-text {\
+        font-size: 13px;\
+        font-weight: 400;\
+        color: rgba(255,255,255,0.8);\
+        line-height: 1.55;\
+      }\
+      .measurably-coach-secondary {\
+        font-size: 11.5px;\
+        font-weight: 400;\
+        color: rgba(255,255,255,0.35);\
+        line-height: 1.5;\
+        margin-top: 4px;\
+        padding-left: 10px;\
+        border-left: 2px solid currentColor;\
+      }\
+      .measurably-coach-good {\
+        font-size: 13px;\
+        font-weight: 500;\
+        color: #10b981;\
+        line-height: 1.55;\
+      }\
+\
+      /* ─── Dimension dots row ─── */\
+      .measurably-dims-row {\
+        display: flex;\
+        align-items: center;\
+        justify-content: center;\
+        gap: 8px;\
+        padding: 4px 16px 10px;\
+      }\
+      .measurably-dim-dot-btn {\
+        display: flex;\
+        flex-direction: column;\
+        align-items: center;\
+        gap: 2px;\
+        cursor: pointer;\
+        background: none;\
+        border: none;\
+        padding: 4px 2px;\
+        border-radius: 6px;\
+        transition: background 0.15s;\
+        font-family: inherit;\
+      }\
+      .measurably-dim-dot-btn:hover {\
+        background: rgba(255,255,255,0.04);\
+      }\
+      .measurably-dim-dot-circle {\
+        width: 6px;\
+        height: 6px;\
+        border-radius: 50%;\
+        transition: opacity 0.3s ease;\
+      }\
+      .measurably-dim-dot-label {\
+        font-size: 8px;\
+        font-weight: 600;\
+        text-transform: uppercase;\
+        color: rgba(255,255,255,0.35);\
+        letter-spacing: 0.04em;\
+      }\
+\
+      /* ─── Dimension detail bars (toggled) ─── */\
+      .measurably-dims-detail {\
+        display: none;\
+        padding: 0 16px 10px;\
+        flex-direction: column;\
+        gap: 8px;\
+      }\
+      .measurably-dims-detail.measurably-dims-visible {\
+        display: flex;\
+      }\
+      .measurably-dim-row {\
+        display: flex;\
+        flex-direction: column;\
+        gap: 4px;\
+      }\
+      .measurably-dim-label-row {\
+        display: flex;\
+        align-items: center;\
+        gap: 6px;\
+      }\
+      .measurably-dim-icon {\
+        flex-shrink: 0;\
+        width: 12px;\
+        height: 12px;\
+        display: flex;\
+        align-items: center;\
+        justify-content: center;\
+      }\
+      .measurably-dim-icon svg {\
+        width: 12px;\
+        height: 12px;\
+      }\
+      .measurably-dim-name {\
+        font-size: 11px;\
+        font-weight: 500;\
+        color: rgba(255,255,255,0.5);\
+        flex: 1;\
+      }\
+      .measurably-dim-score {\
+        font-size: 11px;\
+        font-weight: 600;\
+        font-variant-numeric: tabular-nums;\
+      }\
+      .measurably-dim-bar-track {\
+        width: 100%;\
+        height: 3px;\
+        border-radius: 1.5px;\
+        background: rgba(255,255,255,0.04);\
+        overflow: hidden;\
+      }\
+      .measurably-dim-bar-fill {\
+        height: 100%;\
+        border-radius: 1.5px;\
+        width: 0%;\
+        transition: width 600ms cubic-bezier(0.34, 1.56, 0.64, 1);\
+      }\
+      .measurably-dim-bar-pulse {\
+        animation: measurably-bar-pulse 2s ease-in-out infinite;\
+      }\
+      @keyframes measurably-bar-pulse {\
+        0%, 100% { opacity: 1; }\
+        50% { opacity: 0.7; }\
+      }\
+\
+      /* ─── Collapse button ─── */\
+      .measurably-collapse-btn {\
+        width: 26px;\
+        height: 26px;\
+        border-radius: 50%;\
+        border: none;\
+        background: rgba(255,255,255,0.04);\
+        color: rgba(255,255,255,0.5);\
+        cursor: pointer;\
+        display: flex;\
+        align-items: center;\
+        justify-content: center;\
+        transition: all 0.15s;\
+        flex-shrink: 0;\
+      }\
+      .measurably-collapse-btn:hover {\
+        background: rgba(255,255,255,0.1);\
+        color: #fff;\
+      }\
+      .measurably-reset-pos-btn {\
+        display: none;\
+      }\
+      .measurably-panel--dragged .measurably-reset-pos-btn {\
+        display: flex;\
+      }\
+\
+      /* ─── Enhance button ─── */\
+      .measurably-enhance-wrap {\
+        padding: 0 16px 12px;\
+      }\
+      .measurably-enhance-btn {\
+        width: 100%;\
+        padding: 11px 16px;\
+        border: none;\
+        border-radius: 12px;\
+        background: #0d9488;\
+        color: #fff;\
+        font-size: 13px;\
+        font-weight: 600;\
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\
+        cursor: pointer;\
+        display: flex;\
+        align-items: center;\
+        justify-content: center;\
+        gap: 8px;\
+        transition: all 0.2s;\
+        position: relative;\
+        overflow: hidden;\
+      }\
+      .measurably-enhance-btn:hover:not(:disabled) {\
+        background: #0f766e;\
+        box-shadow: 0 0 0 3px rgba(13,148,136,0.12);\
+      }\
+      .measurably-enhance-btn:active:not(:disabled) {\
+        transform: scale(0.98);\
+      }\
+      .measurably-enhance-btn:disabled {\
+        opacity: 0.5;\
+        cursor: not-allowed;\
+      }\
+      .measurably-enhance-btn svg { flex-shrink: 0; }\
+      .measurably-uses-badge {\
+        font-size: 11px;\
+        font-weight: 500;\
+        color: rgba(255,255,255,0.45);\
+        margin-left: auto;\
+      }\
+      .measurably-upgrade-link {\
+        display: flex;\
+        align-items: center;\
+        justify-content: center;\
+        gap: 6px;\
+        font-size: 11px;\
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\
+        color: #f59e0b;\
+        text-decoration: none;\
+        padding: 10px 16px 12px;\
+        transition: color 0.15s;\
+      }\
+      .measurably-upgrade-link:hover { color: #fbbf24; }\
+      .measurably-upgrade-link svg { flex-shrink: 0; }\
+\
+      /* ─── Loading spinner ─── */\
+      .measurably-spinner {\
+        width: 14px;\
+        height: 14px;\
+        border: 2px solid rgba(255,255,255,0.2);\
+        border-top-color: #fff;\
+        border-radius: 50%;\
+        animation: measurably-spin 0.6s linear infinite;\
+      }\
+      @keyframes measurably-spin {\
+        to { transform: rotate(360deg); }\
+      }\
+\
+      /* ─── Footer stats ─── */\
+      .measurably-footer {\
+        padding: 6px 16px 14px;\
+        display: flex;\
+        align-items: center;\
+        justify-content: space-between;\
+        font-size: 11px;\
+        color: rgba(255,255,255,0.28);\
+      }\
+      .measurably-footer-left { font-weight: 400; }\
+      .measurably-pr {\
+        display: flex;\
+        align-items: center;\
+        gap: 3px;\
+        color: #f59e0b;\
+        font-weight: 600;\
+      }\
+      .measurably-pr svg { color: #f59e0b; }\
+\
+      /* ─── Improvement result view ─── */\
+      .measurably-improve-result {\
+        padding: 12px 16px;\
+      }\
+      .measurably-before-after {\
+        display: flex;\
+        align-items: center;\
+        gap: 8px;\
+        margin-bottom: 12px;\
+      }\
+      .measurably-ba-score {\
+        font-size: 22px;\
+        font-weight: 800;\
+        font-variant-numeric: tabular-nums;\
+        letter-spacing: -0.03em;\
+      }\
+      .measurably-ba-arrow {\
+        color: rgba(255,255,255,0.3);\
+        font-size: 16px;\
+      }\
+      .measurably-improve-method {\
+        text-align: center;\
+        margin-bottom: 8px;\
+        font-size: 11px;\
+        font-weight: 600;\
+        letter-spacing: 0.04em;\
+        display: flex;\
+        align-items: center;\
+        justify-content: center;\
+        gap: 5px;\
+      }\
+      .measurably-dim-delta {\
+        display: flex;\
+        align-items: center;\
+        justify-content: space-between;\
+        padding: 6px 0;\
+        border-bottom: 1px solid rgba(255,255,255,0.04);\
+        font-size: 12px;\
+      }\
+      .measurably-dim-delta:last-child { border-bottom: none; }\
+      .measurably-dim-delta-change {\
+        display: flex;\
+        align-items: center;\
+        gap: 4px;\
+      }\
+      .measurably-action-btns {\
+        display: flex;\
+        gap: 6px;\
+        margin-top: 12px;\
+      }\
+      .measurably-action-btn {\
+        flex: 1;\
+        padding: 10px 12px;\
+        border-radius: 12px;\
+        border: 1px solid rgba(255,255,255,0.08);\
+        background: rgba(255,255,255,0.04);\
+        color: #e2e8f0;\
+        font-size: 13px;\
+        font-weight: 600;\
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\
+        cursor: pointer;\
+        text-align: center;\
+        transition: all 0.15s;\
+      }\
+      .measurably-action-btn:hover {\
+        background: rgba(255,255,255,0.08);\
+        border-color: rgba(255,255,255,0.15);\
+      }\
+      .measurably-action-btn-primary {\
+        background: #0d9488;\
+        border-color: transparent;\
+        color: #fff;\
+      }\
+      .measurably-action-btn-primary:hover {\
+        background: #0f766e;\
+        box-shadow: 0 0 0 3px rgba(13,148,136,0.12);\
+      }\
+\
+      /* ─── Loading skeleton ─── */\
+      .measurably-skeleton {\
+        background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.04) 75%);\
+        background-size: 200% 100%;\
+        animation: measurably-shimmer 1.5s infinite;\
+        border-radius: 8px;\
+      }\
+      @keyframes measurably-shimmer {\
+        0% { background-position: 200% 0; }\
+        100% { background-position: -200% 0; }\
+      }\
+\
+      /* ─── Celebration ─── */\
+      .measurably-celebration {\
+        position: absolute;\
+        inset: 0;\
+        pointer-events: none;\
+        overflow: hidden;\
+      }\
+      .measurably-confetti {\
+        position: absolute;\
+        width: 6px;\
+        height: 6px;\
+        border-radius: 1px;\
+        animation: measurably-confetti-fall 1.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;\
+      }\
+      @keyframes measurably-confetti-fall {\
+        0% { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }\
+        100% { transform: translateY(100px) rotate(720deg) scale(0.3); opacity: 0; }\
+      }\
+\
+      /* ─── Onboarding tooltip ─── */\
+      .measurably-tooltip {\
+        position: absolute;\
+        background: #0d9488;\
+        color: #fff;\
+        padding: 10px 14px;\
+        border-radius: 12px;\
+        font-size: 12px;\
+        line-height: 1.4;\
+        max-width: 220px;\
+        box-shadow: 0 8px 30px rgba(0,0,0,0.3);\
+        z-index: 10001;\
+        animation: measurably-tooltip-in 0.3s ease-out;\
+      }\
+      .measurably-tooltip::after {\
+        content: "";\
+        position: absolute;\
+        border: 6px solid transparent;\
+      }\
+      .measurably-tooltip-top::after {\
+        bottom: -12px;\
+        left: 50%;\
+        transform: translateX(-50%);\
+        border-top-color: #0d9488;\
+      }\
+      @keyframes measurably-tooltip-in {\
+        from { opacity: 0; transform: translateY(-4px); }\
+        to { opacity: 1; transform: translateY(0); }\
+      }\
+      .measurably-tooltip-actions {\
+        display: flex;\
+        align-items: center;\
+        justify-content: space-between;\
+        margin-top: 8px;\
+      }\
+      .measurably-tooltip-skip {\
+        font-size: 11px;\
+        opacity: 0.7;\
+        cursor: pointer;\
+        background: none;\
+        border: none;\
+        color: #fff;\
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\
+      }\
+      .measurably-tooltip-next {\
+        font-size: 11px;\
+        font-weight: 600;\
+        cursor: pointer;\
+        background: rgba(255,255,255,0.2);\
+        border: none;\
+        color: #fff;\
+        padding: 4px 12px;\
+        border-radius: 6px;\
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\
+      }\
+\
+      /* ─── Light mode ─── */\
+      @media (prefers-color-scheme: light) {\
+        .measurably-pill {\
+          background: rgba(255, 255, 255, 0.94);\
+          border-color: rgba(0,0,0,0.06);\
+          box-shadow: 0 8px 24px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04);\
+        }\
+        .measurably-pill:hover {\
+          box-shadow: 0 12px 32px rgba(0,0,0,0.12), 0 0 0 1px rgba(0,0,0,0.04);\
+        }\
+        @keyframes measurably-pill-flash-anim {\
+          0% { transform: scale(1); box-shadow: 0 8px 24px rgba(0,0,0,0.08); }\
+          40% { transform: scale(1.08); box-shadow: 0 8px 24px rgba(0,0,0,0.08), 0 0 20px rgba(13,148,136,0.3); }\
+          100% { transform: scale(1); box-shadow: 0 8px 24px rgba(0,0,0,0.08); }\
+        }\
+        .measurably-pill-arc-bg { stroke: rgba(0,0,0,0.06); }\
+        .measurably-expanded {\
+          background: rgba(255, 255, 255, 0.94);\
+          border-color: rgba(0,0,0,0.06);\
+          box-shadow: 0 24px 48px -12px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04);\
+          color: #1e293b;\
+        }\
+        .measurably-header-bar {\
+          border-bottom-color: rgba(0,0,0,0.04);\
+        }\
+        .measurably-header-wordmark { color: rgba(0,0,0,0.4); }\
+        .measurably-score-ring-bg { stroke: rgba(0,0,0,0.06); }\
+        .measurably-score-number { color: #0f172a; }\
+        .measurably-delta-neutral { color: rgba(0,0,0,0.35); }\
+        .measurably-coach-text { color: #475569; }\
+        .measurably-coach-secondary { color: rgba(0,0,0,0.3); }\
+        .measurably-dim-name { color: rgba(0,0,0,0.4); }\
+        .measurably-dim-bar-track { background: rgba(0,0,0,0.04); }\
+        .measurably-dim-dot-label { color: rgba(0,0,0,0.35); }\
+        .measurably-footer { color: rgba(0,0,0,0.25); }\
+        .measurably-collapse-btn { background: rgba(0,0,0,0.04); color: rgba(0,0,0,0.4); }\
+        .measurably-collapse-btn:hover { background: rgba(0,0,0,0.08); color: #1e293b; }\
+        .measurably-action-btn { border-color: rgba(0,0,0,0.08); background: rgba(0,0,0,0.02); color: #1e293b; }\
+        .measurably-action-btn:hover { background: rgba(0,0,0,0.05); }\
+        .measurably-dim-delta { border-bottom-color: rgba(0,0,0,0.04); color: #475569; }\
+        .measurably-ba-arrow { color: rgba(0,0,0,0.25); }\
+        .measurably-ba-score { color: #0f172a; }\
+        .measurably-enhance-btn { color: #fff; }\
+        .measurably-dim-dot-btn:hover { background: rgba(0,0,0,0.04); }\
+      }\
+    ';
     document.head.appendChild(style);
   }
 
@@ -824,16 +960,39 @@
   // Input-anchored positioning
   // ---------------------------------------------------------------------------
 
+  function rediscoverContainer() {
+    // Try containerFinder first
+    if (_containerFinder) {
+      try {
+        var found = _containerFinder();
+        if (found && found.isConnected) {
+          _containerEl = found;
+          return true;
+        }
+      } catch (e) {}
+    }
+    // Try input's form or parent
+    if (_inputEl && _inputEl.isConnected) {
+      var form = _inputEl.closest("form");
+      if (form) { _containerEl = form; return true; }
+      if (_inputEl.parentElement) { _containerEl = _inputEl.parentElement; return true; }
+    }
+    return false;
+  }
+
   function positionNearInput() {
     if (!_panelEl || _userDragged) return;
 
-    // If container is gone (SPA re-render), fall back to bottom-right
+    // If container is gone, try to re-discover
     if (!_containerEl || !_containerEl.isConnected) {
-      _panelEl.style.right = "16px";
-      _panelEl.style.bottom = "80px";
-      _panelEl.style.left = "auto";
-      _panelEl.style.top = "auto";
-      return;
+      if (!rediscoverContainer()) {
+        // Fall back to bottom-right fixed
+        _panelEl.style.right = "16px";
+        _panelEl.style.bottom = "80px";
+        _panelEl.style.left = "auto";
+        _panelEl.style.top = "auto";
+        return;
+      }
     }
 
     var containerRect = _containerEl.getBoundingClientRect();
@@ -843,10 +1002,9 @@
       return;
     }
 
-    var panelWidth = _collapsed ? 42 : 340;
+    var panelWidth = _state === STATE.PILL ? 160 : 360;
     var gap = 10;
 
-    // Measure panel height after render
     requestAnimationFrame(function () {
       if (!_panelEl) return;
       var panelHeight = _panelEl.offsetHeight;
@@ -857,12 +1015,10 @@
       var left = containerRect.right - panelWidth;
       // Place above input
       var top = containerRect.top - panelHeight - gap;
-      var caretTop = false;
 
       // If no room above, place below
       if (top < 10) {
         top = containerRect.bottom + gap;
-        caretTop = true;
       }
 
       // Clamp to viewport
@@ -873,12 +1029,6 @@
       _panelEl.style.top = top + "px";
       _panelEl.style.right = "auto";
       _panelEl.style.bottom = "auto";
-
-      // Update caret direction
-      var expanded = _panelEl.querySelector(".measurably-expanded");
-      if (expanded) {
-        expanded.classList.toggle("measurably-caret-top", caretTop);
-      }
     });
   }
 
@@ -898,13 +1048,83 @@
     }, 100);
   }
 
+  function observeContainer() {
+    if (_containerObserver) _containerObserver.disconnect();
+    if (!_containerEl || !_containerEl.isConnected) return;
+
+    try {
+      _containerObserver = new IntersectionObserver(function () {
+        positionNearInput();
+      }, { threshold: [0, 0.5, 1] });
+      _containerObserver.observe(_containerEl);
+    } catch (e) {}
+  }
+
   // ---------------------------------------------------------------------------
-  // Build panel HTML
+  // Build collapsed pill
   // ---------------------------------------------------------------------------
+
+  function buildCollapsedPill() {
+    var score = _lastScore || 0;
+    var color = scoreColor(score);
+
+    // Arc gauge: 270-degree arc
+    var arcR = 11;
+    var arcCirc = 2 * Math.PI * arcR;
+    var arcFraction = 0.75; // 270 degrees
+    var arcLen = arcCirc * arcFraction;
+    var arcOffset = arcLen - (arcLen * score / 100);
+    // Rotate so arc starts at ~135deg (bottom-left)
+    var arcRotate = 135;
+
+    var arcSvg = '<svg width="28" height="28" viewBox="0 0 28 28">' +
+      '<circle class="measurably-pill-arc-bg" cx="14" cy="14" r="' + arcR + '" ' +
+        'stroke-dasharray="' + arcLen + ' ' + (arcCirc - arcLen) + '" ' +
+        'transform="rotate(' + arcRotate + ' 14 14)"/>' +
+      '<circle class="measurably-pill-arc-fg" cx="14" cy="14" r="' + arcR + '" ' +
+        'stroke-dasharray="' + arcLen + ' ' + (arcCirc - arcLen) + '" ' +
+        'stroke-dashoffset="' + arcOffset + '" ' +
+        'style="stroke:' + color + '" ' +
+        'transform="rotate(' + arcRotate + ' 14 14)"/>' +
+      '</svg>';
+
+    // Dimension dots
+    var allDims = getDimArray();
+    var dotsHtml = '';
+    for (var i = 0; i < allDims.length; i++) {
+      var d = allDims[i];
+      var op = dotOpacity(d.score);
+      dotsHtml += '<span class="measurably-pill-dot" style="background:' + d.color + ';opacity:' + op + '"></span>';
+    }
+
+    // Streak badge
+    var streakHtml = _streak > 0 ? '<span class="measurably-pill-streak">' + SVG_ICONS.flame + _streak + '</span>' : '';
+
+    return '<div class="measurably-pill" data-action="expand">' +
+      '<span class="measurably-pill-logo">' + mLogo(16) + '</span>' +
+      '<span class="measurably-pill-gauge">' +
+        arcSvg +
+        '<span class="measurably-pill-score-text" style="color:' + color + '">' + score + '</span>' +
+      '</span>' +
+      '<span class="measurably-pill-dots">' + dotsHtml + '</span>' +
+      streakHtml +
+      '</div>';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Build expanded panel
+  // ---------------------------------------------------------------------------
+
+  function getDimArray() {
+    if (self.SuggestionEngine) {
+      return self.SuggestionEngine.getAllDimensionScores({ dimensions: _lastDimensions || {}, overall: _lastScore || 0 });
+    }
+    return [];
+  }
 
   function buildExpandedPanel() {
     var score = _lastScore || 0;
-    var circumference = 2 * Math.PI * 24;
+    var circumference = 2 * Math.PI * 21;
     var offset = circumference - (circumference * score / 100);
     var color = scoreColor(score);
 
@@ -925,8 +1145,43 @@
       streakHtml = '<span class="measurably-streak-pill"><span style="display:inline-flex">' + SVG_ICONS.flame + '</span>' + _streak + '</span>';
     }
 
-    // Dimension progress bars
-    var allDims = self.SuggestionEngine ? self.SuggestionEngine.getAllDimensionScores({ dimensions: _lastDimensions || {}, overall: score }) : [];
+    // Ring glow
+    var glowFilter = 'filter:drop-shadow(0 0 6px ' + color + '15)';
+
+    // Coaching content (right column)
+    var suggestions = self.SuggestionEngine ? self.SuggestionEngine.getSuggestions({ dimensions: _lastDimensions || {}, overall: score }, _promptText) : [];
+    var coachHtml = "";
+    if (suggestions.length > 0) {
+      var s = suggestions[0];
+      var secondaryHtml = "";
+      if (suggestions.length > 1) {
+        var s2 = suggestions[1];
+        secondaryHtml = '<div class="measurably-coach-secondary" style="border-left-color:' + s2.color + '">' +
+          escapeHtml(s2.suggestion) + '</div>';
+      }
+      coachHtml = '<div class="measurably-coach-dim-tag" style="color:' + s.color + '">' +
+        '<span style="display:inline-flex">' + s.icon + '</span>' +
+        escapeHtml(s.dimensionName) +
+        '</div>' +
+        '<div class="measurably-coach-text">' + escapeHtml(s.suggestion) + '</div>' +
+        secondaryHtml;
+    } else {
+      coachHtml = '<div class="measurably-coach-good">Your prompt covers all key dimensions</div>';
+    }
+
+    // Dimension dots row
+    var allDims = getDimArray();
+    var DIM_ABBREVS = { specificity: "Sp", contextEngineering: "Cx", taskDecomposition: "Dc", iterationQuality: "It", tokenEfficiency: "Ef", outputSpecification: "Os" };
+    var dotsRowHtml = allDims.map(function (d) {
+      var op = dotOpacity(d.score);
+      var abbr = DIM_ABBREVS[d.key] || d.shortName || d.key.slice(0, 2);
+      return '<button class="measurably-dim-dot-btn" data-action="toggle-dims" title="' + escapeHtml(d.displayName) + '">' +
+        '<span class="measurably-dim-dot-circle" style="background:' + d.color + ';opacity:' + op + '"></span>' +
+        '<span class="measurably-dim-dot-label">' + abbr + '</span>' +
+        '</button>';
+    }).join("");
+
+    // Full dimension detail bars (hidden by default)
     var barsHtml = allDims.map(function (d, idx) {
       var dimScore = Math.round(d.score);
       var dimScoreColor = scoreColor(dimScore);
@@ -941,34 +1196,8 @@
         '<div class="measurably-dim-bar-track">' +
           '<div class="measurably-dim-bar-fill' + pulseClass + '" style="background:' + d.color + ';width:0%;transition-delay:' + delay + 'ms" data-target-width="' + dimScore + '%"></div>' +
         '</div>' +
-      '</div>';
+        '</div>';
     }).join("");
-
-    // Coach card (suggestions)
-    var suggestions = self.SuggestionEngine ? self.SuggestionEngine.getSuggestions({ dimensions: _lastDimensions || {}, overall: score }, _promptText) : [];
-    var coachHtml = "";
-    if (suggestions.length > 0) {
-      var s = suggestions[0];
-      var secondaryHtml = "";
-      if (suggestions.length > 1) {
-        var s2 = suggestions[1];
-        secondaryHtml = '<div class="measurably-coach-secondary" style="border-left-color:' + s2.color + '">' +
-          escapeHtml(s2.suggestion) + '</div>';
-      }
-      coachHtml = '<div class="measurably-coach-card">' +
-        '<div class="measurably-coach-dim" style="color:' + s.color + '">' +
-          '<span style="display:inline-flex">' + s.icon + '</span>' +
-          escapeHtml(s.dimensionName) +
-        '</div>' +
-        '<div class="measurably-coach-text">' + escapeHtml(s.suggestion) + '</div>' +
-        secondaryHtml +
-      '</div>';
-    } else if (allDims.length > 0) {
-      // All scores >= 70
-      coachHtml = '<div class="measurably-coach-card">' +
-        '<div class="measurably-coach-good">Your prompt covers all key dimensions</div>' +
-      '</div>';
-    }
 
     // Enhance button
     var enhanceHtml = "";
@@ -984,7 +1213,7 @@
       } else {
         enhanceHtml = '<div class="measurably-enhance-wrap">' +
           '<button class="measurably-enhance-btn" data-action="enhance">' +
-          '<span style="display:inline-flex">' + SVG_ICONS.wand + '</span> Enhance' + usesLabel +
+          '<span style="display:inline-flex">' + SVG_ICONS.wand + '</span> Enhance Prompt' + usesLabel +
           '</button></div>';
       }
     } else {
@@ -996,51 +1225,53 @@
     // Footer stats
     var footerHtml = '<div class="measurably-footer">' +
       '<span class="measurably-footer-left">' + _todayPromptCount + ' prompts today</span>' +
-      (_personalRecord > 0 ? '<span class="measurably-pr"><span style="display:inline-flex">' + SVG_ICONS.star + '</span>' + _personalRecord + '</span>' : '') +
+      (_personalRecord > 0 ? '<span class="measurably-pr"><span style="display:inline-flex">' + SVG_ICONS.star + '</span> PR ' + _personalRecord + '</span>' : '') +
       '</div>';
-
-    // Ring glow
-    var glowFilter = 'filter:drop-shadow(0 0 6px ' + color + '15)';
 
     return '<div class="measurably-expanded">' +
-      '<div class="measurably-header" data-action="drag">' +
-        '<div class="measurably-ring-wrap" style="' + glowFilter + '">' +
-          '<svg viewBox="0 0 56 56">' +
-            '<circle class="measurably-score-ring-bg" cx="28" cy="28" r="24"/>' +
-            '<circle class="measurably-score-ring-fg" cx="28" cy="28" r="24" ' +
-              'stroke-dasharray="' + circumference + '" ' +
-              'stroke-dashoffset="' + offset + '" ' +
-              'style="stroke:' + color + '"/>' +
-          '</svg>' +
-          '<div class="measurably-score-center">' +
-            '<span class="measurably-score-number" style="color:' + color + '">' + score + '</span>' +
-          '</div>' +
+      // Header bar
+      '<div class="measurably-header-bar">' +
+        '<div class="measurably-header-brand">' +
+          mLogo(16) +
+          '<span class="measurably-header-wordmark">Measurably</span>' +
         '</div>' +
-        '<div class="measurably-score-meta">' +
-          '<div class="measurably-score-title">Prompt Score</div>' +
-          '<div class="measurably-delta ' + deltaClass + '">' + deltaHtml + streakHtml + '</div>' +
+        '<div class="measurably-header-actions">' +
+          '<button class="measurably-collapse-btn measurably-reset-pos-btn" data-action="reset-position" title="Reset position">' +
+            SVG_ICONS.crosshair +
+          '</button>' +
+          '<button class="measurably-collapse-btn" data-action="collapse" title="Collapse">' +
+            SVG_ICONS.chevronDown +
+          '</button>' +
         '</div>' +
-        '<button class="measurably-collapse-btn measurably-reset-pos-btn" data-action="reset-position" title="Reset position">' +
-          SVG_ICONS.crosshair +
-        '</button>' +
-        '<button class="measurably-collapse-btn" data-action="collapse" title="Collapse">' +
-          SVG_ICONS.chevronDown +
-        '</button>' +
       '</div>' +
-      '<div class="measurably-dims">' + barsHtml + '</div>' +
-      coachHtml +
+      // Two-column main
+      '<div class="measurably-main" data-action="drag">' +
+        '<div class="measurably-main-left">' +
+          '<div class="measurably-ring-wrap" style="' + glowFilter + '">' +
+            '<svg viewBox="0 0 48 48">' +
+              '<circle class="measurably-score-ring-bg" cx="24" cy="24" r="21"/>' +
+              '<circle class="measurably-score-ring-fg" cx="24" cy="24" r="21" ' +
+                'stroke-dasharray="' + circumference + '" ' +
+                'stroke-dashoffset="' + offset + '" ' +
+                'style="stroke:' + color + '"/>' +
+            '</svg>' +
+            '<div class="measurably-score-center">' +
+              '<span class="measurably-score-number" style="color:' + color + '">' + score + '</span>' +
+            '</div>' +
+          '</div>' +
+          '<div class="measurably-delta ' + deltaClass + '">' + deltaHtml + '</div>' +
+          streakHtml +
+        '</div>' +
+        '<div class="measurably-main-right">' +
+          coachHtml +
+        '</div>' +
+      '</div>' +
+      // Dimension dots row
+      '<div class="measurably-dims-row">' + dotsRowHtml + '</div>' +
+      // Dimension detail bars (hidden)
+      '<div class="measurably-dims-detail' + (_dimsDetailVisible ? ' measurably-dims-visible' : '') + '">' + barsHtml + '</div>' +
       enhanceHtml +
       footerHtml +
-      '</div>';
-  }
-
-  function buildCollapsedOrb() {
-    var score = _lastScore || 0;
-    var color = scoreColor(score);
-    var streakHtml = _streak > 0 ? '<span class="measurably-orb-streak">' + _streak + '</span>' : '';
-    return '<div class="measurably-orb" data-action="expand" style="border-color:' + color + '">' +
-      '<span class="measurably-orb-score" style="color:' + color + '">' + score + '</span>' +
-      streakHtml +
       '</div>';
   }
 
@@ -1049,7 +1280,7 @@
     var after = _improvedScore || 0;
     var delta = after - before;
     var deltaColor = delta > 0 ? "#10b981" : delta < 0 ? "#ef4444" : "rgba(255,255,255,0.4)";
-    var circumference = 2 * Math.PI * 24;
+    var circumference = 2 * Math.PI * 21;
 
     var dimDeltasHtml = "";
     if (_lastDimensions && _improvedDimensions) {
@@ -1094,93 +1325,94 @@
     }
 
     return '<div class="measurably-expanded">' +
-      '<div class="measurably-header" data-action="drag">' +
-        '<div class="measurably-ring-wrap" style="filter:drop-shadow(0 0 6px ' + scoreColor(after) + '15)">' +
-          '<svg viewBox="0 0 56 56">' +
-            '<circle class="measurably-score-ring-bg" cx="28" cy="28" r="24"/>' +
-            '<circle class="measurably-score-ring-fg" cx="28" cy="28" r="24" ' +
-              'stroke-dasharray="' + circumference + '" ' +
-              'stroke-dashoffset="' + (circumference - (circumference * after / 100)) + '" ' +
-              'style="stroke:' + scoreColor(after) + '"/>' +
-          '</svg>' +
-          '<div class="measurably-score-center">' +
-            '<span class="measurably-score-number" style="color:' + scoreColor(after) + '">' + after + '</span>' +
-          '</div>' +
+      '<div class="measurably-header-bar">' +
+        '<div class="measurably-header-brand">' +
+          mLogo(16) +
+          '<span class="measurably-header-wordmark">Measurably</span>' +
         '</div>' +
-        '<div class="measurably-score-meta">' +
+        '<div class="measurably-header-actions">' +
+          '<button class="measurably-collapse-btn measurably-reset-pos-btn" data-action="reset-position" title="Reset position">' +
+            SVG_ICONS.crosshair +
+          '</button>' +
+          '<button class="measurably-collapse-btn" data-action="collapse" title="Collapse">' +
+            SVG_ICONS.chevronDown +
+          '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="measurably-main" data-action="drag">' +
+        '<div class="measurably-main-left">' +
+          '<div class="measurably-ring-wrap" style="filter:drop-shadow(0 0 6px ' + scoreColor(after) + '15)">' +
+            '<svg viewBox="0 0 48 48">' +
+              '<circle class="measurably-score-ring-bg" cx="24" cy="24" r="21"/>' +
+              '<circle class="measurably-score-ring-fg" cx="24" cy="24" r="21" ' +
+                'stroke-dasharray="' + circumference + '" ' +
+                'stroke-dashoffset="' + (circumference - (circumference * after / 100)) + '" ' +
+                'style="stroke:' + scoreColor(after) + '"/>' +
+            '</svg>' +
+            '<div class="measurably-score-center">' +
+              '<span class="measurably-score-number" style="color:' + scoreColor(after) + '">' + after + '</span>' +
+            '</div>' +
+          '</div>' +
           '<div style="font-size:14px;font-weight:700;color:' + deltaColor + '">' + deltaDisplay + '</div>' +
         '</div>' +
-        '<button class="measurably-collapse-btn measurably-reset-pos-btn" data-action="reset-position" title="Reset position">' +
-          SVG_ICONS.crosshair +
-        '</button>' +
-        '<button class="measurably-collapse-btn" data-action="collapse" title="Collapse">' +
-          SVG_ICONS.chevronDown +
-        '</button>' +
-      '</div>' +
-      '<div class="measurably-improve-result">' +
-        '<div class="measurably-improve-method">' + methodHtml + '</div>' +
-        '<div class="measurably-before-after">' +
-          '<span class="measurably-ba-score" style="color:rgba(255,255,255,0.4)">' + before + '</span>' +
-          '<span class="measurably-ba-arrow">\u2192</span>' +
-          '<span class="measurably-ba-score" style="color:' + scoreColor(after) + '">' + after + '</span>' +
-        '</div>' +
-        dimDeltasHtml +
-        '<div class="measurably-action-btns">' +
-          '<button class="measurably-action-btn measurably-action-btn-primary" data-action="apply">Apply to Prompt</button>' +
-          '<button class="measurably-action-btn" data-action="undo">Undo</button>' +
+        '<div class="measurably-main-right">' +
+          '<div class="measurably-improve-method">' + methodHtml + '</div>' +
+          '<div class="measurably-before-after">' +
+            '<span class="measurably-ba-score" style="color:rgba(255,255,255,0.4)">' + before + '</span>' +
+            '<span class="measurably-ba-arrow">\u2192</span>' +
+            '<span class="measurably-ba-score" style="color:' + scoreColor(after) + '">' + after + '</span>' +
+          '</div>' +
+          dimDeltasHtml +
         '</div>' +
       '</div>' +
-      '</div>';
-  }
-
-  function buildLoadingPanel() {
-    return '<div class="measurably-expanded">' +
-      '<div class="measurably-header">' +
-        '<div class="measurably-ring-wrap">' +
-          '<div class="measurably-skeleton" style="width:56px;height:56px;border-radius:50%"></div>' +
-        '</div>' +
-        '<div class="measurably-score-meta">' +
-          '<div class="measurably-skeleton" style="width:80px;height:12px;margin-bottom:6px;border-radius:4px"></div>' +
-          '<div class="measurably-skeleton" style="width:60px;height:12px;border-radius:4px"></div>' +
-        '</div>' +
-      '</div>' +
-      '<div class="measurably-dims" style="gap:8px">' +
-        ('<div style="padding:0"><div class="measurably-skeleton" style="height:3px;border-radius:1.5px;margin-top:16px"></div></div>').repeat(6) +
-      '</div>' +
-      '<div style="padding:0 16px 12px">' +
-        '<div class="measurably-skeleton" style="height:44px;border-radius:12px"></div>' +
+      '<div class="measurably-action-btns" style="padding:0 16px 12px">' +
+        '<button class="measurably-action-btn measurably-action-btn-primary" data-action="apply">Apply to Prompt</button>' +
+        '<button class="measurably-action-btn" data-action="undo">Undo</button>' +
       '</div>' +
       '</div>';
   }
 
   // ---------------------------------------------------------------------------
-  // Render
+  // Render (state machine switch)
   // ---------------------------------------------------------------------------
 
   function render() {
     if (!_panelEl) return;
 
-    if (_collapsed) {
-      _panelEl.innerHTML = buildCollapsedOrb();
-    } else if (_showingImproveResult) {
-      _panelEl.innerHTML = buildImproveResult();
-    } else {
-      _panelEl.innerHTML = buildExpandedPanel();
-      // Trigger staggered bar fill animations
-      requestAnimationFrame(function () {
-        if (!_panelEl) return;
-        var bars = _panelEl.querySelectorAll(".measurably-dim-bar-fill");
-        bars.forEach(function (bar) {
-          var target = bar.getAttribute("data-target-width");
-          if (target) {
-            requestAnimationFrame(function () {
-              bar.style.width = target;
+    switch (_state) {
+      case STATE.HIDDEN:
+        _panelEl.style.display = "none";
+        return;
+
+      case STATE.PILL:
+        _panelEl.innerHTML = buildCollapsedPill();
+        break;
+
+      case STATE.EXPANDED:
+        _panelEl.innerHTML = buildExpandedPanel();
+        // Trigger staggered bar fill animations if detail visible
+        if (_dimsDetailVisible) {
+          requestAnimationFrame(function () {
+            if (!_panelEl) return;
+            var bars = _panelEl.querySelectorAll(".measurably-dim-bar-fill");
+            bars.forEach(function (bar) {
+              var target = bar.getAttribute("data-target-width");
+              if (target) {
+                requestAnimationFrame(function () {
+                  bar.style.width = target;
+                });
+              }
             });
-          }
-        });
-      });
+          });
+        }
+        break;
+
+      case STATE.IMPROVE_RESULT:
+        _panelEl.innerHTML = buildImproveResult();
+        break;
     }
 
+    _panelEl.style.display = "";
     bindActions();
     positionNearInput();
   }
@@ -1220,12 +1452,42 @@
       el.addEventListener("click", function (e) { e.stopPropagation(); undoImprovement(); });
     });
 
+    // Toggle dimension detail
+    _panelEl.querySelectorAll("[data-action=toggle-dims]").forEach(function (el) {
+      el.addEventListener("click", function (e) {
+        e.stopPropagation();
+        toggleDimsDetail();
+      });
+    });
+
     // Drag
-    var dragHeader = _panelEl.querySelector("[data-action=drag]");
-    if (dragHeader) {
-      dragHeader.addEventListener("mousedown", startDrag);
-      dragHeader.addEventListener("touchstart", startDragTouch, { passive: false });
+    var dragArea = _panelEl.querySelector("[data-action=drag]");
+    if (dragArea) {
+      dragArea.addEventListener("mousedown", startDrag);
+      dragArea.addEventListener("touchstart", startDragTouch, { passive: false });
     }
+  }
+
+  function toggleDimsDetail() {
+    _dimsDetailVisible = !_dimsDetailVisible;
+    var detail = _panelEl && _panelEl.querySelector(".measurably-dims-detail");
+    if (detail) {
+      detail.classList.toggle("measurably-dims-visible", _dimsDetailVisible);
+      // Animate bars on show
+      if (_dimsDetailVisible) {
+        requestAnimationFrame(function () {
+          if (!_panelEl) return;
+          var bars = _panelEl.querySelectorAll(".measurably-dim-bar-fill");
+          bars.forEach(function (bar) {
+            var target = bar.getAttribute("data-target-width");
+            if (target) {
+              requestAnimationFrame(function () { bar.style.width = target; });
+            }
+          });
+        });
+      }
+    }
+    positionNearInput();
   }
 
   // ---------------------------------------------------------------------------
@@ -1233,7 +1495,7 @@
   // ---------------------------------------------------------------------------
 
   function startDrag(e) {
-    if (e.target.closest("[data-action=collapse]") || e.target.closest("[data-action=enhance]") || e.target.closest("[data-action=reset-position]")) return;
+    if (e.target.closest("[data-action=collapse]") || e.target.closest("[data-action=enhance]") || e.target.closest("[data-action=reset-position]") || e.target.closest("[data-action=toggle-dims]")) return;
     _isDragging = true;
     _dragOffsetX = e.clientX - _panelEl.getBoundingClientRect().left;
     _dragOffsetY = e.clientY - _panelEl.getBoundingClientRect().top;
@@ -1243,7 +1505,7 @@
   }
 
   function startDragTouch(e) {
-    if (e.target.closest("[data-action=collapse]") || e.target.closest("[data-action=enhance]") || e.target.closest("[data-action=reset-position]")) return;
+    if (e.target.closest("[data-action=collapse]") || e.target.closest("[data-action=enhance]") || e.target.closest("[data-action=reset-position]") || e.target.closest("[data-action=toggle-dims]")) return;
     _isDragging = true;
     var touch = e.touches[0];
     _dragOffsetX = touch.clientX - _panelEl.getBoundingClientRect().left;
@@ -1319,7 +1581,6 @@
       chrome.storage.local.remove("measurably_panel_pos");
     } catch (e) {}
     positionNearInput();
-    // Brief toast
     if (_panelEl) {
       var toast = document.createElement("div");
       toast.textContent = "Position reset";
@@ -1401,7 +1662,6 @@
           if (chrome.runtime.lastError) return;
           _subscriptionTier = (tierResp && tierResp.tier) || "free";
           _authenticated = true;
-          // Fetch free uses
           if (_subscriptionTier === "free") {
             chrome.runtime.sendMessage({ type: "GET_FREE_AI_USES" }, function (usesResp) {
               if (chrome.runtime.lastError || !usesResp) return;
@@ -1420,7 +1680,7 @@
   // ---------------------------------------------------------------------------
 
   function handleEnhance() {
-    if (_enhanceLoading || _loading || !_inputEl) return;
+    if (_enhanceLoading || !_inputEl) return;
 
     var text = extractInputText();
     if (!text || text.length < 5) return;
@@ -1453,7 +1713,6 @@
           showToast("AI Enhance is temporarily unavailable", "error");
           render();
         } else {
-          // Unknown error — fall back to local PromptImprover
           _tryLocalImprove(text);
         }
         return;
@@ -1463,29 +1722,25 @@
         _rewrittenText = resp.rewritten;
         _isLocalImprovement = false;
         _improved = true;
-        _showingImproveResult = true;
+        _state = STATE.IMPROVE_RESULT;
 
-        // Score the rewritten prompt
         if (self.PromptScorer) {
           var newScore = self.PromptScorer.scorePrompt(resp.rewritten);
           _improvedScore = newScore.overall;
           _improvedDimensions = newScore.dimensions;
         }
 
-        // AI score from server
         if (resp.aiScore) {
           _improvedScore = resp.aiScore.overall || _improvedScore;
           _improvedDimensions = resp.aiScore.dimensions || resp.aiScore;
         }
 
-        // Decrement free uses optimistically
         if (_subscriptionTier === "free") {
           _freeUsesRemaining = Math.max(0, _freeUsesRemaining - 1);
         }
 
         render();
 
-        // Telemetry
         try {
           chrome.runtime.sendMessage({
             type: "SUGGESTION_EVENT",
@@ -1494,7 +1749,6 @@
           });
         } catch (e) {}
       } else {
-        // Server returned no rewritten text — fall back to local
         _tryLocalImprove(text);
       }
     });
@@ -1512,7 +1766,7 @@
         _rewrittenText = localResult.improved;
         _isLocalImprovement = true;
         _improved = true;
-        _showingImproveResult = true;
+        _state = STATE.IMPROVE_RESULT;
         if (self.PromptScorer) {
           var newScore = self.PromptScorer.scorePrompt(localResult.improved);
           _improvedScore = newScore.overall;
@@ -1522,7 +1776,6 @@
         return;
       }
     }
-    // Both AI and local failed
     if (text.length < 20) {
       showToast("Add more detail to your prompt for improvement suggestions", "info");
     } else {
@@ -1535,7 +1788,7 @@
     if (!_inputEl || !_improved || !_rewrittenText) return;
 
     setInputText(_rewrittenText);
-    _showingImproveResult = false;
+    _state = STATE.EXPANDED;
     render();
 
     for (var i = 0; i < _acceptCallbacks.length; i++) {
@@ -1546,7 +1799,7 @@
   function undoImprovement() {
     if (!_inputEl || !_originalText) return;
     setInputText(_originalText);
-    _showingImproveResult = false;
+    _state = STATE.EXPANDED;
     _improved = false;
     _improvedScore = null;
     _improvedDimensions = null;
@@ -1628,7 +1881,6 @@
         '<button class="measurably-tooltip-next" data-action="next-onboard">' + (_onboardingStep === 2 ? "Done" : "Next") + '</button>' +
       '</div>';
 
-    // Position above the target
     var rect = targetEl.getBoundingClientRect();
     var panelRect = _panelEl.getBoundingClientRect();
     tooltip.style.left = (rect.left - panelRect.left + rect.width / 2 - 110) + "px";
@@ -1640,7 +1892,6 @@
       expanded.appendChild(tooltip);
     }
 
-    // Highlight target
     targetEl.style.boxShadow = "0 0 0 2px #0d9488, 0 0 16px rgba(13,148,136,0.3)";
     targetEl.style.borderRadius = "8px";
 
@@ -1667,20 +1918,51 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Submit flash animation
+  // ---------------------------------------------------------------------------
+
+  function triggerPillFlash() {
+    if (!_panelEl) return;
+    var pill = _panelEl.querySelector(".measurably-pill");
+    if (!pill) return;
+    pill.classList.remove("measurably-pill-flash");
+    void pill.offsetWidth;
+    pill.classList.add("measurably-pill-flash");
+    clearTimeout(_submitFlashTimer);
+    _submitFlashTimer = setTimeout(function () {
+      if (pill) pill.classList.remove("measurably-pill-flash");
+    }, 700);
+  }
+
+  function showSavedBadge() {
+    if (!_panelEl) return;
+    var brand = _panelEl.querySelector(".measurably-header-brand");
+    if (!brand) return;
+    // Remove existing
+    var existing = brand.querySelector(".measurably-header-saved");
+    if (existing) existing.remove();
+    var badge = document.createElement("span");
+    badge.className = "measurably-header-saved";
+    badge.textContent = "Saved \u2713";
+    brand.appendChild(badge);
+    setTimeout(function () { badge.classList.add("measurably-fade-out"); }, 1500);
+    setTimeout(function () { if (badge.parentNode) badge.remove(); }, 2000);
+  }
+
+  // ---------------------------------------------------------------------------
   // Public API
   // ---------------------------------------------------------------------------
 
   function collapse() {
-    _collapsed = true;
-    _showingImproveResult = false;
+    _state = STATE.PILL;
+    _dimsDetailVisible = false;
     render();
   }
 
   function expand() {
-    _collapsed = false;
+    _state = STATE.EXPANDED;
     loadInterFont();
     render();
-    // Check onboarding on first expand
     if (_onboardingStep === -1) {
       setTimeout(checkOnboarding, 500);
     }
@@ -1691,24 +1973,20 @@
     _lastScore = score;
     _lastDimensions = dimensions;
     _animatedScore = _previousScore || 0;
-    _showingImproveResult = false;
     _improved = false;
     _todayPromptCount++;
 
+    // Keep current state (don't change PILL to EXPANDED etc)
+    if (_state === STATE.IMPROVE_RESULT) {
+      _state = STATE.EXPANDED;
+    }
     render();
     animateScoreTo(score, 600);
-
-    // Check records after render so celebration confetti isn't wiped
     checkNewRecord(score);
 
-    // Pulse the collapsed orb
-    if (_collapsed) {
-      var orb = _panelEl && _panelEl.querySelector(".measurably-orb");
-      if (orb) {
-        orb.classList.remove("measurably-orb-pulse");
-        void orb.offsetWidth; // trigger reflow
-        orb.classList.add("measurably-orb-pulse");
-      }
+    // Pulse the collapsed pill
+    if (_state === STATE.PILL) {
+      triggerPillFlash();
     }
   }
 
@@ -1716,10 +1994,7 @@
     _promptText = text || "";
   }
 
-  function show(inputEl, containerEl) {
-    _inputEl = inputEl;
-    _containerEl = containerEl;
-
+  function ensurePanel() {
     injectStyles();
 
     if (!_panelEl) {
@@ -1727,7 +2002,6 @@
       _panelEl.className = "measurably-panel-v2";
       document.body.appendChild(_panelEl);
 
-      // Default position: bottom-right (fallback if no container)
       _panelEl.style.right = "16px";
       _panelEl.style.bottom = "80px";
 
@@ -1735,12 +2009,21 @@
       loadGamificationData();
       loadFreeUses();
 
-      // Scroll + resize listeners for input-anchored positioning
       window.addEventListener("scroll", onScrollThrottled, true);
       window.addEventListener("resize", onResizeThrottled);
     }
+  }
 
-    _visible = true;
+  function show(inputEl, containerEl) {
+    _inputEl = inputEl;
+    _containerEl = containerEl;
+
+    ensurePanel();
+    observeContainer();
+
+    if (_state === STATE.HIDDEN) {
+      _state = STATE.PILL;
+    }
     _panelEl.style.display = "";
     _panelEl.style.opacity = "1";
     render();
@@ -1753,7 +2036,56 @@
         if (_panelEl) _panelEl.style.display = "none";
       }, 250);
     }
-    _visible = false;
+    _state = STATE.HIDDEN;
+  }
+
+  /**
+   * onSubmit — called by _base.js on prompt submission (replaces badge-ui.js)
+   */
+  function onSubmitHandler(scoreResult, containerEl, inputEl) {
+    _inputEl = inputEl || _inputEl;
+    _containerEl = containerEl || _containerEl;
+
+    ensurePanel();
+    observeContainer();
+
+    _previousScore = _lastScore;
+    _lastScore = scoreResult.overall;
+    _lastDimensions = scoreResult.dimensions;
+    _animatedScore = _previousScore || 0;
+    _todayPromptCount++;
+
+    if (_state === STATE.HIDDEN) {
+      // Create in collapsed (pill) state
+      _state = STATE.PILL;
+      _panelEl.style.display = "";
+      _panelEl.style.opacity = "1";
+      render();
+      animateScoreTo(scoreResult.overall, 600);
+      triggerPillFlash();
+    } else if (_state === STATE.PILL) {
+      // Update score, play flash
+      render();
+      animateScoreTo(scoreResult.overall, 600);
+      triggerPillFlash();
+    } else if (_state === STATE.EXPANDED || _state === STATE.IMPROVE_RESULT) {
+      // Update scores, show saved badge
+      if (_state === STATE.IMPROVE_RESULT) {
+        _state = STATE.EXPANDED;
+      }
+      render();
+      animateScoreTo(scoreResult.overall, 600);
+      showSavedBadge();
+    }
+
+    checkNewRecord(scoreResult.overall);
+  }
+
+  /**
+   * setContainerFinder — set the function used to re-discover the container
+   */
+  function setContainerFinderFn(fn) {
+    _containerFinder = fn;
   }
 
   function onAcceptCallback(cb) {
@@ -1773,8 +2105,9 @@
       _panelEl.remove();
       _panelEl = null;
     }
-    _visible = false;
+    _state = STATE.HIDDEN;
     removeTooltip();
+    if (_containerObserver) { _containerObserver.disconnect(); _containerObserver = null; }
     window.removeEventListener("scroll", onScrollThrottled, true);
     window.removeEventListener("resize", onResizeThrottled);
   }
@@ -1784,7 +2117,6 @@
   // ---------------------------------------------------------------------------
 
   var SuggestionPanel = {
-    // New API
     updateScore: updateScore,
     setPromptText: setPromptText,
     show: show,
@@ -1792,16 +2124,18 @@
     collapse: collapse,
     expand: expand,
     onAcceptCallback: onAcceptCallback,
+    onAccept: onAcceptCallback,
     setTier: setTier,
     setAuthenticated: setAuthenticated,
     cleanup: cleanup,
-    // Backward compat for _base.js (init/update/onAccept)
+    onSubmit: onSubmitHandler,
+    setContainerFinder: setContainerFinderFn,
+    // Backward compat for _base.js (init/update)
     init: function (containerEl, inputEl) { show(inputEl, containerEl); },
     update: function (scoreResult, text) {
       setPromptText(text);
       updateScore(scoreResult.overall, scoreResult.dimensions);
     },
-    onAccept: onAcceptCallback,
   };
 
   if (typeof globalThis !== "undefined") globalThis.SuggestionPanel = SuggestionPanel;

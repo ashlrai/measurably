@@ -136,9 +136,10 @@ var MeasurablyBase = (function () {
         if (DEBUG) console.log(TAG, "Score:", scoreResult.overall, scoreResult);
 
         var container = Selectors.inputContainer();
+        var input = getValidInput();
         _mutationFromSelf = true;
-        if (self.MeasurablyBadge && container) {
-          self.MeasurablyBadge.show(scoreResult, container);
+        if (self.SuggestionPanel && container) {
+          self.SuggestionPanel.onSubmit(scoreResult, container, input);
         }
         Promise.resolve().then(function () { _mutationFromSelf = false; });
 
@@ -215,6 +216,7 @@ var MeasurablyBase = (function () {
                 if (container) {
                   _mutationFromSelf = true;
                   self.SuggestionPanel.init(container, input);
+                  self.SuggestionPanel.setContainerFinder(Selectors.inputContainer);
                   self.SuggestionPanel.update(liveScore, text);
                   Promise.resolve().then(function () { _mutationFromSelf = false; });
                 }
