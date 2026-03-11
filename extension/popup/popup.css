@@ -100,6 +100,11 @@
   box-sizing: border-box;
 }
 
+html {
+  border-radius: 12px;
+  overflow: hidden;
+}
+
 body {
   width: 300px;
   min-height: 400px;
@@ -112,6 +117,7 @@ body {
   line-height: 1.4;
   scrollbar-width: thin;
   scrollbar-color: rgba(255,255,255,0.15) transparent;
+  border-radius: 12px;
 }
 
 /* Custom scrollbar */
@@ -420,6 +426,33 @@ input:focus-visible {
   font-size: 11px;
   color: var(--text-muted);
   line-height: 1.4;
+}
+
+.quick-start-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  justify-content: center;
+}
+
+.quick-start-link {
+  display: inline-block;
+  padding: 3px 10px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--accent-light);
+  background: rgba(13, 148, 136, 0.1);
+  border: 1px solid rgba(13, 148, 136, 0.2);
+  border-radius: 12px;
+  text-decoration: none;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.quick-start-link:hover {
+  background: rgba(13, 148, 136, 0.2);
+  border-color: rgba(13, 148, 136, 0.4);
+  transform: scale(1.05);
 }
 
 /* ============================================================

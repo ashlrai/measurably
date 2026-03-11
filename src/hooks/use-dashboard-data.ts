@@ -93,6 +93,8 @@ type HookResult<T> = {
   loading: boolean;
   error: string | null;
   isDemo: boolean;
+  /** True once on the first transition from demo → real data */
+  justActivated: boolean;
 };
 
 // ---------------------------------------------------------------------------
@@ -113,6 +115,8 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isDemo, setIsDemo] = useState(true);
+  const [justActivated, setJustActivated] = useState(false);
+  const wasDemoRef = useRef(true);
 
   const refetch = useCallback(async () => {
     if (!user) return;
@@ -228,6 +232,13 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
             : mockRecentInteractions,
         weeklyInsight,
       });
+      // Detect first transition from demo → real data
+      if (wasDemoRef.current) {
+        setJustActivated(true);
+        wasDemoRef.current = false;
+        // Auto-clear the celebration after 8 seconds
+        setTimeout(() => setJustActivated(false), 8000);
+      }
       setIsDemo(false);
     } catch (err) {
       console.error("Dashboard data fetch error:", err);
@@ -250,7 +261,7 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
   // Poll every 30s while tab is visible
   useVisibleInterval(refetch);
 
-  return { data, loading, error, isDemo };
+  return { data, loading, error, isDemo, justActivated };
 }
 
 // ---------------------------------------------------------------------------
@@ -365,7 +376,7 @@ export function useAnalytics(): HookResult<AnalyticsData> {
   // Poll every 30s while tab is visible
   useVisibleInterval(refetch);
 
-  return { data, loading, error, isDemo };
+  return { data, loading, error, isDemo, justActivated: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -504,7 +515,7 @@ export function useSessions(): HookResult<SessionsData> {
   // Poll every 30s while tab is visible
   useVisibleInterval(refetch);
 
-  return { data, loading, error, isDemo };
+  return { data, loading, error, isDemo, justActivated: false };
 }
 
 // ---------------------------------------------------------------------------
@@ -600,7 +611,7 @@ export function useInsights(): HookResult<InsightsData> {
   // Poll every 30s while tab is visible
   useVisibleInterval(refetch);
 
-  return { data, loading, error, isDemo };
+  return { data, loading, error, isDemo, justActivated: false };
 }
 
 // ---------------------------------------------------------------------------

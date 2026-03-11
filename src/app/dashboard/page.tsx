@@ -145,7 +145,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 export default function DashboardOverview() {
-  const { data, loading, isDemo } = useDashboardOverview();
+  const { data, loading, isDemo, justActivated } = useDashboardOverview();
   const { todayMetrics, trendData, dimensionScores, recentInteractions, weeklyInsight } = data;
 
   const { streak, level } = useMemo(() => {
@@ -214,6 +214,30 @@ export default function DashboardOverview() {
       </div>
 
       {isDemo && !loading && <DemoBanner />}
+
+      {/* First-data celebration */}
+      {justActivated && (
+        <div
+          className="w-full rounded-xl overflow-hidden animate-fade-in"
+          style={{
+            background: "linear-gradient(135deg, rgba(16,185,129,0.25) 0%, rgba(13,148,136,0.25) 100%)",
+          }}
+        >
+          <div className="glass-card rounded-xl border border-emerald-500/20 p-5 flex items-center gap-4">
+            <div className="h-10 w-10 rounded-full bg-emerald-500/20 flex items-center justify-center flex-shrink-0">
+              <Sparkles className="h-5 w-5 text-emerald-400" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-[var(--foreground)]">
+                Real data is flowing!
+              </p>
+              <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+                Your AI interactions are now being tracked. Keep prompting to build your profile.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Row 1: Key Metric Cards */}
       <div>
