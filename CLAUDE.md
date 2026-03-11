@@ -8,32 +8,37 @@ Built by AshlrAI. Live at https://measurably.dev
 - **Frontend**: Next.js 16 (App Router, Turbopack) + Tailwind CSS v4
 - **Backend**: Supabase (Postgres + Auth + Edge Functions)
 - **Email**: SendGrid (fetch-based, no npm dependency) — from: support@ashlr.ai
-- **Extension**: Chrome Extension (Manifest V3, vanilla TypeScript)
+- **Extension**: Chrome Extension (Manifest V3, vanilla JS)
 - **Deployment**: Vercel
 - **Domain**: measurably.dev (Squarespace DNS → Vercel)
 
 ## Project Structure
 ```
 src/
-  app/              # Next.js pages (landing, auth, dashboard, demo, onboarding)
+  app/              # Next.js pages (landing, auth, dashboard 11+ pages, demo, onboarding, blog)
+  app/api/          # API routes (sync, sessions, ai/score, ai/rewrite, leaderboard, stripe, cron)
   components/       # Reusable UI components (notifications, share-card, goal-card, streak, challenge)
     workflow/       # Scroll-driven workflow animation phases (typing, scoring, improvement)
     tool-icons.tsx  # AI tool brand SVG icons (Simple Icons, BoxIcons, Remix Icon sources)
-  hooks/            # Custom React hooks for data fetching
+  hooks/            # Custom React hooks (dashboard data, leaderboard, personal records, subscription tier)
   lib/
-    scoring/        # Prompt scoring engine (6 dimensions)
+    ai/             # LLM scoring client, auth/tier gate, atomic free-uses, prompts
+    scoring/        # Prompt scoring engine (6 dimensions, heuristic)
     supabase/       # Supabase clients, types, queries
     email/          # SendGrid email service + HTML templates
     coaching/       # 120 coaching tips across 6 dimensions × 5 tiers
-    gamification/   # Goals, challenges, streaks, achievements
+    gamification/   # Goals, challenges, streaks, achievements, personal records
+    leaderboard/    # Anonymous handle generator, weighted score computation
+    stripe/         # Stripe client, config, tier gates
     mock-data.ts    # Demo data fallback
     rate-limit.ts   # In-memory API rate limiter
-    stripe/         # Stripe client, config, tier gates
-extension/          # Chrome Extension (content scripts for 9 AI tools, popup, background)
+    rate-limit-db.ts # DB-backed rate limiter (sliding window)
+extension/          # Chrome Extension v0.5.0 (9 content scripts + custom tools, popup, background)
+cli/                # CLI tool (measurably-cli v0.1.0, ESM)
 remotion/           # Standalone Remotion project for 30s demo video (separate tsconfig/package.json)
 supabase/
   functions/        # Edge Functions (weekly-digest, aggregate-daily)
-  migrations/       # Database migrations
+  migrations/       # Database migrations (001-007)
 ```
 
 ## Key Conventions
@@ -43,12 +48,17 @@ supabase/
 - All dashboard pages fall back to mock data when no real data exists
 - Privacy-first: raw prompts never leave the user's device
 - Supabase client created fresh per component/function (not singleton)
+- Supabase types: use `as any` cast + `Record<string, unknown>` for tables not in generated types
 - Auth state managed via AuthProvider context + useAuth() hook
 - Email: fetch-based SendGrid (same pattern as koala/probe), logs to email_logs table
-- Extension syncs via /api/sync and /api/sessions endpoints
+- Extension syncs via /api/sync and /api/sessions endpoints every 5 min
+- Extension CSS prefix: `.measurably-*`
 - Use `overflow-x: clip` (not `overflow-x: hidden`) on containers that need sticky children
 - Landing page animations use `motion/react` (v12.35.1) — extract useTransform into separate components when used in .map() loops
 - Remotion project is excluded from Next.js TypeScript compilation via tsconfig `exclude: ["remotion"]` and scoped `include: ["src/**/*.ts"]`
+- Free AI uses: atomic claim-then-rollback pattern (claimFreeAiUse with optimistic locking)
+- All cron routes must guard CRON_SECRET against undefined before comparing
+- rawPrompt inputs capped at 10k chars to prevent unbounded LLM costs
 
 ## Development
 ```bash
@@ -74,7 +84,7 @@ Note: Desktop/CLI tools (Cursor, Claude Code, Claude Cowork) cannot be tracked v
 ## Database
 Supabase project: measurably (tspsdaswrxhcdgwykblc)
 Region: us-east-2
-Tables: users, sessions, interactions, daily_metrics, improvement_trends, email_logs, notification_preferences
+Tables: users, sessions, interactions, daily_metrics, improvement_trends, email_logs, notification_preferences, achievements, leaderboard_weeks, leaderboard_boosts, personal_records, duels
 
 ## GitHub
 Repo: https://github.com/ashlrai/prompt-trackr
