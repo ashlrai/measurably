@@ -288,7 +288,7 @@
 
         await refreshAuthPanel({ autoNav: true });
       } catch (err) {
-        console.error(TAG, "Google OAuth error:", err, "Redirect URI:", redirectUri);
+        console.error(TAG, "Google OAuth error:", err);
         if (err.name === "AbortError") {
           showError("Request timed out. Please try again.");
         } else if (err.message && err.message.includes("User interaction required")) {

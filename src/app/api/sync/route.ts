@@ -89,7 +89,9 @@ export async function POST(request: NextRequest) {
     const suggestionDimension = body.suggestionDimension as string | undefined;
     const scoreBeforeSuggestion = body.scoreBeforeSuggestion as number | undefined;
     const scoreAfterSuggestion = body.scoreAfterSuggestion as number | undefined;
-    const rawPrompt = body.rawPrompt as string | undefined;
+    const rawPrompt = typeof body.rawPrompt === "string" && body.rawPrompt.length <= 10_000
+      ? body.rawPrompt
+      : undefined;
 
     if (!sessionId || typeof promptScore !== "number" || !dimensionsJson) {
       return NextResponse.json(
@@ -120,11 +122,11 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate dimensionsJson has all 6 required fields with valid scores
-    const REQUIRED_DIMS = [
+    const DIMENSION_KEYS = [
       "specificity", "contextEngineering", "taskDecomposition",
       "iterationQuality", "tokenEfficiency", "outputSpecification",
-    ];
-    for (const dim of REQUIRED_DIMS) {
+    ] as const;
+    for (const dim of DIMENSION_KEYS) {
       const val = (dimensionsJson as Record<string, unknown>)[dim];
       if (typeof val !== "number" || val < 0 || val > 100 || !Number.isFinite(val)) {
         return NextResponse.json(
@@ -138,6 +140,21 @@ export async function POST(request: NextRequest) {
     let finalPromptScore = promptScore;
     let finalDimensionsJson = dimensionsJson;
     let scoringMethod: 'heuristic' | 'llm' = 'heuristic';
+
+    /** Clamp a score to 0-100, falling back to the heuristic value */
+    function clampDim(llmVal: unknown, fallback: number): number {
+      return Math.max(0, Math.min(100, Math.round(typeof llmVal === 'number' ? llmVal : fallback)));
+    }
+
+    /** Build a clamped dimensions object from LLM output, falling back to heuristic per-dimension */
+    function buildClampedDimensions(
+      source: Record<string, unknown>,
+      fallback: NonNullable<typeof dimensionsJson>
+    ): NonNullable<typeof dimensionsJson> {
+      return Object.fromEntries(
+        DIMENSION_KEYS.map(k => [k, clampDim(source[k], fallback[k])])
+      ) as NonNullable<typeof dimensionsJson>;
+    }
 
     if (rawPrompt && rawPrompt.length >= 10) {
       // Check if user is Pro/Team
@@ -174,7 +191,6 @@ export async function POST(request: NextRequest) {
 
             const content = extractContent(response);
             if (content) {
-              // Parse JSON response from LLM
               const jsonMatch = content.match(/\{[\s\S]*\}/);
               if (jsonMatch) {
                 const parsed = JSON.parse(jsonMatch[0]);
@@ -182,36 +198,16 @@ export async function POST(request: NextRequest) {
                   finalPromptScore = Math.max(0, Math.min(100, Math.round(parsed.overall)));
                   scoringMethod = 'llm';
                 }
-                if (parsed.dimensions) {
-                  const llmDims = parsed.dimensions;
-                  finalDimensionsJson = {
-                    specificity: Math.max(0, Math.min(100, Math.round(llmDims.specificity ?? dimensionsJson.specificity))),
-                    contextEngineering: Math.max(0, Math.min(100, Math.round(llmDims.contextEngineering ?? dimensionsJson.contextEngineering))),
-                    taskDecomposition: Math.max(0, Math.min(100, Math.round(llmDims.taskDecomposition ?? dimensionsJson.taskDecomposition))),
-                    iterationQuality: Math.max(0, Math.min(100, Math.round(llmDims.iterationQuality ?? dimensionsJson.iterationQuality))),
-                    tokenEfficiency: Math.max(0, Math.min(100, Math.round(llmDims.tokenEfficiency ?? dimensionsJson.tokenEfficiency))),
-                    outputSpecification: Math.max(0, Math.min(100, Math.round(llmDims.outputSpecification ?? dimensionsJson.outputSpecification))),
-                  };
-                } else {
-                  // LLM returns dimensions at top level (not nested under .dimensions)
-                  const dimKeys = ['specificity', 'contextEngineering', 'taskDecomposition', 'iterationQuality', 'tokenEfficiency', 'outputSpecification'];
-                  const hasTopLevelDims = dimKeys.some(k => typeof parsed[k] === 'number');
-                  if (hasTopLevelDims) {
-                    finalDimensionsJson = {
-                      specificity: Math.max(0, Math.min(100, Math.round(parsed.specificity ?? dimensionsJson.specificity))),
-                      contextEngineering: Math.max(0, Math.min(100, Math.round(parsed.contextEngineering ?? dimensionsJson.contextEngineering))),
-                      taskDecomposition: Math.max(0, Math.min(100, Math.round(parsed.taskDecomposition ?? dimensionsJson.taskDecomposition))),
-                      iterationQuality: Math.max(0, Math.min(100, Math.round(parsed.iterationQuality ?? dimensionsJson.iterationQuality))),
-                      tokenEfficiency: Math.max(0, Math.min(100, Math.round(parsed.tokenEfficiency ?? dimensionsJson.tokenEfficiency))),
-                      outputSpecification: Math.max(0, Math.min(100, Math.round(parsed.outputSpecification ?? dimensionsJson.outputSpecification))),
-                    };
-                  }
+                // LLM may return dimensions nested under .dimensions or at top level
+                const dimSource = parsed.dimensions ?? parsed;
+                const hasAnyDim = DIMENSION_KEYS.some(k => typeof dimSource[k] === 'number');
+                if (hasAnyDim) {
+                  finalDimensionsJson = buildClampedDimensions(dimSource, dimensionsJson!);
                 }
               }
             }
           } catch (llmErr) {
             console.error("[Sync] LLM scoring failed, falling back to heuristic:", llmErr);
-            // Keep heuristic scores (finalPromptScore/finalDimensionsJson unchanged)
           }
         }
       }
@@ -237,13 +233,8 @@ export async function POST(request: NextRequest) {
 
     // Write suggestion telemetry columns if provided
     if (suggestionShown !== undefined) {
-      // Validate suggestionDimension against allowed keys
-      const ALLOWED_SUGGESTION_DIMS = [
-        "specificity", "contextEngineering", "taskDecomposition",
-        "iterationQuality", "tokenEfficiency", "outputSpecification",
-      ];
       const validSuggestionDimension =
-        suggestionDimension && ALLOWED_SUGGESTION_DIMS.includes(suggestionDimension)
+        suggestionDimension && (DIMENSION_KEYS as readonly string[]).includes(suggestionDimension)
           ? suggestionDimension
           : null;
 
@@ -353,7 +344,10 @@ export async function POST(request: NextRequest) {
       : {};
 
     for (const [dim, val] of Object.entries(finalDimensionsJson)) {
-      // If dimension key is missing from existing averages, treat as first entry for that dimension
+      // If dimension key is missing from existing averages, treat as first entry for that dimension.
+      // Note: All 6 dimensions are required by validation above, so `hasDim` should be consistent
+      // across all keys after the first interaction. The fallback handles the edge case where
+      // dimension_averages was partially written (e.g., schema migration or manual edit).
       const hasDim = dimensionAverages[dim] !== undefined;
       const oldDimAvg = hasDim ? dimensionAverages[dim] : val;
       const dimCount = hasDim ? oldPrompts : 0;

@@ -47,6 +47,19 @@ import {
   dimensionScores as mockDimensionScores,
 } from "@/lib/mock-data";
 
+/** Compute first-7 and last-7 averages from an array of scores */
+function computeImprovementDelta(values: number[]): number {
+  if (values.length === 0) return 0;
+  const safeLen = Math.max(values.length, 1);
+  const first7 = values.length >= 7
+    ? values.slice(0, 7).reduce((a, b) => a + b, 0) / 7
+    : values.reduce((a, b) => a + b, 0) / safeLen;
+  const last7 = values.length >= 7
+    ? values.slice(-7).reduce((a, b) => a + b, 0) / 7
+    : values.reduce((a, b) => a + b, 0) / safeLen;
+  return Math.round(last7 - first7);
+}
+
 const iconColors: Record<string, { bg: string; text: string; glow: string }> = {
   zap: {
     bg: "bg-teal-500/15",
@@ -732,20 +745,21 @@ function ActiveGoalsWidget({
   streak: { currentStreak: number; longestStreak: number };
 }) {
   const stats: UserStats = useMemo(() => {
+    const pesValues = isDemo
+      ? mockDailyMetrics.map((d) => d.avgPes)
+      : data.trendData.map((t) => t.value);
+    const improvement = computeImprovementDelta(pesValues);
+
     if (isDemo) {
-      const totalPrompts = mockDailyMetrics.reduce((sum, d) => sum + d.promptCount, 0);
-      const pesValues = mockDailyMetrics.map((d) => d.avgPes);
-      const first7Avg = pesValues.slice(0, 7).reduce((a, b) => a + b, 0) / 7;
-      const last7Avg = pesValues.slice(-7).reduce((a, b) => a + b, 0) / 7;
       return {
         currentStreak: 5,
         longestStreak: 12,
-        totalPrompts,
+        totalPrompts: mockDailyMetrics.reduce((sum, d) => sum + d.promptCount, 0),
         currentPes: pesValues[pesValues.length - 1],
         highestPes: Math.max(...pesValues),
         dimensionScores: mockDimensionScores,
-        pesImprovement30d: Math.round(last7Avg - first7Avg),
-        pesImprovementTotal: Math.round(last7Avg - first7Avg),
+        pesImprovement30d: improvement,
+        pesImprovementTotal: improvement,
         toolsUsed: ["chatgpt", "claude"],
         hasPerfect100: false,
         personalRecords: [],
@@ -756,15 +770,6 @@ function ActiveGoalsWidget({
       };
     }
 
-    // Build stats from real data
-    const pesValues = data.trendData.map((t) => t.value);
-    const first7Avg = pesValues.length >= 7
-      ? pesValues.slice(0, 7).reduce((a, b) => a + b, 0) / 7
-      : pesValues.reduce((a, b) => a + b, 0) / Math.max(pesValues.length, 1);
-    const last7Avg = pesValues.length >= 7
-      ? pesValues.slice(-7).reduce((a, b) => a + b, 0) / 7
-      : pesValues.reduce((a, b) => a + b, 0) / Math.max(pesValues.length, 1);
-
     return {
       currentStreak: streak.currentStreak,
       longestStreak: streak.longestStreak,
@@ -772,8 +777,8 @@ function ActiveGoalsWidget({
       currentPes: data.todayMetrics.pesScore,
       highestPes: pesValues.length > 0 ? Math.max(...pesValues) : 0,
       dimensionScores: data.dimensionScores as import("@/lib/mock-data").DimensionScores,
-      pesImprovement30d: Math.round(last7Avg - first7Avg),
-      pesImprovementTotal: Math.round(last7Avg - first7Avg),
+      pesImprovement30d: improvement,
+      pesImprovementTotal: improvement,
       toolsUsed: ["chatgpt", "claude"],
       hasPerfect100: pesValues.some((v) => v >= 100),
       personalRecords: [],

@@ -16,6 +16,19 @@ import {
 } from "@/lib/mock-data";
 
 
+/** Compute first-7 vs last-7 average delta from an array of scores */
+function computeImprovement(values: number[]): number {
+  if (values.length === 0) return 0;
+  const safeLen = Math.max(values.length, 1);
+  const first7 = values.length >= 7
+    ? values.slice(0, 7).reduce((a, b) => a + b, 0) / 7
+    : values.reduce((a, b) => a + b, 0) / safeLen;
+  const last7 = values.length >= 7
+    ? values.slice(-7).reduce((a, b) => a + b, 0) / 7
+    : values.reduce((a, b) => a + b, 0) / safeLen;
+  return Math.round(last7 - first7);
+}
+
 /* ------------------------------------------------------------------ */
 /*  Goal type visual config                                            */
 /* ------------------------------------------------------------------ */
@@ -318,28 +331,17 @@ export default function GoalsPage() {
 
     const pesValues = trendData.map((t) => t.value);
 
-    const streak = calculateStreak(
-      (isDemo ? mockDailyMetrics : trendData.map((t) => ({
-        date: t.date,
-        avgPes: t.value,
-        promptCount: 1,
-        tokenUsage: 0,
-        costEstimate: 0,
-      }))).map((m) => ({
-        date: m.date,
-        avgPes: "avgPes" in m ? m.avgPes : (m as { value: number }).value,
-        promptCount: "promptCount" in m ? m.promptCount : 1,
-        tokenUsage: 0,
-        costEstimate: 0,
-      }))
-    );
+    const streakInput = isDemo
+      ? mockDailyMetrics.map((m) => ({
+          date: m.date, avgPes: m.avgPes, promptCount: m.promptCount, tokenUsage: 0, costEstimate: 0,
+        }))
+      : trendData.map((t) => ({
+          date: t.date, avgPes: t.value, promptCount: 1, tokenUsage: 0, costEstimate: 0,
+        }));
 
-    const first7Avg = pesValues.length >= 7
-      ? pesValues.slice(0, 7).reduce((a, b) => a + b, 0) / 7
-      : pesValues.reduce((a, b) => a + b, 0) / Math.max(pesValues.length, 1);
-    const last7Avg = pesValues.length >= 7
-      ? pesValues.slice(-7).reduce((a, b) => a + b, 0) / 7
-      : pesValues.reduce((a, b) => a + b, 0) / Math.max(pesValues.length, 1);
+    const streak = calculateStreak(streakInput);
+
+    const improvement = computeImprovement(pesValues);
 
     const totalPrompts = isDemo
       ? mockDailyMetrics.reduce((sum, d) => sum + d.promptCount, 0)
@@ -358,8 +360,8 @@ export default function GoalsPage() {
       currentPes,
       highestPes: pesValues.length > 0 ? Math.max(...pesValues) : 0,
       dimensionScores: dims,
-      pesImprovement30d: Math.round(last7Avg - first7Avg),
-      pesImprovementTotal: Math.round(last7Avg - first7Avg),
+      pesImprovement30d: improvement,
+      pesImprovementTotal: improvement,
       toolsUsed: ["chatgpt", "claude"],
       hasPerfect100: pesValues.some((v) => v >= 100),
       personalRecords: [],

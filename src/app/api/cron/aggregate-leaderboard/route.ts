@@ -10,8 +10,9 @@ import { computeWeightedScore, generateHandle } from "@/lib/leaderboard";
  * and upserts them into the leaderboard_weeks table.
  */
 export async function GET(request: NextRequest) {
+  const cronSecret = process.env.CRON_SECRET;
   const authHeader = request.headers.get("authorization");
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -153,9 +154,11 @@ export async function GET(request: NextRequest) {
     const rows = scored.map((entry, idx) => {
       const rank = idx + 1;
       // Percentile = % of ranked users who score below this user.
-      // Rank 1 of 10 → 90th percentile (better than 90%), rank 10 of 10 → 0th.
-      // Consistent with getCommunityAggregates in queries.ts.
-      const percentile = Math.round(((totalRanked - rank) / totalRanked) * 100);
+      // Rank 1 of 10 → 90th percentile, rank 10 of 10 → 0th.
+      // Sole user gets 100th percentile (top of the board).
+      const percentile = totalRanked > 1
+        ? Math.round(((totalRanked - rank) / (totalRanked - 1)) * 100)
+        : 100;
       return {
         user_id: entry.userId,
         period_start: periodStart,
