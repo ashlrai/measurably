@@ -29,8 +29,8 @@ import type { PromptScore, DimensionKey } from "@/lib/scoring/types";
 
 interface Improvement {
   id: string;
-  original_prompt: string;
-  improved_prompt: string;
+  original_text: string;
+  improved_text: string;
   original_score: number;
   improved_score: number;
   original_dimensions: Record<string, number>;
@@ -227,8 +227,8 @@ function HistoryCard({
             {delta}
           </span>
           <span className="text-xs text-[var(--muted-foreground)] truncate">
-            {item.original_prompt.slice(0, 60)}
-            {item.original_prompt.length > 60 ? "..." : ""}
+            {item.original_text.slice(0, 60)}
+            {item.original_text.length > 60 ? "..." : ""}
           </span>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
@@ -245,7 +245,7 @@ function HistoryCard({
               Original
             </p>
             <p className="text-xs text-[var(--foreground)] whitespace-pre-wrap bg-[var(--secondary)]/30 rounded-lg p-3 max-h-32 overflow-y-auto">
-              {item.original_prompt}
+              {item.original_text}
             </p>
           </div>
           <div>
@@ -253,7 +253,7 @@ function HistoryCard({
               Improved
             </p>
             <p className="text-xs text-[var(--foreground)] whitespace-pre-wrap bg-[var(--primary)]/5 rounded-lg p-3 ring-1 ring-[var(--primary)]/20 max-h-32 overflow-y-auto">
-              {item.improved_prompt}
+              {item.improved_text}
             </p>
           </div>
           <div className="flex justify-end">
@@ -425,8 +425,8 @@ export default function ImprovePage() {
 
       const record = {
         user_id: user.id,
-        original_prompt: prompt,
-        improved_prompt: rewrittenPrompt,
+        original_text: prompt,
+        improved_text: rewrittenPrompt,
         original_score: localScore.overall,
         improved_score: improvedScore.overall,
         original_dimensions: originalDims,
