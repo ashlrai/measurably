@@ -98,7 +98,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (err) {
     // Handle unique constraint violation (already boosted)
-    if (err instanceof Error && err.message.includes("duplicate")) {
+    // PostgrestError is not a subclass of Error, so check the Postgres error code directly
+    const pgErr = err as { code?: string; message?: string };
+    if (pgErr?.code === "23505" || (typeof pgErr?.message === "string" && pgErr.message.includes("duplicate"))) {
       return NextResponse.json(
         { error: "You have already boosted this entry" },
         { status: 409 }

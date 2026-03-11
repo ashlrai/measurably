@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimitDb } from "@/lib/rate-limit-db";
 import { authenticateAiUser } from "@/lib/ai/auth";
-import { incrementFreeAiUses } from "@/lib/ai/free-uses";
+import { rollbackFreeAiUse } from "@/lib/ai/free-uses";
 import { chatCompletion, extractContent } from "@/lib/ai/client";
 import { SCORER_SYSTEM_PROMPT, MODEL, SCORER_TEMPERATURE } from "@/lib/ai/prompts";
 
@@ -19,12 +19,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
 
+  // Auth outside try so rollback is accessible in catch
+  const auth = await authenticateAiUser(
+    request.headers.get("authorization")
+  );
+  if (!auth.ok) return auth.response;
+
   try {
-    // Auth + tier gate (Pro users unlimited, free users get limited uses)
-    const auth = await authenticateAiUser(
-      request.headers.get("authorization")
-    );
-    if (!auth.ok) return auth.response;
 
     // Validate body
     let body: Record<string, unknown>;
@@ -78,15 +79,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Increment free use counter if this was a free-tier use
-    if (auth.isFreeUse) {
-      await incrementFreeAiUses(auth.accessToken, auth.userId);
-    }
-
     console.log("[AI Score]", { userId: auth.userId, promptLength: (prompt as string).length, tokens: response?.usage, isFreeUse: auth.isFreeUse });
 
     return NextResponse.json(aiScore);
   } catch (err: unknown) {
+    // Roll back the claimed free use on failure so the user isn't charged
+    if (auth.isFreeUse) {
+      await rollbackFreeAiUse(auth.accessToken, auth.userId).catch(() => {});
+    }
     if (err instanceof Error && err.name === "AbortError") {
       return NextResponse.json({ error: "timeout" }, { status: 504 });
     }
