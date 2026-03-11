@@ -1613,8 +1613,8 @@
       chrome.runtime.sendMessage({ type: "GET_TODAY_STATS" }, function (resp) {
         if (chrome.runtime.lastError || !resp) return;
         var stats = resp.stats || resp;
-        _todayPromptCount = stats.promptCount || 0;
-        _todayBest = stats.bestScore || 0;
+        _todayPromptCount = Math.max(_todayPromptCount, stats.promptCount || 0);
+        _todayBest = Math.max(_todayBest, stats.bestScore || 0);
       });
       chrome.runtime.sendMessage({ type: "GET_GAMIFICATION" }, function (resp) {
         if (chrome.runtime.lastError || !resp) return;
@@ -2008,7 +2008,6 @@
     }
     render();
     animateScoreTo(score, 600);
-    checkNewRecord(score);
 
     // Pulse the collapsed pill
     if (_state === STATE.PILL) {
