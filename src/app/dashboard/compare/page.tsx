@@ -161,8 +161,8 @@ function WeeklyBenchmark({
   top10AES: number;
   dimensions: { key: string; userScore: number; communityAvg: number; top10: number }[];
 }) {
-  // Compute community median approximation (avg of avg and top10 midpoints)
-  const communityMedian = Math.round((communityAvgAES * 1.05));
+  // Community average (we don't have real median data)
+  const communityAvg = communityAvgAES;
 
   // Estimate improvement velocity (simulated from score delta above community)
   const userDelta = userAES - communityAvgAES;
@@ -203,7 +203,7 @@ function WeeklyBenchmark({
         <div className="grid grid-cols-3 gap-3 mb-5">
           {[
             { label: "Your AES", value: userAES, accent: true },
-            { label: "Community Median", value: communityMedian, accent: false },
+            { label: "Community Avg", value: communityAvg, accent: false },
             { label: "Top 10%", value: top10AES, accent: false },
           ].map((item) => (
             <div
@@ -236,13 +236,13 @@ function WeeklyBenchmark({
               className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-teal-600 to-teal-400 animate-bar-grow z-10"
               style={{ width: barWidth(userAES) }}
             />
-            {/* Community median marker */}
+            {/* Community avg marker */}
             <div
               className="absolute top-0 bottom-0 w-0.5 bg-amber-400 z-20"
-              style={{ left: barWidth(communityMedian) }}
+              style={{ left: barWidth(communityAvg) }}
             >
               <div className="absolute -top-2 left-1/2 -translate-x-1/2 text-[8px] text-amber-400 font-semibold whitespace-nowrap">
-                Median
+                Avg
               </div>
             </div>
             {/* Top 10% marker */}

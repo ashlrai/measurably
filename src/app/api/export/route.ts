@@ -144,8 +144,8 @@ export async function GET(request: NextRequest) {
       const rows = interactions.map((int) => {
         const dims = int.dimensions_json as Record<string, number> | null;
         return [
-          new Date(int.timestamp).toISOString().split("T")[0],
-          int.tool,
+          csvEscape(new Date(int.timestamp).toISOString().split("T")[0]),
+          csvEscape(String(int.tool ?? "")),
           int.prompt_score,
           dims?.specificity ?? "",
           dims?.contextEngineering ?? "",
@@ -206,7 +206,7 @@ export async function GET(request: NextRequest) {
   } catch (err) {
     console.error("Export API error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Internal server error" },
+      { error: "Internal server error" },
       { status: 500 }
     );
   }
@@ -215,6 +215,18 @@ export async function GET(request: NextRequest) {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/**
+ * Escape a value for safe inclusion in a CSV cell.
+ * Wraps in double-quotes and escapes internal quotes if the value contains
+ * commas, double-quotes, newlines, or leading/trailing whitespace.
+ */
+function csvEscape(value: string): string {
+  if (/[",\r\n]/.test(value) || value !== value.trim()) {
+    return `"${value.replace(/"/g, '""')}"`;
+  }
+  return value;
+}
 
 function daysAgoISO(days: number): string {
   const d = new Date();

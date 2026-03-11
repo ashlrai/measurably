@@ -218,10 +218,12 @@ function useTeamData() {
         const thirtyDaysAgo = daysAgoISO(30);
 
         // 1. Get all users with the same email domain
+        // Escape SQL LIKE wildcards in the domain to prevent injection
+        const escapedDomain = domain.replace(/%/g, "\\%").replace(/_/g, "\\_");
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { data: allUsers, error: usersError } = await (supabase.from("users") as any)
           .select("id, email, display_name")
-          .like("email", `%@${domain}`);
+          .like("email", `%@${escapedDomain}`);
 
         if (usersError) throw usersError;
         if (!allUsers || allUsers.length === 0) {

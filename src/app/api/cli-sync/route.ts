@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { insertInteraction, upsertDailyMetrics } from '@/lib/supabase/queries';
+import { rateLimit } from '@/lib/rate-limit';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -24,6 +25,12 @@ interface CLIInteraction {
   promptText?: string; // Truncated, for display only
 }
 
+// Required dimension keys for validation
+const REQUIRED_DIMS = [
+  'specificity', 'contextEngineering', 'taskDecomposition',
+  'iterationQuality', 'tokenEfficiency', 'outputSpecification',
+] as const;
+
 // ---------------------------------------------------------------------------
 // POST /api/cli-sync
 //
@@ -32,6 +39,9 @@ interface CLIInteraction {
 // ---------------------------------------------------------------------------
 
 export async function POST(request: NextRequest) {
+  const { success } = rateLimit(request, { window: 60, max: 10 });
+  if (!success) return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
+
   try {
     // ---------- Auth ----------
     const authHeader = request.headers.get('authorization');
@@ -93,6 +103,25 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
+
+      // Validate promptScore bounds
+      if (interaction.promptScore < 0 || interaction.promptScore > 100 || !Number.isFinite(interaction.promptScore)) {
+        return NextResponse.json(
+          { error: 'promptScore must be a finite number between 0 and 100' },
+          { status: 400 }
+        );
+      }
+
+      // Validate dimension scores
+      for (const dim of REQUIRED_DIMS) {
+        const val = (interaction.dimensionsJson as Record<string, unknown>)[dim];
+        if (typeof val !== 'number' || val < 0 || val > 100 || !Number.isFinite(val)) {
+          return NextResponse.json(
+            { error: `dimensionsJson.${dim} must be a finite number between 0 and 100` },
+            { status: 400 }
+          );
+        }
+      }
     }
 
     // ---------- Ensure sessions exist ----------
@@ -147,7 +176,7 @@ export async function POST(request: NextRequest) {
         await insertInteraction(supabase, {
           session_id: dbSessionId,
           user_id: user.id,
-          tool: interaction.tool || 'claude-code',
+          tool: mapToolName(interaction.tool || 'claude-code'),
           prompt_score: interaction.promptScore,
           token_count: interaction.tokenCount || 0,
           dimensions_json: interaction.dimensionsJson,
@@ -262,7 +291,7 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error('CLI Sync API error:', err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Internal server error' },
+      { error: 'Internal server error' },
       { status: 500 }
     );
   }

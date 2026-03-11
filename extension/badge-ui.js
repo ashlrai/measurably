@@ -15,6 +15,11 @@
 
   var TAG = "[Measurably][Badge]";
 
+  function escapeHtml(str) {
+    if (!str) return '';
+    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
   var _badgeEl = null;
   var _fadeTimer = null;
 
@@ -342,7 +347,7 @@
           '</div>' +
           '<button class="measurably-badge-close" title="Dismiss" aria-label="Dismiss">' + closeIcon + '</button>' +
         '</div>' +
-        (tip ? '<div class="measurably-badge-tip">' + tip + '</div>' : '') +
+        (tip ? '<div class="measurably-badge-tip">' + escapeHtml(tip) + '</div>' : '') +
         '<div class="measurably-badge-footer">' +
           '<a href="https://measurably.dev" target="_blank" rel="noopener" class="measurably-badge-branding" style="text-decoration:none">measurably.dev</a>' +
           '<span class="measurably-badge-link" data-action="dashboard">View Dashboard</span>' +

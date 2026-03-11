@@ -188,7 +188,7 @@ export async function GET(request: NextRequest) {
   } catch (err) {
     console.error("aggregate-leaderboard failed:", err);
     return NextResponse.json(
-      { error: "Leaderboard aggregation failed", details: String(err) },
+      { error: "Internal server error" },
       { status: 500 }
     );
   }

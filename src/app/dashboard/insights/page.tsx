@@ -455,7 +455,6 @@ function LearningPathSection({
   if (steps.length === 0) return null;
 
   return (
-    <UpgradeGate feature="coaching" featureLabel="Personalized Learning Path">
       <div className="animate-fade-in">
         <SectionLabel
           icon={Route}
@@ -604,7 +603,6 @@ function LearningPathSection({
           </div>
         </div>
       </div>
-    </UpgradeGate>
   );
 }
 

@@ -19,6 +19,33 @@ export async function POST(
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
 
   try {
+    // ---------- Auth (Bearer token) ----------
+    const authHeader = request.headers.get("authorization");
+    if (!authHeader?.startsWith("Bearer ")) {
+      return NextResponse.json(
+        { error: "Missing or invalid Authorization header" },
+        { status: 401 }
+      );
+    }
+
+    const accessToken = authHeader.slice(7);
+    const authSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      { global: { headers: { Authorization: `Bearer ${accessToken}` } } }
+    );
+    const {
+      data: { user },
+      error: authError,
+    } = await authSupabase.auth.getUser(accessToken);
+
+    if (authError || !user) {
+      return NextResponse.json(
+        { error: "Invalid or expired token" },
+        { status: 401 }
+      );
+    }
+
     const { id } = await params;
 
     if (!id || typeof id !== "string") {
@@ -94,7 +121,7 @@ export async function POST(
   } catch (err) {
     console.error("Template action API error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Internal server error" },
+      { error: "Internal server error" },
       { status: 500 }
     );
   }

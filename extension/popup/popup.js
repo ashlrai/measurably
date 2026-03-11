@@ -157,25 +157,37 @@
   async function loadSyncStatus() {
     try {
       const response = await sendMessage({ type: "GET_SYNC_STATUS" });
-      if (!response) return;
+      if (!response || !el.syncStatus) return;
 
-      const parts = [];
+      // Build DOM nodes instead of innerHTML to avoid injection risks
+      el.syncStatus.textContent = "";
+
+      function addSpan(className, text) {
+        const span = document.createElement("span");
+        span.className = className;
+        span.textContent = text;
+        el.syncStatus.appendChild(span);
+      }
+
+      function addDot() {
+        const dot = document.createElement("span");
+        dot.className = "sync-dot";
+        dot.textContent = "\u00b7";
+        el.syncStatus.appendChild(dot);
+      }
 
       if (!response.authenticated) {
-        parts.push('<span class="sync-local">Local only — sign in to sync</span>');
+        addSpan("sync-local", "Local only \u2014 sign in to sync");
       } else if (response.lastSyncTime) {
-        parts.push(`<span class="sync-time">Synced ${formatTimeAgo(response.lastSyncTime)}</span>`);
+        addSpan("sync-time", "Synced " + formatTimeAgo(response.lastSyncTime));
       } else {
-        parts.push('<span class="sync-time">Not yet synced</span>');
+        addSpan("sync-time", "Not yet synced");
       }
 
       if (response.pendingSyncCount > 0) {
+        addDot();
         const label = response.pendingSyncCount === 1 ? "prompt" : "prompts";
-        parts.push(`<span class="sync-pending">${response.pendingSyncCount} ${label} pending sync</span>`);
-      }
-
-      if (el.syncStatus) {
-        el.syncStatus.innerHTML = parts.join('<span class="sync-dot">·</span>');
+        addSpan("sync-pending", response.pendingSyncCount + " " + label + " pending sync");
       }
     } catch (err) {
       console.error(TAG, "Error loading sync status:", err);

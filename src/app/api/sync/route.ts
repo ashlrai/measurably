@@ -143,12 +143,22 @@ export async function POST(request: NextRequest) {
 
     // Write suggestion telemetry columns if provided
     if (suggestionShown !== undefined) {
+      // Validate suggestionDimension against allowed keys
+      const ALLOWED_SUGGESTION_DIMS = [
+        "specificity", "contextEngineering", "taskDecomposition",
+        "iterationQuality", "tokenEfficiency", "outputSpecification",
+      ];
+      const validSuggestionDimension =
+        suggestionDimension && ALLOWED_SUGGESTION_DIMS.includes(suggestionDimension)
+          ? suggestionDimension
+          : null;
+
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await (supabase.from("interactions") as any)
         .update({
           suggestion_shown: suggestionShown ?? false,
           suggestion_accepted: suggestionAccepted ?? false,
-          suggestion_dimension: suggestionDimension ?? null,
+          suggestion_dimension: validSuggestionDimension,
           score_before_suggestion: scoreBeforeSuggestion ?? null,
           score_after_suggestion: scoreAfterSuggestion ?? null,
         })

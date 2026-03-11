@@ -493,7 +493,9 @@ function PendingDuelCard({ duel }: { duel: Duel }) {
   const dim = getDimension(duel.dimension);
   const Icon = dim.icon;
 
-  const inviteLink = `${window.location.origin}/dashboard/duels?join=${duel.invite_code}`;
+  const inviteLink = typeof window !== "undefined"
+    ? `${window.location.origin}/dashboard/duels?join=${duel.invite_code}`
+    : `/dashboard/duels?join=${duel.invite_code}`;
 
   const copyLink = async () => {
     try {
@@ -798,21 +800,7 @@ export default function DuelsPage() {
   };
 
   const handleJoin = async (code: string) => {
-    // Find the duel by invite code — we need to search across all pending duels
-    // The API will validate the invite code on the server side
-    // We need to find the duel ID first — use a fetch to find it
-    const res = await fetch(`/api/duels`, {
-      headers: { Authorization: `Bearer ${(window as unknown as { __session?: { access_token: string } }).__session?.access_token ?? ""}` },
-    });
-
-    // Since we might not have the duel in our list (it belongs to someone else),
-    // we do a two-step: first find all duels, then try to join.
-    // For simplicity, we'll query with invite code in the join request body
-    // and the API will match it.
-
-    // Actually, the join API requires a duel ID. Let's use a search endpoint approach:
-    // We'll try joining each pending duel we can find. But better: expose a lookup.
-    // For now, let's query supabase directly for the invite code.
+    // Look up the pending duel by invite code using Supabase directly
     const supabase = createBrowserClient();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: matchingDuels } = await (supabase.from("duels") as any)

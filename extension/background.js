@@ -609,16 +609,19 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     for (const tool of customTools) {
       if (!tool.enabled) continue;
       const domain = tool.domain;
-      if (domain && tab.url.includes(domain)) {
-        try {
-          await chrome.scripting.executeScript({
-            target: { tabId },
-            func: (name) => { self._measurablyToolName = name; },
-            args: [tool.name.toLowerCase().replace(/\s+/g, "-")],
-          });
-        } catch (e) { /* tab not accessible */ }
-        break;
-      }
+      try {
+        const tabHostname = new URL(tab.url).hostname;
+        if (domain && (tabHostname === domain || tabHostname.endsWith('.' + domain))) {
+          try {
+            await chrome.scripting.executeScript({
+              target: { tabId },
+              func: (name) => { self._measurablyToolName = name; },
+              args: [tool.name.toLowerCase().replace(/\s+/g, "-")],
+            });
+          } catch (e) { /* tab not accessible */ }
+          break;
+        }
+      } catch (e) { /* invalid URL */ }
     }
   } catch (err) {
     // Ignore errors from restricted tabs
@@ -680,6 +683,13 @@ async function authenticatedApiFetch(endpoint, body) {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || !message.type) return;
+
+  // Restrict sensitive messages to popup/extension pages only
+  const POPUP_ONLY = new Set(["SET_AUTH", "SET_SUPABASE_CONFIG", "LOGOUT", "ADD_CUSTOM_TOOL", "REMOVE_CUSTOM_TOOL", "TOGGLE_CUSTOM_TOOL"]);
+  if (POPUP_ONLY.has(message.type) && sender.tab) {
+    sendResponse({ error: "unauthorized" });
+    return true;
+  }
 
   switch (message.type) {
     case "PROMPT_SCORED": {
@@ -782,6 +792,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     case "SET_SUPABASE_CONFIG": {
+      const allowedPattern = /^https:\/\/[a-z]+\.supabase\.co$/;
+      if (!message.url || !allowedPattern.test(message.url)) {
+        sendResponse({ error: "Invalid Supabase URL" });
+        return true;
+      }
       (async () => {
         await setToStorage({
           [SUPABASE_URL_KEY]: message.url,

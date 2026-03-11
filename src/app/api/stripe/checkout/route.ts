@@ -55,7 +55,9 @@ export async function POST(request: NextRequest) {
     }
 
     const stripe = getStripe();
-    const origin = request.headers.get("origin") ?? "https://measurably.dev";
+    const RAW_ORIGIN = request.headers.get("origin") ?? "";
+    const ALLOWED_ORIGINS = ["https://measurably.dev", "http://localhost:3000"];
+    const origin = ALLOWED_ORIGINS.includes(RAW_ORIGIN) ? RAW_ORIGIN : "https://measurably.dev";
 
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
@@ -71,7 +73,7 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error("Stripe checkout error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Internal server error" },
+      { error: "Internal server error" },
       { status: 500 }
     );
   }

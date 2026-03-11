@@ -820,7 +820,7 @@ export default function TemplatesPage() {
       {/* Template grid */}
       {!error && templates.length === 0 ? (
         <EmptyState />
-      ) : (
+      ) : !error ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 animate-fade-in delay-300">
           {templates.map((template) => (
             <TemplateCard
@@ -831,7 +831,7 @@ export default function TemplatesPage() {
             />
           ))}
         </div>
-      )}
+      ) : null}
 
       {/* Submit form (authenticated users only) */}
       {user ? (
