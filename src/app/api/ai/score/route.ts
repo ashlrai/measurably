@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimitDb } from "@/lib/rate-limit-db";
-import { authenticateProUser } from "@/lib/ai/auth";
+import { authenticateAiUser } from "@/lib/ai/auth";
+import { incrementFreeAiUses } from "@/lib/ai/free-uses";
 import { chatCompletion, extractContent } from "@/lib/ai/client";
 import { SCORER_SYSTEM_PROMPT, MODEL, SCORER_TEMPERATURE } from "@/lib/ai/prompts";
 
@@ -19,8 +20,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    // Auth + tier gate
-    const auth = await authenticateProUser(
+    // Auth + tier gate (Pro users unlimited, free users get limited uses)
+    const auth = await authenticateAiUser(
       request.headers.get("authorization")
     );
     if (!auth.ok) return auth.response;
@@ -77,7 +78,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    console.log("[AI Score]", { userId: auth.userId, promptLength: (prompt as string).length, tokens: response?.usage });
+    // Increment free use counter if this was a free-tier use
+    if (auth.isFreeUse) {
+      await incrementFreeAiUses(auth.accessToken, auth.userId);
+    }
+
+    console.log("[AI Score]", { userId: auth.userId, promptLength: (prompt as string).length, tokens: response?.usage, isFreeUse: auth.isFreeUse });
 
     return NextResponse.json(aiScore);
   } catch (err: unknown) {

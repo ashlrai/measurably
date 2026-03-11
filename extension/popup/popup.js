@@ -35,6 +35,9 @@
     headerLogoutBtn: document.getElementById("header-logout-btn"),
     tierBadge: document.getElementById("tier-badge"),
     upgradeBanner: document.getElementById("upgrade-banner"),
+    upgradeText: document.getElementById("upgrade-text"),
+    aiUsesBanner: document.getElementById("ai-uses-banner"),
+    aiUsesText: document.getElementById("ai-uses-text"),
     llmScoringToggle: document.getElementById("llm-scoring-toggle"),
     llmScoringCheckbox: document.getElementById("llm-scoring-checkbox"),
     streakCount: document.getElementById("streak-count"),
@@ -89,14 +92,14 @@
         // Show motivational message based on avg score
         showMotivation(stats.avgScore || 0);
 
-        // Update dimension bars
+        // Update dimension chips
         if (stats.dimensionTotals) {
           for (const key of dimKeys) {
-            const bar = document.getElementById(`dim-${key}`);
-            if (bar && stats.dimensionTotals[key] !== undefined) {
+            const chip = document.getElementById(`dim-${key}`);
+            if (chip && stats.dimensionTotals[key] !== undefined) {
               const avg = Math.round(stats.dimensionTotals[key] / stats.promptCount);
-              bar.style.width = `${avg}%`;
-              bar.style.background = getScoreColor(avg);
+              const scoreEl = chip.querySelector(".dim-chip-score");
+              if (scoreEl) scoreEl.textContent = avg;
             }
           }
         }
@@ -346,6 +349,7 @@
     el.tierBadge.classList.add("hidden");
     el.tierBadge.classList.remove("tier-pro", "tier-team");
     el.upgradeBanner.classList.add("hidden");
+    el.aiUsesBanner.classList.add("hidden");
     el.llmScoringToggle.classList.add("hidden");
 
     if (!isAuthenticated) return;
@@ -363,8 +367,8 @@
         el.tierBadge.classList.remove("hidden");
         el.tierBadge.classList.add("tier-team");
       } else {
-        // Free tier — show upgrade banner
-        el.upgradeBanner.classList.remove("hidden");
+        // Free tier — load AI uses and show appropriate banner
+        await loadFreeAiUses();
       }
 
       // Show LLM scoring toggle for Pro/Team users
@@ -380,6 +384,41 @@
       }
     } catch (err) {
       console.error(TAG, "Error loading tier status:", err);
+    }
+  }
+
+  async function loadFreeAiUses() {
+    try {
+      const response = await sendMessage({ type: "GET_FREE_AI_USES" });
+      if (!response || response.error) {
+        // Can't fetch — show generic upgrade
+        el.upgradeBanner.classList.remove("hidden");
+        return;
+      }
+
+      const remaining = response.remaining ?? 0;
+      const total = response.total ?? 3;
+
+      if (remaining > 0) {
+        // Show AI uses counter
+        el.aiUsesBanner.classList.remove("hidden");
+        el.aiUsesText.innerHTML = `AI enhances: <strong>${remaining}/${total}</strong> free this week`;
+      } else {
+        // Exhausted — show upgrade banner with compelling copy
+        el.upgradeBanner.classList.remove("hidden");
+        const link = document.createElement("a");
+        link.href = "https://measurably.dev/dashboard/settings?upgrade=pro";
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = "Upgrade to Pro";
+        el.upgradeText.textContent = "Free AI enhances used up \u2014 ";
+        el.upgradeText.appendChild(link);
+        el.upgradeText.append(" for unlimited");
+      }
+    } catch (err) {
+      // Fallback to generic upgrade banner
+      el.upgradeBanner.classList.remove("hidden");
+      if (DEBUG) console.error(TAG, "Error loading free AI uses:", err);
     }
   }
 

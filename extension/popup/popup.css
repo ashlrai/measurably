@@ -44,10 +44,6 @@
     background-size: 200% 100%;
   }
 
-  .dim-bar-track {
-    background: rgba(0, 0, 0, 0.08);
-  }
-
   .btn-google {
     background: #ffffff;
     border-color: #d1d5db;
@@ -378,51 +374,47 @@ input:focus-visible {
 }
 
 /* ============================================================
-   Dimensions — Cascading Bar Animations
+   Dimensions — Colored Chip Pills
    ============================================================ */
 
-.dimensions {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+.dim-chips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
 }
 
-.dim-row {
+.dim-chip {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dim-color) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dim-color) 25%, transparent);
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+  cursor: default;
 }
 
-.dim-label {
-  font-size: 11px;
-  color: var(--text-muted);
-  width: 90px;
-  flex-shrink: 0;
+.dim-chip:hover {
+  transform: scale(1.03);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--dim-color) 20%, transparent);
 }
 
-.dim-bar-track {
-  flex: 1;
-  height: 6px;
-  background: rgba(255, 255, 255, 0.08);
-  border-radius: 3px;
-  overflow: hidden;
+.dim-chip-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--dim-color);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
-.dim-bar {
-  height: 100%;
-  border-radius: 3px;
-  background: var(--accent);
-  width: 0%;
-  transition: width 0.5s ease, background 0.4s ease;
+.dim-chip-score {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 20px;
+  text-align: right;
 }
-
-/* Staggered bar animation delays */
-.dim-row:nth-child(1) .dim-bar { transition-delay: 0.05s; }
-.dim-row:nth-child(2) .dim-bar { transition-delay: 0.10s; }
-.dim-row:nth-child(3) .dim-bar { transition-delay: 0.15s; }
-.dim-row:nth-child(4) .dim-bar { transition-delay: 0.20s; }
-.dim-row:nth-child(5) .dim-bar { transition-delay: 0.25s; }
-.dim-row:nth-child(6) .dim-bar { transition-delay: 0.30s; }
 
 /* ============================================================
    Empty State
@@ -947,6 +939,40 @@ input:focus-visible {
   background: linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(251, 191, 36, 0.15));
   color: var(--yellow);
   border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+/* ============================================================
+   AI Uses Banner
+   ============================================================ */
+
+.ai-uses-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.1), rgba(6, 182, 212, 0.08));
+  border: 1px solid rgba(13, 148, 136, 0.2);
+  border-radius: var(--radius);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.ai-uses-banner svg {
+  color: var(--accent-light);
+  flex-shrink: 0;
+}
+
+.ai-uses-banner strong {
+  color: var(--accent-light);
+  font-weight: 700;
+}
+
+@media (prefers-color-scheme: light) {
+  .ai-uses-banner {
+    background: linear-gradient(135deg, rgba(13, 148, 136, 0.06), rgba(6, 182, 212, 0.04));
+    border-color: rgba(13, 148, 136, 0.15);
+  }
 }
 
 /* ============================================================

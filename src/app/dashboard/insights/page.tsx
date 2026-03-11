@@ -1,5 +1,7 @@
 "use client";
 
+import { Suspense } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import {
   Lightbulb,
   TrendingUp,
@@ -10,6 +12,7 @@ import {
   Users,
   Sparkles,
   GraduationCap,
+  BookTemplate,
   ArrowUp,
   AlertTriangle,
   CheckCircle2,
@@ -30,6 +33,8 @@ import { getTopCoachingTips, getDimensionCoachingTips } from "@/lib/coaching/tip
 import type { PromptScore, DimensionKey } from "@/lib/scoring/types";
 import { dimensionScores as mockDimensionScores } from "@/lib/mock-data";
 import type { DimensionScores } from "@/lib/mock-data";
+import { TabNav } from "@/components/ui/tab-nav";
+import { TemplatesContent } from "./templates-content";
 
 // ---------------------------------------------------------------------------
 // Convert flat DimensionScores → PromptScore shape for coaching API
@@ -608,247 +613,307 @@ function LearningPathSection({
 }
 
 // ---------------------------------------------------------------------------
-// Main page
+// Coaching Tips tab content
 // ---------------------------------------------------------------------------
 
-export default function InsightsPage() {
+function CoachingTipsContent() {
   const { data, loading, isDemo } = useInsights();
   const { data: overviewData, isDemo: overviewIsDemo } =
     useDashboardOverview();
   const { weeklyInsight } = data;
 
+  if (loading) return <InsightSkeleton />;
+
   return (
-    <UpgradeGate feature="coaching" featureLabel="AI Coaching Insights">
-    <div className="space-y-8 pb-20 lg:pb-0">
-      {/* Page header */}
-      <FadeIn>
-        <h1 className="text-2xl font-bold text-[var(--foreground)] tracking-tight">
-          Insights
-        </h1>
-        <p className="text-sm text-[var(--muted-foreground)] mt-1">
-          Personalized tips and comparative analysis
+    <>
+      {isDemo && <DemoBanner />}
+
+      {/* Weekly Report Card -- hero section */}
+      <WeeklyReport />
+
+      {/* Coaching Section */}
+      <CoachingSection
+        dimensionScores={overviewData.dimensionScores}
+        isDemo={overviewIsDemo}
+      />
+
+      {/* Learning Path Section */}
+      <LearningPathSection
+        dimensionScores={overviewData.dimensionScores}
+        isDemo={overviewIsDemo}
+      />
+
+      {/* Weekly Report Summary */}
+      <FadeIn delay={1} className="glass-card rounded-xl p-6">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="h-10 w-10 rounded-lg bg-amber-500/10 flex items-center justify-center">
+            <Sparkles className="h-5 w-5 text-amber-400" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-[var(--foreground)] tracking-tight">
+              Weekly AI Effectiveness Report
+            </h2>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              {(() => {
+                const now = new Date();
+                const day = now.getDay();
+                const start = new Date(now);
+                start.setDate(now.getDate() - (day === 0 ? 6 : day - 1));
+                const end = new Date(start);
+                end.setDate(start.getDate() + 6);
+                const fmt = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+                return `Week of ${fmt(start)} - ${fmt(end)}`;
+              })()}
+            </p>
+          </div>
+        </div>
+        <p className="text-sm text-[var(--foreground)] leading-relaxed bg-[var(--secondary)]/30 rounded-lg p-4 border border-[var(--border)]/50">
+          {weeklyInsight.summary}
         </p>
       </FadeIn>
 
-      {isDemo && !loading && <DemoBanner />}
-
-      {loading ? (
-        <InsightSkeleton />
-      ) : (
-        <>
-          {/* Weekly Report Card -- hero section */}
-          <WeeklyReport />
-
-          {/* Coaching Section */}
-          <CoachingSection
-            dimensionScores={overviewData.dimensionScores}
-            isDemo={overviewIsDemo}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Top Patterns */}
+        <FadeIn delay={2} className="glass-card rounded-xl p-6">
+          <SectionLabel
+            icon={Trophy}
+            iconColorClass="text-amber-400"
+            iconBgClass="bg-amber-500/10"
+            title="Your Top Patterns"
+            subtitle="Things you consistently do well"
           />
-
-          {/* Learning Path Section */}
-          <LearningPathSection
-            dimensionScores={overviewData.dimensionScores}
-            isDemo={overviewIsDemo}
-          />
-
-          {/* Weekly Report Summary */}
-          <FadeIn delay={1} className="glass-card rounded-xl p-6">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="h-10 w-10 rounded-lg bg-amber-500/10 flex items-center justify-center">
-                <Sparkles className="h-5 w-5 text-amber-400" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-[var(--foreground)] tracking-tight">
-                  Weekly AI Effectiveness Report
-                </h2>
-                <p className="text-xs text-[var(--muted-foreground)]">
-                  {(() => {
-                    const now = new Date();
-                    const day = now.getDay();
-                    const start = new Date(now);
-                    start.setDate(now.getDate() - (day === 0 ? 6 : day - 1));
-                    const end = new Date(start);
-                    end.setDate(start.getDate() + 6);
-                    const fmt = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-                    return `Week of ${fmt(start)} - ${fmt(end)}`;
-                  })()}
-                </p>
-              </div>
-            </div>
-            <p className="text-sm text-[var(--foreground)] leading-relaxed bg-[var(--secondary)]/30 rounded-lg p-4 border border-[var(--border)]/50">
-              {weeklyInsight.summary}
-            </p>
-          </FadeIn>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {/* Top Patterns */}
-            <FadeIn delay={2} className="glass-card rounded-xl p-6">
-              <SectionLabel
-                icon={Trophy}
-                iconColorClass="text-amber-400"
-                iconBgClass="bg-amber-500/10"
-                title="Your Top Patterns"
-                subtitle="Things you consistently do well"
-              />
-              <ul className="space-y-3">
-                {weeklyInsight.topPatterns.map((pattern, i) => {
-                  const colors = [
-                    "bg-emerald-500 text-white",
-                    "bg-cyan-500 text-white",
-                    "bg-cyan-500 text-white",
-                    "bg-amber-500 text-white",
-                    "bg-rose-500 text-white",
-                  ];
-                  return (
-                    <li
-                      key={i}
-                      className="flex items-start gap-3 bg-[var(--secondary)]/30 rounded-lg p-3 border border-[var(--border)]/50 hover:border-[var(--primary)]/20 transition-colors"
-                    >
-                      <span
-                        className={`shrink-0 h-6 w-6 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                          colors[i % colors.length]
-                        }`}
-                      >
-                        {i + 1}
-                      </span>
-                      <span className="text-sm text-[var(--foreground)] leading-relaxed">
-                        {pattern}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </FadeIn>
-
-            {/* Growth Opportunities */}
-            <FadeIn delay={3} className="glass-card rounded-xl p-6">
-              <SectionLabel
-                icon={Target}
-                iconColorClass="text-[var(--primary)]"
-                iconBgClass="bg-[var(--primary)]/10"
-                title="Growth Opportunities"
-                subtitle="Where you can improve with specific tips"
-              />
-              <div className="space-y-4">
-                {weeklyInsight.growthOpportunities.map((opp) => (
-                  <div
-                    key={opp.area}
-                    className="bg-[var(--secondary)]/30 rounded-lg p-4 border border-[var(--border)]/50 hover:border-[var(--primary)]/20 transition-colors"
-                  >
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-semibold text-[var(--foreground)]">
-                        {opp.area}
-                      </span>
-                      <span className="text-xs font-medium text-[var(--primary)]">
-                        {opp.percentile}th percentile
-                      </span>
-                    </div>
-                    <PercentileBar percentile={opp.percentile} />
-                    <p className="text-xs text-[var(--muted-foreground)] mt-2 leading-relaxed">
-                      {opp.tip}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </FadeIn>
-          </div>
-
-          {/* Comparative Stats */}
-          <FadeIn delay={4} className="glass-card rounded-xl p-6">
-            <SectionLabel
-              icon={Users}
-              iconColorClass="text-[var(--primary)]"
-              iconBgClass="bg-[var(--primary)]/10"
-              title="How You Compare"
-              subtitle="Your ranking among all Measurably users"
-            />
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {weeklyInsight.comparisons.map((comp) => (
-                <div
-                  key={comp.dimension}
-                  className="bg-[var(--secondary)]/30 rounded-xl p-4 border border-[var(--border)]/50 hover:border-[var(--primary)]/20 transition-all duration-300"
+          <ul className="space-y-3">
+            {weeklyInsight.topPatterns.map((pattern, i) => {
+              const colors = [
+                "bg-emerald-500 text-white",
+                "bg-cyan-500 text-white",
+                "bg-cyan-500 text-white",
+                "bg-amber-500 text-white",
+                "bg-rose-500 text-white",
+              ];
+              return (
+                <li
+                  key={i}
+                  className="flex items-start gap-3 bg-[var(--secondary)]/30 rounded-lg p-3 border border-[var(--border)]/50 hover:border-[var(--primary)]/20 transition-colors"
                 >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-semibold text-[var(--foreground)]">
-                      {comp.dimension}
-                    </span>
-                    <div
-                      className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                        comp.trend === "up"
-                          ? "bg-emerald-500/10 text-emerald-400"
-                          : comp.trend === "down"
-                          ? "bg-red-500/10 text-red-400"
-                          : "bg-[var(--secondary)] text-[var(--muted-foreground)]"
-                      }`}
-                    >
-                      <TrendIcon trend={comp.trend} />
-                      {comp.trend === "up"
-                        ? "Rising"
-                        : comp.trend === "down"
-                        ? "Falling"
-                        : "Steady"}
-                    </div>
-                  </div>
-
-                  <PercentileBar percentile={comp.percentile} />
-
-                  <div className="mt-2">
-                    {comp.percentile >= 70 ? (
-                      <p className="text-xs">
-                        <span className="text-emerald-400 font-semibold">
-                          Better than {comp.percentile}% of users
-                        </span>
-                        {" "}
-                        <span className="text-[var(--muted-foreground)]">
-                          -- Top {100 - comp.percentile}%
-                        </span>
-                      </p>
-                    ) : comp.percentile >= 50 ? (
-                      <p className="text-xs text-[var(--foreground)]">
-                        Better than {comp.percentile}% of users
-                      </p>
-                    ) : (
-                      <p className="text-xs text-[var(--muted-foreground)]">
-                        {comp.percentile}th percentile -- room to grow
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </FadeIn>
-
-          {/* Featured Insight -- gradient border + pulse glow */}
-          <FadeIn delay={5} className="gradient-border-card animate-pulse-glow p-6">
-            <div className="flex items-start gap-4">
-              <div className="shrink-0 h-11 w-11 rounded-xl bg-amber-500/10 flex items-center justify-center">
-                <Lightbulb className="h-6 w-6 text-amber-400" />
-              </div>
-              <div>
-                <p className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold mb-1">
-                  Featured Insight
-                </p>
-                <h3 className="text-sm font-bold text-[var(--foreground)] mb-2">
-                  Specificity + Examples = Power Combo
-                </h3>
-                <p className="text-sm text-[var(--foreground)]/80 leading-relaxed">
-                  You&apos;re in the{" "}
-                  <span className="font-bold text-[var(--primary)]">
-                    top 30%
-                  </span>{" "}
-                  of Measurably users for Specificity. Users who also rank
-                  highly in Examples see an average AES boost of{" "}
-                  <span className="font-bold text-emerald-400">
-                    +18 points
+                  <span
+                    className={`shrink-0 h-6 w-6 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                      colors[i % colors.length]
+                    }`}
+                  >
+                    {i + 1}
                   </span>
-                  . Try including one concrete example in your next 5 prompts.
+                  <span className="text-sm text-[var(--foreground)] leading-relaxed">
+                    {pattern}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </FadeIn>
+
+        {/* Growth Opportunities */}
+        <FadeIn delay={3} className="glass-card rounded-xl p-6">
+          <SectionLabel
+            icon={Target}
+            iconColorClass="text-[var(--primary)]"
+            iconBgClass="bg-[var(--primary)]/10"
+            title="Growth Opportunities"
+            subtitle="Where you can improve with specific tips"
+          />
+          <div className="space-y-4">
+            {weeklyInsight.growthOpportunities.map((opp) => (
+              <div
+                key={opp.area}
+                className="bg-[var(--secondary)]/30 rounded-lg p-4 border border-[var(--border)]/50 hover:border-[var(--primary)]/20 transition-colors"
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-sm font-semibold text-[var(--foreground)]">
+                    {opp.area}
+                  </span>
+                  <span className="text-xs font-medium text-[var(--primary)]">
+                    {opp.percentile}th percentile
+                  </span>
+                </div>
+                <PercentileBar percentile={opp.percentile} />
+                <p className="text-xs text-[var(--muted-foreground)] mt-2 leading-relaxed">
+                  {opp.tip}
                 </p>
               </div>
+            ))}
+          </div>
+        </FadeIn>
+      </div>
+
+      {/* Comparative Stats */}
+      <FadeIn delay={4} className="glass-card rounded-xl p-6">
+        <SectionLabel
+          icon={Users}
+          iconColorClass="text-[var(--primary)]"
+          iconBgClass="bg-[var(--primary)]/10"
+          title="How You Compare"
+          subtitle="Your ranking among all Measurably users"
+        />
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {weeklyInsight.comparisons.map((comp) => (
+            <div
+              key={comp.dimension}
+              className="bg-[var(--secondary)]/30 rounded-xl p-4 border border-[var(--border)]/50 hover:border-[var(--primary)]/20 transition-all duration-300"
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-semibold text-[var(--foreground)]">
+                  {comp.dimension}
+                </span>
+                <div
+                  className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                    comp.trend === "up"
+                      ? "bg-emerald-500/10 text-emerald-400"
+                      : comp.trend === "down"
+                      ? "bg-red-500/10 text-red-400"
+                      : "bg-[var(--secondary)] text-[var(--muted-foreground)]"
+                  }`}
+                >
+                  <TrendIcon trend={comp.trend} />
+                  {comp.trend === "up"
+                    ? "Rising"
+                    : comp.trend === "down"
+                    ? "Falling"
+                    : "Steady"}
+                </div>
+              </div>
+
+              <PercentileBar percentile={comp.percentile} />
+
+              <div className="mt-2">
+                {comp.percentile >= 70 ? (
+                  <p className="text-xs">
+                    <span className="text-emerald-400 font-semibold">
+                      Better than {comp.percentile}% of users
+                    </span>
+                    {" "}
+                    <span className="text-[var(--muted-foreground)]">
+                      -- Top {100 - comp.percentile}%
+                    </span>
+                  </p>
+                ) : comp.percentile >= 50 ? (
+                  <p className="text-xs text-[var(--foreground)]">
+                    Better than {comp.percentile}% of users
+                  </p>
+                ) : (
+                  <p className="text-xs text-[var(--muted-foreground)]">
+                    {comp.percentile}th percentile -- room to grow
+                  </p>
+                )}
+              </div>
             </div>
-          </FadeIn>
-        </>
-      )}
-    </div>
+          ))}
+        </div>
+      </FadeIn>
+
+      {/* Featured Insight -- gradient border + pulse glow */}
+      <FadeIn delay={5} className="gradient-border-card animate-pulse-glow p-6">
+        <div className="flex items-start gap-4">
+          <div className="shrink-0 h-11 w-11 rounded-xl bg-amber-500/10 flex items-center justify-center">
+            <Lightbulb className="h-6 w-6 text-amber-400" />
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold mb-1">
+              Featured Insight
+            </p>
+            <h3 className="text-sm font-bold text-[var(--foreground)] mb-2">
+              Specificity + Examples = Power Combo
+            </h3>
+            <p className="text-sm text-[var(--foreground)]/80 leading-relaxed">
+              You&apos;re in the{" "}
+              <span className="font-bold text-[var(--primary)]">
+                top 30%
+              </span>{" "}
+              of Measurably users for Specificity. Users who also rank
+              highly in Examples see an average AES boost of{" "}
+              <span className="font-bold text-emerald-400">
+                +18 points
+              </span>
+              . Try including one concrete example in your next 5 prompts.
+            </p>
+          </div>
+        </div>
+      </FadeIn>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tab definitions
+// ---------------------------------------------------------------------------
+
+const INSIGHTS_TABS = [
+  { key: "coaching", label: "Coaching Tips", icon: GraduationCap },
+  { key: "templates", label: "Templates", icon: BookTemplate },
+];
+
+// ---------------------------------------------------------------------------
+// Inner component (uses useSearchParams, needs Suspense boundary)
+// ---------------------------------------------------------------------------
+
+function InsightsPageInner() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const activeTab = searchParams.get("tab") || "coaching";
+
+  const handleTabChange = (key: string) => {
+    router.replace(`/dashboard/insights?tab=${key}`, { scroll: false });
+  };
+
+  return (
+    <UpgradeGate feature="coaching" featureLabel="AI Coaching Insights">
+      <div className="space-y-8 pb-20 lg:pb-0">
+        {/* Page header */}
+        <FadeIn>
+          <h1 className="text-2xl font-bold text-[var(--foreground)] tracking-tight">
+            Insights
+          </h1>
+          <p className="text-sm text-[var(--muted-foreground)] mt-1">
+            Personalized tips, coaching, and community templates
+          </p>
+        </FadeIn>
+
+        {/* Tab navigation */}
+        <TabNav
+          tabs={INSIGHTS_TABS}
+          activeTab={activeTab}
+          onChange={handleTabChange}
+        />
+
+        {/* Tab content */}
+        {activeTab === "coaching" ? (
+          <CoachingTipsContent />
+        ) : (
+          <TemplatesContent />
+        )}
+      </div>
     </UpgradeGate>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main page (Suspense wrapper for useSearchParams)
+// ---------------------------------------------------------------------------
+
+export default function InsightsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-8 pb-20 lg:pb-0">
+          <div>
+            <Skeleton className="h-8 w-32" />
+            <Skeleton className="h-4 w-64 mt-2" />
+          </div>
+          <Skeleton className="h-10 w-full max-w-sm" />
+          <InsightSkeleton />
+        </div>
+      }
+    >
+      <InsightsPageInner />
+    </Suspense>
   );
 }

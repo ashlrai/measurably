@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { TrendingUp, TrendingDown, Minus, ChevronDown, DollarSign, Coins, Users } from "lucide-react";
+import { TrendingUp, TrendingDown, Minus, ChevronDown, DollarSign, Coins, Users, BarChart3, Dna } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
 import TrendChart from "@/components/ui/trend-chart";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,6 +15,9 @@ import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { getCommunityAggregates } from "@/lib/supabase/queries";
 import { DIMENSION_COLORS } from "@/lib/dimension-colors";
+import { TabNav } from "@/components/ui/tab-nav";
+import { PatternsContent } from "./patterns-content";
+import { CompareContent } from "./compare-content";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -274,7 +278,11 @@ function DimensionSkeleton() {
   );
 }
 
-export default function AnalyticsPage() {
+// ---------------------------------------------------------------------------
+// Overview Tab Content (original analytics page content)
+// ---------------------------------------------------------------------------
+
+function OverviewContent() {
   const { data, loading, isDemo } = useAnalytics();
   const { toolComparison, dimensionTrends, dailyMetrics } = data;
   const { user } = useAuth();
@@ -320,20 +328,7 @@ export default function AnalyticsPage() {
   const dimensionEntries = Object.entries(dimensionTrends);
 
   return (
-    <UpgradeGate feature="analytics" featureLabel="Advanced Analytics">
-    <div className="space-y-8 pb-20 lg:pb-0">
-      {/* Page header */}
-      <motion.div
-        initial={reducedMotion ? false : { opacity: 0 }}
-        animate={{ opacity: 1 }}
-      >
-        <SectionLabel>Analytics</SectionLabel>
-        <h1 className="text-2xl font-bold text-[var(--foreground)]">Deep Dive</h1>
-        <p className="text-sm text-[var(--muted-foreground)] mt-1">
-          Per-tool and per-dimension analysis
-        </p>
-      </motion.div>
-
+    <div className="space-y-8">
       {isDemo && !loading && <DemoBanner />}
 
       {/* Tool comparison */}
@@ -449,6 +444,98 @@ export default function AnalyticsPage() {
         )}
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tab definitions
+// ---------------------------------------------------------------------------
+
+const TABS = [
+  { key: "overview", label: "Overview", icon: BarChart3 },
+  { key: "patterns", label: "Patterns", icon: Dna },
+  { key: "compare", label: "Compare", icon: Users },
+];
+
+// ---------------------------------------------------------------------------
+// Inner component that uses useSearchParams (needs Suspense boundary)
+// ---------------------------------------------------------------------------
+
+function AnalyticsPageInner() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const reducedMotion = useReducedMotion();
+
+  const initialTab = searchParams.get("tab") || "overview";
+  const [activeTab, setActiveTab] = useState(initialTab);
+
+  // Sync tab state when URL changes externally
+  useEffect(() => {
+    const urlTab = searchParams.get("tab") || "overview";
+    if (urlTab !== activeTab) {
+      setActiveTab(urlTab);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
+  const handleTabChange = useCallback(
+    (key: string) => {
+      setActiveTab(key);
+      router.replace(`/dashboard/analytics?tab=${key}`, { scroll: false });
+    },
+    [router],
+  );
+
+  return (
+    <UpgradeGate feature="analytics" featureLabel="Advanced Analytics">
+      <div className="space-y-8 pb-20 lg:pb-0">
+        {/* Page header */}
+        <motion.div
+          initial={reducedMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+        >
+          <SectionLabel>Analytics</SectionLabel>
+          <h1 className="text-2xl font-bold text-[var(--foreground)]">Deep Dive</h1>
+          <p className="text-sm text-[var(--muted-foreground)] mt-1">
+            Per-tool breakdown, prompt patterns, and community comparison
+          </p>
+        </motion.div>
+
+        {/* Tab navigation */}
+        <TabNav tabs={TABS} activeTab={activeTab} onChange={handleTabChange} />
+
+        {/* Tab content */}
+        {activeTab === "overview" && <OverviewContent />}
+        {activeTab === "patterns" && <PatternsContent />}
+        {activeTab === "compare" && <CompareContent />}
+      </div>
     </UpgradeGate>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Default export with Suspense wrapper
+// ---------------------------------------------------------------------------
+
+export default function AnalyticsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-8 pb-20 lg:pb-0">
+          <div>
+            <Skeleton className="h-3 w-16 mb-2" />
+            <Skeleton className="h-7 w-32 mb-1" />
+            <Skeleton className="h-4 w-64" />
+          </div>
+          <Skeleton className="h-10 w-full max-w-md rounded-xl" />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Skeleton className="h-64 rounded-xl" />
+            <Skeleton className="h-64 rounded-xl" />
+          </div>
+        </div>
+      }
+    >
+      <AnalyticsPageInner />
+    </Suspense>
   );
 }

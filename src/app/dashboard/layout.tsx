@@ -8,11 +8,6 @@ import {
   BarChart3,
   MessageSquare,
   Lightbulb,
-  Trophy,
-  Medal,
-  Target,
-  Share2,
-  FileDown,
   Settings,
   LogOut,
   Menu,
@@ -23,17 +18,13 @@ import {
   ChevronsLeft,
   ChevronsRight,
   MessageSquarePlus,
-  MoreHorizontal,
   Sparkles,
-  BookTemplate,
-  Swords,
-  Dna,
   Users,
 } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
 import { useAuth } from "@/components/auth-provider";
 import { useTheme } from "@/components/theme-provider";
-import { useSubscriptionTier } from "@/hooks/use-subscription-tier";
+// Tier filtering removed — now handled inside Settings tab
 import { createBrowserClient } from "@/lib/supabase/client";
 import { getCurrentAES } from "@/lib/supabase/queries";
 import { FeedbackDialog } from "@/components/feedback-dialog";
@@ -41,18 +32,10 @@ import { FeedbackDialog } from "@/components/feedback-dialog";
 const navItems = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
-  { href: "/dashboard/patterns", label: "Patterns", icon: Dna },
   { href: "/dashboard/sessions", label: "Sessions", icon: MessageSquare },
-  { href: "/dashboard/insights", label: "Insights", icon: Lightbulb },
   { href: "/dashboard/improve", label: "Improve", icon: Sparkles },
-  { href: "/dashboard/templates", label: "Templates", icon: BookTemplate },
-  { href: "/dashboard/achievements", label: "Achievements", icon: Trophy },
-  { href: "/dashboard/leaderboard", label: "Leaderboard", icon: Medal },
-  { href: "/dashboard/duels", label: "Duels", icon: Swords },
-  { href: "/dashboard/team", label: "Team", icon: Users },
-  { href: "/dashboard/goals", label: "Goals", icon: Target },
-  { href: "/dashboard/share", label: "Share", icon: Share2 },
-  { href: "/dashboard/export", label: "Export", icon: FileDown },
+  { href: "/dashboard/insights", label: "Insights", icon: Lightbulb },
+  { href: "/dashboard/community", label: "Community", icon: Users },
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
@@ -120,17 +103,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter();
   const { user, loading, signOut } = useAuth();
   const { theme, cycleTheme } = useTheme();
-  const { tier } = useSubscriptionTier();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [headerAES, setHeaderAES] = useState<number | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
-
-  // Close More menu on pathname change (e.g. browser back/forward)
-  useEffect(() => {
-    setMoreMenuOpen(false);
-  }, [pathname]);
 
   // Load collapsed state from localStorage
   useEffect(() => {
@@ -209,6 +185,27 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   function isActive(href: string) {
     if (href === "/dashboard") return pathname === "/dashboard";
+    if (href === "/dashboard/community") {
+      return pathname.startsWith("/dashboard/community") ||
+        pathname.startsWith("/dashboard/achievements") ||
+        pathname.startsWith("/dashboard/leaderboard") ||
+        pathname.startsWith("/dashboard/duels");
+    }
+    if (href === "/dashboard/analytics") {
+      return pathname.startsWith("/dashboard/analytics") ||
+        pathname.startsWith("/dashboard/patterns") ||
+        pathname.startsWith("/dashboard/compare");
+    }
+    if (href === "/dashboard/insights") {
+      return pathname.startsWith("/dashboard/insights") ||
+        pathname.startsWith("/dashboard/templates");
+    }
+    if (href === "/dashboard/settings") {
+      return pathname.startsWith("/dashboard/settings") ||
+        pathname.startsWith("/dashboard/share") ||
+        pathname.startsWith("/dashboard/export") ||
+        pathname.startsWith("/dashboard/team");
+    }
     return pathname.startsWith(href);
   }
 
@@ -269,10 +266,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         {/* Nav links */}
         <nav className={`flex-1 space-y-1 ${collapsed ? "px-2 py-4" : "px-3 py-4"}`}>
-          {navItems.filter((item) => {
-            if (item.href === "/dashboard/team" && tier !== "team" && tier !== "enterprise") return false;
-            return true;
-          }).map((item) => (
+          {navItems.map((item) => (
             <NavLink
               key={item.href}
               item={item}
@@ -349,10 +343,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </button>
             </div>
             <nav className="flex-1 px-3 py-4 space-y-1">
-              {navItems.filter((item) => {
-                if (item.href === "/dashboard/team" && tier !== "team" && tier !== "enterprise") return false;
-                return true;
-              }).map((item) => (
+              {navItems.map((item) => (
                 <NavLink
                   key={item.href}
                   item={item}
@@ -438,111 +429,28 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </main>
       </div>
 
-      {/* Mobile bottom nav */}
-      {(() => {
-        const bottomBarItems = [
-          navItems[0], // Overview
-          navItems[1], // Analytics
-          navItems[7], // Achievements
-          navItems[8], // Leaderboard
-        ];
-        const moreMenuItems = [
-          navItems[2],  // Patterns
-          navItems[3],  // Sessions
-          navItems[4],  // Insights
-          navItems[5],  // Improve
-          navItems[6],  // Templates
-          navItems[9],  // Duels
-          ...(tier === "team" || tier === "enterprise" ? [navItems[10]] : []), // Team
-          navItems[11], // Goals
-          navItems[12], // Share
-          navItems[13], // Export
-          navItems[14], // Settings
-        ];
-        const moreIsActive = moreMenuItems.some((item) => isActive(item.href));
-
-        return (
-          <>
-            {/* More menu overlay */}
-            {moreMenuOpen && (
-              <div className="lg:hidden fixed inset-0 z-40">
-                <div
-                  className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-                  onClick={() => setMoreMenuOpen(false)}
-                />
-                <div className="absolute bottom-0 left-0 right-0 bg-[var(--card)] border-t border-[var(--border)] rounded-t-2xl shadow-2xl z-50 animate-slide-up pb-[max(5rem,calc(4rem+env(safe-area-inset-bottom)))]">
-                  <div className="flex items-center justify-between px-5 py-3 border-b border-[var(--border)]">
-                    <span className="text-sm font-semibold text-[var(--foreground)]">More</span>
-                    <button
-                      onClick={() => setMoreMenuOpen(false)}
-                      className="p-1.5 rounded-lg hover:bg-[var(--secondary)] transition-colors"
-                    >
-                      <X className="h-4 w-4 text-[var(--muted-foreground)]" />
-                    </button>
-                  </div>
-                  <nav className="grid grid-cols-3 gap-1 p-3">
-                    {moreMenuItems.map((item) => {
-                      const Icon = item.icon;
-                      const active = isActive(item.href);
-                      return (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          onClick={() => setMoreMenuOpen(false)}
-                          className={`flex flex-col items-center justify-center gap-1.5 py-4 px-2 rounded-xl text-[11px] font-medium transition-all duration-200 ${
-                            active
-                              ? "text-[var(--primary)] bg-[var(--primary)]/10"
-                              : "text-[var(--muted-foreground)] hover:bg-[var(--secondary)]"
-                          }`}
-                        >
-                          <Icon className="h-5 w-5" />
-                          {item.label}
-                        </Link>
-                      );
-                    })}
-                  </nav>
-                </div>
-              </div>
-            )}
-
-            {/* Bottom tab bar */}
-            <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--card)]/95 backdrop-blur-xl border-t border-[var(--border)] flex items-center justify-around px-1 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
-              {bottomBarItems.map((item) => {
-                const Icon = item.icon;
-                const active = isActive(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`relative flex flex-col items-center justify-center gap-0.5 min-w-[48px] min-h-[48px] rounded-lg text-[10px] font-medium transition-all duration-200 ${
-                      active ? "text-[var(--primary)]" : "text-[var(--muted-foreground)]"
-                    }`}
-                  >
-                    {active && (
-                      <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-5 h-[2px] rounded-full bg-[var(--primary)]" />
-                    )}
-                    <Icon className="h-5 w-5" />
-                    {item.label}
-                  </Link>
-                );
-              })}
-              {/* More button */}
-              <button
-                onClick={() => setMoreMenuOpen((v) => !v)}
-                className={`relative flex flex-col items-center justify-center gap-0.5 min-w-[48px] min-h-[48px] rounded-lg text-[10px] font-medium transition-all duration-200 ${
-                  moreIsActive || moreMenuOpen ? "text-[var(--primary)]" : "text-[var(--muted-foreground)]"
-                }`}
-              >
-                {moreIsActive && !moreMenuOpen && (
-                  <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-5 h-[2px] rounded-full bg-[var(--primary)]" />
-                )}
-                <MoreHorizontal className="h-5 w-5" />
-                More
-              </button>
-            </nav>
-          </>
-        );
-      })()}
+      {/* Mobile bottom nav — 4 items, no More menu needed */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--card)]/95 backdrop-blur-xl border-t border-[var(--border)] flex items-center justify-around px-1 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+        {[navItems[0], navItems[1], navItems[3], navItems[5]].map((item) => {
+          const Icon = item.icon;
+          const active = isActive(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`relative flex flex-col items-center justify-center gap-0.5 min-w-[48px] min-h-[48px] rounded-lg text-[10px] font-medium transition-all duration-200 ${
+                active ? "text-[var(--primary)]" : "text-[var(--muted-foreground)]"
+              }`}
+            >
+              {active && (
+                <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 w-5 h-[2px] rounded-full bg-[var(--primary)]" />
+              )}
+              <Icon className="h-5 w-5" />
+              {item.label}
+            </Link>
+          );
+        })}
+      </nav>
 
       {/* Feedback dialog */}
       <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />

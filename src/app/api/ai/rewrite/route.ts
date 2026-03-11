@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimitDb } from "@/lib/rate-limit-db";
-import { authenticateProUser } from "@/lib/ai/auth";
+import { authenticateAiUser } from "@/lib/ai/auth";
+import { incrementFreeAiUses } from "@/lib/ai/free-uses";
 import { chatCompletion, extractContent } from "@/lib/ai/client";
 import {
   REWRITER_SYSTEM_PROMPT,
@@ -27,8 +28,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    // Auth + tier gate
-    const auth = await authenticateProUser(
+    // Auth + tier gate (Pro users unlimited, free users get limited uses)
+    const auth = await authenticateAiUser(
       request.headers.get("authorization")
     );
     if (!auth.ok) return auth.response;
@@ -108,7 +109,12 @@ export async function POST(request: NextRequest) {
       // JSON parse failed — return rewrite without score
     }
 
-    console.log("[AI Rewrite]", { userId: auth.userId, promptLength: (prompt as string).length, rewriteTokens: rewriteResponse?.usage, scoreTokens: scoreResponse?.usage });
+    // Increment free use counter if this was a free-tier use
+    if (auth.isFreeUse) {
+      await incrementFreeAiUses(auth.accessToken, auth.userId);
+    }
+
+    console.log("[AI Rewrite]", { userId: auth.userId, promptLength: (prompt as string).length, rewriteTokens: rewriteResponse?.usage, scoreTokens: scoreResponse?.usage, isFreeUse: auth.isFreeUse });
 
     return NextResponse.json({ rewritten, aiScore });
   } catch (err: unknown) {

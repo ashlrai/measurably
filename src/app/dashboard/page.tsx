@@ -794,13 +794,9 @@ function ActiveGoalsWidget({
           <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
           Today&apos;s Goals
         </h3>
-        <Link
-          href="/dashboard/goals"
-          className="text-xs text-[var(--primary)] hover:text-[var(--primary-light)] transition-colors flex items-center gap-1"
-        >
-          View all
-          <ChevronRight className="h-3 w-3" />
-        </Link>
+        <span className="text-xs text-[var(--muted-foreground)]">
+          {completedCount}/{dailyGoals.length} done
+        </span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

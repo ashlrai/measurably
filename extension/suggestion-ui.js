@@ -1,11 +1,14 @@
 /**
- * Measurably Suggestion Panel UI (Vanilla JS)
+ * Measurably Suggestion Panel UI v2 — Gamified, Grammarly-smooth
  *
- * Renders a compact floating panel near the prompt input showing:
- * - Live AES score ring
- * - One-click "Improve Prompt" button that optimizes the prompt
- * - Undo to revert to original
- * - Link to measurably.dev dashboard
+ * Features:
+ * - 300px expanded panel with animated AES ring, dimension chips, AI suggestions
+ * - Collapsed pill showing score + streak
+ * - Before/After improvement view with per-dimension deltas
+ * - Gamification: streak counter, daily best, personal records
+ * - First-use onboarding tooltip tour
+ * - Smooth score animations with easing
+ * - Free AI uses counter (3/week for free users)
  *
  * Exported via self.SuggestionPanel.
  */
@@ -24,1346 +27,1303 @@
   var _panelEl = null;
   var _containerEl = null;
   var _inputEl = null;
-  var _collapsed = false;
+  var _collapsed = true; // Start collapsed
   var _acceptCallbacks = [];
   var _lastScore = null;
+  var _lastDimensions = null;
+  var _previousScore = null; // Score before current one (for delta)
   var _visible = false;
-  var _originalText = null; // For undo
+  var _originalText = null;
   var _improved = false;
+  var _improvedScore = null;
+  var _improvedDimensions = null;
   var _loading = false;
   var _authenticated = false;
-  var _aiDisclosureShown = false;
-  var _lastAiScore = null; // AI LLM score result
-  var _scoreBeforeRewrite = null; // Heuristic score before AI rewrite
-  var _pendingDisclosureCb = null; // Callback after disclosure accepted
-  var _disclosureActive = false; // Whether disclosure panel is currently showing
-  var _userDragged = false; // Whether user has manually repositioned the panel
+  var _subscriptionTier = "free";
+  var _userDragged = false;
   var _isDragging = false;
   var _dragOffsetX = 0;
   var _dragOffsetY = 0;
-  var _subscriptionTier = "free"; // Cached subscription tier
+  var _freeUsesRemaining = 3;
+  var _freeUsesTotal = 3;
+  var _promptText = ""; // Current prompt text for contextual suggestions
+
+  // Gamification state
+  var _streak = 0;
+  var _todayBest = 0;
+  var _todayPromptCount = 0;
+  var _personalRecord = 0;
+  var _showingImproveResult = false;
+
+  // Onboarding
+  var _onboardingStep = -1; // -1 = not active
+
+  // Animation
+  var _animatedScore = 0;
+  var _scoreAnimFrame = null;
 
   // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
 
   function escapeHtml(str) {
-    var d = document.createElement("div");
-    d.textContent = str;
-    return d.innerHTML;
+    var div = document.createElement("div");
+    div.textContent = str;
+    return div.innerHTML;
   }
 
-  // ---------------------------------------------------------------------------
-  // Drag handling
-  // ---------------------------------------------------------------------------
-
-  function onDragStart(e) {
-    if (e.target.closest("button")) return; // Don't drag when clicking buttons
-    e.preventDefault();
-    _isDragging = true;
-    var rect = _panelEl.getBoundingClientRect();
-    _dragOffsetX = e.clientX - rect.left;
-    _dragOffsetY = e.clientY - rect.top;
-    var header = _panelEl.querySelector(".measurably-suggest-header");
-    if (header) header.classList.add("measurably-dragging");
-    document.addEventListener("mousemove", onDragMove);
-    document.addEventListener("mouseup", onDragEnd);
+  function scoreColor(score) {
+    if (score >= 80) return "#10b981";
+    if (score >= 60) return "#f59e0b";
+    if (score >= 40) return "#f97316";
+    return "#ef4444";
   }
 
-  function onDragMove(e) {
-    if (!_isDragging || !_panelEl) return;
-    var left = e.clientX - _dragOffsetX;
-    var top = e.clientY - _dragOffsetY;
-    // Clamp to viewport
-    left = Math.max(0, Math.min(left, window.innerWidth - 60));
-    top = Math.max(0, Math.min(top, window.innerHeight - 60));
-    _panelEl.style.left = left + "px";
-    _panelEl.style.top = top + "px";
+  function scoreColorBg(score) {
+    if (score >= 80) return "rgba(16,185,129,0.12)";
+    if (score >= 60) return "rgba(245,158,11,0.12)";
+    if (score >= 40) return "rgba(249,115,22,0.12)";
+    return "rgba(239,68,68,0.12)";
   }
 
-  function onDragEnd() {
-    if (!_isDragging) return;
-    _isDragging = false;
-    _userDragged = true;
-    var header = _panelEl.querySelector(".measurably-suggest-header");
-    if (header) header.classList.remove("measurably-dragging");
-    document.removeEventListener("mousemove", onDragMove);
-    document.removeEventListener("mouseup", onDragEnd);
+  function dimChipColor(score) {
+    if (score >= 80) return { bg: "rgba(16,185,129,0.15)", text: "#10b981", border: "rgba(16,185,129,0.3)" };
+    if (score >= 60) return { bg: "rgba(245,158,11,0.15)", text: "#f59e0b", border: "rgba(245,158,11,0.3)" };
+    return { bg: "rgba(239,68,68,0.15)", text: "#ef4444", border: "rgba(239,68,68,0.3)" };
+  }
+
+  // Smooth number animation
+  function animateScoreTo(target, duration) {
+    if (_scoreAnimFrame) cancelAnimationFrame(_scoreAnimFrame);
+    var start = _animatedScore;
+    var startTime = performance.now();
+    duration = duration || 600;
+
+    function step(now) {
+      var elapsed = now - startTime;
+      var progress = Math.min(elapsed / duration, 1);
+      // Ease out cubic
+      var eased = 1 - Math.pow(1 - progress, 3);
+      _animatedScore = Math.round(start + (target - start) * eased);
+      updateScoreDisplay();
+      if (progress < 1) {
+        _scoreAnimFrame = requestAnimationFrame(step);
+      }
+    }
+    _scoreAnimFrame = requestAnimationFrame(step);
+  }
+
+  function updateScoreDisplay() {
+    if (!_panelEl) return;
+    var scoreNum = _panelEl.querySelector(".measurably-score-number");
+    if (scoreNum) scoreNum.textContent = _animatedScore;
+
+    var scoreRing = _panelEl.querySelector(".measurably-score-ring-fg");
+    if (scoreRing) {
+      var circumference = 2 * Math.PI * 28;
+      var offset = circumference - (circumference * _animatedScore / 100);
+      scoreRing.style.strokeDashoffset = offset;
+      scoreRing.style.stroke = scoreColor(_animatedScore);
+    }
+
+    // Update collapsed pill
+    var pill = _panelEl.querySelector(".measurably-collapsed-pill");
+    if (pill) {
+      var pillScore = pill.querySelector(".measurably-pill-score");
+      if (pillScore) pillScore.textContent = _animatedScore;
+    }
   }
 
   // ---------------------------------------------------------------------------
   // Styles
   // ---------------------------------------------------------------------------
 
-  function ensureStyles() {
-    if (document.getElementById("measurably-suggest-styles")) return;
+  function injectStyles() {
+    if (document.getElementById("measurably-suggest-v2-styles")) return;
     var style = document.createElement("style");
-    style.id = "measurably-suggest-styles";
-    style.textContent = '\
-      .measurably-suggest-panel {\
-        position: fixed;\
-        z-index: 10000;\
-        width: 220px;\
-        display: flex;\
-        flex-direction: column;\
-        gap: 0;\
-        padding: 0;\
-        border-radius: 12px;\
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;\
-        font-size: 13px;\
-        line-height: 1.4;\
-        color: #e2e8f0;\
-        background: #1a1a2e;\
-        border: 1px solid rgba(13, 148, 136, 0.2);\
-        box-shadow: 0 12px 40px rgba(0,0,0,0.5), 0 0 1px rgba(13,148,136,0.15);\
-        opacity: 0;\
-        transform: translateY(6px);\
-        transition: opacity 0.25s ease-out, transform 0.25s ease-out;\
-        pointer-events: none;\
-        will-change: transform, opacity;\
-        overflow: hidden;\
-      }\
-      .measurably-suggest-panel.measurably-suggest-visible {\
-        opacity: 1;\
-        transform: translateY(0);\
-        pointer-events: auto;\
-      }\
-      .measurably-suggest-panel.measurably-suggest-collapsed {\
-        width: auto;\
-        border-radius: 50%;\
-        overflow: visible;\
-      }\
-      .measurably-suggest-panel.measurably-suggest-collapsed .measurably-suggest-ring {\
-        padding: 4px;\
-      }\
-      .measurably-suggest-header {\
-        display: flex;\
-        align-items: center;\
-        gap: 10px;\
-        padding: 10px 12px;\
-        cursor: grab;\
-        user-select: none;\
-      }\
-      .measurably-suggest-header.measurably-dragging {\
-        cursor: grabbing;\
-      }\
-      .measurably-suggest-ring {\
-        flex-shrink: 0;\
-        cursor: pointer;\
-      }\
-      .measurably-suggest-ring svg {\
-        display: block;\
-      }\
-      .measurably-suggest-header-text {\
-        flex: 1;\
-        min-width: 0;\
-      }\
-      .measurably-suggest-score-label {\
-        font-size: 10px;\
-        text-transform: uppercase;\
-        letter-spacing: 0.1em;\
-        color: #64748b;\
-        font-weight: 700;\
-      }\
-      .measurably-suggest-hint {\
-        font-size: 10px;\
-        color: #475569;\
-        margin-top: 1px;\
-        white-space: nowrap;\
-        overflow: hidden;\
-        text-overflow: ellipsis;\
-      }\
-      .measurably-suggest-toggle {\
-        background: none;\
-        border: none;\
-        color: #475569;\
-        cursor: pointer;\
-        padding: 4px;\
-        border-radius: 6px;\
-        line-height: 1;\
-        transition: color 0.15s ease, background 0.15s ease;\
-        display: flex;\
-        align-items: center;\
-        justify-content: center;\
-        width: 24px;\
-        height: 24px;\
-        flex-shrink: 0;\
-      }\
-      .measurably-suggest-toggle:hover {\
-        color: #94a3b8;\
-        background: rgba(255,255,255,0.06);\
-      }\
-      .measurably-suggest-body {\
-        padding: 0 12px 10px;\
-      }\
-      .measurably-suggest-improve-btn {\
-        width: 100%;\
-        display: flex;\
-        align-items: center;\
-        justify-content: center;\
-        gap: 6px;\
-        padding: 8px 12px;\
-        border-radius: 8px;\
-        border: none;\
-        background: linear-gradient(135deg, #0d9488, #0891b2);\
-        color: #fff;\
-        font-size: 12px;\
-        font-weight: 600;\
-        font-family: inherit;\
-        cursor: pointer;\
-        transition: all 0.2s ease;\
-        letter-spacing: 0.01em;\
-      }\
-      .measurably-suggest-improve-btn:hover {\
-        filter: brightness(1.15);\
-        transform: translateY(-1px);\
-        box-shadow: 0 4px 16px rgba(13, 148, 136, 0.3);\
-      }\
-      .measurably-suggest-improve-btn:active {\
-        transform: translateY(0);\
-      }\
-      .measurably-suggest-improve-btn:disabled {\
-        opacity: 0.5;\
-        cursor: default;\
-        filter: none;\
-        transform: none;\
-        box-shadow: none;\
-      }\
-      .measurably-suggest-improve-btn.measurably-suggest-loading {\
-        pointer-events: none;\
-        opacity: 0.7;\
-      }\
-      .measurably-suggest-improve-btn.measurably-suggest-loading .measurably-suggest-spinner {\
-        animation: measurably-spin 0.8s linear infinite;\
-      }\
-      @keyframes measurably-spin {\
-        from { transform: rotate(0deg); }\
-        to { transform: rotate(360deg); }\
-      }\
-      .measurably-suggest-panel.measurably-suggest-loading-border {\
-        border-color: rgba(13, 148, 136, 0.5);\
-        animation: measurably-pulse-border 1.5s ease-in-out infinite;\
-      }\
-      @keyframes measurably-pulse-border {\
-        0%, 100% { border-color: rgba(13, 148, 136, 0.2); }\
-        50% { border-color: rgba(13, 148, 136, 0.6); }\
-      }\
-      .measurably-suggest-ai-score-link {\
-        font-size: 10px;\
-        color: #0d9488;\
-        cursor: pointer;\
-        font-weight: 600;\
-        margin-top: 2px;\
-        transition: color 0.15s ease;\
-      }\
-      .measurably-suggest-ai-score-link:hover {\
-        color: #5eead4;\
-      }\
-      .measurably-suggest-ai-feedback {\
-        font-size: 10px;\
-        color: #64748b;\
-        margin-top: 6px;\
-        line-height: 1.4;\
-        font-style: italic;\
-      }\
-      .measurably-suggest-toast {\
-        position: fixed;\
-        bottom: 24px;\
-        right: 24px;\
-        z-index: 10001;\
-        background: #1a1a2e;\
-        color: #e2e8f0;\
-        font-size: 12px;\
-        font-family: -apple-system, BlinkMacSystemFont, sans-serif;\
-        padding: 8px 14px;\
-        border-radius: 8px;\
-        border: 1px solid rgba(13, 148, 136, 0.3);\
-        box-shadow: 0 8px 24px rgba(0,0,0,0.4);\
-        opacity: 0;\
-        transform: translateY(8px);\
-        transition: opacity 0.2s ease, transform 0.2s ease;\
-      }\
-      .measurably-suggest-toast.measurably-suggest-toast-visible {\
-        opacity: 1;\
-        transform: translateY(0);\
-      }\
-      .measurably-suggest-upgrade-msg {\
-        font-size: 11px;\
-        color: #f59e0b;\
-        margin-top: 6px;\
-        display: flex;\
-        align-items: center;\
-        gap: 4px;\
-      }\
-      .measurably-suggest-upgrade-msg a {\
-        color: #f59e0b;\
-        text-decoration: underline;\
-        cursor: pointer;\
-      }\
-      .measurably-suggest-score-delta {\
-        display: inline-flex;\
-        align-items: center;\
-        gap: 3px;\
-        font-size: 10px;\
-        font-weight: 700;\
-        padding: 1px 5px;\
-        border-radius: 4px;\
-        margin-left: 4px;\
-      }\
-      .measurably-suggest-score-delta.positive {\
-        color: #34d399;\
-        background: rgba(52, 211, 153, 0.1);\
-      }\
-      .measurably-suggest-score-delta.negative {\
-        color: #f87171;\
-        background: rgba(248, 113, 113, 0.1);\
-      }\
-      .measurably-suggest-dim-bars {\
-        display: flex;\
-        flex-direction: column;\
-        gap: 3px;\
-        margin-top: 8px;\
-        padding: 0 12px 8px;\
-      }\
-      .measurably-suggest-dim-bar-row {\
-        display: flex;\
-        align-items: center;\
-        gap: 6px;\
-      }\
-      .measurably-suggest-dim-bar-label {\
-        font-size: 9px;\
-        font-weight: 600;\
-        color: #64748b;\
-        width: 52px;\
-        flex-shrink: 0;\
-        text-align: right;\
-      }\
-      .measurably-suggest-dim-bar-track {\
-        flex: 1;\
-        height: 4px;\
-        border-radius: 2px;\
-        background: rgba(255,255,255,0.06);\
-        overflow: hidden;\
-      }\
-      .measurably-suggest-dim-bar-fill {\
-        height: 100%;\
-        border-radius: 2px;\
-        transition: width 0.4s ease-out;\
-      }\
-      .measurably-suggest-dim-bar-value {\
-        font-size: 9px;\
-        font-weight: 700;\
-        width: 22px;\
-        text-align: right;\
-        font-variant-numeric: tabular-nums;\
-      }\
-      .measurably-suggest-disclosure {\
-        padding: 8px 12px;\
-        font-size: 10px;\
-        line-height: 1.4;\
-        color: #94a3b8;\
-        background: rgba(13, 148, 136, 0.06);\
-        border-top: 1px solid rgba(13, 148, 136, 0.1);\
-        border-bottom: 1px solid rgba(13, 148, 136, 0.1);\
-      }\
-      .measurably-suggest-disclosure-actions {\
-        display: flex;\
-        gap: 8px;\
-        margin-top: 4px;\
-      }\
-      .measurably-suggest-disclosure-btn {\
-        font-size: 10px;\
-        font-weight: 600;\
-        font-family: inherit;\
-        padding: 3px 8px;\
-        border-radius: 4px;\
-        border: none;\
-        cursor: pointer;\
-        transition: all 0.15s ease;\
-      }\
-      .measurably-suggest-disclosure-btn.primary {\
-        background: #0d9488;\
-        color: #fff;\
-      }\
-      .measurably-suggest-disclosure-btn.secondary {\
-        background: transparent;\
-        color: #64748b;\
-      }\
-      .measurably-suggest-improve-btn svg {\
-        flex-shrink: 0;\
-      }\
-      .measurably-suggest-undo-row {\
-        display: flex;\
-        align-items: center;\
-        justify-content: space-between;\
-        margin-top: 6px;\
-      }\
-      .measurably-suggest-undo-btn {\
-        background: none;\
-        border: none;\
-        color: #64748b;\
-        font-size: 11px;\
-        font-family: inherit;\
-        cursor: pointer;\
-        padding: 2px 6px;\
-        border-radius: 4px;\
-        transition: color 0.15s ease, background 0.15s ease;\
-        display: flex;\
-        align-items: center;\
-        gap: 4px;\
-      }\
-      .measurably-suggest-undo-btn:hover {\
-        color: #94a3b8;\
-        background: rgba(255,255,255,0.06);\
-      }\
-      .measurably-suggest-improved-label {\
-        font-size: 10px;\
-        font-weight: 600;\
-        color: #34d399;\
-        display: flex;\
-        align-items: center;\
-        gap: 4px;\
-      }\
-      .measurably-suggest-weak-dims {\
-        display: flex;\
-        flex-wrap: wrap;\
-        gap: 4px;\
-        margin-top: 8px;\
-      }\
-      .measurably-suggest-dim-tag {\
-        font-size: 9px;\
-        font-weight: 600;\
-        padding: 2px 6px;\
-        border-radius: 4px;\
-        background: rgba(255,255,255,0.04);\
-        color: #64748b;\
-        letter-spacing: 0.02em;\
-      }\
-      .measurably-suggest-footer {\
-        display: flex;\
-        align-items: center;\
-        justify-content: space-between;\
-        padding: 6px 12px 7px;\
-        border-top: 1px solid rgba(255,255,255,0.04);\
-      }\
-      .measurably-suggest-brand-link {\
-        font-size: 9px;\
-        font-weight: 600;\
-        letter-spacing: 0.08em;\
-        text-transform: uppercase;\
-        color: #334155;\
-        text-decoration: none;\
-        transition: color 0.15s ease;\
-      }\
-      .measurably-suggest-brand-link:hover {\
-        color: #0d9488;\
-      }\
-      .measurably-suggest-dash-link {\
-        font-size: 10px;\
-        color: #0d9488;\
-        text-decoration: none;\
-        font-weight: 600;\
-        cursor: pointer;\
-        transition: color 0.15s ease;\
-      }\
-      .measurably-suggest-dash-link:hover {\
-        color: #5eead4;\
-      }\
-      .measurably-suggest-improve-btn:focus-visible,\
-      .measurably-suggest-undo-btn:focus-visible,\
-      .measurably-suggest-toggle:focus-visible {\
-        outline: 2px solid #5eead4;\
-        outline-offset: 2px;\
-      }\
-      @media (prefers-color-scheme: light) {\
-        .measurably-suggest-panel {\
-          background: #ffffff;\
-          color: #1e293b;\
-          border-color: rgba(13, 148, 136, 0.15);\
-          box-shadow: 0 8px 32px rgba(0,0,0,0.12), 0 0 1px rgba(0,0,0,0.08);\
-        }\
-        .measurably-suggest-header {\
-          border-bottom-color: rgba(0,0,0,0.06);\
-        }\
-        .measurably-suggest-score-label {\
-          color: #94a3b8;\
-        }\
-        .measurably-suggest-hint {\
-          color: #94a3b8;\
-        }\
-        .measurably-suggest-toggle {\
-          color: #94a3b8;\
-        }\
-        .measurably-suggest-toggle:hover {\
-          color: #64748b;\
-          background: rgba(0,0,0,0.04);\
-        }\
-        .measurably-suggest-dim-tag {\
-          background: rgba(0,0,0,0.04);\
-          color: #94a3b8;\
-        }\
-        .measurably-suggest-undo-btn {\
-          color: #94a3b8;\
-        }\
-        .measurably-suggest-undo-btn:hover {\
-          color: #64748b;\
-          background: rgba(0,0,0,0.04);\
-        }\
-        .measurably-suggest-footer {\
-          border-top-color: rgba(0,0,0,0.06);\
-        }\
-        .measurably-suggest-brand-link {\
-          color: #cbd5e1;\
-        }\
-        .measurably-suggest-brand-link:hover {\
-          color: #0d9488;\
-        }\
-        .measurably-suggest-dash-link {\
-          color: #0d9488;\
-        }\
-      }\
-    ';
+    style.id = "measurably-suggest-v2-styles";
+    style.textContent = `
+      .measurably-panel-v2 {
+        position: fixed;
+        z-index: 10000;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        font-size: 13px;
+        line-height: 1.4;
+        color: #e2e8f0;
+        pointer-events: auto;
+        transition: opacity 0.25s ease-out;
+      }
+      .measurably-panel-v2 * { box-sizing: border-box; margin: 0; padding: 0; }
+
+      /* Expanded panel */
+      .measurably-expanded {
+        width: 300px;
+        background: rgba(15, 23, 42, 0.95);
+        backdrop-filter: blur(20px) saturate(180%);
+        -webkit-backdrop-filter: blur(20px) saturate(180%);
+        border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 16px;
+        box-shadow: 0 20px 60px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.05);
+        overflow: hidden;
+        transform-origin: bottom right;
+        animation: measurably-slide-in 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      @keyframes measurably-slide-in {
+        from { opacity: 0; transform: translateY(8px) scale(0.97); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+
+      /* Collapsed pill */
+      .measurably-collapsed-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 14px;
+        background: rgba(15, 23, 42, 0.92);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 20px;
+        cursor: pointer;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        transition: all 0.2s ease;
+        animation: measurably-pill-in 0.25s ease-out;
+      }
+      .measurably-collapsed-pill:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 24px rgba(0,0,0,0.4);
+        border-color: rgba(13,148,136,0.4);
+      }
+      @keyframes measurably-pill-in {
+        from { opacity: 0; transform: scale(0.9); }
+        to { opacity: 1; transform: scale(1); }
+      }
+      .measurably-pill-score {
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .measurably-pill-streak {
+        font-size: 12px;
+        opacity: 0.7;
+      }
+      .measurably-pill-pulse {
+        animation: measurably-pulse 1.5s ease-in-out;
+      }
+      @keyframes measurably-pulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.08); }
+      }
+
+      /* Header */
+      .measurably-header {
+        padding: 16px 16px 12px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: grab;
+        user-select: none;
+        border-bottom: 1px solid rgba(255,255,255,0.06);
+      }
+      .measurably-header:active { cursor: grabbing; }
+
+      /* Score ring */
+      .measurably-ring-wrap {
+        position: relative;
+        width: 64px;
+        height: 64px;
+        flex-shrink: 0;
+      }
+      .measurably-ring-wrap svg {
+        width: 64px;
+        height: 64px;
+        transform: rotate(-90deg);
+      }
+      .measurably-score-ring-bg {
+        fill: none;
+        stroke: rgba(255,255,255,0.06);
+        stroke-width: 4;
+      }
+      .measurably-score-ring-fg {
+        fill: none;
+        stroke-width: 4;
+        stroke-linecap: round;
+        transition: stroke-dashoffset 0.6s cubic-bezier(0.16, 1, 0.3, 1), stroke 0.4s ease;
+      }
+      .measurably-score-center {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+      }
+      .measurably-score-label {
+        font-size: 9px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: rgba(255,255,255,0.4);
+      }
+      .measurably-score-number {
+        font-size: 22px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        line-height: 1;
+      }
+
+      /* Score meta (delta + streak) */
+      .measurably-score-meta {
+        flex: 1;
+        min-width: 0;
+      }
+      .measurably-delta {
+        font-size: 12px;
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+      .measurably-delta-positive { color: #10b981; }
+      .measurably-delta-negative { color: #ef4444; }
+      .measurably-delta-neutral { color: rgba(255,255,255,0.4); }
+      .measurably-streak-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        font-size: 11px;
+        font-weight: 600;
+        color: #f59e0b;
+        background: rgba(245,158,11,0.1);
+        padding: 2px 8px;
+        border-radius: 10px;
+      }
+
+      /* Collapse button */
+      .measurably-collapse-btn {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        border: none;
+        background: rgba(255,255,255,0.06);
+        color: rgba(255,255,255,0.5);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.15s;
+        flex-shrink: 0;
+      }
+      .measurably-collapse-btn:hover {
+        background: rgba(255,255,255,0.12);
+        color: #fff;
+      }
+
+      /* Dimension chips */
+      .measurably-dims {
+        padding: 8px 12px 12px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+      }
+      .measurably-dim-chip {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 8px 4px;
+        border-radius: 10px;
+        border: 1px solid transparent;
+        transition: all 0.2s;
+        cursor: default;
+      }
+      .measurably-dim-chip:hover {
+        transform: translateY(-1px);
+      }
+      .measurably-dim-name {
+        font-size: 10px;
+        font-weight: 600;
+        opacity: 0.7;
+        margin-bottom: 2px;
+      }
+      .measurably-dim-score {
+        font-size: 16px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+
+      /* Suggestion area */
+      .measurably-suggestion {
+        padding: 0 12px 12px;
+      }
+      .measurably-suggestion-card {
+        padding: 10px 12px;
+        background: rgba(13, 148, 136, 0.08);
+        border: 1px solid rgba(13, 148, 136, 0.15);
+        border-radius: 10px;
+        font-size: 12px;
+        line-height: 1.5;
+        color: rgba(255,255,255,0.8);
+      }
+      .measurably-suggestion-icon {
+        display: inline;
+        color: #14b8a6;
+        margin-right: 4px;
+      }
+
+      /* Enhance button */
+      .measurably-enhance-wrap {
+        padding: 0 12px 12px;
+      }
+      .measurably-enhance-btn {
+        width: 100%;
+        padding: 10px 16px;
+        border: none;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #0d9488, #06b6d4);
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        transition: all 0.2s;
+        position: relative;
+        overflow: hidden;
+      }
+      .measurably-enhance-btn:hover:not(:disabled) {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 16px rgba(13,148,136,0.4);
+      }
+      .measurably-enhance-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .measurably-enhance-btn:active:not(:disabled) {
+        transform: translateY(0);
+      }
+      .measurably-uses-badge {
+        font-size: 11px;
+        font-weight: 500;
+        opacity: 0.8;
+        margin-left: 4px;
+      }
+      .measurably-upgrade-link {
+        display: block;
+        text-align: center;
+        font-size: 11px;
+        color: #f59e0b;
+        text-decoration: none;
+        padding: 8px 12px;
+        transition: color 0.15s;
+      }
+      .measurably-upgrade-link:hover { color: #fbbf24; }
+
+      /* Footer stats */
+      .measurably-footer {
+        padding: 8px 12px;
+        border-top: 1px solid rgba(255,255,255,0.06);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 10px;
+        color: rgba(255,255,255,0.35);
+      }
+      .measurably-pr { color: #f59e0b; }
+
+      /* Improvement result view */
+      .measurably-improve-result {
+        padding: 12px;
+      }
+      .measurably-before-after {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .measurably-ba-score {
+        font-size: 24px;
+        font-weight: 800;
+        letter-spacing: -0.03em;
+      }
+      .measurably-ba-arrow {
+        color: rgba(255,255,255,0.3);
+        font-size: 16px;
+      }
+      .measurably-dim-delta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 6px 0;
+        border-bottom: 1px solid rgba(255,255,255,0.04);
+        font-size: 12px;
+      }
+      .measurably-dim-delta:last-child { border-bottom: none; }
+      .measurably-action-btns {
+        display: flex;
+        gap: 6px;
+        margin-top: 12px;
+      }
+      .measurably-action-btn {
+        flex: 1;
+        padding: 8px 12px;
+        border-radius: 10px;
+        border: 1px solid rgba(255,255,255,0.1);
+        background: rgba(255,255,255,0.04);
+        color: #e2e8f0;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: center;
+        transition: all 0.15s;
+      }
+      .measurably-action-btn:hover {
+        background: rgba(255,255,255,0.08);
+        border-color: rgba(255,255,255,0.2);
+      }
+      .measurably-action-btn-primary {
+        background: linear-gradient(135deg, #0d9488, #06b6d4);
+        border-color: transparent;
+        color: #fff;
+      }
+      .measurably-action-btn-primary:hover {
+        box-shadow: 0 2px 12px rgba(13,148,136,0.3);
+      }
+
+      /* Loading skeleton */
+      .measurably-skeleton {
+        background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.04) 75%);
+        background-size: 200% 100%;
+        animation: measurably-shimmer 1.5s infinite;
+        border-radius: 8px;
+      }
+      @keyframes measurably-shimmer {
+        0% { background-position: 200% 0; }
+        100% { background-position: -200% 0; }
+      }
+
+      /* Celebration */
+      .measurably-celebration {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        overflow: hidden;
+      }
+      .measurably-confetti {
+        position: absolute;
+        width: 6px;
+        height: 6px;
+        border-radius: 1px;
+        animation: measurably-confetti-fall 1.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+      }
+      @keyframes measurably-confetti-fall {
+        0% { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
+        100% { transform: translateY(100px) rotate(720deg) scale(0.3); opacity: 0; }
+      }
+
+      /* Onboarding tooltip */
+      .measurably-tooltip {
+        position: absolute;
+        background: #0d9488;
+        color: #fff;
+        padding: 10px 14px;
+        border-radius: 10px;
+        font-size: 12px;
+        line-height: 1.4;
+        max-width: 220px;
+        box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+        z-index: 10001;
+        animation: measurably-tooltip-in 0.3s ease-out;
+      }
+      .measurably-tooltip::after {
+        content: "";
+        position: absolute;
+        border: 6px solid transparent;
+      }
+      .measurably-tooltip-top::after {
+        bottom: -12px;
+        left: 50%;
+        transform: translateX(-50%);
+        border-top-color: #0d9488;
+      }
+      @keyframes measurably-tooltip-in {
+        from { opacity: 0; transform: translateY(-4px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .measurably-tooltip-actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 8px;
+      }
+      .measurably-tooltip-skip {
+        font-size: 11px;
+        opacity: 0.7;
+        cursor: pointer;
+        background: none;
+        border: none;
+        color: #fff;
+      }
+      .measurably-tooltip-next {
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        background: rgba(255,255,255,0.2);
+        border: none;
+        color: #fff;
+        padding: 4px 12px;
+        border-radius: 6px;
+      }
+
+      /* Light mode */
+      @media (prefers-color-scheme: light) {
+        .measurably-expanded {
+          background: rgba(255, 255, 255, 0.96);
+          border-color: rgba(0,0,0,0.08);
+          box-shadow: 0 20px 60px rgba(0,0,0,0.12);
+          color: #1e293b;
+        }
+        .measurably-collapsed-pill {
+          background: rgba(255, 255, 255, 0.95);
+          border-color: rgba(0,0,0,0.1);
+          box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+          color: #1e293b;
+        }
+        .measurably-header { border-bottom-color: rgba(0,0,0,0.06); }
+        .measurably-score-ring-bg { stroke: rgba(0,0,0,0.06); }
+        .measurably-score-label { color: rgba(0,0,0,0.4); }
+        .measurably-score-number { color: #1e293b; }
+        .measurably-dim-name { color: rgba(0,0,0,0.5); }
+        .measurably-dim-score { color: #1e293b; }
+        .measurably-suggestion-card {
+          background: rgba(13, 148, 136, 0.05);
+          border-color: rgba(13, 148, 136, 0.12);
+          color: #475569;
+        }
+        .measurably-footer { border-top-color: rgba(0,0,0,0.06); color: rgba(0,0,0,0.35); }
+        .measurably-collapse-btn { background: rgba(0,0,0,0.04); color: rgba(0,0,0,0.4); }
+        .measurably-collapse-btn:hover { background: rgba(0,0,0,0.08); color: #1e293b; }
+        .measurably-action-btn { border-color: rgba(0,0,0,0.1); background: rgba(0,0,0,0.02); color: #1e293b; }
+        .measurably-action-btn:hover { background: rgba(0,0,0,0.05); }
+        .measurably-dim-delta { border-bottom-color: rgba(0,0,0,0.04); color: #475569; }
+        .measurably-ba-arrow { color: rgba(0,0,0,0.25); }
+        .measurably-delta-neutral { color: rgba(0,0,0,0.35); }
+      }
+    `;
     document.head.appendChild(style);
   }
 
   // ---------------------------------------------------------------------------
-  // Score Ring SVG
+  // Build panel HTML
   // ---------------------------------------------------------------------------
 
-  function getScoreColor(score) {
-    if (score >= 75) return "#34d399";
-    if (score >= 50) return "#fbbf24";
-    return "#f87171";
-  }
+  function buildExpandedPanel() {
+    var score = _lastScore || 0;
+    var circumference = 2 * Math.PI * 28;
+    var offset = circumference - (circumference * score / 100);
+    var color = scoreColor(score);
 
-  function renderRing(score, size) {
-    score = Math.round(score);
-    var s = size || 36;
-    var strokeWidth = 3;
-    var radius = (s - strokeWidth) / 2;
-    var circumference = 2 * Math.PI * radius;
-    var progress = Math.max(0, Math.min(100, score)) / 100;
-    var dashOffset = circumference * (1 - progress);
-    var color = getScoreColor(score);
+    var delta = _previousScore != null ? score - _previousScore : 0;
+    var deltaClass = delta > 0 ? "measurably-delta-positive" : delta < 0 ? "measurably-delta-negative" : "measurably-delta-neutral";
+    var deltaText = delta > 0 ? "\u25B2" + delta + " from last" : delta < 0 ? "\u25BC" + Math.abs(delta) + " from last" : "First prompt";
 
-    return '<svg width="' + s + '" height="' + s + '" viewBox="0 0 ' + s + ' ' + s + '">' +
-      '<circle cx="' + (s / 2) + '" cy="' + (s / 2) + '" r="' + radius + '" ' +
-        'fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="' + strokeWidth + '"/>' +
-      '<circle cx="' + (s / 2) + '" cy="' + (s / 2) + '" r="' + radius + '" ' +
-        'fill="none" stroke="' + color + '" stroke-width="' + strokeWidth + '" ' +
-        'stroke-dasharray="' + circumference + '" stroke-dashoffset="' + dashOffset + '" ' +
-        'stroke-linecap="round" transform="rotate(-90 ' + (s / 2) + ' ' + (s / 2) + ')"/>' +
-      '<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" ' +
-        'fill="' + color + '" font-size="' + (s * 0.32) + '" font-weight="800" ' +
-        'font-family="-apple-system, BlinkMacSystemFont, sans-serif" ' +
-        'style="font-variant-numeric: tabular-nums">' + score + '</text>' +
-    '</svg>';
-  }
-
-  // ---------------------------------------------------------------------------
-  // Icons (inline SVG)
-  // ---------------------------------------------------------------------------
-
-  var ICONS = {
-    improve: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 1v4M8 11v4M1 8h4M11 8h4M3.5 3.5l2.5 2.5M10 10l2.5 2.5M12.5 3.5L10 6M6 10l-2.5 2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
-    spinner: '<svg class="measurably-suggest-spinner" width="14" height="14" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="8" stroke-linecap="round"/></svg>',
-    undo: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3 7h7a3 3 0 010 6H8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 4L3 7l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    check: '<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M3 8.5l3.5 3.5 6.5-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    collapse: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    arrow: '<svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M3 8h10M9 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  };
-
-  // ---------------------------------------------------------------------------
-  // Toast notification
-  // ---------------------------------------------------------------------------
-
-  var _activeToast = null;
-
-  function showToast(message) {
-    // Remove previous toast to prevent stacking
-    if (_activeToast && _activeToast.parentNode) {
-      _activeToast.parentNode.removeChild(_activeToast);
-    }
-    var toast = document.createElement("div");
-    toast.className = "measurably-suggest-toast";
-    toast.textContent = message;
-    document.body.appendChild(toast);
-    _activeToast = toast;
-    requestAnimationFrame(function () {
-      toast.classList.add("measurably-suggest-toast-visible");
-    });
-    setTimeout(function () {
-      toast.classList.remove("measurably-suggest-toast-visible");
-      setTimeout(function () {
-        if (toast.parentNode) toast.parentNode.removeChild(toast);
-        if (_activeToast === toast) _activeToast = null;
-      }, 300);
-    }, 2500);
-  }
-
-  // ---------------------------------------------------------------------------
-  // Safe chrome.runtime.sendMessage wrapper
-  // ---------------------------------------------------------------------------
-
-  function safeSendMessage(msg, cb, timeoutMs) {
-    timeoutMs = timeoutMs || 10000;
-    if (!chrome || !chrome.runtime || !chrome.runtime.id) {
-      if (cb) cb(null);
-      return;
-    }
-    var done = false;
-    var timer = setTimeout(function () {
-      if (!done) {
-        done = true;
-        if (cb) cb(null);
-      }
-    }, timeoutMs);
-    try {
-      chrome.runtime.sendMessage(msg, function (response) {
-        if (!done) {
-          done = true;
-          clearTimeout(timer);
-          if (cb) cb(response);
-        }
-      });
-    } catch (e) {
-      if (!done) {
-        done = true;
-        clearTimeout(timer);
-        if (cb) cb(null);
-      }
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // Auth status check (cached)
-  // ---------------------------------------------------------------------------
-
-  function checkAuthStatus() {
-    safeSendMessage({ type: "GET_AUTH_STATUS" }, function (resp) {
-      if (resp && resp.authenticated) {
-        _authenticated = true;
-      }
-    });
-    // Load subscription tier
-    safeSendMessage({ type: "GET_SUBSCRIPTION_TIER" }, function (resp) {
-      if (resp && resp.tier) {
-        _subscriptionTier = resp.tier;
-      }
-    });
-    try {
-      // Check AI disclosure
-      chrome.storage.local.get(["ai_disclosure_shown"], function (result) {
-        _aiDisclosureShown = !!result.ai_disclosure_shown;
-      });
-    } catch (e) { /* not in extension context */ }
-  }
-
-  function isPaidTier() {
-    return _subscriptionTier === "pro" || _subscriptionTier === "team";
-  }
-
-  // Check auth on load
-  checkAuthStatus();
-
-  // ---------------------------------------------------------------------------
-  // Dimension short names for tags
-  // ---------------------------------------------------------------------------
-
-  var DIM_SHORT = {
-    specificity: "Specificity",
-    contextEngineering: "Context",
-    taskDecomposition: "Structure",
-    iterationQuality: "Iteration",
-    tokenEfficiency: "Efficiency",
-    outputSpecification: "Format",
-  };
-
-  // ---------------------------------------------------------------------------
-  // Text insertion
-  // ---------------------------------------------------------------------------
-
-  function setInputText(inputEl, text) {
-    if (!inputEl || typeof text !== "string") return;
-
-    try {
-      if (inputEl.getAttribute("contenteditable") === "true") {
-        inputEl.focus();
-        // Select all content and replace
-        var sel = window.getSelection();
-        var range = document.createRange();
-        range.selectNodeContents(inputEl);
-        sel.removeAllRanges();
-        sel.addRange(range);
-        if (!document.execCommand("insertText", false, text)) {
-          inputEl.textContent = text;
-          inputEl.dispatchEvent(new InputEvent("input", { bubbles: true }));
-        }
-      } else if (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT") {
-        inputEl.focus();
-        inputEl.value = text;
-        inputEl.dispatchEvent(new Event("input", { bubbles: true }));
-        inputEl.dispatchEvent(new Event("change", { bubbles: true }));
-        inputEl.selectionStart = inputEl.selectionEnd = text.length;
-      }
-    } catch (err) {
-      console.error(TAG, "Error setting input text:", err);
-    }
-  }
-
-  function getInputText(inputEl) {
-    try {
-      if (!inputEl) return "";
-      if (inputEl.getAttribute("contenteditable") === "true") {
-        return inputEl.innerText.trim();
-      }
-      if (inputEl.tagName === "TEXTAREA" || inputEl.tagName === "INPUT") {
-        return inputEl.value.trim();
-      }
-      return inputEl.textContent.trim();
-    } catch (err) {
-      return "";
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // Positioning
-  // ---------------------------------------------------------------------------
-
-  function positionPanel(containerEl) {
-    if (!_panelEl || !containerEl) return;
-    if (_userDragged) return; // User manually positioned — don't override
-
-    var containerRect = containerEl.getBoundingClientRect();
-    var panelWidth = _collapsed ? 48 : 220;
-    var gap = 8;
-
-    // If container is very wide (full-width form), narrow the reference
-    var refRight = containerRect.right;
-    if (containerRect.width > 700) {
-      var center = (containerRect.left + containerRect.right) / 2;
-      refRight = center + 300;
-    }
-
-    // Default: above input, right-aligned
-    var left = refRight - panelWidth;
-    if (left < 8) left = 8;
-    if (left + panelWidth > window.innerWidth - 8) {
-      left = window.innerWidth - panelWidth - 8;
-    }
-
-    _panelEl.style.left = left + "px";
-
-    requestAnimationFrame(function () {
-      if (!_panelEl) return;
-      var panelRect = _panelEl.getBoundingClientRect();
-      var panelHeight = panelRect.height || 100;
-      var finalTop = containerRect.top - panelHeight - gap;
-      if (finalTop < 8) {
-        finalTop = containerRect.bottom + gap;
-      }
-      _panelEl.style.top = finalTop + "px";
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // Panel rendering
-  // ---------------------------------------------------------------------------
-
-  function createPanel() {
-    var panel = document.createElement("div");
-    panel.className = "measurably-suggest-panel";
-    panel.setAttribute("role", "complementary");
-    panel.setAttribute("aria-label", "Measurably prompt improvement");
-    return panel;
-  }
-
-  function getWeakDimensions(scoreResult) {
-    if (!scoreResult || !scoreResult.dimensions) return [];
-    var weak = [];
-    for (var key in scoreResult.dimensions) {
-      var dim = scoreResult.dimensions[key];
-      var score = typeof dim === "object" ? dim.score : dim;
-      if (score < 65 && DIM_SHORT[key]) {
-        weak.push({ key: key, name: DIM_SHORT[key], score: Math.round(score) });
-      }
-    }
-    weak.sort(function (a, b) { return a.score - b.score; });
-    return weak.slice(0, 3);
-  }
-
-  function getHintText(scoreResult, weakDims) {
-    if (scoreResult.overall >= 80) return "Looking good";
-    if (scoreResult.overall >= 65) return "Minor improvements possible";
-    if (weakDims.length > 0) return weakDims.length + " area" + (weakDims.length > 1 ? "s" : "") + " to improve";
-    return "Room to improve";
-  }
-
-  function renderDimensionBars(aiScore) {
-    if (!aiScore) return '';
-    var dims = [
-      { key: "specificity", label: "Specific" },
-      { key: "contextEngineering", label: "Context" },
-      { key: "taskDecomposition", label: "Structure" },
-      { key: "iterationQuality", label: "Iteration" },
-      { key: "tokenEfficiency", label: "Efficiency" },
-      { key: "outputSpecification", label: "Format" },
-    ];
-    var html = '<div class="measurably-suggest-dim-bars">';
-    for (var i = 0; i < dims.length; i++) {
-      var val = aiScore[dims[i].key];
-      if (typeof val !== "number") continue;
-      val = Math.round(Math.max(0, Math.min(100, val)));
-      var color = getScoreColor(val);
-      html += '<div class="measurably-suggest-dim-bar-row">';
-      html += '<span class="measurably-suggest-dim-bar-label">' + dims[i].label + '</span>';
-      html += '<div class="measurably-suggest-dim-bar-track"><div class="measurably-suggest-dim-bar-fill" style="width:' + val + '%;background:' + color + '"></div></div>';
-      html += '<span class="measurably-suggest-dim-bar-value" style="color:' + color + '">' + val + '</span>';
-      html += '</div>';
-    }
-    html += '</div>';
-    return html;
-  }
-
-  function renderPanel(scoreResult) {
-    if (!_panelEl) return;
-
-    // Don't overwrite panel while disclosure is showing
-    if (_disclosureActive) return;
-
-    var score = Math.round(scoreResult.overall || 0);
-
-    // Collapsed: just the ring
-    if (_collapsed) {
-      _panelEl.innerHTML =
-        '<div class="measurably-suggest-ring" title="AES ' + score + ' — click to expand">' +
-          renderRing(score, 36) +
+    // Dimension chips
+    var allDims = self.SuggestionEngine ? self.SuggestionEngine.getAllDimensionScores({ dimensions: _lastDimensions || {}, overall: score }) : [];
+    var chipsHtml = allDims.map(function (d) {
+      var c = dimChipColor(d.score);
+      return '<div class="measurably-dim-chip" style="background:' + c.bg + ';border-color:' + c.border + '" title="' + escapeHtml(d.displayName) + ': ' + d.score + '">' +
+        '<span class="measurably-dim-name">' + escapeHtml(d.shortName) + '</span>' +
+        '<span class="measurably-dim-score" style="color:' + c.text + '">' + d.score + '</span>' +
         '</div>';
+    }).join("");
 
-      var ring = _panelEl.querySelector(".measurably-suggest-ring");
-      if (ring) {
-        ring.addEventListener("click", function (e) {
-          e.stopPropagation();
-          _collapsed = false;
-          _panelEl.classList.remove("measurably-suggest-collapsed");
-          renderPanel(scoreResult);
-          positionPanel(_containerEl);
-        });
+    // Top suggestion
+    var suggestions = self.SuggestionEngine ? self.SuggestionEngine.getSuggestions({ dimensions: _lastDimensions || {}, overall: score }, _promptText) : [];
+    var suggestionHtml = "";
+    if (suggestions.length > 0) {
+      var s = suggestions[0];
+      suggestionHtml = '<div class="measurably-suggestion"><div class="measurably-suggestion-card">' +
+        '<span class="measurably-suggestion-icon">\uD83D\uDCA1</span> ' +
+        escapeHtml(s.suggestion) +
+        '</div></div>';
+    }
+
+    // Enhance button
+    var enhanceHtml = "";
+    if (_subscriptionTier !== "free" || _freeUsesRemaining > 0) {
+      var usesLabel = _subscriptionTier === "free"
+        ? '<span class="measurably-uses-badge">' + _freeUsesRemaining + '/' + _freeUsesTotal + '</span>'
+        : '';
+      enhanceHtml = '<div class="measurably-enhance-wrap">' +
+        '<button class="measurably-enhance-btn" data-action="enhance">' +
+        '\u2728 Enhance Prompt' + usesLabel +
+        '</button></div>';
+    } else {
+      enhanceHtml = '<a class="measurably-upgrade-link" href="https://measurably.dev/dashboard/settings?upgrade=pro" target="_blank" rel="noopener">' +
+        '\uD83D\uDD12 Upgrade for unlimited AI enhances' +
+        '</a>';
+    }
+
+    // Footer stats
+    var prText = _personalRecord > 0 ? ' \u00B7 PR: ' + _personalRecord + ' \u2B50' : '';
+    var footerHtml = '<div class="measurably-footer">' +
+      '<span>Today: ' + _todayPromptCount + ' prompts' + (_todayBest > 0 ? ' \u00B7 Best: ' + _todayBest : '') + '</span>' +
+      (_personalRecord > 0 ? '<span class="measurably-pr">PR: ' + _personalRecord + ' \u2B50</span>' : '') +
+      '</div>';
+
+    return '<div class="measurably-expanded">' +
+      '<div class="measurably-header" data-action="drag">' +
+        '<div class="measurably-ring-wrap">' +
+          '<svg viewBox="0 0 64 64">' +
+            '<circle class="measurably-score-ring-bg" cx="32" cy="32" r="28"/>' +
+            '<circle class="measurably-score-ring-fg" cx="32" cy="32" r="28" ' +
+              'stroke-dasharray="' + circumference + '" ' +
+              'stroke-dashoffset="' + offset + '" ' +
+              'style="stroke:' + color + '"/>' +
+          '</svg>' +
+          '<div class="measurably-score-center">' +
+            '<span class="measurably-score-label">AES</span>' +
+            '<span class="measurably-score-number">' + score + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="measurably-score-meta">' +
+          '<div class="measurably-delta ' + deltaClass + '">' + deltaText + '</div>' +
+          (_streak > 0 ? '<div class="measurably-streak-badge">\uD83D\uDD25 ' + _streak + '</div>' : '') +
+        '</div>' +
+        '<button class="measurably-collapse-btn" data-action="collapse" title="Collapse">' +
+          '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M11 5L7 9L3 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '</button>' +
+      '</div>' +
+      '<div class="measurably-dims">' + chipsHtml + '</div>' +
+      suggestionHtml +
+      enhanceHtml +
+      footerHtml +
+      '</div>';
+  }
+
+  function buildCollapsedPill() {
+    var score = _lastScore || 0;
+    var streakHtml = _streak > 0 ? '<span class="measurably-pill-streak">\uD83D\uDD25' + _streak + '</span>' : '';
+    return '<div class="measurably-collapsed-pill" data-action="expand">' +
+      '<span class="measurably-pill-score" style="color:' + scoreColor(score) + '">' + score + '</span>' +
+      streakHtml +
+      '</div>';
+  }
+
+  function buildImproveResult() {
+    var before = _lastScore || 0;
+    var after = _improvedScore || 0;
+    var delta = after - before;
+    var deltaColor = delta > 0 ? "#10b981" : delta < 0 ? "#ef4444" : "rgba(255,255,255,0.4)";
+
+    var dimDeltasHtml = "";
+    if (_lastDimensions && _improvedDimensions) {
+      var keys = Object.keys(_improvedDimensions);
+      for (var i = 0; i < keys.length; i++) {
+        var key = keys[i];
+        var oldVal = 0;
+        var dim = _lastDimensions[key];
+        if (dim != null) oldVal = typeof dim === "object" ? dim.score : dim;
+        var newVal = typeof _improvedDimensions[key] === "object" ? _improvedDimensions[key].score : _improvedDimensions[key];
+        var d = newVal - oldVal;
+        if (d === 0) continue;
+        var meta = self.SuggestionEngine ? self.SuggestionEngine.DIMENSION_META[key] : null;
+        var name = meta ? meta.shortName : key.slice(0, 6);
+        dimDeltasHtml += '<div class="measurably-dim-delta">' +
+          '<span>' + escapeHtml(name) + '</span>' +
+          '<span>' + oldVal + ' \u2192 ' + newVal +
+          ' <span style="color:' + (d > 0 ? "#10b981" : "#ef4444") + ';font-weight:700">' +
+          (d > 0 ? "\u25B2" : "\u25BC") + Math.abs(d) + '</span></span>' +
+          '</div>';
       }
+    }
+
+    return '<div class="measurably-expanded">' +
+      '<div class="measurably-header" data-action="drag">' +
+        '<div class="measurably-ring-wrap">' +
+          '<svg viewBox="0 0 64 64">' +
+            '<circle class="measurably-score-ring-bg" cx="32" cy="32" r="28"/>' +
+            '<circle class="measurably-score-ring-fg" cx="32" cy="32" r="28" ' +
+              'stroke-dasharray="' + (2 * Math.PI * 28) + '" ' +
+              'stroke-dashoffset="' + (2 * Math.PI * 28 - (2 * Math.PI * 28 * after / 100)) + '" ' +
+              'style="stroke:' + scoreColor(after) + '"/>' +
+          '</svg>' +
+          '<div class="measurably-score-center">' +
+            '<span class="measurably-score-label">AES</span>' +
+            '<span class="measurably-score-number">' + after + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="measurably-score-meta">' +
+          '<div style="font-size:14px;font-weight:700;color:' + deltaColor + '">' +
+          (delta > 0 ? "\u25B2" + delta + " improvement!" : delta < 0 ? "\u25BC" + Math.abs(delta) : "No change") +
+          '</div>' +
+        '</div>' +
+        '<button class="measurably-collapse-btn" data-action="collapse" title="Collapse">' +
+          '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M11 5L7 9L3 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '</button>' +
+      '</div>' +
+      '<div class="measurably-improve-result">' +
+        '<div class="measurably-before-after">' +
+          '<span class="measurably-ba-score" style="color:rgba(255,255,255,0.4)">' + before + '</span>' +
+          '<span class="measurably-ba-arrow">\u2192</span>' +
+          '<span class="measurably-ba-score" style="color:' + scoreColor(after) + '">' + after + '</span>' +
+        '</div>' +
+        dimDeltasHtml +
+        '<div class="measurably-action-btns">' +
+          '<button class="measurably-action-btn measurably-action-btn-primary" data-action="apply">Apply to Prompt</button>' +
+          '<button class="measurably-action-btn" data-action="undo">Undo</button>' +
+        '</div>' +
+      '</div>' +
+      '</div>';
+  }
+
+  function buildLoadingPanel() {
+    return '<div class="measurably-expanded">' +
+      '<div class="measurably-header">' +
+        '<div class="measurably-ring-wrap">' +
+          '<div class="measurably-skeleton" style="width:64px;height:64px;border-radius:50%"></div>' +
+        '</div>' +
+        '<div class="measurably-score-meta">' +
+          '<div class="measurably-skeleton" style="width:100px;height:14px;margin-bottom:6px"></div>' +
+          '<div class="measurably-skeleton" style="width:60px;height:12px"></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="measurably-dims">' +
+        '<div class="measurably-skeleton" style="height:52px"></div>'.repeat(6) +
+      '</div>' +
+      '<div style="padding:0 12px 12px">' +
+        '<div class="measurably-skeleton" style="height:40px;border-radius:12px"></div>' +
+      '</div>' +
+      '</div>';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
+
+  function render() {
+    if (!_panelEl) return;
+
+    if (_loading) {
+      _panelEl.innerHTML = buildLoadingPanel();
       return;
     }
 
-    var weakDims = getWeakDimensions(scoreResult);
-    var hint = getHintText(scoreResult, weakDims);
-    var canImprove = score < 80 && self.PromptImprover;
-
-    // Toggle loading border animation
-    if (_loading) {
-      _panelEl.classList.add("measurably-suggest-loading-border");
+    if (_collapsed) {
+      _panelEl.innerHTML = buildCollapsedPill();
+    } else if (_showingImproveResult) {
+      _panelEl.innerHTML = buildImproveResult();
     } else {
-      _panelEl.classList.remove("measurably-suggest-loading-border");
+      _panelEl.innerHTML = buildExpandedPanel();
     }
 
-    var html = '';
-
-    // Header: ring + label + collapse
-    html += '<div class="measurably-suggest-header">';
-    html += '<div class="measurably-suggest-ring">' + renderRing(score, 36) + '</div>';
-    html += '<div class="measurably-suggest-header-text">';
-    html += '<div class="measurably-suggest-score-label">Live AES</div>';
-    html += '<div class="measurably-suggest-hint">' + hint + '</div>';
-    // AI Score link (only for paid tier users)
-    if (_authenticated && isPaidTier() && !_lastAiScore) {
-      html += '<div class="measurably-suggest-ai-score-link" data-action="ai-score">AI Score</div>';
-    }
-    html += '</div>';
-    html += '<button class="measurably-suggest-toggle" title="Minimize">' + ICONS.collapse + '</button>';
-    html += '</div>';
-
-    // Body: improve button or improved state
-    html += '<div class="measurably-suggest-body">';
-
-    if (_loading) {
-      // Loading state
-      html += '<button class="measurably-suggest-improve-btn measurably-loading" disabled>';
-      html += ICONS.spinner + ' Improving...';
-      html += '</button>';
-    } else if (_improved) {
-      // Show "Improved" state with score delta and undo
-      html += '<div class="measurably-suggest-undo-row">';
-      html += '<span class="measurably-suggest-improved-label">' + ICONS.check + ' Improved';
-      // Show score delta if we have before/after
-      if (_scoreBeforeRewrite !== null) {
-        var displayScore = (_lastAiScore && typeof _lastAiScore.overall === 'number') ? Math.round(_lastAiScore.overall) : score;
-        var delta = displayScore - _scoreBeforeRewrite;
-        if (delta > 0) {
-          html += '<span class="measurably-suggest-score-delta positive">+' + Math.round(delta) + '</span>';
-        } else if (delta < 0) {
-          html += '<span class="measurably-suggest-score-delta negative">' + Math.round(delta) + '</span>';
-        }
-      }
-      html += '</span>';
-      html += '<button class="measurably-suggest-undo-btn">' + ICONS.undo + ' Undo</button>';
-      html += '</div>';
-
-      // Show AI feedback if available
-      if (_lastAiScore && _lastAiScore.feedback) {
-        html += '<div class="measurably-suggest-ai-feedback">' + escapeHtml(_lastAiScore.feedback) + '</div>';
-      }
-    } else if (canImprove) {
-      // Button label: AI Improve for paid tier users, Improve Prompt for free/unauth
-      var btnLabel = (_authenticated && isPaidTier()) ? 'AI Improve' : 'Improve Prompt';
-      html += '<button class="measurably-suggest-improve-btn">';
-      html += ICONS.improve + ' ' + btnLabel;
-      html += '</button>';
-
-      // Show weak dimension tags
-      if (weakDims.length > 0) {
-        html += '<div class="measurably-suggest-weak-dims">';
-        for (var i = 0; i < weakDims.length; i++) {
-          html += '<span class="measurably-suggest-dim-tag">' + weakDims[i].name + ' ' + weakDims[i].score + '</span>';
-        }
-        html += '</div>';
-      }
-    }
-
-    html += '</div>';
-
-    // AI dimension bars (shown after AI score or AI rewrite)
-    if (_lastAiScore && !_collapsed) {
-      html += renderDimensionBars(_lastAiScore);
-    }
-
-    // Footer: branding + dashboard link
-    html += '<div class="measurably-suggest-footer">';
-    html += '<a href="https://measurably.dev" target="_blank" rel="noopener" class="measurably-suggest-brand-link">measurably.dev</a>';
-    html += '<span class="measurably-suggest-dash-link" data-action="dashboard">Dashboard ' + ICONS.arrow + '</span>';
-    html += '</div>';
-
-    _panelEl.innerHTML = html;
-
-    // Bind events
-    bindEvents(scoreResult);
+    bindActions();
   }
 
-  function bindEvents(scoreResult) {
+  function bindActions() {
     if (!_panelEl) return;
 
-    // Drag handle on header
-    var headerEl = _panelEl.querySelector(".measurably-suggest-header");
-    if (headerEl) {
-      headerEl.addEventListener("mousedown", onDragStart);
-    }
+    // Collapse/expand
+    _panelEl.querySelectorAll("[data-action=collapse]").forEach(function (el) {
+      el.addEventListener("click", function (e) { e.stopPropagation(); collapse(); });
+    });
+    _panelEl.querySelectorAll("[data-action=expand]").forEach(function (el) {
+      el.addEventListener("click", function (e) { e.stopPropagation(); expand(); });
+    });
 
-    // Collapse toggle
-    var toggleBtn = _panelEl.querySelector(".measurably-suggest-toggle");
-    if (toggleBtn) {
-      toggleBtn.addEventListener("click", function (e) {
+    // Enhance
+    _panelEl.querySelectorAll("[data-action=enhance]").forEach(function (el) {
+      el.addEventListener("click", function (e) {
         e.stopPropagation();
-        _collapsed = true;
-        _panelEl.classList.add("measurably-suggest-collapsed");
-        renderPanel(scoreResult);
-        positionPanel(_containerEl);
+        handleEnhance();
       });
-    }
+    });
 
-    // Improve button
-    var improveBtn = _panelEl.querySelector(".measurably-suggest-improve-btn");
-    if (improveBtn) {
-      improveBtn.addEventListener("click", function (e) {
-        e.stopPropagation();
-        handleImprove(scoreResult);
-      });
-    }
+    // Apply / Undo
+    _panelEl.querySelectorAll("[data-action=apply]").forEach(function (el) {
+      el.addEventListener("click", function (e) { e.stopPropagation(); applyImprovement(); });
+    });
+    _panelEl.querySelectorAll("[data-action=undo]").forEach(function (el) {
+      el.addEventListener("click", function (e) { e.stopPropagation(); undoImprovement(); });
+    });
 
-    // Undo button
-    var undoBtn = _panelEl.querySelector(".measurably-suggest-undo-btn");
-    if (undoBtn) {
-      undoBtn.addEventListener("click", function (e) {
-        e.stopPropagation();
-        handleUndo();
-      });
-    }
-
-    // Dashboard link
-    var dashLink = _panelEl.querySelector('[data-action="dashboard"]');
-    if (dashLink) {
-      dashLink.addEventListener("click", function (e) {
-        e.stopPropagation();
-        safeSendMessage({ type: "OPEN_DASHBOARD" });
-      });
-    }
-
-    // AI Score link
-    var aiScoreLink = _panelEl.querySelector('[data-action="ai-score"]');
-    if (aiScoreLink) {
-      aiScoreLink.addEventListener("click", function (e) {
-        e.stopPropagation();
-        handleAiScore(scoreResult);
-      });
+    // Drag
+    var dragHeader = _panelEl.querySelector("[data-action=drag]");
+    if (dragHeader) {
+      dragHeader.addEventListener("mousedown", startDrag);
+      dragHeader.addEventListener("touchstart", startDragTouch, { passive: false });
     }
   }
 
-  function detectToolName() {
-    var host = window.location.hostname;
-    if (host.includes("chatgpt") || host.includes("chat.openai")) return "chatgpt";
-    if (host.includes("claude.ai")) return "claude";
-    if (host.includes("gemini.google")) return "gemini";
-    if (host.includes("grok.com") || host.includes("grok.x.ai") || host.includes("x.com")) return "grok";
-    if (host.includes("deepseek")) return "deepseek";
-    if (host.includes("perplexity")) return "perplexity";
-    if (host.includes("github.com/copilot")) return "github-copilot";
-    if (host.includes("copilot.microsoft")) return "microsoft-copilot";
-    if (host.includes("codex.openai")) return "openai-codex";
-    // Custom tool: use name set by background script, or derive from hostname
-    if (self._measurablyToolName) return self._measurablyToolName;
-    return null;
+  // ---------------------------------------------------------------------------
+  // Drag
+  // ---------------------------------------------------------------------------
+
+  function startDrag(e) {
+    if (e.target.closest("[data-action=collapse]") || e.target.closest("[data-action=enhance]")) return;
+    _isDragging = true;
+    _dragOffsetX = e.clientX - _panelEl.getBoundingClientRect().left;
+    _dragOffsetY = e.clientY - _panelEl.getBoundingClientRect().top;
+    document.addEventListener("mousemove", onDrag);
+    document.addEventListener("mouseup", stopDrag);
+    e.preventDefault();
   }
 
-  function handleImprove(scoreResult) {
-    if (!_inputEl) return;
-    if (_loading) return;
+  function startDragTouch(e) {
+    if (e.target.closest("[data-action=collapse]") || e.target.closest("[data-action=enhance]")) return;
+    _isDragging = true;
+    var touch = e.touches[0];
+    _dragOffsetX = touch.clientX - _panelEl.getBoundingClientRect().left;
+    _dragOffsetY = touch.clientY - _panelEl.getBoundingClientRect().top;
+    document.addEventListener("touchmove", onDragTouch, { passive: false });
+    document.addEventListener("touchend", stopDrag);
+    e.preventDefault();
+  }
 
-    var currentText = getInputText(_inputEl);
-    if (!currentText || currentText.length < 5) return;
+  function onDrag(e) {
+    if (!_isDragging) return;
+    moveTo(e.clientX - _dragOffsetX, e.clientY - _dragOffsetY);
+  }
 
-    var toolName = detectToolName();
+  function onDragTouch(e) {
+    if (!_isDragging) return;
+    var touch = e.touches[0];
+    moveTo(touch.clientX - _dragOffsetX, touch.clientY - _dragOffsetY);
+    e.preventDefault();
+  }
 
-    // If authenticated with paid tier, try AI rewrite first
-    if (_authenticated && isPaidTier()) {
-      // One-time privacy disclosure — show inline notice and wait for consent
-      if (!_aiDisclosureShown) {
-        _pendingDisclosureCb = function () {
-          // Re-invoke after consent
-          handleImprove(scoreResult);
-        };
-        showDisclosure(scoreResult);
+  function moveTo(x, y) {
+    _userDragged = true;
+    _panelEl.style.left = Math.max(0, Math.min(x, window.innerWidth - 80)) + "px";
+    _panelEl.style.top = Math.max(0, Math.min(y, window.innerHeight - 80)) + "px";
+    _panelEl.style.right = "auto";
+    _panelEl.style.bottom = "auto";
+    saveDragPosition();
+  }
+
+  function stopDrag() {
+    _isDragging = false;
+    document.removeEventListener("mousemove", onDrag);
+    document.removeEventListener("mouseup", stopDrag);
+    document.removeEventListener("touchmove", onDragTouch);
+    document.removeEventListener("touchend", stopDrag);
+  }
+
+  function saveDragPosition() {
+    try {
+      chrome.storage.local.set({
+        measurably_panel_pos: {
+          left: _panelEl.style.left,
+          top: _panelEl.style.top,
+        }
+      });
+    } catch (e) {}
+  }
+
+  function restoreDragPosition() {
+    try {
+      chrome.storage.local.get("measurably_panel_pos", function (data) {
+        if (data.measurably_panel_pos && data.measurably_panel_pos.left) {
+          _panelEl.style.left = data.measurably_panel_pos.left;
+          _panelEl.style.top = data.measurably_panel_pos.top;
+          _panelEl.style.right = "auto";
+          _panelEl.style.bottom = "auto";
+          _userDragged = true;
+        }
+      });
+    } catch (e) {}
+  }
+
+  // ---------------------------------------------------------------------------
+  // Gamification data
+  // ---------------------------------------------------------------------------
+
+  function loadGamificationData() {
+    try {
+      chrome.runtime.sendMessage({ type: "GET_TODAY_STATS" }, function (resp) {
+        if (chrome.runtime.lastError || !resp) return;
+        _todayPromptCount = resp.promptCount || 0;
+        _todayBest = resp.bestScore || 0;
+      });
+      chrome.runtime.sendMessage({ type: "GET_GAMIFICATION" }, function (resp) {
+        if (chrome.runtime.lastError || !resp) return;
+        _streak = resp.streak || 0;
+      });
+      chrome.storage.local.get("measurably_personal_record", function (data) {
+        _personalRecord = data.measurably_personal_record || 0;
+      });
+    } catch (e) {}
+  }
+
+  function checkNewRecord(score) {
+    if (score > _personalRecord) {
+      _personalRecord = score;
+      try {
+        chrome.storage.local.set({ measurably_personal_record: score });
+      } catch (e) {}
+      showCelebration(true);
+      return;
+    }
+    if (score > _todayBest) {
+      _todayBest = score;
+      showCelebration(false);
+    }
+  }
+
+  function showCelebration(isRecord) {
+    if (!_panelEl) return;
+    var celebEl = document.createElement("div");
+    celebEl.className = "measurably-celebration";
+    var colors = isRecord ? ["#f59e0b", "#fbbf24", "#10b981", "#06b6d4"] : ["#10b981", "#06b6d4", "#14b8a6"];
+    for (var i = 0; i < 20; i++) {
+      var conf = document.createElement("div");
+      conf.className = "measurably-confetti";
+      conf.style.left = Math.random() * 100 + "%";
+      conf.style.top = "-10px";
+      conf.style.background = colors[Math.floor(Math.random() * colors.length)];
+      conf.style.animationDelay = (Math.random() * 0.4) + "s";
+      conf.style.transform = "rotate(" + Math.random() * 360 + "deg)";
+      celebEl.appendChild(conf);
+    }
+    var expanded = _panelEl.querySelector(".measurably-expanded");
+    if (expanded) {
+      expanded.style.position = "relative";
+      expanded.appendChild(celebEl);
+    }
+    setTimeout(function () { celebEl.remove(); }, 2000);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Free AI uses
+  // ---------------------------------------------------------------------------
+
+  function loadFreeUses() {
+    try {
+      chrome.runtime.sendMessage({ type: "GET_AUTH_STATUS" }, function (resp) {
+        if (chrome.runtime.lastError || !resp || !resp.authenticated) return;
+        chrome.runtime.sendMessage({ type: "GET_SUBSCRIPTION_TIER" }, function (tierResp) {
+          if (chrome.runtime.lastError) return;
+          _subscriptionTier = (tierResp && tierResp.tier) || "free";
+          _authenticated = true;
+          // Fetch free uses
+          if (_subscriptionTier === "free") {
+            chrome.runtime.sendMessage({ type: "GET_FREE_AI_USES" }, function (usesResp) {
+              if (chrome.runtime.lastError || !usesResp) return;
+              _freeUsesRemaining = usesResp.remaining != null ? usesResp.remaining : 3;
+              _freeUsesTotal = usesResp.total || 3;
+              render();
+            });
+          }
+        });
+      });
+    } catch (e) {}
+  }
+
+  // ---------------------------------------------------------------------------
+  // Enhance flow
+  // ---------------------------------------------------------------------------
+
+  function handleEnhance() {
+    if (_loading || !_inputEl) return;
+
+    var text = extractInputText();
+    if (!text || text.length < 5) return;
+
+    _originalText = text;
+    _loading = true;
+    render();
+
+    chrome.runtime.sendMessage({
+      type: "AI_REWRITE",
+      prompt: text,
+      tool: self._measurablyToolName || "unknown",
+    }, function (resp) {
+      _loading = false;
+      if (chrome.runtime.lastError || !resp || resp.error) {
+        render();
         return;
       }
 
-      _scoreBeforeRewrite = scoreResult.overall;
-      _loading = true;
-      renderPanel(scoreResult);
-      positionPanel(_containerEl);
+      if (resp.rewritten) {
+        _improved = true;
+        _showingImproveResult = true;
 
-      // Snapshot text before request to detect race condition
-      var textSnapshot = currentText;
-
-      safeSendMessage(
-        {
-          type: "AI_REWRITE",
-          prompt: currentText,
-          tool: toolName,
-          scoreBefore: scoreResult.overall,
-        },
-        function (response) {
-          _loading = false;
-
-          if (response && response.success && response.rewritten) {
-            // Race condition guard: check if user edited input while request was in-flight
-            var liveText = getInputText(_inputEl);
-            if (liveText !== textSnapshot) {
-              showToast("Prompt changed — AI rewrite discarded");
-              renderPanel(scoreResult);
-              positionPanel(_containerEl);
-              return;
-            }
-
-            // AI rewrite succeeded
-            _originalText = currentText;
-            _improved = true;
-            setInputText(_inputEl, response.rewritten);
-
-            // Update AI score if available (with shape validation)
-            if (response.aiScore && typeof response.aiScore.overall === 'number') {
-              _lastAiScore = response.aiScore;
-            }
-
-            // Fire accept callbacks
-            for (var c = 0; c < _acceptCallbacks.length; c++) {
-              try {
-                _acceptCallbacks[c]({ action: "improve", method: "ai" }, _inputEl);
-              } catch (err) {
-                console.error(TAG, "Accept callback error:", err);
-              }
-            }
-
-            // Re-score locally and re-render
-            setTimeout(function () {
-              if (!_inputEl || !self.PromptScorer) return;
-              var newText = getInputText(_inputEl);
-              if (newText && newText.length >= 5) {
-                var newScore = self.PromptScorer.scorePrompt(newText);
-                _lastScore = newScore;
-                renderPanel(newScore);
-                positionPanel(_containerEl);
-              }
-            }, 150);
-          } else {
-            // Fallback to heuristic (null response = timeout or extension died)
-            fallbackHeuristicImprove(currentText, scoreResult, toolName);
-            showToast("Used local improvement");
-          }
-        },
-        15000 // 15s timeout for AI rewrite
-      );
-    } else {
-      // Not authenticated — use heuristic directly
-      fallbackHeuristicImprove(currentText, scoreResult, toolName);
-    }
-  }
-
-  function fallbackHeuristicImprove(currentText, scoreResult, toolName) {
-    if (!self.PromptImprover) return;
-
-    var result = self.PromptImprover.improve(currentText, scoreResult, toolName);
-    if (!result) return;
-
-    _originalText = currentText;
-    _improved = true;
-    setInputText(_inputEl, result.improved);
-
-    for (var c = 0; c < _acceptCallbacks.length; c++) {
-      try {
-        _acceptCallbacks[c]({ action: "improve", changes: result.changes, method: "heuristic" }, _inputEl);
-      } catch (err) {
-        console.error(TAG, "Accept callback error:", err);
-      }
-    }
-
-    setTimeout(function () {
-      if (!_inputEl || !self.PromptScorer) return;
-      var newText = getInputText(_inputEl);
-      if (newText && newText.length >= 5) {
-        var newScore = self.PromptScorer.scorePrompt(newText);
-        _lastScore = newScore;
-        renderPanel(newScore);
-        positionPanel(_containerEl);
-      }
-    }, 150);
-  }
-
-  function handleAiScore(scoreResult) {
-    if (!_inputEl || _loading) return;
-    if (!_authenticated || !isPaidTier()) return; // Proactively gate on tier
-
-    var currentText = getInputText(_inputEl);
-    if (!currentText || currentText.length < 5) return;
-
-    _loading = true;
-    renderPanel(scoreResult);
-    positionPanel(_containerEl);
-
-    safeSendMessage(
-      { type: "AI_SCORE", prompt: currentText },
-      function (response) {
-        _loading = false;
-
-        if (response && response.success && response.aiScore && typeof response.aiScore.overall === 'number') {
-          _lastAiScore = response.aiScore;
-        } else {
-          showToast("AI scoring unavailable");
+        // Score the rewritten prompt
+        if (self.PromptScorer) {
+          var newScore = self.PromptScorer.score(resp.rewritten);
+          _improvedScore = newScore.overall;
+          _improvedDimensions = newScore.dimensions;
         }
 
-        renderPanel(scoreResult);
-        positionPanel(_containerEl);
-      },
-      10000
-    );
-  }
+        // AI score from server
+        if (resp.aiScore) {
+          _improvedScore = resp.aiScore.overall || _improvedScore;
+          _improvedDimensions = resp.aiScore;
+        }
 
-  function showDisclosure(scoreResult) {
-    if (!_panelEl) return;
-    // Clear any existing disclosure before showing new one
-    var existing = _panelEl.querySelector(".measurably-suggest-disclosure");
-    if (existing) existing.parentNode.removeChild(existing);
-    _disclosureActive = true;
-    // Inject disclosure inline into the panel
-    var disclosureHtml = '<div class="measurably-suggest-disclosure">' +
-      'Your prompt will be sent to xAI (Grok) for AI-powered improvement. Prompts are not stored by Measurably.' +
-      '<div class="measurably-suggest-disclosure-actions">' +
-      '<button class="measurably-suggest-disclosure-btn primary" data-action="accept-disclosure">Continue</button>' +
-      '<button class="measurably-suggest-disclosure-btn secondary" data-action="decline-disclosure">Cancel</button>' +
-      '</div></div>';
+        // Decrement free uses optimistically
+        if (_subscriptionTier === "free") {
+          _freeUsesRemaining = Math.max(0, _freeUsesRemaining - 1);
+        }
 
-    // Insert before footer
-    var footer = _panelEl.querySelector(".measurably-suggest-footer");
-    if (footer) {
-      footer.insertAdjacentHTML("beforebegin", disclosureHtml);
-    }
+        render();
 
-    // Bind disclosure buttons
-    var acceptBtn = _panelEl.querySelector('[data-action="accept-disclosure"]');
-    var declineBtn = _panelEl.querySelector('[data-action="decline-disclosure"]');
-
-    if (acceptBtn) {
-      acceptBtn.addEventListener("click", function (e) {
-        e.stopPropagation();
-        _aiDisclosureShown = true;
-        _disclosureActive = false;
+        // Telemetry
         try {
-          chrome.storage.local.set({ ai_disclosure_shown: true });
-        } catch (ex) { /* ignore */ }
-        // Remove disclosure
-        var disc = _panelEl.querySelector(".measurably-suggest-disclosure");
-        if (disc) disc.parentNode.removeChild(disc);
-        // Fire pending callback
-        if (_pendingDisclosureCb) {
-          var cb = _pendingDisclosureCb;
-          _pendingDisclosureCb = null;
-          cb();
-        }
-      });
-    }
-    if (declineBtn) {
-      declineBtn.addEventListener("click", function (e) {
-        e.stopPropagation();
-        _pendingDisclosureCb = null;
-        _disclosureActive = false;
-        // Remove disclosure
-        var disc = _panelEl.querySelector(".measurably-suggest-disclosure");
-        if (disc) disc.parentNode.removeChild(disc);
-      });
-    }
-  }
-
-  function handleUndo() {
-    if (!_inputEl || !_originalText) return;
-
-    setInputText(_inputEl, _originalText);
-    _improved = false;
-    _originalText = null;
-    _scoreBeforeRewrite = null;
-    _lastAiScore = null;
-
-    // Re-score and re-render
-    setTimeout(function () {
-      if (!_inputEl || !self.PromptScorer) return;
-      var text = getInputText(_inputEl);
-      if (text && text.length >= 5) {
-        var newScore = self.PromptScorer.scorePrompt(text);
-        _lastScore = newScore;
-        renderPanel(newScore);
-        positionPanel(_containerEl);
-      }
-    }, 150);
-  }
-
-  // ---------------------------------------------------------------------------
-  // Scroll / resize handler
-  // ---------------------------------------------------------------------------
-
-  var _rafId = null;
-  function onScrollOrResize() {
-    if (_rafId) return;
-    _rafId = requestAnimationFrame(function () {
-      _rafId = null;
-      if (_visible && _containerEl) {
-        positionPanel(_containerEl);
+          chrome.runtime.sendMessage({
+            type: "SUGGESTION_EVENT",
+            event: "ai_enhance_used",
+            data: { before: _lastScore, after: _improvedScore }
+          });
+        } catch (e) {}
+      } else {
+        render();
       }
     });
+  }
+
+  function applyImprovement() {
+    if (!_inputEl || !_improved) return;
+
+    // Get the rewritten text from the last AI_REWRITE response
+    chrome.runtime.sendMessage({ type: "GET_LAST_REWRITE" }, function (resp) {
+      if (chrome.runtime.lastError) return;
+      var rewritten = resp && resp.rewritten;
+      if (!rewritten) return;
+
+      setInputText(rewritten);
+      _showingImproveResult = false;
+      render();
+
+      for (var i = 0; i < _acceptCallbacks.length; i++) {
+        try { _acceptCallbacks[i](rewritten); } catch (e) {}
+      }
+    });
+  }
+
+  function undoImprovement() {
+    if (!_inputEl || !_originalText) return;
+    setInputText(_originalText);
+    _showingImproveResult = false;
+    _improved = false;
+    _improvedScore = null;
+    _improvedDimensions = null;
+    render();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Input helpers
+  // ---------------------------------------------------------------------------
+
+  function extractInputText() {
+    if (!_inputEl) return "";
+    if (_inputEl.tagName === "TEXTAREA" || _inputEl.tagName === "INPUT") {
+      return _inputEl.value || "";
+    }
+    return _inputEl.innerText || _inputEl.textContent || "";
+  }
+
+  function setInputText(text) {
+    if (!_inputEl) return;
+    if (_inputEl.tagName === "TEXTAREA" || _inputEl.tagName === "INPUT") {
+      _inputEl.value = text;
+      _inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+    } else {
+      _inputEl.innerText = text;
+      _inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Onboarding
+  // ---------------------------------------------------------------------------
+
+  function checkOnboarding() {
+    try {
+      chrome.storage.local.get("measurably_onboarding_done", function (data) {
+        if (!data.measurably_onboarding_done) {
+          startOnboarding();
+        }
+      });
+    } catch (e) {}
+  }
+
+  function startOnboarding() {
+    _onboardingStep = 0;
+    showOnboardingStep();
+  }
+
+  function showOnboardingStep() {
+    removeTooltip();
+    if (_onboardingStep < 0 || _onboardingStep > 2 || !_panelEl) {
+      completeOnboarding();
+      return;
+    }
+
+    var steps = [
+      { text: "This is your live AES score \u2014 it updates as you type", target: ".measurably-ring-wrap" },
+      { text: "Click Enhance to let AI improve your prompt", target: ".measurably-enhance-btn" },
+      { text: "Track your streak and beat your personal record!", target: ".measurably-footer" },
+    ];
+
+    var step = steps[_onboardingStep];
+    var targetEl = _panelEl.querySelector(step.target);
+    if (!targetEl) {
+      _onboardingStep++;
+      showOnboardingStep();
+      return;
+    }
+
+    var tooltip = document.createElement("div");
+    tooltip.className = "measurably-tooltip measurably-tooltip-top";
+    tooltip.id = "measurably-onboard-tooltip";
+    tooltip.innerHTML = '<div>' + escapeHtml(step.text) + '</div>' +
+      '<div class="measurably-tooltip-actions">' +
+        '<button class="measurably-tooltip-skip" data-action="skip-onboard">Skip</button>' +
+        '<span style="font-size:10px;opacity:0.5">' + (_onboardingStep + 1) + '/3</span>' +
+        '<button class="measurably-tooltip-next" data-action="next-onboard">' + (_onboardingStep === 2 ? "Done" : "Next") + '</button>' +
+      '</div>';
+
+    // Position above the target
+    var rect = targetEl.getBoundingClientRect();
+    var panelRect = _panelEl.getBoundingClientRect();
+    tooltip.style.left = (rect.left - panelRect.left + rect.width / 2 - 110) + "px";
+    tooltip.style.bottom = (panelRect.bottom - rect.top + 12) + "px";
+
+    var expanded = _panelEl.querySelector(".measurably-expanded");
+    if (expanded) {
+      expanded.style.position = "relative";
+      expanded.appendChild(tooltip);
+    }
+
+    // Highlight target
+    targetEl.style.boxShadow = "0 0 0 2px #0d9488, 0 0 16px rgba(13,148,136,0.3)";
+    targetEl.style.borderRadius = "8px";
+
+    tooltip.querySelector("[data-action=skip-onboard]").addEventListener("click", completeOnboarding);
+    tooltip.querySelector("[data-action=next-onboard]").addEventListener("click", function () {
+      targetEl.style.boxShadow = "";
+      _onboardingStep++;
+      showOnboardingStep();
+    });
+  }
+
+  function removeTooltip() {
+    var existing = document.getElementById("measurably-onboard-tooltip");
+    if (existing) existing.remove();
+  }
+
+  function completeOnboarding() {
+    _onboardingStep = -1;
+    removeTooltip();
+    try {
+      chrome.storage.local.set({ measurably_onboarding_done: true });
+    } catch (e) {}
   }
 
   // ---------------------------------------------------------------------------
   // Public API
   // ---------------------------------------------------------------------------
 
-  function init(container, inputEl) {
-    if (!container || !inputEl) return;
-
-    ensureStyles();
-
-    if (_panelEl && _containerEl === container) {
-      _inputEl = inputEl;
-      return;
-    }
-
-    if (_panelEl && _panelEl.parentNode) {
-      _panelEl.parentNode.removeChild(_panelEl);
-    }
-
-    _containerEl = container;
-    _inputEl = inputEl;
-    _improved = false;
-    _originalText = null;
-
-    _panelEl = createPanel();
-    document.body.appendChild(_panelEl);
-
-    window.addEventListener("scroll", onScrollOrResize, { passive: true, capture: true });
-    window.addEventListener("resize", onScrollOrResize, { passive: true });
+  function collapse() {
+    _collapsed = true;
+    _showingImproveResult = false;
+    render();
   }
 
-  function update(scoreResult, currentText) {
-    if (!_panelEl) return;
-
-    _lastScore = scoreResult;
-
-    if (!currentText || currentText.length < 10) {
-      hide();
-      return;
+  function expand() {
+    _collapsed = false;
+    render();
+    // Check onboarding on first expand
+    if (_onboardingStep === -1) {
+      setTimeout(checkOnboarding, 500);
     }
+  }
 
-    // Reset improved state if user changed the text manually
-    if (_improved && _originalText) {
-      var current = getInputText(_inputEl);
-      // If text changed from what we set, user edited it — reset improved state
-      if (_originalText !== current) {
-        _improved = false;
-        _originalText = null;
+  function updateScore(score, dimensions) {
+    _previousScore = _lastScore;
+    _lastScore = score;
+    _lastDimensions = dimensions;
+    _animatedScore = _previousScore || 0;
+    _showingImproveResult = false;
+    _improved = false;
+    _todayPromptCount++;
+
+    // Check records
+    checkNewRecord(score);
+
+    render();
+    animateScoreTo(score, 600);
+
+    // Pulse the collapsed pill
+    if (_collapsed) {
+      var pill = _panelEl && _panelEl.querySelector(".measurably-collapsed-pill");
+      if (pill) {
+        pill.classList.remove("measurably-pill-pulse");
+        void pill.offsetWidth; // trigger reflow
+        pill.classList.add("measurably-pill-pulse");
       }
     }
+  }
 
-    renderPanel(scoreResult);
-    positionPanel(_containerEl);
+  function setPromptText(text) {
+    _promptText = text || "";
+  }
 
-    if (!_visible) {
-      _visible = true;
-      requestAnimationFrame(function () {
-        if (_panelEl) {
-          _panelEl.classList.add("measurably-suggest-visible");
-        }
-      });
+  function show(inputEl, containerEl) {
+    _inputEl = inputEl;
+    _containerEl = containerEl;
+
+    injectStyles();
+
+    if (!_panelEl) {
+      _panelEl = document.createElement("div");
+      _panelEl.className = "measurably-panel-v2";
+      document.body.appendChild(_panelEl);
+
+      // Default position: bottom-right
+      _panelEl.style.right = "16px";
+      _panelEl.style.bottom = "80px";
+
+      restoreDragPosition();
+      loadGamificationData();
+      loadFreeUses();
     }
+
+    _visible = true;
+    _panelEl.style.display = "";
+    _panelEl.style.opacity = "1";
+    render();
   }
 
   function hide() {
     if (_panelEl) {
-      _panelEl.classList.remove("measurably-suggest-visible");
+      _panelEl.style.opacity = "0";
+      setTimeout(function () {
+        if (_panelEl) _panelEl.style.display = "none";
+      }, 250);
     }
     _visible = false;
-    _improved = false;
-    _originalText = null;
-    _lastAiScore = null;
-    _scoreBeforeRewrite = null;
   }
 
-  function destroy() {
-    if (_panelEl && _panelEl.parentNode) {
-      _panelEl.parentNode.removeChild(_panelEl);
+  function onAcceptCallback(cb) {
+    _acceptCallbacks.push(cb);
+  }
+
+  function setTier(tier) {
+    _subscriptionTier = tier || "free";
+  }
+
+  function setAuthenticated(val) {
+    _authenticated = !!val;
+  }
+
+  function cleanup() {
+    if (_panelEl) {
+      _panelEl.remove();
+      _panelEl = null;
     }
-    _panelEl = null;
-    _containerEl = null;
-    _inputEl = null;
-    _collapsed = false;
     _visible = false;
-    _lastScore = null;
-    _improved = false;
-    _originalText = null;
-    _loading = false;
-    _lastAiScore = null;
-    _scoreBeforeRewrite = null;
-    _pendingDisclosureCb = null;
-    _userDragged = false;
-    _isDragging = false;
-    window.removeEventListener("scroll", onScrollOrResize, { capture: true });
-    window.removeEventListener("resize", onScrollOrResize);
-  }
-
-  function onAccept(callback) {
-    if (typeof callback === "function") {
-      _acceptCallbacks.push(callback);
-    }
+    removeTooltip();
   }
 
   // ---------------------------------------------------------------------------
@@ -1371,22 +1331,18 @@
   // ---------------------------------------------------------------------------
 
   var SuggestionPanel = {
-    init: init,
-    update: update,
+    updateScore: updateScore,
+    setPromptText: setPromptText,
+    show: show,
     hide: hide,
-    destroy: destroy,
-    onAccept: onAccept,
+    collapse: collapse,
+    expand: expand,
+    onAcceptCallback: onAcceptCallback,
+    setTier: setTier,
+    setAuthenticated: setAuthenticated,
+    cleanup: cleanup,
   };
 
-  if (typeof globalThis !== "undefined") {
-    globalThis.SuggestionPanel = SuggestionPanel;
-  }
-  if (typeof self !== "undefined") {
-    self.SuggestionPanel = SuggestionPanel;
-  }
-
-  window.addEventListener("pagehide", function () {
-    destroy();
-    _acceptCallbacks = [];
-  });
+  if (typeof globalThis !== "undefined") globalThis.SuggestionPanel = SuggestionPanel;
+  if (typeof self !== "undefined") self.SuggestionPanel = SuggestionPanel;
 })();

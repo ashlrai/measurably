@@ -1166,6 +1166,61 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
 
+    // -----------------------------------------------------------------------
+    // Free AI Uses (for suggestion panel)
+    // -----------------------------------------------------------------------
+
+    case "GET_FREE_AI_USES": {
+      (async () => {
+        try {
+          const { auth_token, subscription_tier } = await getFromStorage([AUTH_TOKEN_KEY, SUBSCRIPTION_TIER_KEY]);
+          if (!auth_token) {
+            sendResponse({ error: "not_authenticated" });
+            return;
+          }
+          // Pro users have unlimited — no need to fetch
+          if (subscription_tier && subscription_tier !== "free") {
+            sendResponse({ used: 0, remaining: Infinity, total: Infinity, tier: subscription_tier });
+            return;
+          }
+          const stored = await getFromStorage([API_BASE_URL_KEY]);
+          const apiBaseUrl = stored[API_BASE_URL_KEY] || API_BASE_URL;
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 8000);
+          try {
+            const response = await fetch(`${apiBaseUrl}/api/ai/usage`, {
+              method: "GET",
+              headers: { Authorization: `Bearer ${auth_token}` },
+              signal: controller.signal,
+            });
+            clearTimeout(timer);
+            if (!response.ok) {
+              sendResponse({ error: "fetch_failed", status: response.status });
+              return;
+            }
+            const data = await response.json();
+            sendResponse(data);
+          } catch (fetchErr) {
+            clearTimeout(timer);
+            sendResponse({ error: fetchErr.name === "AbortError" ? "timeout" : fetchErr.message });
+          }
+        } catch (err) {
+          console.error(TAG, "GET_FREE_AI_USES error:", err);
+          sendResponse({ error: err.message });
+        }
+      })();
+      return true;
+    }
+
+    case "GET_LAST_REWRITE": {
+      (async () => {
+        const { rewriteHistory = [] } = await getFromStorage(["rewriteHistory"]);
+        const last = rewriteHistory.length > 0 ? rewriteHistory[rewriteHistory.length - 1] : null;
+        sendResponse({ lastRewrite: last });
+      })();
+      return true;
+    }
+
     default:
       if (DEBUG) console.log(TAG, "Unknown message type:", message.type);
   }

@@ -282,7 +282,7 @@ function HistoryCard({
 export default function ImprovePage() {
   const { user } = useAuth();
   const { tier, loading: tierLoading } = useSubscriptionTier();
-  const canUseAI = !tierLoading && hasAccess(tier, "ai_rewrite");
+  const isPro = !tierLoading && hasAccess(tier, "ai_rewrite");
 
   // State
   const [prompt, setPrompt] = useState("");
@@ -299,6 +299,33 @@ export default function ImprovePage() {
   const [history, setHistory] = useState<Improvement[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [upgrading, setUpgrading] = useState(false);
+
+  // Free AI uses
+  const [freeUsesRemaining, setFreeUsesRemaining] = useState<number | null>(null);
+  const [freeUsesTotal, setFreeUsesTotal] = useState(3);
+  const [freeUsesResetsAt, setFreeUsesResetsAt] = useState<string | null>(null);
+  const canUseAI = isPro || (freeUsesRemaining !== null && freeUsesRemaining > 0);
+
+  // Fetch free AI usage for free users
+  useEffect(() => {
+    if (tierLoading || isPro || !user) return;
+    const supabase = createBrowserClient();
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!session) return;
+      fetch("/api/ai/usage", {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          if (data.remaining != null) {
+            setFreeUsesRemaining(data.remaining);
+            setFreeUsesTotal(data.total);
+            setFreeUsesResetsAt(data.resetsAt);
+          }
+        })
+        .catch(() => {});
+    });
+  }, [user, tierLoading, isPro]);
 
   // Fetch history on mount
   useEffect(() => {
@@ -650,11 +677,22 @@ export default function ImprovePage() {
                       <div className="h-12 w-12 rounded-xl bg-[var(--primary)]/10 flex items-center justify-center mb-4">
                         <Sparkles className="h-6 w-6 text-[var(--primary)]" />
                       </div>
-                      <p className="text-sm text-[var(--muted-foreground)] mb-4">
+                      <p className="text-sm text-[var(--muted-foreground)] mb-2">
                         Get an AI-powered rewrite of your prompt
                       </p>
+                      {!isPro && freeUsesRemaining !== null && (
+                        <p className="text-xs text-[var(--primary)] font-medium mb-3">
+                          {freeUsesRemaining} of {freeUsesTotal} free AI enhances remaining this week
+                        </p>
+                      )}
                       <button
-                        onClick={handleRewrite}
+                        onClick={() => {
+                          handleRewrite();
+                          // Optimistically decrement free uses
+                          if (!isPro && freeUsesRemaining !== null) {
+                            setFreeUsesRemaining(Math.max(0, freeUsesRemaining - 1));
+                          }
+                        }}
                         disabled={rewriting}
                         className="flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white text-sm font-semibold hover:brightness-110 transition-all disabled:opacity-60"
                       >
@@ -667,6 +705,35 @@ export default function ImprovePage() {
                           <>
                             <Zap className="h-4 w-4" />
                             AI Improve
+                          </>
+                        )}
+                      </button>
+                    </>
+                  ) : freeUsesRemaining === 0 ? (
+                    <>
+                      <div className="h-12 w-12 rounded-xl bg-amber-500/10 flex items-center justify-center mb-4">
+                        <Lock className="h-6 w-6 text-amber-400" />
+                      </div>
+                      <p className="text-sm font-medium text-[var(--foreground)] mb-1">
+                        Free AI enhances used up this week
+                      </p>
+                      <p className="text-xs text-[var(--muted-foreground)] mb-1">
+                        {freeUsesResetsAt ? `Resets ${new Date(freeUsesResetsAt).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}` : "Resets weekly"}
+                      </p>
+                      <p className="text-xs text-[var(--muted-foreground)] mb-4">
+                        Upgrade for unlimited AI-powered rewrites
+                      </p>
+                      <button
+                        onClick={handleUpgrade}
+                        disabled={upgrading}
+                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white text-sm font-semibold hover:brightness-110 transition-all disabled:opacity-60"
+                      >
+                        {upgrading ? (
+                          "Redirecting..."
+                        ) : (
+                          <>
+                            <Zap className="h-4 w-4" />
+                            Upgrade to Pro — $9/mo
                           </>
                         )}
                       </button>
