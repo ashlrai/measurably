@@ -239,7 +239,7 @@
         var idToken = hashParams.get("id_token");
 
         if (!idToken) {
-          console.error(TAG, "No id_token in response. Full URL:", responseUrl);
+          console.error(TAG, "No id_token in response. Error:", hashParams.get("error") ?? "(no error code)");
           showError("OAuth failed — no token received.");
           return;
         }

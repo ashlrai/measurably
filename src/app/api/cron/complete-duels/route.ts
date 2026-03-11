@@ -10,10 +10,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const supabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseUrl || !serviceRoleKey) {
+      console.error("[complete-duels] Missing required env vars");
+      return NextResponse.json({ error: "config_error" }, { status: 500 });
+    }
+    const supabase = createClient(supabaseUrl, serviceRoleKey);
 
     // Find expired duels that are still active
     const now = new Date().toISOString();
