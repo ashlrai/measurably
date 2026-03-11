@@ -40,7 +40,7 @@ import { getTodayChallenge } from "@/lib/gamification/challenges";
 import DailyChallengeCard from "@/components/daily-challenge-card";
 import type { UserStats } from "@/lib/gamification";
 import type { DimensionKey } from "@/lib/dimension-colors";
-import { DIMENSION_LABELS, DIMENSION_COLORS } from "@/lib/dimension-colors";
+
 import { ToolBadge } from "@/components/tool-badge";
 import {
   dailyMetrics as mockDailyMetrics,
@@ -252,12 +252,13 @@ function InteractionsTable({
     }
   }
 
-  function SortHeader({ label, sortKeyName, className = "" }: { label: string; sortKeyName: SortKey; className?: string }) {
-    const active = sortKey === sortKeyName;
+  function renderSortTh(label: string, key: SortKey, className = "") {
+    const active = sortKey === key;
     return (
       <th
+        key={key}
         className={`pb-3 font-semibold cursor-pointer select-none hover:text-[var(--primary)] transition-colors ${className}`}
-        onClick={() => toggleSort(sortKeyName)}
+        onClick={() => toggleSort(key)}
       >
         <span className="inline-flex items-center gap-1">
           {label}
@@ -276,10 +277,10 @@ function InteractionsTable({
       <table className="w-full text-sm">
         <thead>
           <tr className="text-left text-[10px] uppercase tracking-[0.1em] text-[var(--muted-foreground)] border-b border-[var(--border)]">
-            <SortHeader label="Time" sortKeyName="time" />
-            <SortHeader label="Tool" sortKeyName="tool" />
-            <SortHeader label="AES" sortKeyName="score" />
-            <SortHeader label="Top Dimension" sortKeyName="dimension" className="hidden sm:table-cell" />
+            {renderSortTh("Time", "time")}
+            {renderSortTh("Tool", "tool")}
+            {renderSortTh("AES", "score")}
+            {renderSortTh("Top Dimension", "dimension", "hidden sm:table-cell")}
             <th className="pb-3 font-semibold hidden md:table-cell">Tip</th>
           </tr>
         </thead>
