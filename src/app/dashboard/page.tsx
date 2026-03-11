@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import {
   TrendingUp,
   TrendingDown,
@@ -11,6 +12,7 @@ import {
   Flame,
   Sparkles,
   ChevronRight,
+  ChevronDown,
   Target,
   Crown,
 } from "lucide-react";
@@ -20,6 +22,10 @@ import DimensionRadar from "@/components/ui/dimension-radar";
 import TrendChart from "@/components/ui/trend-chart";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
+import { AesRing } from "@/components/ui/aes-ring";
+import { Sparkline } from "@/components/ui/sparkline";
+import { DimensionBars } from "@/components/ui/dimension-bars";
+import { useAnimatedCounter } from "@/hooks/use-animated-counter";
 import { useDashboardOverview } from "@/hooks/use-dashboard-data";
 import { useSubscriptionTier } from "@/hooks/use-subscription-tier";
 import {
@@ -31,6 +37,9 @@ import { getAllGoals, checkGoalCompletion } from "@/lib/gamification/goals";
 import { getTodayChallenge } from "@/lib/gamification/challenges";
 import DailyChallengeCard from "@/components/daily-challenge-card";
 import type { UserStats } from "@/lib/gamification";
+import type { DimensionKey } from "@/lib/dimension-colors";
+import { DIMENSION_LABELS, DIMENSION_COLORS } from "@/lib/dimension-colors";
+import { ToolBadge } from "@/components/tool-badge";
 import {
   dailyMetrics as mockDailyMetrics,
   dimensionScores as mockDimensionScores,
@@ -59,6 +68,11 @@ const iconColors: Record<string, { bg: string; text: string; glow: string }> = {
   },
 };
 
+function AnimatedValue({ value, suffix = "" }: { value: number; suffix?: string }) {
+  const animated = useAnimatedCounter(value, 800, 200);
+  return <>{animated}{suffix}</>;
+}
+
 function MetricCard({
   label,
   value,
@@ -66,7 +80,8 @@ function MetricCard({
   icon: Icon,
   trend,
   colorKey,
-  delay,
+  index,
+  sparklineData,
 }: {
   label: string;
   value: React.ReactNode;
@@ -74,21 +89,19 @@ function MetricCard({
   icon: React.ElementType;
   trend?: { value: number; positive: boolean };
   colorKey: string;
-  delay: string;
+  index: number;
+  sparklineData?: number[];
 }) {
   const colors = iconColors[colorKey] || iconColors.zap;
+  const reducedMotion = useReducedMotion();
+
   return (
-    <div
-      className={`gradient-border-card glass-card rounded-xl p-6 animate-fade-in ${delay} glow-effect`}
-      style={{
-        transition: "transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease",
-      }}
-      onMouseEnter={(e) => {
-        (e.currentTarget as HTMLElement).style.transform = "translateY(-4px)";
-      }}
-      onMouseLeave={(e) => {
-        (e.currentTarget as HTMLElement).style.transform = "translateY(0)";
-      }}
+    <motion.div
+      className="gradient-border-card glass-card rounded-xl p-6 glow-effect"
+      initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.08, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+      whileHover={reducedMotion ? undefined : { y: -4 }}
     >
       <div className="flex items-start justify-between mb-3">
         <div
@@ -114,14 +127,21 @@ function MetricCard({
           </div>
         )}
       </div>
-      <p className="text-2xl font-bold text-[var(--foreground)]">{value}</p>
-      <p className="text-xs text-[var(--muted-foreground)] mt-1">{label}</p>
-      {subtitle && (
-        <p className="text-[10px] text-[var(--muted-foreground)] mt-0.5 opacity-70">
-          {subtitle}
-        </p>
-      )}
-    </div>
+      <div className="flex items-end justify-between">
+        <div>
+          <p className="text-2xl font-bold text-[var(--foreground)]">{value}</p>
+          <p className="text-xs text-[var(--muted-foreground)] mt-1">{label}</p>
+          {subtitle && (
+            <p className="text-[10px] text-[var(--muted-foreground)] mt-0.5 opacity-70">
+              {subtitle}
+            </p>
+          )}
+        </div>
+        {sparklineData && sparklineData.length >= 2 && (
+          <Sparkline data={sparklineData} color={colors.text.includes("teal") ? "#14b8a6" : colors.text.includes("sky") ? "#38bdf8" : colors.text.includes("emerald") ? "#10b981" : "#06b6d4"} />
+        )}
+      </div>
+    </motion.div>
   );
 }
 
@@ -138,8 +158,6 @@ function MetricCardSkeleton() {
   );
 }
 
-import { ToolBadge } from "@/components/tool-badge";
-
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <p className="readout text-[10px] uppercase tracking-[0.15em] text-[var(--muted-foreground)] mb-2 opacity-60">
@@ -155,7 +173,6 @@ function UpgradeNudgeCard() {
 
   return (
     <div className="glass-card gradient-border-card rounded-xl p-5 animate-fade-in delay-300 border border-amber-500/20 relative overflow-hidden">
-      {/* Subtle gradient accent */}
       <div
         className="absolute top-0 left-0 right-0 h-0.5"
         style={{
@@ -186,9 +203,158 @@ function UpgradeNudgeCard() {
   );
 }
 
+type SortKey = "time" | "tool" | "score" | "dimension";
+type SortDir = "asc" | "desc";
+
+function InteractionsTable({
+  interactions,
+  dimensionScores,
+}: {
+  interactions: { id: string; time: string; tool: string; pesScore: number; topDimension: string; tip: string }[];
+  dimensionScores: Record<string, number>;
+}) {
+  const [sortKey, setSortKey] = useState<SortKey>("time");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [expandedRow, setExpandedRow] = useState<string | null>(null);
+  const reducedMotion = useReducedMotion();
+
+  const sorted = useMemo(() => {
+    const arr = [...interactions];
+    arr.sort((a, b) => {
+      let cmp = 0;
+      switch (sortKey) {
+        case "time":
+          cmp = a.time.localeCompare(b.time);
+          break;
+        case "tool":
+          cmp = a.tool.localeCompare(b.tool);
+          break;
+        case "score":
+          cmp = a.pesScore - b.pesScore;
+          break;
+        case "dimension":
+          cmp = a.topDimension.localeCompare(b.topDimension);
+          break;
+      }
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+    return arr;
+  }, [interactions, sortKey, sortDir]);
+
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir("desc");
+    }
+  }
+
+  function SortHeader({ label, sortKeyName, className = "" }: { label: string; sortKeyName: SortKey; className?: string }) {
+    const active = sortKey === sortKeyName;
+    return (
+      <th
+        className={`pb-3 font-semibold cursor-pointer select-none hover:text-[var(--primary)] transition-colors ${className}`}
+        onClick={() => toggleSort(sortKeyName)}
+      >
+        <span className="inline-flex items-center gap-1">
+          {label}
+          {active && (
+            <ChevronDown
+              className={`h-3 w-3 transition-transform ${sortDir === "asc" ? "rotate-180" : ""}`}
+            />
+          )}
+        </span>
+      </th>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-[10px] uppercase tracking-[0.1em] text-[var(--muted-foreground)] border-b border-[var(--border)]">
+            <SortHeader label="Time" sortKeyName="time" />
+            <SortHeader label="Tool" sortKeyName="tool" />
+            <SortHeader label="AES" sortKeyName="score" />
+            <SortHeader label="Top Dimension" sortKeyName="dimension" className="hidden sm:table-cell" />
+            <th className="pb-3 font-semibold hidden md:table-cell">Tip</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.map((interaction, idx) => {
+            const isExpanded = expandedRow === interaction.id;
+            return (
+              <motion.tr
+                key={interaction.id}
+                className={`border-b border-[var(--border)]/30 last:border-0 transition-all duration-200 cursor-pointer hover:bg-[var(--primary)]/[0.03] ${
+                  idx % 2 === 1 ? "bg-[var(--secondary)]/20" : ""
+                }`}
+                style={{ borderLeft: `2px solid ${isExpanded ? "var(--primary)" : "transparent"}` }}
+                onClick={() => setExpandedRow(isExpanded ? null : interaction.id)}
+                initial={false}
+                layout={!reducedMotion}
+              >
+                <td className="py-3 pl-2 text-[var(--muted-foreground)] readout text-xs">
+                  {interaction.time}
+                </td>
+                <td className="py-3">
+                  <ToolBadge tool={interaction.tool} />
+                </td>
+                <td className="py-3">
+                  <ScoreBadge score={interaction.pesScore} size="sm" />
+                </td>
+                <td className="py-3 text-[var(--foreground)] hidden sm:table-cell text-xs font-medium">
+                  {interaction.topDimension}
+                </td>
+                <td className="py-3 text-xs text-[var(--muted-foreground)] hidden md:table-cell max-w-[200px] truncate">
+                  {interaction.tip}
+                </td>
+              </motion.tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      {/* Expanded row detail */}
+      {expandedRow && (() => {
+        const interaction = interactions.find((i) => i.id === expandedRow);
+        if (!interaction) return null;
+        return (
+          <motion.div
+            initial={reducedMotion ? false : { height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.25 }}
+            className="border-t border-[var(--border)]/30 px-4 py-4 bg-[var(--secondary)]/10"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] mb-2 font-semibold">
+                  Dimension Scores
+                </p>
+                <DimensionBars scores={dimensionScores as any} compact />
+              </div>
+              <div>
+                <p className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] mb-2 font-semibold">
+                  Coaching Tip
+                </p>
+                <p className="text-xs text-[var(--foreground)] leading-relaxed">
+                  {interaction.tip}
+                </p>
+              </div>
+            </div>
+          </motion.div>
+        );
+      })()}
+    </div>
+  );
+}
+
 export default function DashboardOverview() {
   const { data, loading, isDemo, justActivated } = useDashboardOverview();
   const { todayMetrics, trendData, dimensionScores, recentInteractions, weeklyInsight } = data;
+  const reducedMotion = useReducedMotion();
 
   const { streak, level } = useMemo(() => {
     const metrics = isDemo
@@ -220,10 +386,20 @@ export default function DashboardOverview() {
     return { streak, level };
   }, [trendData, isDemo]);
 
+  // Extract sparkline data from trend data (last 7 points)
+  const sparklineValues = useMemo(() => {
+    const last7 = trendData.slice(-7);
+    return last7.map((d) => d.value);
+  }, [trendData]);
+
   return (
     <div className="space-y-8 pb-20 lg:pb-0">
       {/* Page header */}
-      <div className="flex items-start justify-between flex-wrap gap-3 animate-fade-in">
+      <motion.div
+        className="flex items-start justify-between flex-wrap gap-3"
+        initial={reducedMotion ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+      >
         <div>
           <SectionLabel>Dashboard</SectionLabel>
           <h1 className="text-2xl font-bold text-[var(--foreground)]">Overview</h1>
@@ -232,7 +408,7 @@ export default function DashboardOverview() {
           </p>
         </div>
         {!loading && (
-          <div className="flex items-center gap-3 animate-fade-in delay-200">
+          <div className="flex items-center gap-3">
             {/* Streak badge */}
             <div
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all duration-300 hover:scale-105 ${
@@ -253,14 +429,17 @@ export default function DashboardOverview() {
             </div>
           </div>
         )}
-      </div>
+      </motion.div>
 
       {isDemo && !loading && <DemoBanner />}
 
       {/* First-data celebration */}
       {justActivated && (
-        <div
-          className="w-full rounded-xl overflow-hidden animate-fade-in"
+        <motion.div
+          className="w-full rounded-xl overflow-hidden"
+          initial={reducedMotion ? false : { opacity: 0, scale: 0.97 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.5 }}
           style={{
             background: "linear-gradient(135deg, rgba(16,185,129,0.25) 0%, rgba(13,148,136,0.25) 100%)",
           }}
@@ -278,7 +457,7 @@ export default function DashboardOverview() {
               </p>
             </div>
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* Row 1: Key Metric Cards */}
@@ -294,31 +473,32 @@ export default function DashboardOverview() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCard
               label="Today's AES"
-              value={<ScoreBadge score={todayMetrics.pesScore} size="lg" />}
+              value={<AesRing score={todayMetrics.pesScore} />}
               subtitle="AI Effectiveness Score"
               icon={Zap}
               trend={{ value: 5, positive: true }}
               colorKey="zap"
-              delay="delay-100"
+              index={0}
+              sparklineData={sparklineValues}
             />
             <MetricCard
               label="Total Prompts Today"
-              value={todayMetrics.totalPrompts}
+              value={<AnimatedValue value={todayMetrics.totalPrompts} />}
               icon={MessageSquare}
               colorKey="message"
-              delay="delay-200"
+              index={1}
             />
             <MetricCard
               label="Token Efficiency"
-              value={`${todayMetrics.tokenEfficiency}%`}
+              value={<AnimatedValue value={todayMetrics.tokenEfficiency} suffix="%" />}
               subtitle="Output quality per token"
               icon={Gauge}
               colorKey="gauge"
-              delay="delay-300"
+              index={2}
             />
             <MetricCard
               label="Improvement"
-              value={`+${todayMetrics.weekOverWeekChange}%`}
+              value={<><span className="text-emerald-400">+</span><AnimatedValue value={todayMetrics.weekOverWeekChange} suffix="%" /></>}
               subtitle="vs last week"
               icon={ArrowUpRight}
               trend={{
@@ -326,7 +506,7 @@ export default function DashboardOverview() {
                 positive: todayMetrics.weekOverWeekChange > 0,
               }}
               colorKey="arrow"
-              delay="delay-400"
+              index={3}
             />
           </div>
         )}
@@ -343,7 +523,11 @@ export default function DashboardOverview() {
             ? todayMetrics.pesScore
             : (dimensionScores as Record<string, number>)[todayChallenge.dimension] ?? 0;
         return (
-          <div className="animate-fade-in delay-200">
+          <motion.div
+            initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.35 }}
+          >
             <SectionLabel>Daily Challenge</SectionLabel>
             <div className="max-w-md">
               <DailyChallengeCard
@@ -351,7 +535,7 @@ export default function DashboardOverview() {
                 currentProgress={challengeProgress}
               />
             </div>
-          </div>
+          </motion.div>
         );
       })()}
 
@@ -372,22 +556,38 @@ export default function DashboardOverview() {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* AES Trend - 2/3 width */}
-            <div className="lg:col-span-2 glass-card gradient-border-card rounded-xl p-6 animate-fade-in delay-200">
+            <motion.div
+              className="lg:col-span-2 glass-card gradient-border-card rounded-xl p-6"
+              initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.2 }}
+            >
               <h3 className="text-sm font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary)]" />
                 AES Trend — Last 30 Days
               </h3>
               <TrendChart data={trendData} height={220} label="Daily Average AES" />
-            </div>
+            </motion.div>
 
             {/* Dimension Radar - 1/3 width */}
-            <div className="glass-card gradient-border-card rounded-xl p-6 animate-fade-in delay-300">
+            <motion.div
+              className="glass-card gradient-border-card rounded-xl p-6"
+              initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.3 }}
+            >
               <h3 className="text-sm font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                 Dimension Breakdown
               </h3>
-              <DimensionRadar scores={dimensionScores} size={240} />
-            </div>
+              <DimensionRadar
+                scores={dimensionScores}
+                size={240}
+                onDimensionClick={(dim: DimensionKey) => {
+                  window.location.href = "/dashboard/analytics";
+                }}
+              />
+            </motion.div>
           </div>
         )}
       </div>
@@ -412,67 +612,29 @@ export default function DashboardOverview() {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Recent Interactions - 2/3 */}
-            <div className="lg:col-span-2 glass-card gradient-border-card rounded-xl p-6 animate-fade-in delay-200">
+            <motion.div
+              className="lg:col-span-2 glass-card gradient-border-card rounded-xl p-6"
+              initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.25 }}
+            >
               <h3 className="text-sm font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
                 <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
                 Recent Interactions
               </h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-[10px] uppercase tracking-[0.1em] text-[var(--muted-foreground)] border-b border-[var(--border)]">
-                      <th className="pb-3 font-semibold">Time</th>
-                      <th className="pb-3 font-semibold">Tool</th>
-                      <th className="pb-3 font-semibold">AES</th>
-                      <th className="pb-3 font-semibold hidden sm:table-cell">
-                        Top Dimension
-                      </th>
-                      <th className="pb-3 font-semibold hidden md:table-cell">Tip</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentInteractions.map((interaction, idx) => (
-                      <tr
-                        key={interaction.id}
-                        className={`border-b border-[var(--border)]/30 last:border-0 transition-all duration-200 group hover:bg-[var(--primary)]/[0.03] ${
-                          idx % 2 === 1 ? "bg-[var(--secondary)]/20" : ""
-                        }`}
-                        style={{
-                          borderLeft: "2px solid transparent",
-                        }}
-                        onMouseEnter={(e) => {
-                          (e.currentTarget as HTMLElement).style.borderLeftColor =
-                            "var(--primary)";
-                        }}
-                        onMouseLeave={(e) => {
-                          (e.currentTarget as HTMLElement).style.borderLeftColor =
-                            "transparent";
-                        }}
-                      >
-                        <td className="py-3 pl-2 text-[var(--muted-foreground)] readout text-xs">
-                          {interaction.time}
-                        </td>
-                        <td className="py-3">
-                          <ToolBadge tool={interaction.tool} />
-                        </td>
-                        <td className="py-3">
-                          <ScoreBadge score={interaction.pesScore} size="sm" />
-                        </td>
-                        <td className="py-3 text-[var(--foreground)] hidden sm:table-cell text-xs font-medium">
-                          {interaction.topDimension}
-                        </td>
-                        <td className="py-3 text-xs text-[var(--muted-foreground)] hidden md:table-cell max-w-[200px] truncate">
-                          {interaction.tip}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+              <InteractionsTable
+                interactions={recentInteractions}
+                dimensionScores={dimensionScores as Record<string, number>}
+              />
+            </motion.div>
 
             {/* Weekly Insight - 1/3 */}
-            <div className="glass-card gradient-border-card rounded-xl overflow-hidden animate-fade-in delay-300">
+            <motion.div
+              className="glass-card gradient-border-card rounded-xl overflow-hidden"
+              initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.35 }}
+            >
               {/* Gradient accent line at top */}
               <div
                 className="h-1"
@@ -533,17 +695,21 @@ export default function DashboardOverview() {
                   </ul>
                 </div>
               </div>
-            </div>
+            </motion.div>
           </div>
         )}
       </div>
 
       {/* Row 4: Active Goals Widget */}
       {!loading && (
-        <div className="animate-fade-in delay-400">
+        <motion.div
+          initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.4 }}
+        >
           <SectionLabel>Goals</SectionLabel>
           <ActiveGoalsWidget />
-        </div>
+        </motion.div>
       )}
     </div>
   );

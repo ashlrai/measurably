@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { TrendingUp, TrendingDown, Minus, ChevronDown, DollarSign, Coins } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
 import TrendChart from "@/components/ui/trend-chart";
@@ -47,26 +49,23 @@ function ToolCard({
   toolKey,
   data,
   color,
-  delay,
+  index,
 }: {
   name: string;
   toolKey: string;
   data: { avgPes: number; totalPrompts: number; avgTokens: number; topDimension: string; weakDimension: string; trend: { date: string; value: number }[] };
   color: string;
-  delay: string;
+  index: number;
 }) {
+  const reducedMotion = useReducedMotion();
+
   return (
-    <div
-      className={`gradient-border-card glass-card rounded-xl overflow-hidden animate-fade-in ${delay} glow-effect`}
-      style={{
-        transition: "transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease",
-      }}
-      onMouseEnter={(e) => {
-        (e.currentTarget as HTMLElement).style.transform = "translateY(-4px)";
-      }}
-      onMouseLeave={(e) => {
-        (e.currentTarget as HTMLElement).style.transform = "translateY(0)";
-      }}
+    <motion.div
+      className="gradient-border-card glass-card rounded-xl overflow-hidden glow-effect"
+      initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.08, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+      whileHover={reducedMotion ? undefined : { y: -4 }}
     >
       {/* Colored accent line at top */}
       <div className="h-1" style={{ background: `linear-gradient(90deg, ${color}, ${color}88, transparent)` }} />
@@ -101,26 +100,36 @@ function ToolCard({
         {/* Trend chart */}
         <TrendChart data={data.trend} height={140} color={color} showDots={false} />
       </div>
-    </div>
+    </motion.div>
   );
 }
 
 function DimensionDetailCard({
   dimension,
   trendData,
-  delay,
+  index,
 }: {
   dimension: string;
   trendData: { date: string; value: number }[];
-  delay: string;
+  index: number;
 }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const reducedMotion = useReducedMotion();
   const latestValue = trendData[trendData.length - 1]?.value ?? 0;
   const previousValue = trendData[trendData.length - 8]?.value ?? latestValue;
   const change = latestValue - previousValue;
 
   return (
-    <details className={`gradient-border-card glass-card rounded-xl animate-fade-in ${delay} group overflow-hidden`}>
-      <summary className="flex items-center justify-between p-5 cursor-pointer list-none select-none">
+    <motion.div
+      className="gradient-border-card glass-card rounded-xl overflow-hidden"
+      initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.06, duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+    >
+      <button
+        className="flex items-center justify-between w-full p-5 text-left"
+        onClick={() => setIsOpen(!isOpen)}
+      >
         <div className="flex items-center gap-3">
           <ScoreBadge score={latestValue} size="md" />
           <div>
@@ -133,22 +142,33 @@ function DimensionDetailCard({
         </div>
         <div className="flex items-center gap-2.5">
           <TrendBadge change={change} />
-          <div className="h-7 w-7 rounded-full bg-[var(--secondary)]/60 flex items-center justify-center">
-            <ChevronDown className="h-4 w-4 text-[var(--muted-foreground)] transition-transform duration-300 ease-out group-open:rotate-180" />
-          </div>
+          <motion.div
+            className="h-7 w-7 rounded-full bg-[var(--secondary)]/60 flex items-center justify-center"
+            animate={{ rotate: isOpen ? 180 : 0 }}
+            transition={{ duration: 0.3 }}
+          >
+            <ChevronDown className="h-4 w-4 text-[var(--muted-foreground)]" />
+          </motion.div>
         </div>
-      </summary>
-      <div
-        className="px-5 pb-5 pt-0"
-        style={{
-          animation: "fade-in 0.3s ease-out",
-        }}
-      >
-        <div className="pt-3 border-t border-[var(--border)]/40">
-          <TrendChart data={trendData} height={160} showDots={false} />
-        </div>
-      </div>
-    </details>
+      </button>
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="px-5 pb-5 pt-0">
+              <div className="pt-3 border-t border-[var(--border)]/40">
+                <TrendChart data={trendData} height={160} showDots={false} />
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
   );
 }
 
@@ -196,6 +216,7 @@ function DimensionSkeleton() {
 export default function AnalyticsPage() {
   const { data, loading, isDemo } = useAnalytics();
   const { toolComparison, dimensionTrends, dailyMetrics } = data;
+  const reducedMotion = useReducedMotion();
 
   const tokenData = dailyMetrics.map((d) => ({
     date: d.date,
@@ -205,24 +226,26 @@ export default function AnalyticsPage() {
   const totalCost = dailyMetrics.reduce((sum, d) => sum + d.costEstimate, 0);
 
   const dimensionEntries = Object.entries(dimensionTrends);
-  const dimensionDelays = ["delay-100", "delay-200", "delay-300", "delay-400", "delay-500", "delay-600"];
 
   return (
     <UpgradeGate feature="analytics" featureLabel="Advanced Analytics">
     <div className="space-y-8 pb-20 lg:pb-0">
       {/* Page header */}
-      <div className="animate-fade-in">
+      <motion.div
+        initial={reducedMotion ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+      >
         <SectionLabel>Analytics</SectionLabel>
         <h1 className="text-2xl font-bold text-[var(--foreground)]">Deep Dive</h1>
         <p className="text-sm text-[var(--muted-foreground)] mt-1">
           Per-tool and per-dimension analysis
         </p>
-      </div>
+      </motion.div>
 
       {isDemo && !loading && <DemoBanner />}
 
       {/* Tool comparison */}
-      <div className="animate-fade-in delay-100">
+      <div>
         <div className="flex items-center gap-2 mb-3">
           <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary)]" />
           <SectionLabel>Per-Tool Breakdown</SectionLabel>
@@ -236,7 +259,6 @@ export default function AnalyticsPage() {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {Object.entries(toolComparison).map(([key, toolData], idx) => {
               const meta = TOOL_META[key] || { label: key, color: "#14b8a6" };
-              const delays = ["delay-100", "delay-200", "delay-300", "delay-400", "delay-500", "delay-600"];
               return (
                 <ToolCard
                   key={key}
@@ -244,7 +266,7 @@ export default function AnalyticsPage() {
                   toolKey={key}
                   data={toolData}
                   color={meta.color}
-                  delay={delays[idx] || "delay-100"}
+                  index={idx}
                 />
               );
             })}
@@ -253,7 +275,7 @@ export default function AnalyticsPage() {
       </div>
 
       {/* Dimension details */}
-      <div className="animate-fade-in delay-200">
+      <div>
         <div className="flex items-center gap-2 mb-3">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
           <SectionLabel>Per-Dimension Detail</SectionLabel>
@@ -271,7 +293,7 @@ export default function AnalyticsPage() {
                 key={dim}
                 dimension={dim}
                 trendData={trendData}
-                delay={dimensionDelays[idx] || "delay-100"}
+                index={idx}
               />
             ))}
           </div>
@@ -279,7 +301,7 @@ export default function AnalyticsPage() {
       </div>
 
       {/* Token usage */}
-      <div className="animate-fade-in delay-300">
+      <div>
         <div className="flex items-center gap-2 mb-3">
           <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
           <SectionLabel>Token Usage</SectionLabel>
@@ -293,7 +315,12 @@ export default function AnalyticsPage() {
             </div>
           </div>
         ) : (
-          <div className="glass-card gradient-border-card rounded-xl overflow-hidden glow-effect">
+          <motion.div
+            className="glass-card gradient-border-card rounded-xl overflow-hidden glow-effect"
+            initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.3 }}
+          >
             {/* Gradient accent line */}
             <div
               className="h-1"
@@ -325,7 +352,7 @@ export default function AnalyticsPage() {
               </div>
               <TrendChart data={tokenData} height={200} color="#f59e0b" label="Tokens (hundreds)" />
             </div>
-          </div>
+          </motion.div>
         )}
       </div>
     </div>
