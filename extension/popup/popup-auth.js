@@ -194,7 +194,7 @@
 
       try {
         var redirectUri = chrome.identity.getRedirectURL();
-        console.log(TAG, "OAuth redirect URI:", redirectUri);
+        if (DEBUG) console.log(TAG, "OAuth redirect URI:", redirectUri);
 
         // Generate raw nonce and SHA-256 hash it for Google.
         // Google embeds the hashed nonce in the JWT. Supabase receives the raw

@@ -1170,6 +1170,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return false;
     }
 
+    case "SELECTOR_BROKEN": {
+      // Log selector failures for monitoring — content script couldn't find input
+      console.warn(TAG, "Selector broken:", msg.tool, msg.selector);
+      sendResponse({ ok: true });
+      return false;
+    }
+
     // -----------------------------------------------------------------------
     // Free AI Uses (for suggestion panel)
     // -----------------------------------------------------------------------
