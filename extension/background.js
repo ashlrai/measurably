@@ -409,10 +409,93 @@ async function syncToBackend() {
 
       // Refresh subscription tier on each successful sync
       await fetchSubscriptionTier(auth_token);
+
+      // Check for new personal records in the last sync responses
+      // The /api/sync endpoint may return newRecords in the response body
+      // We re-fetch the last sync result to check for PRs
+      try {
+        const lastSyncResp = await fetch(`${apiBaseUrl}/api/sync`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${auth_token}`,
+          },
+          body: JSON.stringify({ checkRecords: true }),
+        });
+        if (lastSyncResp.ok) {
+          const syncData = await lastSyncResp.json();
+          if (syncData.newRecords && syncData.newRecords.length > 0) {
+            await showPRNotifications(syncData.newRecords);
+          }
+        }
+      } catch (prErr) {
+        if (DEBUG) console.error(TAG, "Error checking PRs:", prErr);
+      }
     }
   } catch (err) {
     console.error(TAG, "Error syncing to backend:", err);
   }
+}
+
+/**
+ * Show Chrome notifications for new personal records and store them for popup.
+ */
+async function showPRNotifications(newRecords) {
+  if (!newRecords || newRecords.length === 0) return;
+
+  try {
+    // Store PR notification data so popup can reference it
+    const { recentPRNotifications = [] } = await getFromStorage(["recentPRNotifications"]);
+    const now = Date.now();
+    for (const record of newRecords) {
+      recentPRNotifications.push({
+        dimension: record.dimension,
+        score: record.score,
+        previousRecord: record.previousRecord || null,
+        timestamp: now,
+      });
+    }
+    // Keep last 50 PR notifications
+    await setToStorage({ recentPRNotifications: recentPRNotifications.slice(-50) });
+
+    // Show a single batched notification or individual ones
+    if (newRecords.length === 1) {
+      const rec = newRecords[0];
+      const dimLabel = formatDimensionName(rec.dimension);
+      chrome.notifications.create(`pr-${now}-${rec.dimension}`, {
+        type: "basic",
+        iconUrl: "icons/icon128.png",
+        title: "New Personal Record!",
+        message: `You set a new ${dimLabel} record: ${rec.score}!`,
+        priority: 2,
+      });
+    } else {
+      chrome.notifications.create(`pr-${now}-batch`, {
+        type: "basic",
+        iconUrl: "icons/icon128.png",
+        title: "New Personal Records!",
+        message: `${newRecords.length} new personal records! Keep up the great work.`,
+        priority: 2,
+      });
+    }
+  } catch (err) {
+    if (DEBUG) console.error(TAG, "Error showing PR notifications:", err);
+  }
+}
+
+/**
+ * Format a camelCase dimension key into a human-readable label.
+ */
+function formatDimensionName(key) {
+  const map = {
+    specificity: "Specificity",
+    contextEngineering: "Context Engineering",
+    taskDecomposition: "Task Decomposition",
+    iterationQuality: "Iteration Quality",
+    tokenEfficiency: "Token Efficiency",
+    outputSpecification: "Output Specification",
+  };
+  return map[key] || key;
 }
 
 // ---------------------------------------------------------------------------
@@ -754,6 +837,98 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const { suggestionStats = { shown: 0, accepted: 0, dismissed: 0, avgScoreLift: 0 } } =
           await getFromStorage(["suggestionStats"]);
         sendResponse({ stats: suggestionStats });
+      })();
+      return true;
+    }
+
+    case "GET_GAMIFICATION": {
+      (async () => {
+        try {
+          const { dailyMetrics = {} } = await getFromStorage(["dailyMetrics"]);
+
+          // --- Streak: count consecutive days with prompts walking backward from today ---
+          let streak = 0;
+          const today = new Date();
+          for (let i = 0; i < 365; i++) {
+            const d = new Date(today.getTime() - i * 24 * 60 * 60 * 1000);
+            const key = getDateKey(d.getTime());
+            if (dailyMetrics[key] && dailyMetrics[key].promptCount > 0) {
+              streak++;
+            } else {
+              // Allow skipping today if no prompts yet (check from yesterday)
+              if (i === 0) continue;
+              break;
+            }
+          }
+
+          // --- Level: XP-based from all dailyMetrics ---
+          const LEVEL_THRESHOLDS = [0, 50, 150, 350, 700, 1200, 2000, 3500, 6000, 10000];
+          let totalXP = 0;
+          for (const key of Object.keys(dailyMetrics)) {
+            const day = dailyMetrics[key];
+            if (day.promptCount > 0) {
+              const xpPerPrompt = 5 + Math.floor((day.avgScore || 0) / 10);
+              totalXP += day.promptCount * xpPerPrompt;
+            }
+          }
+          let level = 1;
+          for (let i = LEVEL_THRESHOLDS.length - 1; i >= 0; i--) {
+            if (totalXP >= LEVEL_THRESHOLDS[i]) {
+              level = i + 1;
+              break;
+            }
+          }
+
+          // --- Daily Challenge: deterministic pick based on date ---
+          const CHALLENGES = [
+            { name: "Specificity Star", dimension: "specificity", target: 75, description: "Score 75+ specificity" },
+            { name: "Context Master", dimension: "contextEngineering", target: 70, description: "Score 70+ context" },
+            { name: "Decomposition Pro", dimension: "taskDecomposition", target: 70, description: "Score 70+ decomposition" },
+            { name: "Iteration Ace", dimension: "iterationQuality", target: 75, description: "Score 75+ iteration" },
+            { name: "Efficiency Expert", dimension: "tokenEfficiency", target: 70, description: "Score 70+ efficiency" },
+            { name: "Output Architect", dimension: "outputSpecification", target: 70, description: "Score 70+ output spec" },
+            { name: "5 Prompt Push", dimension: null, target: 5, description: "Send 5 prompts today" },
+            { name: "Score 80+", dimension: null, target: 80, description: "Hit 80+ avg AES today" },
+          ];
+
+          const todayKey = getDateKey(Date.now());
+          // Simple date-based deterministic index
+          const dateNum = parseInt(todayKey.replace(/-/g, ""), 10);
+          const challengeIndex = dateNum % CHALLENGES.length;
+          const challenge = CHALLENGES[challengeIndex];
+
+          const todayData = dailyMetrics[todayKey];
+          let challengeProgress = 0;
+
+          if (challenge.dimension === null) {
+            if (challenge.name === "5 Prompt Push") {
+              challengeProgress = todayData ? todayData.promptCount : 0;
+            } else if (challenge.name === "Score 80+") {
+              challengeProgress = todayData ? todayData.avgScore : 0;
+            }
+          } else {
+            // Dimension-based challenge: avg score for that dimension today
+            if (todayData && todayData.promptCount > 0 && todayData.dimensionTotals && todayData.dimensionTotals[challenge.dimension] !== undefined) {
+              challengeProgress = Math.round(todayData.dimensionTotals[challenge.dimension] / todayData.promptCount);
+            }
+          }
+
+          sendResponse({
+            streak,
+            level,
+            totalXP,
+            nextLevelXP: level < LEVEL_THRESHOLDS.length ? LEVEL_THRESHOLDS[level] : null,
+            challenge: {
+              name: challenge.name,
+              description: challenge.description,
+              progress: challengeProgress,
+              target: challenge.target,
+            },
+          });
+        } catch (err) {
+          console.error(TAG, "Error computing gamification:", err);
+          sendResponse({ streak: 0, level: 1, totalXP: 0, challenge: null });
+        }
       })();
       return true;
     }

@@ -6,6 +6,8 @@ export interface StreakData {
   lastActiveDate: string;
   isAtRisk: boolean;
   streakFreezes: number;
+  streakFreezesUsed: number;
+  streakFreezesAvailable: number;
   streakHistory: { date: string; promptCount: number; avgScore: number }[];
 }
 
@@ -46,7 +48,10 @@ const STREAK_MILESTONES: StreakMilestone[] = [
  * Calculate streak data from an array of daily metrics sorted by date ascending.
  * A "qualifying" day is one with at least MIN_PROMPTS_FOR_STREAK prompts.
  */
-export function calculateStreak(dailyMetrics: DailyMetric[]): StreakData {
+export function calculateStreak(
+  dailyMetrics: DailyMetric[],
+  streakFreezesUsed: number = 0
+): StreakData {
   if (dailyMetrics.length === 0) {
     return {
       currentStreak: 0,
@@ -54,6 +59,8 @@ export function calculateStreak(dailyMetrics: DailyMetric[]): StreakData {
       lastActiveDate: "",
       isAtRisk: true,
       streakFreezes: 0,
+      streakFreezesUsed,
+      streakFreezesAvailable: 0,
       streakHistory: [],
     };
   }
@@ -119,6 +126,7 @@ export function calculateStreak(dailyMetrics: DailyMetric[]): StreakData {
 
   // Earn streak freezes: 1 per 7-day streak achieved
   const streakFreezes = Math.floor(longestStreak / 7);
+  const streakFreezesAvailable = Math.max(0, streakFreezes - streakFreezesUsed);
 
   // Build streak history from the last 30 days
   const streakHistory: StreakData["streakHistory"] = [];
@@ -140,6 +148,8 @@ export function calculateStreak(dailyMetrics: DailyMetric[]): StreakData {
     lastActiveDate,
     isAtRisk,
     streakFreezes,
+    streakFreezesUsed,
+    streakFreezesAvailable,
     streakHistory,
   };
 }
@@ -186,10 +196,14 @@ export function getNextMilestone(currentStreak: number): StreakMilestone | null 
 
 /**
  * Return a motivational message based on the current streak state.
+ * Accounts for available streak freezes when at risk.
  */
 export function getStreakMessage(streak: StreakData): string {
   if (streak.currentStreak === 0) {
     return "Start your streak today! Score a prompt to begin.";
+  }
+  if (streak.isAtRisk && streak.streakFreezesAvailable > 0) {
+    return `Your ${streak.currentStreak}-day streak is at risk! Use a freeze or score a prompt to keep it alive.`;
   }
   if (streak.isAtRisk) {
     return `Your ${streak.currentStreak}-day streak is at risk! Score a prompt today to keep it alive.`;

@@ -19,6 +19,7 @@ import {
   CheckCircle,
   PartyPopper,
   X,
+  Snowflake,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
@@ -270,9 +271,15 @@ function LevelCard({ level }: { level: LevelData }) {
 function StreakCard({
   streak,
   message,
+  onUseFreeze,
+  freezeLoading,
+  freezeSuccess,
 }: {
   streak: StreakData;
   message: string;
+  onUseFreeze?: () => void;
+  freezeLoading?: boolean;
+  freezeSuccess?: boolean;
 }) {
   const isHot = streak.currentStreak >= 7;
   return (
@@ -328,15 +335,39 @@ function StreakCard({
             </div>
             <p className="text-xs text-white/60">
               Best: {streak.longestStreak} days
-              {streak.streakFreezes > 0 && (
-                <span className="ml-2 text-cyan-200">
-                  {streak.streakFreezes} freeze{streak.streakFreezes !== 1 ? "s" : ""}
+              {streak.streakFreezesAvailable > 0 && (
+                <span className="ml-2 text-cyan-200 flex items-center gap-1 inline-flex">
+                  <Snowflake className="h-3 w-3" />
+                  {streak.streakFreezesAvailable} freeze{streak.streakFreezesAvailable !== 1 ? "s" : ""} available
+                </span>
+              )}
+              {streak.streakFreezesAvailable === 0 && streak.streakFreezes > 0 && (
+                <span className="ml-2 text-white/40">
+                  {streak.streakFreezesUsed}/{streak.streakFreezes} freezes used
                 </span>
               )}
             </p>
           </div>
         </div>
-        {streak.isAtRisk && (
+
+        {/* Freeze success message */}
+        {freezeSuccess && (
+          <div
+            className="mb-3 px-3 py-2 rounded-lg"
+            style={{
+              background: "rgba(6,182,212,0.15)",
+              border: "1px solid rgba(6,182,212,0.4)",
+            }}
+          >
+            <p className="text-xs font-medium text-cyan-200 flex items-center gap-1.5">
+              <Snowflake className="h-3.5 w-3.5" />
+              Streak freeze applied! Your streak is safe.
+            </p>
+          </div>
+        )}
+
+        {/* At risk warning with freeze option */}
+        {streak.isAtRisk && !freezeSuccess && (
           <div
             className="mb-3 px-3 py-2 rounded-lg"
             style={{
@@ -348,6 +379,25 @@ function StreakCard({
               <Clock className="h-3.5 w-3.5" />
               At risk! Score at least 1 prompt today to keep your streak!
             </p>
+            {streak.streakFreezesAvailable > 0 && onUseFreeze && (
+              <button
+                onClick={onUseFreeze}
+                disabled={freezeLoading}
+                className="mt-2 px-3 py-1.5 rounded-lg text-xs font-medium text-cyan-100 flex items-center gap-1.5 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50"
+                style={{
+                  background: "rgba(6,182,212,0.2)",
+                  border: "1px solid rgba(6,182,212,0.4)",
+                }}
+              >
+                <Snowflake className="h-3.5 w-3.5" />
+                {freezeLoading ? "Applying..." : `Use Freeze (${streak.streakFreezesAvailable} left)`}
+              </button>
+            )}
+            {streak.streakFreezesAvailable === 0 && (
+              <p className="mt-1.5 text-[10px] text-white/40">
+                Earn more freezes by building longer streaks (1 freeze per 7-day streak)
+              </p>
+            )}
           </div>
         )}
         <p className="text-sm text-white/70">{message}</p>
@@ -658,6 +708,11 @@ export default function AchievementsPage() {
   const [dbRows, setDbRows] = useState<AchievementRow[]>([]);
   const [dbLoaded, setDbLoaded] = useState(false);
 
+  // Streak freeze state
+  const [streakFreezesUsed, setStreakFreezesUsed] = useState(0);
+  const [freezeLoading, setFreezeLoading] = useState(false);
+  const [freezeSuccess, setFreezeSuccess] = useState(false);
+
   // Celebration queue for newly unlocked achievements
   const [celebrationQueue, setCelebrationQueue] = useState<Achievement[]>([]);
   const [currentCelebration, setCurrentCelebration] = useState<Achievement | null>(null);
@@ -688,6 +743,25 @@ export default function AchievementsPage() {
       });
   }, [user, isDemo]);
 
+  // Load streak_freezes_used from users table
+  useEffect(() => {
+    if (!user || isDemo) return;
+
+    const supabase = createBrowserClient();
+    supabase
+      .from("users")
+      .select("streak_freezes_used")
+      .eq("id", user.id)
+      .single()
+      .then((res: { data: Record<string, unknown> | null; error: unknown }) => {
+        if (!res.error && res.data) {
+          setStreakFreezesUsed(
+            (res.data as { streak_freezes_used?: number }).streak_freezes_used ?? 0
+          );
+        }
+      });
+  }, [user, isDemo]);
+
   // Compute achievements from stats
   const { streak, streakMessage, level, computedAchievements, challenges, stats } =
     useMemo(() => {
@@ -712,7 +786,8 @@ export default function AchievementsPage() {
           promptCount: m.promptCount,
           tokenUsage: 0,
           costEstimate: 0,
-        }))
+        })),
+        streakFreezesUsed
       );
       const streakMessage = getStreakMessage(streak);
 
@@ -775,7 +850,7 @@ export default function AchievementsPage() {
       const challenges = getWeeklyChallenges(stats);
 
       return { streak, streakMessage, level, computedAchievements, challenges, stats };
-    }, [data, isDemo, leaderboardEntry, personalRecords]);
+    }, [data, isDemo, leaderboardEntry, personalRecords, streakFreezesUsed]);
 
   // Merge computed achievements with DB records
   const achievements = useMemo(() => {
@@ -830,6 +905,39 @@ export default function AchievementsPage() {
   const dismissCelebration = useCallback(() => {
     setCurrentCelebration(null);
   }, []);
+
+  // Handle using a streak freeze
+  const handleUseFreeze = useCallback(async () => {
+    if (!user || freezeLoading || streak.streakFreezesAvailable <= 0) return;
+
+    const confirmed = window.confirm(
+      `Use 1 streak freeze to protect your ${streak.currentStreak}-day streak? You have ${streak.streakFreezesAvailable} freeze${streak.streakFreezesAvailable !== 1 ? "s" : ""} available.`
+    );
+    if (!confirmed) return;
+
+    setFreezeLoading(true);
+    try {
+      const supabase = createBrowserClient();
+      const newUsed = streakFreezesUsed + 1;
+      const { error } = await (supabase.from("users") as any)
+        .update({ streak_freezes_used: newUsed })
+        .eq("id", user.id);
+
+      if (error) {
+        console.error("Failed to use streak freeze:", error);
+        return;
+      }
+
+      setStreakFreezesUsed(newUsed);
+      setFreezeSuccess(true);
+      // Auto-dismiss success message after 5 seconds
+      setTimeout(() => setFreezeSuccess(false), 5000);
+    } catch (err) {
+      console.error("Failed to use streak freeze:", err);
+    } finally {
+      setFreezeLoading(false);
+    }
+  }, [user, freezeLoading, streak.streakFreezesAvailable, streak.currentStreak, streakFreezesUsed]);
 
   // Separate unlocked vs locked, sort by tier
   const unlockedAchievements = achievements
@@ -912,7 +1020,13 @@ export default function AchievementsPage() {
       {/* Level + Streak row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <LevelCard level={level} />
-        <StreakCard streak={streak} message={streakMessage} />
+        <StreakCard
+          streak={streak}
+          message={streakMessage}
+          onUseFreeze={!isDemo ? handleUseFreeze : undefined}
+          freezeLoading={freezeLoading}
+          freezeSuccess={freezeSuccess}
+        />
       </div>
 
       {/* Weekly Challenges */}

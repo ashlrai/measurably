@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useAuth } from "@/components/auth-provider";
+import { createBrowserClient } from "@/lib/supabase/client";
 import {
   ArrowRight,
   ArrowLeft,
@@ -342,6 +345,8 @@ function MeasurablyLogo() {
    ──────────────────────────────────────────── */
 
 export default function OnboardingPage() {
+  const router = useRouter();
+  const { user } = useAuth();
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState<"forward" | "backward">("forward");
   const [connectedTools, setConnectedTools] = useState<Set<string>>(new Set());
@@ -349,6 +354,7 @@ export default function OnboardingPage() {
   const [animateRing, setAnimateRing] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   // Trigger ring animation when step 0 is active
   useEffect(() => {
@@ -397,6 +403,52 @@ export default function OnboardingPage() {
       else next.add(id);
       return next;
     });
+  }
+
+  async function completeOnboarding() {
+    if (!user || saving) return;
+    setSaving(true);
+    try {
+      const supabase = createBrowserClient();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (supabase.from("users") as any)
+        .update({
+          preferred_tools: [...connectedTools],
+          selected_goals: [...selectedGoals],
+          onboarding_completed: true,
+          onboarding_completed_at: new Date().toISOString(),
+        })
+        .eq("id", user.id);
+      router.push("/dashboard");
+    } catch {
+      // Still redirect on error — don't block the user
+      router.push("/dashboard");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function skipOnboarding() {
+    if (!user) {
+      router.push("/dashboard");
+      return;
+    }
+    setSaving(true);
+    try {
+      const supabase = createBrowserClient();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (supabase.from("users") as any)
+        .update({
+          onboarding_completed: true,
+          onboarding_completed_at: new Date().toISOString(),
+        })
+        .eq("id", user.id);
+      router.push("/dashboard");
+    } catch {
+      router.push("/dashboard");
+    } finally {
+      setSaving(false);
+    }
   }
 
   const canProceed =
@@ -894,13 +946,26 @@ export default function OnboardingPage() {
               <ArrowRight className="w-4 h-4" />
             </button>
           ) : (
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-2 px-8 py-3 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white font-medium hover:shadow-lg hover:shadow-teal-500/25 hover:brightness-110 transition-all animate-pulse-glow"
+            <button
+              onClick={completeOnboarding}
+              disabled={saving}
+              className="inline-flex items-center gap-2 px-8 py-3 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white font-medium hover:shadow-lg hover:shadow-teal-500/25 hover:brightness-110 transition-all animate-pulse-glow disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              Go to Dashboard
-              <ChevronRight className="w-4 h-4" />
-            </Link>
+              {saving ? (
+                <>
+                  <svg className="w-4 h-4 animate-spin" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" strokeLinecap="round" className="opacity-25" />
+                    <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+                  </svg>
+                  Saving...
+                </>
+              ) : (
+                <>
+                  Go to Dashboard
+                  <ChevronRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
           )}
         </div>
 
@@ -908,10 +973,11 @@ export default function OnboardingPage() {
         {step < STEP_COUNT - 1 && (
           <div className="text-center mt-4">
             <button
-              onClick={() => goTo(STEP_COUNT - 1)}
-              className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+              onClick={skipOnboarding}
+              disabled={saving}
+              className="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors disabled:opacity-50"
             >
-              Skip to dashboard
+              {saving ? "Saving..." : "Skip to dashboard"}
             </button>
           </div>
         )}

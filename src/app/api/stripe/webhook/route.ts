@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getStripe } from "@/lib/stripe/client";
 import { tierFromPriceId } from "@/lib/stripe/config";
+import { sendSubscriptionDowngradedEmail } from "@/lib/email/send";
 
 /**
  * POST /api/stripe/webhook
@@ -109,6 +110,28 @@ export async function POST(request: NextRequest) {
         if (deleteErr) {
           console.error("[Stripe Webhook] DB update failed (sub deleted):", deleteErr);
           return NextResponse.json({ error: "db_error" }, { status: 500 });
+        }
+
+        // Send downgrade notification email
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const { data: user } = await (supabase.from("users") as any)
+            .select("id")
+            .eq("stripe_customer_id", customerId)
+            .single();
+
+          if (user?.id) {
+            const emailResult = await sendSubscriptionDowngradedEmail(user.id);
+            if (emailResult.success) {
+              console.log(`[Stripe Webhook] Downgrade email sent to user ${user.id}`);
+            } else {
+              console.warn(`[Stripe Webhook] Downgrade email failed for user ${user.id}:`, emailResult.error);
+            }
+          } else {
+            console.warn(`[Stripe Webhook] No user found for customer ${customerId}, skipping downgrade email`);
+          }
+        } catch (emailErr) {
+          console.error("[Stripe Webhook] Error sending downgrade email:", emailErr);
         }
 
         break;

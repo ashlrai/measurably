@@ -12,6 +12,7 @@ import {
   scoreMilestoneEmail,
   streakMilestoneEmail,
   goalCompletedEmail,
+  subscriptionDowngradedEmail,
   type WeeklyDigestData,
 } from './templates';
 
@@ -131,6 +132,27 @@ export async function sendGoalCompletedEmail(
     subject: `Goal Completed: ${goalName}`,
     htmlContent,
     emailType: 'goal_completed',
+    userId,
+  });
+}
+
+/**
+ * Send subscription downgraded notification email
+ */
+export async function sendSubscriptionDowngradedEmail(userId: string): Promise<SendEmailResult> {
+  const userInfo = await getUserInfo(userId);
+  if (!userInfo.email) {
+    return { success: false, error: 'User email not found' };
+  }
+
+  const userName = userInfo.name || userInfo.email.split('@')[0];
+  const htmlContent = subscriptionDowngradedEmail(userName);
+
+  return sendHtmlEmail({
+    to: userInfo.email,
+    subject: 'Your Measurably Pro subscription has ended',
+    htmlContent,
+    emailType: 'subscription_downgraded',
     userId,
   });
 }

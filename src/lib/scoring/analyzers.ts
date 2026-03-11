@@ -324,17 +324,46 @@ export function analyzeIterationQuality(prompt: string): DimensionScore {
 
   const isRefinementPrompt = hasRefinement || hasPriorRef || hasTargetedEdit || hasWholesaleRewrite;
 
-  // If this doesn't look like a refinement prompt, give a neutral score
+  // For initial (non-refinement) prompts, score based on "iteration-readiness" signals
   if (!isRefinementPrompt) {
-    return {
-      name: 'Iteration Quality',
-      score: 50,
-      feedback: 'Appears to be an initial prompt rather than a refinement. Score is neutral.',
-      tips: [
-        'When iterating, reference specific parts of the previous output.',
-        'Use "keep X but change Y" patterns for targeted refinements.',
-      ],
-    };
+    let readinessScore = 35; // base score for initial prompts
+
+    // Modular structure: numbered sections, clear phases, "first...then..." language
+    const hasModularStructure = /\b(first\s*[,:].*then|phase\s+\d|step\s+\d|\d+[.)]\s+)/im.test(prompt) ||
+      countMatches(prompt, /^\s*\d+[.)]\s+/gm) >= 2;
+    if (hasModularStructure) readinessScore += 10;
+
+    // Explicit iteration hooks: language that invites follow-up iteration
+    const hasIterationHooks = /\b(i'?ll\s+iterate|start\s+with|initial\s+version|draft|v1|first\s+pass|let\s+me\s+know\s+what\s+to\s+improve|we\s+can\s+refine|we'?ll\s+adjust)\b/i.test(prompt);
+    if (hasIterationHooks) readinessScore += 10;
+
+    // Testable criteria: output specs that make evaluation and refinement easy
+    const hasTestableCriteria = /\b(it\s+should\s+(pass|return|produce|output|handle)|verify\s+that|check\s+(if|that|whether)|assert\s+that|expect\s+it\s+to|must\s+(pass|return|produce|satisfy)|should\s+(fail|succeed|throw|log))\b/i.test(prompt);
+    if (hasTestableCriteria) readinessScore += 10;
+
+    // Decomposed requests: multiple distinct sub-tasks that can be individually refined
+    const subTaskCount = countMatches(prompt, /^\s*[-*]\s+/gm) + countMatches(prompt, /^\s*\d+[.)]\s+/gm);
+    if (subTaskCount >= 3) readinessScore += 8;
+
+    // Change-friendly language: explicit modularity/update-friendliness
+    const hasChangeFriendly = /\b(easy\s+to\s+modify|keep\s+it\s+modular|structure\s+for\s+updates|extensible|pluggable|configurable|swappable|loosely\s+coupled|easy\s+to\s+change|easy\s+to\s+extend)\b/i.test(prompt);
+    if (hasChangeFriendly) readinessScore += 7;
+
+    // Cap initial prompts at 70 — refinement prompts can score higher
+    const score = clamp(readinessScore, 0, 70);
+
+    const tips: string[] = [];
+    if (!hasModularStructure) tips.push('Use numbered steps or phases so you can iterate on individual parts.');
+    if (!hasIterationHooks) tips.push('Add language like "start with a draft" or "v1" to signal you plan to iterate.');
+    if (!hasTestableCriteria) tips.push('Include testable criteria ("it should pass X", "verify that Y") to make refinement easier.');
+    if (!hasChangeFriendly) tips.push('Ask for modular or extensible output so future changes are easier.');
+
+    let feedback: string;
+    if (score >= 55) feedback = 'Well-structured for productive iteration.';
+    else if (score >= 42) feedback = 'Good foundation — adding testable criteria would make refinement easier.';
+    else feedback = 'Consider structuring your prompt for easy follow-up iteration.';
+
+    return { name: 'Iteration Quality', score, feedback, tips };
   }
 
   let signalScore = 0;

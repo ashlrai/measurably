@@ -558,3 +558,83 @@ export function goalCompletedEmail(goalName: string): string {
 
   return emailWrapper(content, `Goal completed: "${goalName}" — nice work!`);
 }
+
+/**
+ * Subscription downgraded email — sent when a Pro subscription is cancelled.
+ * Warm tone, lists lost features, encourages resubscription.
+ */
+export function subscriptionDowngradedEmail(userName: string): string {
+  const content = `
+    <h1 style="margin:0 0 8px;font-size:24px;font-weight:700;color:${COLORS.white};">
+      Your Pro subscription has ended
+    </h1>
+    <p style="margin:0 0 24px;font-size:15px;color:${COLORS.textMuted};line-height:1.6;">
+      Hey ${userName}, your Measurably Pro subscription has been cancelled. Your account is still active and all your data is safe &mdash; you've been moved to the free plan.
+    </p>
+
+    <!-- What you'll lose -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+      <tr>
+        <td style="padding:20px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.15);border-radius:12px;">
+          <div style="font-size:13px;color:${COLORS.warning};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:12px;font-weight:600;">Features no longer available</div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="padding:6px 0;font-size:14px;color:${COLORS.text};line-height:1.5;">
+                &#x2717;&nbsp;&nbsp;Advanced Analytics &amp; dimension trends
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:6px 0;font-size:14px;color:${COLORS.text};line-height:1.5;">
+                &#x2717;&nbsp;&nbsp;AI-powered scoring &amp; coaching tips
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:6px 0;font-size:14px;color:${COLORS.text};line-height:1.5;">
+                &#x2717;&nbsp;&nbsp;Data export (CSV / JSON)
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:6px 0;font-size:14px;color:${COLORS.text};line-height:1.5;">
+                &#x2717;&nbsp;&nbsp;Weekly digest emails
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+
+    <!-- What stays -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:28px;">
+      <tr>
+        <td style="padding:20px;background:rgba(13,148,136,0.08);border:1px solid rgba(13,148,136,0.15);border-radius:12px;">
+          <div style="font-size:13px;color:${COLORS.primaryLight};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:12px;font-weight:600;">Still included on free</div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="padding:6px 0;font-size:14px;color:${COLORS.text};line-height:1.5;">
+                &#x2713;&nbsp;&nbsp;Your AES score &amp; prompt history
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:6px 0;font-size:14px;color:${COLORS.text};line-height:1.5;">
+                &#x2713;&nbsp;&nbsp;Chrome extension tracking
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:6px 0;font-size:14px;color:${COLORS.text};line-height:1.5;">
+                &#x2713;&nbsp;&nbsp;Streaks, achievements &amp; leaderboard
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+
+    <p style="margin:0 0 4px;font-size:14px;color:${COLORS.textMuted};text-align:center;line-height:1.6;">
+      We'd love to have you back. You can resubscribe anytime from your settings.
+    </p>
+
+    ${ctaButton('Resubscribe', `https://measurably.dev/dashboard/settings`)}
+  `;
+
+  return emailWrapper(content, `Your Measurably Pro subscription has ended. Your data is safe — resubscribe anytime.`);
+}

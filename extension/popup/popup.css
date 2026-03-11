@@ -984,6 +984,44 @@ input:focus-visible {
   }
 }
 
+/* ============================================================
+   Gamification Row
+   ============================================================ */
+
+.gamification-row {
+  display: flex;
+  justify-content: space-evenly;
+  align-items: center;
+}
+
+.gamification-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+}
+
+.gamification-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.gamification-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--accent-light);
+  line-height: 1.2;
+}
+
+.gamification-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+
 .hidden {
   display: none !important;
 }

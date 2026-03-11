@@ -19,7 +19,8 @@ export type EmailType =
   | 'coaching_tip'
   | 'goal_completed'
   | 'export_ready'
-  | 'account_updated';
+  | 'account_updated'
+  | 'subscription_downgraded';
 
 // Template IDs for each email type (configure in SendGrid dashboard)
 export const EMAIL_TEMPLATES: Record<EmailType, string> = {
@@ -34,6 +35,7 @@ export const EMAIL_TEMPLATES: Record<EmailType, string> = {
   goal_completed: process.env.SENDGRID_TEMPLATE_GOAL_COMPLETED || 'd-goal-completed',
   export_ready: process.env.SENDGRID_TEMPLATE_EXPORT_READY || 'd-export-ready',
   account_updated: process.env.SENDGRID_TEMPLATE_ACCOUNT_UPDATED || 'd-account-updated',
+  subscription_downgraded: process.env.SENDGRID_TEMPLATE_SUBSCRIPTION_DOWNGRADED || 'd-subscription-downgraded',
 };
 
 // Email sending options
@@ -288,6 +290,7 @@ export async function checkUserNotificationPreference(
     goal_completed: 'goal_alerts',
     export_ready: 'email_enabled',
     account_updated: 'email_enabled',
+    subscription_downgraded: 'email_enabled',
   };
 
   const prefKey = preferenceMap[notificationType];

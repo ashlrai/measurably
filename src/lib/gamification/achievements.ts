@@ -284,14 +284,17 @@ const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: "score_climber",
     name: "Score Climber",
-    description: "Improve a prompt by 15+ points via suggestion",
+    description: "Improve your AES by 15+ points while actively using suggestions",
     icon: "TrendingUp",
     tier: "gold",
-    requirement: "Use a suggestion to improve a single prompt score by 15+ points",
-    // This is tracked as a flag — when it happens, totalSuggestionsAccepted > 0
-    // and the acceptance rate implies meaningful usage. We use a simple heuristic:
-    // if they've accepted suggestions and have high improvement, they've climbed.
-    check: (s) => (s.totalSuggestionsAccepted > 0 && s.pesImprovement30d >= 15) ? 100 : 0,
+    requirement: "Improve your AES by 15+ points while actively using suggestions",
+    check: (s) => {
+      if (s.totalSuggestionsAccepted === 0) return 0;
+      // Gradual progress: partial credit for partial improvement + suggestion usage
+      const improvementScore = Math.min(s.pesImprovement30d, 20);
+      const suggestionFactor = Math.min(s.totalSuggestionsAccepted / 5, 1); // normalize to 0-1 over 5 suggestions
+      return Math.min(100, Math.round((improvementScore / 15) * suggestionFactor * 100));
+    },
   },
   {
     id: "top_10_percent",

@@ -3,7 +3,7 @@
   "name": "Measurably",
   "version": "0.5.0",
   "description": "Track and improve your AI prompting skills. Privacy-first: prompts never leave your device.",
-  "permissions": ["storage", "alarms", "scripting", "identity"],
+  "permissions": ["storage", "alarms", "scripting", "identity", "notifications"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "host_permissions": [
     "https://chat.openai.com/*",

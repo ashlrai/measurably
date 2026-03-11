@@ -28,6 +28,8 @@ import {
   estimateTotalXp,
 } from "@/lib/gamification";
 import { getAllGoals, checkGoalCompletion } from "@/lib/gamification/goals";
+import { getTodayChallenge } from "@/lib/gamification/challenges";
+import DailyChallengeCard from "@/components/daily-challenge-card";
 import type { UserStats } from "@/lib/gamification";
 import {
   dailyMetrics as mockDailyMetrics,
@@ -332,6 +334,26 @@ export default function DashboardOverview() {
 
       {/* Upgrade nudge for free-tier users */}
       {!loading && !isDemo && <UpgradeNudgeCard />}
+
+      {/* Daily Challenge */}
+      {!loading && !isDemo && (() => {
+        const todayChallenge = getTodayChallenge();
+        const challengeProgress =
+          todayChallenge.dimension === "overall"
+            ? todayMetrics.pesScore
+            : (dimensionScores as Record<string, number>)[todayChallenge.dimension] ?? 0;
+        return (
+          <div className="animate-fade-in delay-200">
+            <SectionLabel>Daily Challenge</SectionLabel>
+            <div className="max-w-md">
+              <DailyChallengeCard
+                challenge={todayChallenge}
+                currentProgress={challengeProgress}
+              />
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Row 2: Charts */}
       <div>

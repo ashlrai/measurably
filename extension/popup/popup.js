@@ -35,6 +35,10 @@
     headerLogoutBtn: document.getElementById("header-logout-btn"),
     tierBadge: document.getElementById("tier-badge"),
     upgradeBanner: document.getElementById("upgrade-banner"),
+    streakCount: document.getElementById("streak-count"),
+    levelDisplay: document.getElementById("level-display"),
+    challengeProgress: document.getElementById("challenge-progress"),
+    challengeName: document.getElementById("challenge-name"),
   };
 
   const dimKeys = [
@@ -374,6 +378,44 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Gamification
+  // ---------------------------------------------------------------------------
+
+  async function loadGamification() {
+    try {
+      const response = await sendMessage({ type: "GET_GAMIFICATION" });
+      if (!response) return;
+
+      // Streak
+      if (el.streakCount) {
+        el.streakCount.textContent = response.streak || 0;
+        // Highlight active streak
+        if (response.streak > 0) {
+          el.streakCount.style.color = "var(--accent-light)";
+        } else {
+          el.streakCount.style.color = "var(--text-muted)";
+        }
+      }
+
+      // Level
+      if (el.levelDisplay) {
+        el.levelDisplay.textContent = response.level || 1;
+      }
+
+      // Daily Challenge
+      if (response.challenge && el.challengeProgress && el.challengeName) {
+        const c = response.challenge;
+        const done = c.progress >= c.target;
+        el.challengeProgress.textContent = done ? "Done!" : `${c.progress}/${c.target}`;
+        el.challengeProgress.style.color = done ? "var(--green)" : "var(--accent-light)";
+        el.challengeName.textContent = c.name || "Challenge";
+      }
+    } catch (err) {
+      console.error(TAG, "Error loading gamification:", err);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Navigation
   // ---------------------------------------------------------------------------
 
@@ -442,6 +484,7 @@
       loadWeeklyTrend(),
       checkAuthStatus(),
       loadSyncStatus(),
+      loadGamification(),
     ]);
 
     // Swap skeleton for real content
