@@ -564,6 +564,73 @@ export async function giveBoost(
   if (error) throw error;
 }
 
+/** Get monthly improvement: compare avg AES of last 30 days vs prior 30 days */
+export async function getMonthlyImprovement(
+  client: Client,
+  userId: string
+): Promise<{ userImprovement: number; communityImprovement: number } | null> {
+  const now = new Date();
+  const thirtyDaysAgo = new Date(now);
+  thirtyDaysAgo.setDate(now.getDate() - 30);
+  const sixtyDaysAgo = new Date(now);
+  sixtyDaysAgo.setDate(now.getDate() - 60);
+
+  const recentStart = thirtyDaysAgo.toISOString().split("T")[0];
+  const priorStart = sixtyDaysAgo.toISOString().split("T")[0];
+
+  // User's metrics
+  const { data: recentData } = await client
+    .from("daily_metrics")
+    .select("avg_pes")
+    .eq("user_id", userId)
+    .gte("date", recentStart);
+
+  const { data: priorData } = await client
+    .from("daily_metrics")
+    .select("avg_pes")
+    .eq("user_id", userId)
+    .gte("date", priorStart)
+    .lt("date", recentStart);
+
+  const recentRows = (recentData ?? []) as { avg_pes: number }[];
+  const priorRows = (priorData ?? []) as { avg_pes: number }[];
+
+  if (recentRows.length < 7) return null; // Insufficient data
+
+  const recentAvg = recentRows.reduce((s, r) => s + r.avg_pes, 0) / recentRows.length;
+  const priorAvg = priorRows.length > 0
+    ? priorRows.reduce((s, r) => s + r.avg_pes, 0) / priorRows.length
+    : recentAvg;
+
+  const userImprovement = Math.round(recentAvg - priorAvg);
+
+  // Community metrics (all users)
+  const { data: communityRecent } = await client
+    .from("daily_metrics")
+    .select("avg_pes")
+    .gte("date", recentStart);
+
+  const { data: communityPrior } = await client
+    .from("daily_metrics")
+    .select("avg_pes")
+    .gte("date", priorStart)
+    .lt("date", recentStart);
+
+  const comRecentRows = (communityRecent ?? []) as { avg_pes: number }[];
+  const comPriorRows = (communityPrior ?? []) as { avg_pes: number }[];
+
+  const comRecentAvg = comRecentRows.length > 0
+    ? comRecentRows.reduce((s, r) => s + r.avg_pes, 0) / comRecentRows.length
+    : 0;
+  const comPriorAvg = comPriorRows.length > 0
+    ? comPriorRows.reduce((s, r) => s + r.avg_pes, 0) / comPriorRows.length
+    : comRecentAvg;
+
+  const communityImprovement = Math.round(comRecentAvg - comPriorAvg);
+
+  return { userImprovement, communityImprovement };
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------

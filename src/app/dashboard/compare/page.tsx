@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
-import { getCommunityAggregates, getCurrentAES, getToolBreakdown } from "@/lib/supabase/queries";
+import { getCommunityAggregates, getCurrentAES, getToolBreakdown, getMonthlyImprovement } from "@/lib/supabase/queries";
 import { ToolBadge } from "@/components/tool-badge";
 import { FadeIn } from "@/components/ui/fade-in";
 
@@ -156,23 +156,24 @@ function WeeklyBenchmark({
   communityAvgAES,
   top10AES,
   dimensions,
+  monthlyImprovement,
+  communityMonthlyImprovement,
+  hasEnoughData,
 }: {
   userAES: number;
   communityAvgAES: number;
   top10AES: number;
   dimensions: { key: string; userScore: number; communityAvg: number; top10: number }[];
+  monthlyImprovement: number;
+  communityMonthlyImprovement: number;
+  hasEnoughData: boolean;
 }) {
   // Community average (we don't have real median data)
   const communityAvg = communityAvgAES;
 
-  // Estimate improvement velocity (simulated from score delta above community)
-  const userDelta = userAES - communityAvgAES;
-  const monthlyImprovement = Math.max(0, Math.round(userDelta * 0.3 + 2));
-  const communityMonthlyImprovement = 2;
-  const improvementPercentile = Math.min(
-    99,
-    Math.max(10, Math.round(50 + userDelta * 1.5)),
-  );
+  const improvementPercentile = hasEnoughData && communityMonthlyImprovement !== 0
+    ? Math.min(99, Math.max(1, Math.round(50 + (monthlyImprovement - communityMonthlyImprovement) * 5)))
+    : 50;
 
   // Dimension comparison color coding
   function dimColor(user: number, avg: number): { bg: string; text: string; label: string } {
@@ -347,6 +348,14 @@ function WeeklyBenchmark({
           </h3>
         </div>
 
+        {!hasEnoughData ? (
+          <div className="text-center py-6">
+            <p className="text-sm text-[var(--muted-foreground)]">
+              Insufficient data — need at least 14 days of history to calculate improvement velocity.
+            </p>
+          </div>
+        ) : (
+        <>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {/* Your monthly improvement */}
           <div className="rounded-xl bg-[var(--secondary)]/30 border border-[var(--border)]/50 p-4 text-center">
@@ -408,6 +417,8 @@ function WeeklyBenchmark({
             </span>
           )}
         </p>
+        </>
+        )}
       </div>
     </FadeIn>
   );
@@ -426,6 +437,9 @@ export default function ComparePage() {
   const [top1AES, setTop1AES] = useState(mockData.top1AES);
   const [dimensions, setDimensions] = useState(mockData.dimensions);
   const [tools, setTools] = useState(mockData.toolMastery);
+  const [monthlyImprovement, setMonthlyImprovement] = useState(0);
+  const [communityMonthlyImprovement, setCommunityMonthlyImprovement] = useState(0);
+  const [hasEnoughData, setHasEnoughData] = useState(false);
 
   useEffect(() => {
     if (!user) {
@@ -443,6 +457,14 @@ export default function ComparePage() {
           getCurrentAES(supabase, user!.id),
           getToolBreakdown(supabase, user!.id, 30),
         ]);
+
+        // Fetch real monthly improvement
+        const improvementData = await getMonthlyImprovement(supabase, user!.id);
+        if (improvementData) {
+          setMonthlyImprovement(improvementData.userImprovement);
+          setCommunityMonthlyImprovement(improvementData.communityImprovement);
+          setHasEnoughData(true);
+        }
 
         if (!communityData) {
           // < 10 users — fall back to mock
@@ -574,6 +596,9 @@ export default function ComparePage() {
         communityAvgAES={communityAvgAES}
         top10AES={top10AES}
         dimensions={dimensions}
+        monthlyImprovement={monthlyImprovement}
+        communityMonthlyImprovement={communityMonthlyImprovement}
+        hasEnoughData={hasEnoughData}
       />
 
       {/* DIMENSION COMPARISON GRID */}

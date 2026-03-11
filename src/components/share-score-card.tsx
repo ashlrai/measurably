@@ -2,7 +2,7 @@
 
 import { useRef, useState, useCallback } from "react";
 import html2canvas from "html2canvas-pro";
-import { Copy, Check, Twitter, Download, Link } from "lucide-react";
+import { Copy, Check, Twitter, Download, Link, Share2 } from "lucide-react";
 
 /* ── Types ─────────────────────────────────────────────────── */
 
@@ -711,6 +711,20 @@ export default function ShareScoreCard(props: ShareScoreCardProps) {
     window.open(`https://twitter.com/intent/tweet?text=${text}`, "_blank", "noopener");
   }, [props]);
 
+  /* Native share (mobile) */
+  const handleNativeShare = useCallback(async () => {
+    try {
+      const text = getShareMessage(props);
+      await navigator.share({
+        title: "My Measurably Score",
+        text,
+        url: "https://measurably.dev",
+      });
+    } catch {
+      // User cancelled or share failed — ignore
+    }
+  }, [props]);
+
   return (
     <div className="flex flex-col items-center gap-6">
       {/* ── THE CARD ──────────────────────────────────────── */}
@@ -820,6 +834,18 @@ export default function ShareScoreCard(props: ShareScoreCardProps) {
           <Download className="h-4 w-4 transition-transform group-hover:scale-110" />
           Save PNG
         </button>
+
+        {typeof navigator !== "undefined" && "share" in navigator && (
+          <button
+            onClick={handleNativeShare}
+            className="group flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all duration-200
+              bg-gradient-to-r from-[var(--primary)]/10 to-cyan-500/10 text-[var(--primary)] ring-1 ring-[var(--primary)]/20
+              hover:from-[var(--primary)]/20 hover:to-cyan-500/20 hover:ring-[var(--primary)]/40 hover:scale-[1.02] active:scale-[0.98]"
+          >
+            <Share2 className="h-4 w-4 transition-transform group-hover:scale-110" />
+            Share
+          </button>
+        )}
       </div>
     </div>
   );

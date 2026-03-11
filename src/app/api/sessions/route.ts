@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { Database } from "@/lib/supabase/types";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimitDb } from "@/lib/rate-limit-db";
 
 /**
  * POST /api/sessions
@@ -13,7 +13,7 @@ import { rateLimit } from "@/lib/rate-limit";
  * Returns: { sessionId: string }
  */
 export async function POST(request: NextRequest) {
-  const { success } = rateLimit(request, { window: 60, max: 30 });
+  const { success } = await rateLimitDb(request, { window: 60, max: 30 });
   if (!success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
 
   try {

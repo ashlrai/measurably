@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { Database } from "@/lib/supabase/types";
 import { insertInteraction, upsertDailyMetrics, upsertPersonalRecord } from "@/lib/supabase/queries";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimitDb } from "@/lib/rate-limit-db";
+import { chatCompletion, extractContent } from "@/lib/ai/client";
+import { SCORER_SYSTEM_PROMPT, MODEL, SCORER_TEMPERATURE, toolContext } from "@/lib/ai/prompts";
 
 /**
  * POST /api/sync
@@ -19,7 +21,7 @@ import { rateLimit } from "@/lib/rate-limit";
  * }
  */
 export async function POST(request: NextRequest) {
-  const { success } = rateLimit(request, { window: 60, max: 60 });
+  const { success } = await rateLimitDb(request, { window: 60, max: 60 });
   if (!success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
 
   try {
@@ -87,6 +89,7 @@ export async function POST(request: NextRequest) {
     const suggestionDimension = body.suggestionDimension as string | undefined;
     const scoreBeforeSuggestion = body.scoreBeforeSuggestion as number | undefined;
     const scoreAfterSuggestion = body.scoreAfterSuggestion as number | undefined;
+    const rawPrompt = body.rawPrompt as string | undefined;
 
     if (!sessionId || typeof promptScore !== "number" || !dimensionsJson) {
       return NextResponse.json(
@@ -131,15 +134,105 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // ---------- LLM Scoring (Pro/Team users with rawPrompt) ----------
+    let finalPromptScore = promptScore;
+    let finalDimensionsJson = dimensionsJson;
+    let scoringMethod: 'heuristic' | 'llm' = 'heuristic';
+
+    if (rawPrompt && rawPrompt.length >= 10) {
+      // Check if user is Pro/Team
+      const { data: userProfile } = await (supabase.from('users') as any)
+        .select('subscription_tier')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      const tier = (userProfile?.subscription_tier as string) ?? 'free';
+      if (tier !== 'free') {
+        // Check daily LLM limit
+        const todayStr = new Date().toISOString().split("T")[0];
+        const { count: llmCount } = await (supabase.from('interactions') as any)
+          .select('id', { count: 'exact', head: true })
+          .eq('user_id', user.id)
+          .eq('scoring_method', 'llm')
+          .gte('timestamp', `${todayStr}T00:00:00.000Z`);
+
+        const dailyLimit = tier === 'team' ? 300 : 100;
+        if ((llmCount ?? 0) < dailyLimit) {
+          try {
+            const toolHint = toolContext(validTool);
+            const userMessage = `Tool: ${validTool}\n${toolHint ? `Context: ${toolHint}\n` : ''}Prompt to evaluate:\n${rawPrompt}`;
+
+            const response = await chatCompletion({
+              model: MODEL,
+              messages: [
+                { role: 'system', content: SCORER_SYSTEM_PROMPT },
+                { role: 'user', content: userMessage },
+              ],
+              temperature: SCORER_TEMPERATURE,
+              max_tokens: 500,
+            });
+
+            const content = extractContent(response);
+            if (content) {
+              // Parse JSON response from LLM
+              const jsonMatch = content.match(/\{[\s\S]*\}/);
+              if (jsonMatch) {
+                const parsed = JSON.parse(jsonMatch[0]);
+                if (parsed.overall && typeof parsed.overall === 'number') {
+                  finalPromptScore = Math.max(0, Math.min(100, Math.round(parsed.overall)));
+                  scoringMethod = 'llm';
+                }
+                if (parsed.dimensions) {
+                  const llmDims = parsed.dimensions;
+                  finalDimensionsJson = {
+                    specificity: Math.max(0, Math.min(100, Math.round(llmDims.specificity ?? dimensionsJson.specificity))),
+                    contextEngineering: Math.max(0, Math.min(100, Math.round(llmDims.contextEngineering ?? dimensionsJson.contextEngineering))),
+                    taskDecomposition: Math.max(0, Math.min(100, Math.round(llmDims.taskDecomposition ?? dimensionsJson.taskDecomposition))),
+                    iterationQuality: Math.max(0, Math.min(100, Math.round(llmDims.iterationQuality ?? dimensionsJson.iterationQuality))),
+                    tokenEfficiency: Math.max(0, Math.min(100, Math.round(llmDims.tokenEfficiency ?? dimensionsJson.tokenEfficiency))),
+                    outputSpecification: Math.max(0, Math.min(100, Math.round(llmDims.outputSpecification ?? dimensionsJson.outputSpecification))),
+                  };
+                } else {
+                  // LLM returns dimensions at top level (not nested under .dimensions)
+                  const dimKeys = ['specificity', 'contextEngineering', 'taskDecomposition', 'iterationQuality', 'tokenEfficiency', 'outputSpecification'];
+                  const hasTopLevelDims = dimKeys.some(k => typeof parsed[k] === 'number');
+                  if (hasTopLevelDims) {
+                    finalDimensionsJson = {
+                      specificity: Math.max(0, Math.min(100, Math.round(parsed.specificity ?? dimensionsJson.specificity))),
+                      contextEngineering: Math.max(0, Math.min(100, Math.round(parsed.contextEngineering ?? dimensionsJson.contextEngineering))),
+                      taskDecomposition: Math.max(0, Math.min(100, Math.round(parsed.taskDecomposition ?? dimensionsJson.taskDecomposition))),
+                      iterationQuality: Math.max(0, Math.min(100, Math.round(parsed.iterationQuality ?? dimensionsJson.iterationQuality))),
+                      tokenEfficiency: Math.max(0, Math.min(100, Math.round(parsed.tokenEfficiency ?? dimensionsJson.tokenEfficiency))),
+                      outputSpecification: Math.max(0, Math.min(100, Math.round(parsed.outputSpecification ?? dimensionsJson.outputSpecification))),
+                    };
+                  }
+                }
+              }
+            }
+          } catch (llmErr) {
+            console.error("[Sync] LLM scoring failed, falling back to heuristic:", llmErr);
+            // Keep heuristic scores (finalPromptScore/finalDimensionsJson unchanged)
+          }
+        }
+      }
+    }
+
     // ---------- Insert interaction ----------
     const interaction = await insertInteraction(supabase, {
       session_id: sessionId,
       user_id: user.id,
       tool: validTool,
-      prompt_score: promptScore,
+      prompt_score: finalPromptScore,
       token_count: tokenCount ?? 0,
-      dimensions_json: dimensionsJson,
+      dimensions_json: finalDimensionsJson,
     });
+
+    // Set scoring method
+    if (scoringMethod === 'llm') {
+      await (supabase.from('interactions') as any)
+        .update({ scoring_method: 'llm' })
+        .eq('id', interaction.id);
+    }
 
     // Write suggestion telemetry columns if provided
     if (suggestionShown !== undefined) {
@@ -167,12 +260,12 @@ export async function POST(request: NextRequest) {
 
     // ---------- Check personal records ----------
     const newRecords: { dimension: string; score: number; previousRecord: number | null }[] = [];
-    const dimensionEntries = Object.entries(dimensionsJson) as [string, number][];
+    const dimensionEntries = Object.entries(finalDimensionsJson) as [string, number][];
 
     // Check each dimension + overall score
     const prChecks = [
       ...dimensionEntries.map(([dim, score]) => ({ dimension: dim, score })),
-      { dimension: "overall", score: promptScore },
+      { dimension: "overall", score: finalPromptScore },
     ];
 
     for (const { dimension, score } of prChecks) {
@@ -282,6 +375,7 @@ export async function POST(request: NextRequest) {
         avgPes: dailyAvgPes,
       },
       newRecords: newRecords.length > 0 ? newRecords : undefined,
+      scoringMethod,
     });
   } catch (err) {
     console.error("Sync API error:", err);

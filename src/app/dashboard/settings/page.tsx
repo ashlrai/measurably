@@ -56,6 +56,9 @@ function SettingsPageInner() {
   const [stripeCustomerId, setStripeCustomerId] = useState<string | null>(null);
   const [upgrading, setUpgrading] = useState(false);
   const [checkoutBanner, setCheckoutBanner] = useState<"success" | "cancelled" | null>(null);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteConfirmEmail, setDeleteConfirmEmail] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const upgradeCardRef = useRef<HTMLDivElement>(null);
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -175,6 +178,30 @@ function SettingsPageInner() {
       setBillingLoading(false);
     }
   }, [user, stripeCustomerId, toast]);
+
+  const handleDeleteAccount = useCallback(async () => {
+    if (!user || deleteConfirmEmail !== user.email) return;
+    setDeleting(true);
+    try {
+      const supabase = createBrowserClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("No session");
+
+      const res = await fetch("/api/account/delete", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!res.ok) throw new Error("Delete failed");
+
+      await supabase.auth.signOut();
+      window.location.href = "/";
+    } catch (err) {
+      console.error("Delete account error:", err);
+      toast({ title: "Failed to delete account", description: "Please try again.", type: "error" });
+    } finally {
+      setDeleting(false);
+    }
+  }, [user, deleteConfirmEmail, toast]);
 
   const handleSave = useCallback(async () => {
     if (!user) return;
@@ -586,7 +613,7 @@ function SettingsPageInner() {
           </Link>
 
           <div className="pt-3 border-t border-[var(--border)]">
-            <button className="w-full flex items-center justify-between p-4 rounded-xl border border-red-500/20 bg-red-500/5 hover:bg-red-500/10 transition-colors group">
+            <button onClick={() => setDeleteModalOpen(true)} className="w-full flex items-center justify-between p-4 rounded-xl border border-red-500/20 bg-red-500/5 hover:bg-red-500/10 transition-colors group">
               <div className="flex items-center gap-3">
                 <div className="h-9 w-9 rounded-lg bg-red-500/10 flex items-center justify-center">
                   <Trash2 className="w-4 h-4 text-red-400" />
@@ -628,6 +655,55 @@ function SettingsPageInner() {
           {saved ? "Saved!" : "Save Changes"}
         </LoadingButton>
       </div>
+
+      {/* Delete Account Confirmation Modal */}
+      {deleteModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setDeleteModalOpen(false)} />
+          <div className="relative glass-card rounded-2xl p-6 max-w-md w-full" role="dialog" aria-modal="true">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="h-10 w-10 rounded-xl bg-red-500/15 flex items-center justify-center">
+                <AlertTriangle className="w-5 h-5 text-red-400" />
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold text-[var(--foreground)]">Delete Account</h3>
+                <p className="text-xs text-[var(--muted-foreground)]">This action cannot be undone</p>
+              </div>
+            </div>
+            <p className="text-sm text-[var(--muted-foreground)] mb-4">
+              All your data will be permanently deleted, including your prompt history, scores, achievements, and subscription.
+            </p>
+            <div className="mb-4">
+              <label className="block text-xs font-medium text-[var(--muted-foreground)] uppercase tracking-wider mb-2">
+                Type your email to confirm
+              </label>
+              <input
+                type="email"
+                value={deleteConfirmEmail}
+                onChange={(e) => setDeleteConfirmEmail(e.target.value)}
+                placeholder={user?.email ?? ""}
+                className="w-full px-4 py-3 rounded-xl border border-red-500/30 bg-[var(--secondary)]/50 text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-red-500/50 focus:border-transparent transition-all"
+              />
+            </div>
+            <div className="flex gap-3">
+              <button
+                onClick={() => { setDeleteModalOpen(false); setDeleteConfirmEmail(""); }}
+                className="flex-1 px-4 py-3 rounded-xl border border-[var(--border)] text-sm font-medium text-[var(--foreground)] hover:bg-[var(--secondary)] transition-colors"
+              >
+                Cancel
+              </button>
+              <LoadingButton
+                loading={deleting}
+                onClick={handleDeleteAccount}
+                disabled={deleteConfirmEmail !== user?.email}
+                className="flex-1 px-4 py-3 rounded-xl bg-red-500 text-white text-sm font-semibold hover:bg-red-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                Delete Forever
+              </LoadingButton>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

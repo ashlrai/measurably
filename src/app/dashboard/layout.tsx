@@ -33,6 +33,7 @@ import {
 import ScoreBadge from "@/components/ui/score-badge";
 import { useAuth } from "@/components/auth-provider";
 import { useTheme } from "@/components/theme-provider";
+import { useSubscriptionTier } from "@/hooks/use-subscription-tier";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { getCurrentAES } from "@/lib/supabase/queries";
 import { FeedbackDialog } from "@/components/feedback-dialog";
@@ -96,6 +97,7 @@ function NavLink({
       href={item.href}
       onClick={onClick}
       title={collapsed ? item.label : undefined}
+      aria-current={active ? "page" : undefined}
       className={`group relative flex items-center rounded-lg text-sm font-medium transition-all duration-200 ${
         collapsed ? "justify-center p-2.5" : "gap-3 px-3 py-2.5"
       } ${
@@ -118,6 +120,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const router = useRouter();
   const { user, loading, signOut } = useAuth();
   const { theme, cycleTheme } = useTheme();
+  const { tier } = useSubscriptionTier();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [headerAES, setHeaderAES] = useState<number | null>(null);
@@ -152,6 +155,20 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       if (pesScore !== null) setHeaderAES(Math.round(pesScore));
     });
   }, [user]);
+
+  useEffect(() => {
+    if (!user) return;
+    const supabase = createBrowserClient();
+    (supabase.from('users') as any)
+      .select('onboarding_completed')
+      .eq('id', user.id)
+      .maybeSingle()
+      .then(({ data }: { data: { onboarding_completed: boolean } | null }) => {
+        if (data && !data.onboarding_completed) {
+          router.replace('/onboarding');
+        }
+      });
+  }, [user, router]);
 
   function toggleCollapsed() {
     const next = !collapsed;
@@ -200,6 +217,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="min-h-screen bg-[var(--background)] flex">
+      {/* Skip to main content */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[var(--primary)] focus:text-white focus:text-sm focus:font-medium"
+      >
+        Skip to main content
+      </a>
+
       {/* Desktop sidebar */}
       <aside
         className={`hidden lg:flex flex-col sidebar-glass fixed inset-y-0 left-0 z-30 transition-all duration-300 ease-out ${
@@ -244,7 +269,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
         {/* Nav links */}
         <nav className={`flex-1 space-y-1 ${collapsed ? "px-2 py-4" : "px-3 py-4"}`}>
-          {navItems.map((item) => (
+          {navItems.filter((item) => {
+            if (item.href === "/dashboard/team" && tier !== "team" && tier !== "enterprise") return false;
+            return true;
+          }).map((item) => (
             <NavLink
               key={item.href}
               item={item}
@@ -321,7 +349,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               </button>
             </div>
             <nav className="flex-1 px-3 py-4 space-y-1">
-              {navItems.map((item) => (
+              {navItems.filter((item) => {
+                if (item.href === "/dashboard/team" && tier !== "team" && tier !== "enterprise") return false;
+                return true;
+              }).map((item) => (
                 <NavLink
                   key={item.href}
                   item={item}
@@ -402,7 +433,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </header>
 
         {/* Page content */}
-        <main key={pathname} className="flex-1 p-4 lg:p-8 animate-page-enter">
+        <main id="main-content" key={pathname} className="flex-1 p-4 lg:p-8 animate-page-enter">
           {children}
         </main>
       </div>
@@ -422,7 +453,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           navItems[5],  // Improve
           navItems[6],  // Templates
           navItems[9],  // Duels
-          navItems[10], // Team
+          ...(tier === "team" || tier === "enterprise" ? [navItems[10]] : []), // Team
           navItems[11], // Goals
           navItems[12], // Share
           navItems[13], // Export

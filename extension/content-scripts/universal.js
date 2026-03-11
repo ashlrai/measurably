@@ -241,6 +241,7 @@
           promptLength: scoreResult.promptLength,
           estimatedTokens: scoreResult.estimatedTokens,
           timestamp: scoreResult.timestamp,
+          rawPrompt: text,
         },
       });
     } catch (err) {

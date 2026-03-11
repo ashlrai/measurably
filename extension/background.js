@@ -14,6 +14,10 @@ const DEBUG = false;
 // ---------------------------------------------------------------------------
 
 const SESSION_GAP_MS = 30 * 60 * 1000; // 30 minutes gap = new session
+const SYNC_BATCH_SIZE = 25; // Max interactions to sync per batch
+const SYNC_MIN_INTERVAL = 5; // minutes
+const SYNC_MAX_INTERVAL = 30; // minutes (max backoff)
+var _syncBackoffMinutes = SYNC_MIN_INTERVAL; // current sync interval (dynamic)
 
 // API base URL for sync (Vercel deployment)
 const API_BASE_URL = "https://measurably.dev";
@@ -111,6 +115,7 @@ async function storeInteraction(payload) {
       estimatedTokens: payload.estimatedTokens,
       timestamp: payload.timestamp,
       synced: false,
+      rawPrompt: payload.rawPrompt || undefined,
     };
 
     interactions.push(interaction);
@@ -344,58 +349,87 @@ async function syncToBackend() {
     const stored = await getFromStorage([API_BASE_URL_KEY]);
     const apiBaseUrl = stored[API_BASE_URL_KEY] || API_BASE_URL;
 
-    if (DEBUG) console.log(TAG, `Syncing ${unsynced.length} interactions via /api/sync...`);
+    // Check if LLM scoring is opted in (once per sync, not per interaction)
+    const llmSettings = await getFromStorage(["llmScoringEnabled"]);
+    const llmEnabled = llmSettings.llmScoringEnabled ?? false;
+
+    // Batch: take up to SYNC_BATCH_SIZE at a time
+    const batch = unsynced.slice(0, SYNC_BATCH_SIZE);
+    if (DEBUG) console.log(TAG, `Syncing batch of ${batch.length}/${unsynced.length} interactions via /api/sync...`);
 
     let syncedCount = 0;
+    let hadFailure = false;
     const syncedIds = new Set();
 
-    for (const interaction of unsynced) {
-      try {
-        // Ensure we have a backend session for this tool
-        const sessionId = await ensureBackendSession(
-          interaction.tool,
-          auth_token,
-          apiBaseUrl
-        );
+    // Group by tool to minimize ensureBackendSession calls
+    const byTool = {};
+    for (const interaction of batch) {
+      if (!byTool[interaction.tool]) byTool[interaction.tool] = [];
+      byTool[interaction.tool].push(interaction);
+    }
 
-        if (!sessionId) {
-          console.warn(TAG, "No session ID, skipping interaction:", interaction.id);
-          continue;
-        }
+    for (const [tool, toolInteractions] of Object.entries(byTool)) {
+      // Ensure we have a backend session for this tool
+      const sessionId = await ensureBackendSession(tool, auth_token, apiBaseUrl);
+      if (!sessionId) {
+        console.warn(TAG, "No session ID for tool:", tool, "— skipping batch.");
+        hadFailure = true;
+        continue;
+      }
 
-        const response = await fetch(`${apiBaseUrl}/api/sync`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${auth_token}`,
-          },
-          body: JSON.stringify({
+      for (const interaction of toolInteractions) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 10000);
+
+          const syncBody = {
             sessionId,
             tool: interaction.tool,
             promptScore: interaction.score,
             tokenCount: interaction.estimatedTokens || 0,
             dimensionsJson: interaction.dimensions,
-          }),
-        });
+          };
 
-        if (response.ok) {
-          syncedIds.add(interaction.id);
-          syncedCount++;
-        } else if (response.status === 401) {
-          console.warn(TAG, "Auth token expired. Attempting refresh...");
-          const newToken = await refreshAuthToken();
-          if (!newToken) {
-            console.warn(TAG, "Token refresh failed. User must re-login.");
-            return;
+          // Only send rawPrompt if LLM scoring is enabled and prompt exists
+          if (llmEnabled && interaction.rawPrompt) {
+            syncBody.rawPrompt = interaction.rawPrompt;
           }
-          // Retry this interaction with new token — will be picked up next sync cycle
-          return;
-        } else {
-          const errText = await response.text();
-          console.error(TAG, `Sync failed for ${interaction.id}:`, response.status, errText);
+
+          const response = await fetch(`${apiBaseUrl}/api/sync`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${auth_token}`,
+            },
+            body: JSON.stringify(syncBody),
+            signal: controller.signal,
+          });
+
+          clearTimeout(timer);
+
+          if (response.ok) {
+            syncedIds.add(interaction.id);
+            syncedCount++;
+          } else if (response.status === 401) {
+            console.warn(TAG, "Auth token expired. Attempting refresh...");
+            const newToken = await refreshAuthToken();
+            if (!newToken) {
+              console.warn(TAG, "Token refresh failed. User must re-login.");
+              hadFailure = true;
+              break;
+            }
+            // Token refreshed — abort this cycle, pick up next time
+            hadFailure = true;
+            break;
+          } else {
+            const errText = await response.text();
+            console.error(TAG, `Sync failed for ${interaction.id}:`, response.status, errText);
+            hadFailure = true;
+          }
+        } catch (err) {
+          console.error(TAG, `Error syncing interaction ${interaction.id}:`, err);
+          hadFailure = true;
         }
-      } catch (err) {
-        console.error(TAG, `Error syncing interaction ${interaction.id}:`, err);
       }
     }
 
@@ -405,15 +439,34 @@ async function syncToBackend() {
         syncedIds.has(i.id) ? { ...i, synced: true } : i
       );
       await setToStorage({ interactions: updated, lastSyncTime: Date.now() });
-      if (DEBUG) console.log(TAG, `Synced ${syncedCount}/${unsynced.length} interactions successfully.`);
+      if (DEBUG) console.log(TAG, `Synced ${syncedCount}/${batch.length} interactions successfully.`);
 
       // Refresh subscription tier on each successful sync
       await fetchSubscriptionTier(auth_token);
-
     }
+
+    // Exponential backoff: on failure double interval (up to max), on success reset
+    if (hadFailure && syncedCount === 0) {
+      _syncBackoffMinutes = Math.min(_syncBackoffMinutes * 2, SYNC_MAX_INTERVAL);
+      if (DEBUG) console.log(TAG, "Sync failed. Backoff increased to", _syncBackoffMinutes, "minutes.");
+    } else {
+      _syncBackoffMinutes = SYNC_MIN_INTERVAL;
+    }
+    updateSyncAlarm();
+
   } catch (err) {
     console.error(TAG, "Error syncing to backend:", err);
+    _syncBackoffMinutes = Math.min(_syncBackoffMinutes * 2, SYNC_MAX_INTERVAL);
+    updateSyncAlarm();
   }
+}
+
+/**
+ * Update the sync alarm interval based on current backoff state.
+ */
+function updateSyncAlarm() {
+  chrome.alarms.create("sync-to-backend", { periodInMinutes: _syncBackoffMinutes });
+  if (DEBUG) console.log(TAG, "Sync alarm set to", _syncBackoffMinutes, "minutes.");
 }
 
 /**
@@ -505,6 +558,7 @@ async function registerCustomToolInjection(tool) {
         "prompt-improver.js",
         "suggestion-ui.js",
         "badge-ui.js",
+        "content-scripts/_base.js",
         "content-scripts/universal.js",
       ],
       runAt: "document_idle",
@@ -542,6 +596,7 @@ async function injectIntoMatchingTabs(tool) {
             "prompt-improver.js",
             "suggestion-ui.js",
             "badge-ui.js",
+            "content-scripts/_base.js",
             "content-scripts/universal.js",
           ],
         });
@@ -1089,6 +1144,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
     }
 
+    case "SET_LLM_SCORING": {
+      (async () => {
+        await setToStorage({ llmScoringEnabled: message.payload?.enabled ?? false });
+        sendResponse({ success: true });
+      })();
+      return true;
+    }
+
+    case "GET_LLM_SCORING": {
+      (async () => {
+        const stored = await getFromStorage(["llmScoringEnabled"]);
+        sendResponse({ enabled: stored.llmScoringEnabled ?? false });
+      })();
+      return true;
+    }
+
     case "OPEN_DASHBOARD": {
       chrome.tabs.create({ url: "https://measurably.dev/dashboard" });
       sendResponse({ success: true });
@@ -1106,7 +1177,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 chrome.alarms.get("sync-to-backend", (existing) => {
   if (!existing) {
-    chrome.alarms.create("sync-to-backend", { periodInMinutes: 5 });
+    chrome.alarms.create("sync-to-backend", { periodInMinutes: _syncBackoffMinutes });
   }
 });
 

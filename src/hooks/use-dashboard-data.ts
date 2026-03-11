@@ -12,22 +12,13 @@ import {
   getInteractionsForSessions,
   getImprovementTrends,
 } from "@/lib/supabase/queries";
-import {
-  todayMetrics as mockTodayMetrics,
-  dailyMetrics as mockDailyMetrics,
-  dimensionScores as mockDimensionScores,
-  recentInteractions as mockRecentInteractions,
-  weeklyInsight as mockWeeklyInsight,
-  toolComparison as mockToolComparison,
-  dimensionTrends as mockDimensionTrends,
-  sessions as mockSessions,
-} from "@/lib/mock-data";
 import type {
   DailyMetric,
   Interaction,
   Session,
   DimensionScores,
   WeeklyInsight,
+  ToolType,
 } from "@/lib/mock-data";
 
 // ---------------------------------------------------------------------------
@@ -101,8 +92,15 @@ type HookResult<T> = {
 // useDashboardOverview
 // ---------------------------------------------------------------------------
 
+type TodayMetrics = {
+  pesScore: number;
+  totalPrompts: number;
+  tokenEfficiency: number;
+  weekOverWeekChange: number;
+};
+
 type DashboardOverviewData = {
-  todayMetrics: typeof mockTodayMetrics;
+  todayMetrics: TodayMetrics;
   trendData: { date: string; value: number }[];
   dimensionScores: DimensionScores;
   recentInteractions: Interaction[];
@@ -111,7 +109,13 @@ type DashboardOverviewData = {
 
 export function useDashboardOverview(): HookResult<DashboardOverviewData> {
   const { user } = useAuth();
-  const [data, setData] = useState<DashboardOverviewData>(buildMockOverview());
+  const [data, setData] = useState<DashboardOverviewData>({
+    todayMetrics: { pesScore: 0, totalPrompts: 0, tokenEfficiency: 0, weekOverWeekChange: 0 },
+    trendData: [],
+    dimensionScores: { specificity: 0, contextEngineering: 0, taskDecomposition: 0, iterationQuality: 0, tokenEfficiency: 0, outputSpecification: 0 },
+    recentInteractions: [],
+    weeklyInsight: { summary: "", topPatterns: [], growthOpportunities: [], comparisons: [] },
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isDemo, setIsDemo] = useState(true);
@@ -159,7 +163,7 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
             tokenEfficiency: Math.round(dims.tokenEfficiency ?? 0),
             outputSpecification: Math.round(dims.outputSpecification ?? 0),
           }
-        : mockDimensionScores;
+        : { specificity: 0, contextEngineering: 0, taskDecomposition: 0, iterationQuality: 0, tokenEfficiency: 0, outputSpecification: 0 };
 
       // Map interactions to the display format
       const mappedInteractions: Interaction[] = (interactions ?? []).map(
@@ -210,7 +214,7 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
       const tokenEfficiency =
         dimValues.length > 0
           ? Math.round(dimValues.reduce((a, b) => a + b, 0) / dimValues.length)
-          : 82;
+          : 0;
 
       const todayMetrics = {
         pesScore: pes.pesScore ?? lastWeek[lastWeek.length - 1]?.avg_pes ?? 0,
@@ -224,20 +228,17 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
       const weeklyInsight: WeeklyInsight = latestTrend
         ? {
             summary: latestTrend.insight_text,
-            topPatterns: mockWeeklyInsight.topPatterns,
-            growthOpportunities: mockWeeklyInsight.growthOpportunities,
-            comparisons: mockWeeklyInsight.comparisons,
+            topPatterns: computeTopPatterns(dims),
+            growthOpportunities: computeGrowthOpportunities(dims),
+            comparisons: [],
           }
-        : mockWeeklyInsight;
+        : { summary: "", topPatterns: [], growthOpportunities: [], comparisons: [] };
 
       setData({
         todayMetrics,
         trendData,
         dimensionScores,
-        recentInteractions:
-          mappedInteractions.length > 0
-            ? mappedInteractions
-            : mockRecentInteractions,
+        recentInteractions: mappedInteractions,
         weeklyInsight,
       });
       // Detect first transition from demo → real data
@@ -276,18 +277,27 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
 // useAnalytics
 // ---------------------------------------------------------------------------
 
+type ToolComparisonEntry = {
+  avgPes: number;
+  totalPrompts: number;
+  avgTokens: number;
+  topDimension: string;
+  weakDimension: string;
+  trend: { date: string; value: number }[];
+};
+
 type AnalyticsData = {
-  toolComparison: typeof mockToolComparison;
-  dimensionTrends: typeof mockDimensionTrends;
+  toolComparison: Record<string, ToolComparisonEntry>;
+  dimensionTrends: Record<string, { date: string; value: number }[]>;
   dailyMetrics: DailyMetric[];
 };
 
 export function useAnalytics(): HookResult<AnalyticsData> {
   const { user } = useAuth();
   const [data, setData] = useState<AnalyticsData>({
-    toolComparison: mockToolComparison,
-    dimensionTrends: mockDimensionTrends,
-    dailyMetrics: mockDailyMetrics,
+    toolComparison: {},
+    dimensionTrends: {},
+    dailyMetrics: [],
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -319,43 +329,23 @@ export function useAnalytics(): HookResult<AnalyticsData> {
         costEstimate: Math.round(m.total_tokens * 0.003 * 100) / 100,
       }));
 
-      // Build toolComparison from breakdown stats
-      const chatgptStats = breakdown.toolStats["chatgpt"];
-      const claudeStats = breakdown.toolStats["claude"];
-
-      const toolComparison = {
-        chatgpt: {
-          avgPes: chatgptStats?.avgPes ?? mockToolComparison.chatgpt.avgPes,
-          totalPrompts: chatgptStats?.totalPrompts ?? mockToolComparison.chatgpt.totalPrompts,
-          avgTokens: chatgptStats?.avgTokens ?? mockToolComparison.chatgpt.avgTokens,
-          topDimension: mockToolComparison.chatgpt.topDimension,
-          weakDimension: mockToolComparison.chatgpt.weakDimension,
-          trend: breakdown.pesTrend.map((d) => ({
-            date: d.date,
-            value: d.value,
-          })),
-        },
-        claude: {
-          avgPes: claudeStats?.avgPes ?? mockToolComparison.claude.avgPes,
-          totalPrompts: claudeStats?.totalPrompts ?? mockToolComparison.claude.totalPrompts,
-          avgTokens: claudeStats?.avgTokens ?? mockToolComparison.claude.avgTokens,
-          topDimension: mockToolComparison.claude.topDimension,
-          weakDimension: mockToolComparison.claude.weakDimension,
-          trend: breakdown.pesTrend.map((d) => ({
-            date: d.date,
-            value: d.value,
-          })),
-        },
-      };
+      // Build toolComparison dynamically from all tools in breakdown
+      const toolComparison: Record<string, ToolComparisonEntry> = {};
+      for (const [toolKey, stats] of Object.entries(breakdown.toolStats)) {
+        toolComparison[toolKey] = {
+          avgPes: stats.avgPes,
+          totalPrompts: stats.totalPrompts,
+          avgTokens: stats.avgTokens,
+          topDimension: "",
+          weakDimension: "",
+          trend: breakdown.pesTrend.map((d) => ({ date: d.date, value: d.value })),
+        };
+      }
 
       // Map dimension trends (DB keys -> display names)
-      const dimTrends: typeof mockDimensionTrends = {};
+      const dimTrends: Record<string, { date: string; value: number }[]> = {};
       for (const [key, values] of Object.entries(breakdown.dimensionTrends)) {
         dimTrends[formatDimensionName(key)] = values;
-      }
-      // If some dimensions are missing, fill from mock
-      for (const key of Object.keys(mockDimensionTrends)) {
-        if (!dimTrends[key]) dimTrends[key] = mockDimensionTrends[key];
       }
 
       setData({
@@ -397,7 +387,7 @@ type SessionsData = {
 
 export function useSessions(): HookResult<SessionsData> {
   const { user } = useAuth();
-  const [data, setData] = useState<SessionsData>({ sessions: mockSessions });
+  const [data, setData] = useState<SessionsData>({ sessions: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isDemo, setIsDemo] = useState(true);
@@ -533,7 +523,7 @@ type InsightsData = {
 export function useInsights(): HookResult<InsightsData> {
   const { user } = useAuth();
   const [data, setData] = useState<InsightsData>({
-    weeklyInsight: mockWeeklyInsight,
+    weeklyInsight: { summary: "", topPatterns: [], growthOpportunities: [], comparisons: [] },
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -585,12 +575,17 @@ export function useInsights(): HookResult<InsightsData> {
         }
       );
 
+      // Build averaged dimension scores for pattern/opportunity computation
+      const avgDims: Record<string, number> = {};
+      for (const [k, sum] of Object.entries(dimSums)) {
+        avgDims[k] = Math.round(sum / (dimCounts[k] ?? 1));
+      }
+
       const weeklyInsight: WeeklyInsight = {
         summary: latestTrend.insight_text,
-        topPatterns: mockWeeklyInsight.topPatterns,
-        growthOpportunities: mockWeeklyInsight.growthOpportunities,
-        comparisons:
-          comparisons.length > 0 ? comparisons : mockWeeklyInsight.comparisons,
+        topPatterns: computeTopPatterns(Object.keys(avgDims).length > 0 ? avgDims : undefined),
+        growthOpportunities: computeGrowthOpportunities(Object.keys(avgDims).length > 0 ? avgDims : undefined),
+        comparisons,
       };
 
       setData({ weeklyInsight });
@@ -622,18 +617,8 @@ export function useInsights(): HookResult<InsightsData> {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function buildMockOverview(): DashboardOverviewData {
-  return {
-    todayMetrics: mockTodayMetrics,
-    trendData: mockDailyMetrics.map((d) => ({ date: d.date, value: d.avgPes })),
-    dimensionScores: mockDimensionScores,
-    recentInteractions: mockRecentInteractions,
-    weeklyInsight: mockWeeklyInsight,
-  };
-}
-
 /** Known tool names that map to ToolType. Anything else passes through as-is. */
-const KNOWN_TOOLS: Record<string, import("@/lib/mock-data").ToolType> = {
+const KNOWN_TOOLS: Record<string, ToolType> = {
   chatgpt: "chatgpt",
   claude: "claude",
   gemini: "gemini",
@@ -648,7 +633,7 @@ const KNOWN_TOOLS: Record<string, import("@/lib/mock-data").ToolType> = {
  * instead of collapsing everything to "chatgpt" or "claude".
  * Falls back to "claude" only for truly unrecognizable values.
  */
-function normalizeToolName(raw: string | null | undefined): import("@/lib/mock-data").ToolType {
+function normalizeToolName(raw: string | null | undefined): ToolType {
   if (!raw) return "claude";
   const lower = raw.trim().toLowerCase();
   if (KNOWN_TOOLS[lower]) return KNOWN_TOOLS[lower];
@@ -661,7 +646,7 @@ function normalizeToolName(raw: string | null | undefined): import("@/lib/mock-d
   if (lower.startsWith("deepseek")) return "deepseek";
   if (lower.startsWith("perplexity")) return "perplexity";
   // Return as-is for unknown tools (custom tools, copilot, codex, cursor, etc.)
-  return lower as import("@/lib/mock-data").ToolType;
+  return lower as ToolType;
 }
 
 function formatDimensionName(key: string): string {
@@ -686,4 +671,25 @@ function generateTip(dimension: string): string {
     outputSpecification: "Specify whether you want bullet points, JSON, prose, etc.",
   };
   return tips[dimension] ?? "Keep refining your prompts for better results";
+}
+
+function computeTopPatterns(dims: Record<string, number> | undefined): string[] {
+  if (!dims) return [];
+  const sorted = Object.entries(dims).sort(([, a], [, b]) => b - a);
+  return sorted.slice(0, 3).map(([key, score]) => {
+    const name = formatDimensionName(key);
+    if (score >= 80) return `Strong ${name} — consistently scoring ${score}+`;
+    if (score >= 60) return `Good ${name} — averaging ${score}, keep pushing`;
+    return `${name} at ${score} — focus area for improvement`;
+  });
+}
+
+function computeGrowthOpportunities(dims: Record<string, number> | undefined): { area: string; tip: string; percentile: number }[] {
+  if (!dims) return [];
+  const sorted = Object.entries(dims).sort(([, a], [, b]) => a - b);
+  return sorted.slice(0, 3).map(([key, score]) => ({
+    area: formatDimensionName(key),
+    tip: generateTip(key),
+    percentile: score,
+  }));
 }
