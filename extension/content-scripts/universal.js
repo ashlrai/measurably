@@ -306,6 +306,7 @@
               var container = Selectors.inputContainer();
               if (container) {
                 self.SuggestionPanel.init(container, input);
+                self.SuggestionPanel.setContainerFinder(Selectors.inputContainer);
                 self.SuggestionPanel.update(liveScore, text);
               }
             } else if (self.SuggestionPanel) {

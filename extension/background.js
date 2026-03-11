@@ -843,7 +843,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     case "SUGGESTION_EVENT": {
-      const VALID_ACTIONS = new Set(["shown", "accept", "dismiss"]);
+      const VALID_ACTIONS = new Set(["shown", "accept", "dismiss", "ai_enhance_used"]);
       if (!VALID_ACTIONS.has(message.payload?.action)) { sendResponse({ error: "Invalid action" }); return true; }
       (async () => {
         try {

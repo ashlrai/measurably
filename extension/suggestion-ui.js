@@ -17,9 +17,9 @@
  */
 
 (function () {
+  "use strict";
   if (self._measurablySuggestionUILoaded) return;
   self._measurablySuggestionUILoaded = true;
-  "use strict";
 
   var TAG = "[Measurably][SuggestUI]";
 
@@ -107,12 +107,13 @@
   var _scoreAnimFrame = null;
 
   // Positioning
-  var _scrollThrottleTimer = null;
-  var _resizeThrottleTimer = null;
   var _containerObserver = null;
 
   // Submit flash
   var _submitFlashTimer = null;
+
+  // Pending celebration (deferred when in pill state)
+  var _pendingCelebration = null; // null | "record" | "best"
 
   // ---------------------------------------------------------------------------
   // Helpers
@@ -1002,11 +1003,11 @@
       return;
     }
 
-    var panelWidth = _state === STATE.PILL ? 160 : 360;
     var gap = 10;
 
     requestAnimationFrame(function () {
       if (!_panelEl) return;
+      var panelWidth = _panelEl.offsetWidth || (_state === STATE.PILL ? 160 : 360);
       var panelHeight = _panelEl.offsetHeight;
       var viewportWidth = window.innerWidth;
       var viewportHeight = window.innerHeight;
@@ -1032,21 +1033,19 @@
     });
   }
 
-  function onScrollThrottled() {
-    if (_scrollThrottleTimer) return;
-    _scrollThrottleTimer = setTimeout(function () {
-      _scrollThrottleTimer = null;
-      positionNearInput();
-    }, 100);
+  function makeThrottled(fn, delay) {
+    var timer = null;
+    return function () {
+      if (timer) return;
+      timer = setTimeout(function () {
+        timer = null;
+        fn();
+      }, delay);
+    };
   }
 
-  function onResizeThrottled() {
-    if (_resizeThrottleTimer) return;
-    _resizeThrottleTimer = setTimeout(function () {
-      _resizeThrottleTimer = null;
-      positionNearInput();
-    }, 100);
-  }
+  var onScrollThrottled = makeThrottled(positionNearInput, 100);
+  var onResizeThrottled = makeThrottled(positionNearInput, 100);
 
   function observeContainer() {
     if (_containerObserver) _containerObserver.disconnect();
@@ -1129,13 +1128,15 @@
     var color = scoreColor(score);
 
     var delta = _previousScore != null ? score - _previousScore : 0;
-    var deltaClass = delta > 0 ? "measurably-delta-positive" : delta < 0 ? "measurably-delta-negative" : "measurably-delta-neutral";
-    var deltaHtml;
+    var deltaClass, deltaHtml;
     if (delta > 0) {
+      deltaClass = "measurably-delta-positive";
       deltaHtml = '<span style="display:inline-flex;align-items:center;gap:2px">' + SVG_ICONS.arrowUp + '+' + delta + ' pts</span>';
     } else if (delta < 0) {
+      deltaClass = "measurably-delta-negative";
       deltaHtml = '<span style="display:inline-flex;align-items:center;gap:2px">' + SVG_ICONS.arrowDown + delta + ' pts</span>';
     } else {
+      deltaClass = "measurably-delta-neutral";
       deltaHtml = 'First prompt';
     }
 
@@ -1279,7 +1280,10 @@
     var before = _lastScore || 0;
     var after = _improvedScore || 0;
     var delta = after - before;
-    var deltaColor = delta > 0 ? "#10b981" : delta < 0 ? "#ef4444" : "rgba(255,255,255,0.4)";
+    var deltaColor;
+    if (delta > 0) deltaColor = "#10b981";
+    else if (delta < 0) deltaColor = "#ef4444";
+    else deltaColor = "rgba(255,255,255,0.4)";
     var circumference = 2 * Math.PI * 21;
 
     var dimDeltasHtml = "";
@@ -1494,22 +1498,31 @@
   // Drag
   // ---------------------------------------------------------------------------
 
+  function isDragIgnoreTarget(target) {
+    return target.closest("[data-action=collapse]") ||
+      target.closest("[data-action=enhance]") ||
+      target.closest("[data-action=reset-position]") ||
+      target.closest("[data-action=toggle-dims]");
+  }
+
   function startDrag(e) {
-    if (e.target.closest("[data-action=collapse]") || e.target.closest("[data-action=enhance]") || e.target.closest("[data-action=reset-position]") || e.target.closest("[data-action=toggle-dims]")) return;
+    if (isDragIgnoreTarget(e.target)) return;
     _isDragging = true;
-    _dragOffsetX = e.clientX - _panelEl.getBoundingClientRect().left;
-    _dragOffsetY = e.clientY - _panelEl.getBoundingClientRect().top;
+    var rect = _panelEl.getBoundingClientRect();
+    _dragOffsetX = e.clientX - rect.left;
+    _dragOffsetY = e.clientY - rect.top;
     document.addEventListener("mousemove", onDrag);
     document.addEventListener("mouseup", stopDrag);
     e.preventDefault();
   }
 
   function startDragTouch(e) {
-    if (e.target.closest("[data-action=collapse]") || e.target.closest("[data-action=enhance]") || e.target.closest("[data-action=reset-position]") || e.target.closest("[data-action=toggle-dims]")) return;
+    if (isDragIgnoreTarget(e.target)) return;
     _isDragging = true;
     var touch = e.touches[0];
-    _dragOffsetX = touch.clientX - _panelEl.getBoundingClientRect().left;
-    _dragOffsetY = touch.clientY - _panelEl.getBoundingClientRect().top;
+    var rect = _panelEl.getBoundingClientRect();
+    _dragOffsetX = touch.clientX - rect.left;
+    _dragOffsetY = touch.clientY - rect.top;
     document.addEventListener("touchmove", onDragTouch, { passive: false });
     document.addEventListener("touchend", stopDrag);
     e.preventDefault();
@@ -1599,8 +1612,9 @@
     try {
       chrome.runtime.sendMessage({ type: "GET_TODAY_STATS" }, function (resp) {
         if (chrome.runtime.lastError || !resp) return;
-        _todayPromptCount = resp.promptCount || 0;
-        _todayBest = resp.bestScore || 0;
+        var stats = resp.stats || resp;
+        _todayPromptCount = stats.promptCount || 0;
+        _todayBest = stats.bestScore || 0;
       });
       chrome.runtime.sendMessage({ type: "GET_GAMIFICATION" }, function (resp) {
         if (chrome.runtime.lastError || !resp) return;
@@ -1618,12 +1632,20 @@
       try {
         chrome.storage.local.set({ measurably_personal_record: score });
       } catch (e) {}
-      showCelebration(true);
+      if (_state === STATE.EXPANDED || _state === STATE.IMPROVE_RESULT) {
+        showCelebration(true);
+      } else {
+        _pendingCelebration = "record";
+      }
       return;
     }
     if (score > _todayBest) {
       _todayBest = score;
-      showCelebration(false);
+      if (_state === STATE.EXPANDED || _state === STATE.IMPROVE_RESULT) {
+        showCelebration(false);
+      } else {
+        _pendingCelebration = "best";
+      }
     }
   }
 
@@ -1703,14 +1725,13 @@
       }
       if (!resp || resp.error) {
         var errCode = resp && resp.error;
-        if (errCode === "not_authenticated") {
-          showToast("Sign in to use AI Enhance", "error");
-          render();
-        } else if (errCode === "rate_limited") {
-          showToast("AI Enhance limit reached. Resets weekly.", "error");
-          render();
-        } else if (errCode === "server_error") {
-          showToast("AI Enhance is temporarily unavailable", "error");
+        var ERROR_MESSAGES = {
+          not_authenticated: "Sign in to use AI Enhance",
+          rate_limited: "AI Enhance limit reached. Resets weekly.",
+          server_error: "AI Enhance is temporarily unavailable",
+        };
+        if (ERROR_MESSAGES[errCode]) {
+          showToast(ERROR_MESSAGES[errCode], "error");
           render();
         } else {
           _tryLocalImprove(text);
@@ -1744,8 +1765,11 @@
         try {
           chrome.runtime.sendMessage({
             type: "SUGGESTION_EVENT",
-            event: "ai_enhance_used",
-            data: { before: _lastScore, after: _improvedScore }
+            payload: {
+              action: "ai_enhance_used",
+              scoreBefore: _lastScore,
+              scoreAfter: _improvedScore
+            }
           });
         } catch (e) {}
       } else {
@@ -1824,11 +1848,10 @@
     if (!_inputEl) return;
     if (_inputEl.tagName === "TEXTAREA" || _inputEl.tagName === "INPUT") {
       _inputEl.value = text;
-      _inputEl.dispatchEvent(new Event("input", { bubbles: true }));
     } else {
       _inputEl.innerText = text;
-      _inputEl.dispatchEvent(new Event("input", { bubbles: true }));
     }
+    _inputEl.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   // ---------------------------------------------------------------------------
@@ -1963,6 +1986,11 @@
     _state = STATE.EXPANDED;
     loadInterFont();
     render();
+    // Fire deferred celebration if pending
+    if (_pendingCelebration) {
+      showCelebration(_pendingCelebration === "record");
+      _pendingCelebration = null;
+    }
     if (_onboardingStep === -1) {
       setTimeout(checkOnboarding, 500);
     }
@@ -1974,9 +2002,7 @@
     _lastDimensions = dimensions;
     _animatedScore = _previousScore || 0;
     _improved = false;
-    _todayPromptCount++;
 
-    // Keep current state (don't change PILL to EXPANDED etc)
     if (_state === STATE.IMPROVE_RESULT) {
       _state = STATE.EXPANDED;
     }
@@ -2056,25 +2082,19 @@
     _todayPromptCount++;
 
     if (_state === STATE.HIDDEN) {
-      // Create in collapsed (pill) state
       _state = STATE.PILL;
       _panelEl.style.display = "";
       _panelEl.style.opacity = "1";
-      render();
-      animateScoreTo(scoreResult.overall, 600);
+    } else if (_state === STATE.IMPROVE_RESULT) {
+      _state = STATE.EXPANDED;
+    }
+
+    render();
+    animateScoreTo(scoreResult.overall, 600);
+
+    if (_state === STATE.PILL) {
       triggerPillFlash();
-    } else if (_state === STATE.PILL) {
-      // Update score, play flash
-      render();
-      animateScoreTo(scoreResult.overall, 600);
-      triggerPillFlash();
-    } else if (_state === STATE.EXPANDED || _state === STATE.IMPROVE_RESULT) {
-      // Update scores, show saved badge
-      if (_state === STATE.IMPROVE_RESULT) {
-        _state = STATE.EXPANDED;
-      }
-      render();
-      animateScoreTo(scoreResult.overall, 600);
+    } else {
       showSavedBadge();
     }
 
