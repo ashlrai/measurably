@@ -291,7 +291,6 @@ export default function AnalyticsPage() {
         // Map camelCase keys to display names for matching dimensionTrends keys
         const mapped: Record<string, number> = {};
         for (const [key, val] of Object.entries(agg.dimensionAverages)) {
-          const displayKey = DISPLAY_TO_KEY;
           // Reverse lookup: find display name for this camelCase key
           for (const [displayName, camelKey] of Object.entries(DISPLAY_TO_KEY)) {
             if (camelKey === key) {

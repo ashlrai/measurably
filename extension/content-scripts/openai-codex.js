@@ -32,8 +32,7 @@
     sendButton: () =>
       document.querySelector('button[aria-label="Send"]') ||
       document.querySelector('button[aria-label="Submit"]') ||
-      document.querySelector('button[type="submit"]') ||
-      document.querySelector('form button:has(svg)'),
+      document.querySelector('button[type="submit"]'),
 
     inputContainer: () =>
       Selectors.promptInput() &&
@@ -199,6 +198,7 @@
   }
 
   window.addEventListener("pagehide", function () {
+    clearTimeout(_observerTimer); _observerTimer = null;
     if (_observer) { _observer.disconnect(); _observer = null; }
   });
 })();

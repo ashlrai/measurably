@@ -26,6 +26,7 @@ import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
 import ScoreBadge from "@/components/ui/score-badge";
+import { FadeIn } from "@/components/ui/fade-in";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -211,7 +212,7 @@ function CreateDuelModal({
       />
 
       {/* Modal */}
-      <div className="relative glass-card rounded-2xl p-6 w-full max-w-md animate-fade-in border border-[var(--border)]">
+      <FadeIn className="relative glass-card rounded-2xl p-6 w-full max-w-md border border-[var(--border)]">
         <button
           onClick={onClose}
           className="absolute top-4 right-4 p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-white/5 transition-colors"
@@ -286,7 +287,7 @@ function CreateDuelModal({
           )}
           {creating ? "Creating..." : "Create Challenge"}
         </button>
-      </div>
+      </FadeIn>
     </div>
   );
 }
@@ -405,8 +406,9 @@ function ActiveDuelCard({ duel }: { duel: Duel }) {
   const tied = yourScore === theirScore;
 
   return (
+    <FadeIn>
     <div
-      className="glass-card rounded-2xl p-5 animate-fade-in transition-all duration-300 hover:scale-[1.01] relative overflow-hidden"
+      className="glass-card rounded-2xl p-5 transition-all duration-300 hover:scale-[1.01] relative overflow-hidden"
       style={{
         borderColor: `${dim.color}22`,
         boxShadow: `0 0 20px ${dim.color}08`,
@@ -481,6 +483,7 @@ function ActiveDuelCard({ duel }: { duel: Duel }) {
         color={dim.color}
       />
     </div>
+    </FadeIn>
   );
 }
 
@@ -508,7 +511,7 @@ function PendingDuelCard({ duel }: { duel: Duel }) {
   };
 
   return (
-    <div className="glass-card rounded-2xl p-5 animate-fade-in">
+    <FadeIn className="glass-card rounded-2xl p-5">
       <div className="flex items-center gap-3 mb-4">
         <div
           className="h-9 w-9 rounded-lg flex items-center justify-center"
@@ -549,7 +552,7 @@ function PendingDuelCard({ duel }: { duel: Duel }) {
           {copied ? "Copied!" : "Copy"}
         </button>
       </div>
-    </div>
+    </FadeIn>
   );
 }
 
@@ -568,8 +571,9 @@ function CompletedDuelCard({ duel }: { duel: Duel }) {
   const tied = duel.winner_id === null && duel.status === "completed";
 
   return (
+    <FadeIn>
     <div
-      className={`glass-card rounded-2xl p-5 animate-fade-in relative overflow-hidden transition-all duration-300 hover:scale-[1.01] ${
+      className={`glass-card rounded-2xl p-5 relative overflow-hidden transition-all duration-300 hover:scale-[1.01] ${
         won ? "ring-1 ring-amber-500/20" : ""
       }`}
       style={
@@ -642,6 +646,7 @@ function CompletedDuelCard({ duel }: { duel: Duel }) {
         </div>
       </div>
     </div>
+    </FadeIn>
   );
 }
 
@@ -677,7 +682,7 @@ function JoinSection({
   };
 
   return (
-    <section className="animate-fade-in">
+    <FadeIn>
       <h2 className="text-sm font-semibold text-[var(--foreground)] mb-3 flex items-center gap-2 uppercase tracking-wider">
         <Users className="h-4 w-4 text-[var(--primary)]" />
         Join a Duel
@@ -723,7 +728,7 @@ function JoinSection({
           </p>
         )}
       </div>
-    </section>
+    </FadeIn>
   );
 }
 
@@ -733,7 +738,7 @@ function JoinSection({
 
 function EmptyState({ onCreateClick }: { onCreateClick: () => void }) {
   return (
-    <div className="glass-card rounded-2xl p-8 text-center animate-fade-in">
+    <FadeIn className="glass-card rounded-2xl p-8 text-center">
       <div
         className="mx-auto h-16 w-16 rounded-2xl flex items-center justify-center mb-4"
         style={{
@@ -761,7 +766,7 @@ function EmptyState({ onCreateClick }: { onCreateClick: () => void }) {
         <Swords className="h-4 w-4" />
         Create Your First Duel
       </button>
-    </div>
+    </FadeIn>
   );
 }
 
@@ -836,7 +841,7 @@ export default function DuelsPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-20 lg:pb-0">
       {/* Page header */}
-      <div className="animate-fade-in">
+      <FadeIn>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="relative">
@@ -866,11 +871,11 @@ export default function DuelsPage() {
             Create Duel
           </button>
         </div>
-      </div>
+      </FadeIn>
 
       {/* Stats bar */}
       {completedDuels.length > 0 && (
-        <div className="glass-card rounded-xl p-4 flex flex-wrap items-center gap-6 text-xs text-[var(--muted-foreground)] animate-fade-in">
+        <FadeIn className="glass-card rounded-xl p-4 flex flex-wrap items-center gap-6 text-xs text-[var(--muted-foreground)]">
           <span className="flex items-center gap-1.5">
             <span className="lumi-dot" />
             Total: <strong className="text-[var(--foreground)]">{duels.length}</strong>
@@ -888,7 +893,7 @@ export default function DuelsPage() {
           <span className="flex items-center gap-1.5">
             Active: <strong className="text-[var(--primary)]">{activeDuels.length}</strong>
           </span>
-        </div>
+        </FadeIn>
       )}
 
       {/* No duels empty state */}
@@ -898,7 +903,7 @@ export default function DuelsPage() {
 
       {/* Active Duels */}
       {activeDuels.length > 0 && (
-        <section className="animate-fade-in">
+        <FadeIn>
           <h2 className="text-sm font-semibold text-[var(--foreground)] mb-3 flex items-center gap-2 uppercase tracking-wider">
             <Zap className="h-4 w-4 text-emerald-400" />
             Active Duels
@@ -911,12 +916,12 @@ export default function DuelsPage() {
               <ActiveDuelCard key={d.id} duel={d} />
             ))}
           </div>
-        </section>
+        </FadeIn>
       )}
 
       {/* Pending Duels */}
       {pendingDuels.length > 0 && (
-        <section className="animate-fade-in">
+        <FadeIn>
           <h2 className="text-sm font-semibold text-[var(--foreground)] mb-3 flex items-center gap-2 uppercase tracking-wider">
             <Timer className="h-4 w-4 text-amber-400" />
             Pending Duels
@@ -929,7 +934,7 @@ export default function DuelsPage() {
               <PendingDuelCard key={d.id} duel={d} />
             ))}
           </div>
-        </section>
+        </FadeIn>
       )}
 
       {/* Join a Duel */}
@@ -937,7 +942,7 @@ export default function DuelsPage() {
 
       {/* Completed Duels */}
       {completedDuels.length > 0 && (
-        <section className="animate-fade-in">
+        <FadeIn>
           <h2 className="text-sm font-semibold text-[var(--foreground)] mb-3 flex items-center gap-2 uppercase tracking-wider">
             <Trophy className="h-4 w-4 text-amber-400" />
             Completed Duels
@@ -950,7 +955,7 @@ export default function DuelsPage() {
               <CompletedDuelCard key={d.id} duel={d} />
             ))}
           </div>
-        </section>
+        </FadeIn>
       )}
 
       {/* Create modal */}

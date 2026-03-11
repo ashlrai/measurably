@@ -22,6 +22,7 @@ import { redirectToCheckout } from "@/lib/stripe/checkout";
 import { scorePrompt } from "@/lib/scoring/engine";
 import { createBrowserClient } from "@/lib/supabase/client";
 import type { PromptScore, DimensionKey } from "@/lib/scoring/types";
+import { FadeIn } from "@/components/ui/fade-in";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -497,7 +498,7 @@ export default function ImprovePage() {
   return (
     <div className="space-y-8 pb-20 lg:pb-0">
       {/* Page header */}
-      <div className="animate-fade-in">
+      <FadeIn>
         <SectionLabel>Improve</SectionLabel>
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 rounded-xl bg-[var(--primary)]/10 flex items-center justify-center">
@@ -512,10 +513,10 @@ export default function ImprovePage() {
             </p>
           </div>
         </div>
-      </div>
+      </FadeIn>
 
       {/* Input section */}
-      <div className="glass-card gradient-border-card rounded-xl overflow-hidden animate-fade-in delay-100">
+      <FadeIn delay={1} className="glass-card gradient-border-card rounded-xl overflow-hidden">
         <div className="h-1 bg-gradient-to-r from-[var(--primary)] via-[var(--primary)]/50 to-transparent" />
         <div className="p-6">
           <label
@@ -551,18 +552,18 @@ export default function ImprovePage() {
             </button>
           </div>
         </div>
-      </div>
+      </FadeIn>
 
       {/* Error */}
       {error && (
-        <div className="rounded-xl bg-red-500/10 ring-1 ring-red-500/20 px-4 py-3 text-sm text-red-400 animate-fade-in">
+        <FadeIn className="rounded-xl bg-red-500/10 ring-1 ring-red-500/20 px-4 py-3 text-sm text-red-400">
           {error}
-        </div>
+        </FadeIn>
       )}
 
       {/* Results section */}
       {localScore && (
-        <div className="space-y-6 animate-fade-in">
+        <FadeIn className="space-y-6">
           {/* Score overview cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* Original score */}
@@ -704,7 +705,7 @@ export default function ImprovePage() {
 
           {/* Dimension-by-dimension comparison */}
           {improvedScore && (
-            <div className="glass-card gradient-border-card rounded-xl overflow-hidden animate-fade-in">
+            <FadeIn className="glass-card gradient-border-card rounded-xl overflow-hidden">
               <div className="h-1 bg-gradient-to-r from-emerald-500 via-emerald-500/50 to-transparent" />
               <div className="p-6">
                 <div className="flex items-center gap-2 mb-4">
@@ -730,12 +731,12 @@ export default function ImprovePage() {
                   />
                 ))}
               </div>
-            </div>
+            </FadeIn>
           )}
 
           {/* Rewritten prompt */}
           {rewrittenPrompt && (
-            <div className="glass-card gradient-border-card rounded-xl overflow-hidden animate-fade-in">
+            <FadeIn className="glass-card gradient-border-card rounded-xl overflow-hidden">
               <div className="h-1 bg-gradient-to-r from-[var(--primary)] via-[var(--primary)]/50 to-transparent" />
               <div className="p-6">
                 <div className="flex items-center justify-between mb-3">
@@ -788,13 +789,13 @@ export default function ImprovePage() {
                   {rewrittenPrompt}
                 </div>
               </div>
-            </div>
+            </FadeIn>
           )}
-        </div>
+        </FadeIn>
       )}
 
       {/* History section */}
-      <div className="animate-fade-in delay-200">
+      <FadeIn delay={2}>
         <div className="flex items-center gap-2 mb-3">
           <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
           <SectionLabel>Improvement History</SectionLabel>
@@ -832,7 +833,7 @@ export default function ImprovePage() {
             ))}
           </div>
         )}
-      </div>
+      </FadeIn>
     </div>
   );
 }

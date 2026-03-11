@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
+import { FadeIn } from "@/components/ui/fade-in";
 import {
   TrendingUp,
   TrendingDown,
@@ -172,7 +174,7 @@ function UpgradeNudgeCard() {
   if (loading || tier !== "free") return null;
 
   return (
-    <div className="glass-card gradient-border-card rounded-xl p-5 animate-fade-in delay-300 border border-amber-500/20 relative overflow-hidden">
+    <FadeIn delay={4} className="glass-card gradient-border-card rounded-xl p-5 border border-amber-500/20 relative overflow-hidden">
       <div
         className="absolute top-0 left-0 right-0 h-0.5"
         style={{
@@ -199,7 +201,7 @@ function UpgradeNudgeCard() {
           Upgrade
         </Link>
       </div>
-    </div>
+    </FadeIn>
   );
 }
 
@@ -352,6 +354,7 @@ function InteractionsTable({
 }
 
 export default function DashboardOverview() {
+  const router = useRouter();
   const { data, loading, isDemo, justActivated } = useDashboardOverview();
   const { todayMetrics, trendData, dimensionScores, recentInteractions, weeklyInsight } = data;
   const reducedMotion = useReducedMotion();
@@ -359,10 +362,13 @@ export default function DashboardOverview() {
   const { streak, level } = useMemo(() => {
     const metrics = isDemo
       ? mockDailyMetrics
-      : trendData.map((t) => ({
+      : trendData.map((t, i, arr) => ({
           date: t.date,
           avgPes: t.value,
-          promptCount: 10,
+          // Use real prompt count for the most recent day; default to 1 for
+          // historical entries so level/XP calc is purely AES-based rather
+          // than inflated by a fake per-day count.
+          promptCount: i === arr.length - 1 ? Math.max(1, todayMetrics.totalPrompts) : 1,
           tokenUsage: 0,
           costEstimate: 0,
         }));
@@ -584,7 +590,7 @@ export default function DashboardOverview() {
                 scores={dimensionScores}
                 size={240}
                 onDimensionClick={(dim: DimensionKey) => {
-                  window.location.href = "/dashboard/analytics";
+                  router.push("/dashboard/analytics");
                 }}
               />
             </motion.div>
@@ -708,39 +714,76 @@ export default function DashboardOverview() {
           transition={{ delay: 0.4 }}
         >
           <SectionLabel>Goals</SectionLabel>
-          <ActiveGoalsWidget />
+          <ActiveGoalsWidget data={data} isDemo={isDemo} streak={streak} />
         </motion.div>
       )}
     </div>
   );
 }
 
-function ActiveGoalsWidget() {
-  const mockStats: UserStats = useMemo(() => {
-    const totalPrompts = mockDailyMetrics.reduce((sum, d) => sum + d.promptCount, 0);
-    const pesValues = mockDailyMetrics.map((d) => d.avgPes);
-    const first7Avg = pesValues.slice(0, 7).reduce((a, b) => a + b, 0) / 7;
-    const last7Avg = pesValues.slice(-7).reduce((a, b) => a + b, 0) / 7;
+function ActiveGoalsWidget({
+  data,
+  isDemo,
+  streak,
+}: {
+  data: { todayMetrics: { pesScore: number; totalPrompts: number }; trendData: { date: string; value: number }[]; dimensionScores: Record<string, number> };
+  isDemo: boolean;
+  streak: { currentStreak: number; longestStreak: number };
+}) {
+  const stats: UserStats = useMemo(() => {
+    if (isDemo) {
+      const totalPrompts = mockDailyMetrics.reduce((sum, d) => sum + d.promptCount, 0);
+      const pesValues = mockDailyMetrics.map((d) => d.avgPes);
+      const first7Avg = pesValues.slice(0, 7).reduce((a, b) => a + b, 0) / 7;
+      const last7Avg = pesValues.slice(-7).reduce((a, b) => a + b, 0) / 7;
+      return {
+        currentStreak: 5,
+        longestStreak: 12,
+        totalPrompts,
+        currentPes: pesValues[pesValues.length - 1],
+        highestPes: Math.max(...pesValues),
+        dimensionScores: mockDimensionScores,
+        pesImprovement30d: Math.round(last7Avg - first7Avg),
+        pesImprovementTotal: Math.round(last7Avg - first7Avg),
+        toolsUsed: ["chatgpt", "claude"],
+        hasPerfect100: false,
+        personalRecords: [],
+        suggestionAcceptanceRate: 0,
+        totalSuggestionsAccepted: 0,
+        leaderboardRank: null,
+        leaderboardPercentile: null,
+      };
+    }
+
+    // Build stats from real data
+    const pesValues = data.trendData.map((t) => t.value);
+    const first7Avg = pesValues.length >= 7
+      ? pesValues.slice(0, 7).reduce((a, b) => a + b, 0) / 7
+      : pesValues.reduce((a, b) => a + b, 0) / Math.max(pesValues.length, 1);
+    const last7Avg = pesValues.length >= 7
+      ? pesValues.slice(-7).reduce((a, b) => a + b, 0) / 7
+      : pesValues.reduce((a, b) => a + b, 0) / Math.max(pesValues.length, 1);
+
     return {
-      currentStreak: 5,
-      longestStreak: 12,
-      totalPrompts,
-      currentPes: pesValues[pesValues.length - 1],
-      highestPes: Math.max(...pesValues),
-      dimensionScores: mockDimensionScores,
+      currentStreak: streak.currentStreak,
+      longestStreak: streak.longestStreak,
+      totalPrompts: data.todayMetrics.totalPrompts,
+      currentPes: data.todayMetrics.pesScore,
+      highestPes: pesValues.length > 0 ? Math.max(...pesValues) : 0,
+      dimensionScores: data.dimensionScores as import("@/lib/mock-data").DimensionScores,
       pesImprovement30d: Math.round(last7Avg - first7Avg),
       pesImprovementTotal: Math.round(last7Avg - first7Avg),
       toolsUsed: ["chatgpt", "claude"],
-      hasPerfect100: false,
+      hasPerfect100: pesValues.some((v) => v >= 100),
       personalRecords: [],
       suggestionAcceptanceRate: 0,
       totalSuggestionsAccepted: 0,
       leaderboardRank: null,
       leaderboardPercentile: null,
     };
-  }, []);
+  }, [isDemo, data, streak]);
 
-  const goals = useMemo(() => getAllGoals(mockStats), [mockStats]);
+  const goals = useMemo(() => getAllGoals(stats), [stats]);
   const dailyGoals = goals.filter((g) => g.type === "daily");
   const completedCount = dailyGoals.filter((g) => checkGoalCompletion(g)).length;
 

@@ -262,7 +262,7 @@ export function useLeaderboard(
         } = await supabase.auth.getSession();
 
         if (session?.access_token) {
-          await fetch("/api/leaderboard/boost", {
+          const res = await fetch("/api/leaderboard/boost", {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -270,6 +270,7 @@ export function useLeaderboard(
             },
             body: JSON.stringify({ leaderboardWeekId: entryId }),
           });
+          if (!res.ok) throw new Error("Boost failed");
         }
       } catch {
         // Revert on failure

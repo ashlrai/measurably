@@ -17,7 +17,6 @@ import {
   Globe,
   AlertTriangle,
   Settings,
-  Loader2,
   ExternalLink,
   X,
   PartyPopper,
@@ -29,6 +28,7 @@ import { tiers, type SubscriptionTier } from "@/lib/stripe/config";
 import { redirectToCheckout, redirectToBillingPortal } from "@/lib/stripe/checkout";
 import { useToast } from "@/hooks/use-toast";
 import { LoadingButton } from "@/components/ui/loading-button";
+import { FadeIn } from "@/components/ui/fade-in";
 
 export default function SettingsPage() {
   return (
@@ -238,7 +238,7 @@ function SettingsPageInner() {
 
       {/* Checkout feedback banner */}
       {checkoutBanner === "success" && (
-        <div className="flex items-center justify-between p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 animate-fade-in">
+        <FadeIn className="flex items-center justify-between p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
           <div className="flex items-center gap-3">
             <PartyPopper className="w-5 h-5 text-emerald-400 flex-shrink-0" />
             <div>
@@ -253,10 +253,10 @@ function SettingsPageInner() {
           <button onClick={() => setCheckoutBanner(null)} className="p-1 rounded-lg hover:bg-emerald-500/10 transition-colors flex-shrink-0">
             <X className="w-4 h-4 text-[var(--muted-foreground)]" />
           </button>
-        </div>
+        </FadeIn>
       )}
       {checkoutBanner === "cancelled" && (
-        <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]/50 border border-[var(--border)] animate-fade-in">
+        <FadeIn className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]/50 border border-[var(--border)]">
           <div className="flex items-center gap-3">
             <CreditCard className="w-4 h-4 text-[var(--muted-foreground)] flex-shrink-0" />
             <div className="text-sm text-[var(--muted-foreground)]">
@@ -266,11 +266,11 @@ function SettingsPageInner() {
           <button onClick={() => setCheckoutBanner(null)} className="p-1 rounded-lg hover:bg-[var(--secondary)] transition-colors flex-shrink-0">
             <X className="w-4 h-4 text-[var(--muted-foreground)]" />
           </button>
-        </div>
+        </FadeIn>
       )}
 
       {/* Profile */}
-      <section className="glass-card rounded-2xl p-6 animate-fade-in">
+      <FadeIn className="glass-card rounded-2xl p-6">
         <div className="flex items-center gap-3 mb-6">
           <div className="h-10 w-10 rounded-xl bg-teal-500/15 flex items-center justify-center">
             <User className="w-5 h-5 text-teal-400" />
@@ -311,10 +311,10 @@ function SettingsPageInner() {
             </p>
           </div>
         </div>
-      </section>
+      </FadeIn>
 
       {/* Notifications */}
-      <section className="glass-card rounded-2xl p-6 animate-fade-in">
+      <FadeIn delay={1} className="glass-card rounded-2xl p-6">
         <div className="flex items-center gap-3 mb-6">
           <div className="h-10 w-10 rounded-xl bg-amber-500/15 flex items-center justify-center">
             <Bell className="w-5 h-5 text-amber-400" />
@@ -359,10 +359,10 @@ function SettingsPageInner() {
             </div>
           ))}
         </div>
-      </section>
+      </FadeIn>
 
       {/* Privacy */}
-      <section className="glass-card rounded-2xl p-6 animate-fade-in">
+      <FadeIn delay={2} className="glass-card rounded-2xl p-6">
         <div className="flex items-center gap-3 mb-6">
           <div className="h-10 w-10 rounded-xl bg-emerald-500/15 flex items-center justify-center">
             <Shield className="w-5 h-5 text-emerald-400" />
@@ -431,10 +431,10 @@ function SettingsPageInner() {
             />
           </button>
         </div>
-      </section>
+      </FadeIn>
 
       {/* Subscription */}
-      <section className="glass-card rounded-2xl p-6 animate-fade-in">
+      <FadeIn delay={3} className="glass-card rounded-2xl p-6">
         <div className="flex items-center gap-3 mb-6">
           <div className="h-10 w-10 rounded-xl bg-cyan-500/15 flex items-center justify-center">
             <CreditCard className="w-5 h-5 text-cyan-400" />
@@ -506,10 +506,10 @@ function SettingsPageInner() {
             </LoadingButton>
           </div>
         )}
-      </section>
+      </FadeIn>
 
       {/* Extension */}
-      <section className="glass-card rounded-2xl p-6 animate-fade-in">
+      <FadeIn delay={4} className="glass-card rounded-2xl p-6">
         <div className="flex items-center gap-3 mb-6">
           <div className="h-10 w-10 rounded-xl bg-cyan-500/15 flex items-center justify-center">
             <Chrome className="w-5 h-5 text-cyan-400" />
@@ -548,10 +548,10 @@ function SettingsPageInner() {
             Tracking active
           </span>
         </div>
-      </section>
+      </FadeIn>
 
       {/* Data */}
-      <section className="glass-card rounded-2xl p-6 animate-fade-in">
+      <FadeIn delay={5} className="glass-card rounded-2xl p-6">
         <div className="flex items-center gap-3 mb-6">
           <div className="h-10 w-10 rounded-xl bg-teal-500/15 flex items-center justify-center">
             <BarChart3 className="w-5 h-5 text-teal-400" />
@@ -611,7 +611,7 @@ function SettingsPageInner() {
             </div>
           </div>
         </div>
-      </section>
+      </FadeIn>
 
       {/* Save Button */}
       <div className="flex justify-end pt-2">

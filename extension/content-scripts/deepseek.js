@@ -43,8 +43,7 @@
       document.querySelector('button[aria-label*="send"]') ||
       document.querySelector('button[data-testid="send-button"]') ||
       document.querySelector('form button[type="submit"]') ||
-      document.querySelector('div.ds-icon-button:has(svg)') ||
-      document.querySelector('form button:has(svg)'),
+      document.querySelector('div.ds-icon-button:has(svg)'),
 
     // Container to anchor the tooltip badge near
     inputContainer: () =>
@@ -260,6 +259,7 @@
   }
 
   window.addEventListener("pagehide", function () {
+    clearTimeout(_observerTimer); _observerTimer = null;
     if (_observer) { _observer.disconnect(); _observer = null; }
   });
 })();

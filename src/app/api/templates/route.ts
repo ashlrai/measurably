@@ -182,7 +182,7 @@ export async function GET(request: NextRequest) {
 
     // Build query
     let query = (supabase.from("prompt_templates") as any).select(
-      "id, title, description, template_text, category, dimension_focus, tags, avg_aes, times_used, times_forked, created_at, user_id",
+      "id, title, description, template_text, category, dimension_focus, tags, avg_aes, times_used, times_forked, created_at",
       { count: "exact" }
     );
 
@@ -223,7 +223,7 @@ export async function GET(request: NextRequest) {
   } catch (err) {
     console.error("Templates API error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Internal server error" },
+      { error: "Internal server error" },
       { status: 500 }
     );
   }
@@ -393,7 +393,7 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error("Templates API error:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Internal server error" },
+      { error: "Internal server error" },
       { status: 500 }
     );
   }

@@ -29,6 +29,7 @@ import { hasAccess } from "@/lib/stripe/gates";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
 import ScoreBadge from "@/components/ui/score-badge";
+import { FadeIn } from "@/components/ui/fade-in";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -591,7 +592,7 @@ export default function TeamDashboardPage() {
   if (tierLoading || loading) {
     return (
       <div className="space-y-8 pb-20 lg:pb-0">
-        <div className="animate-fade-in">
+        <FadeIn>
           <SectionLabel>Team</SectionLabel>
           <h1 className="text-2xl font-bold text-[var(--foreground)]">
             Team Dashboard
@@ -599,7 +600,7 @@ export default function TeamDashboardPage() {
           <p className="text-sm text-[var(--muted-foreground)] mt-1">
             Loading team data...
           </p>
-        </div>
+        </FadeIn>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {Array.from({ length: 3 }).map((_, i) => (
             <div key={i} className="glass-card rounded-xl p-6">
@@ -623,13 +624,13 @@ export default function TeamDashboardPage() {
   if (!hasAccess(tier, "team_dashboard")) {
     return (
       <div className="space-y-8 pb-20 lg:pb-0">
-        <div className="animate-fade-in">
+        <FadeIn>
           <SectionLabel>Team</SectionLabel>
           <h1 className="text-2xl font-bold text-[var(--foreground)]">
             Team Dashboard
           </h1>
-        </div>
-        <div className="glass-card gradient-border-card rounded-xl p-8 text-center animate-fade-in delay-100">
+        </FadeIn>
+        <FadeIn delay={1} className="glass-card gradient-border-card rounded-xl p-8 text-center">
           <div className="h-14 w-14 rounded-full bg-amber-500/15 flex items-center justify-center mx-auto mb-4">
             <Crown className="h-7 w-7 text-amber-400" />
           </div>
@@ -647,7 +648,7 @@ export default function TeamDashboardPage() {
             <Zap className="h-4 w-4" />
             View Plans
           </Link>
-        </div>
+        </FadeIn>
       </div>
     );
   }
@@ -656,13 +657,13 @@ export default function TeamDashboardPage() {
   if (isPersonalEmail) {
     return (
       <div className="space-y-8 pb-20 lg:pb-0">
-        <div className="animate-fade-in">
+        <FadeIn>
           <SectionLabel>Team</SectionLabel>
           <h1 className="text-2xl font-bold text-[var(--foreground)]">
             Team Dashboard
           </h1>
-        </div>
-        <div className="glass-card gradient-border-card rounded-xl p-8 text-center animate-fade-in delay-100">
+        </FadeIn>
+        <FadeIn delay={1} className="glass-card gradient-border-card rounded-xl p-8 text-center">
           <div className="h-14 w-14 rounded-full bg-sky-500/15 flex items-center justify-center mx-auto mb-4">
             <Mail className="h-7 w-7 text-sky-400" />
           </div>
@@ -684,7 +685,7 @@ export default function TeamDashboardPage() {
             </Link>{" "}
             to get started.
           </p>
-        </div>
+        </FadeIn>
       </div>
     );
   }
@@ -693,17 +694,17 @@ export default function TeamDashboardPage() {
   if (error || !data) {
     return (
       <div className="space-y-8 pb-20 lg:pb-0">
-        <div className="animate-fade-in">
+        <FadeIn>
           <SectionLabel>Team</SectionLabel>
           <h1 className="text-2xl font-bold text-[var(--foreground)]">
             Team Dashboard
           </h1>
-        </div>
-        <div className="glass-card rounded-xl p-8 text-center animate-fade-in delay-100">
+        </FadeIn>
+        <FadeIn delay={1} className="glass-card rounded-xl p-8 text-center">
           <p className="text-sm text-[var(--muted-foreground)]">
             {error ?? "Unable to load team data."}
           </p>
-        </div>
+        </FadeIn>
       </div>
     );
   }
@@ -714,7 +715,7 @@ export default function TeamDashboardPage() {
   return (
     <div className="space-y-8 pb-20 lg:pb-0">
       {/* Page header */}
-      <div className="flex items-start justify-between flex-wrap gap-3 animate-fade-in">
+      <FadeIn className="flex items-start justify-between flex-wrap gap-3">
         <div>
           <SectionLabel>Team</SectionLabel>
           <h1 className="text-2xl font-bold text-[var(--foreground)]">
@@ -731,11 +732,11 @@ export default function TeamDashboardPage() {
             {data.memberCount}
           </div>
         </div>
-      </div>
+      </FadeIn>
 
       {/* Invite prompt for solo users */}
       {onlyOneMember && (
-        <div className="glass-card gradient-border-card rounded-xl p-5 border border-sky-500/20 animate-fade-in delay-100">
+        <FadeIn delay={1} className="glass-card gradient-border-card rounded-xl p-5 border border-sky-500/20">
           <div className="flex items-center gap-4">
             <div className="h-10 w-10 rounded-full bg-sky-500/15 flex items-center justify-center flex-shrink-0">
               <UserPlus className="h-5 w-5 text-sky-400" />
@@ -750,7 +751,7 @@ export default function TeamDashboardPage() {
               </p>
             </div>
           </div>
-        </div>
+        </FadeIn>
       )}
 
       {/* Team Overview Cards */}
@@ -758,7 +759,7 @@ export default function TeamDashboardPage() {
         <SectionLabel>Overview</SectionLabel>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Team Avg AES */}
-          <div className="gradient-border-card glass-card rounded-xl p-6 animate-fade-in delay-100 glow-effect">
+          <FadeIn delay={1} className="gradient-border-card glass-card rounded-xl p-6 glow-effect">
             <div className="flex items-start justify-between mb-3">
               <div className="h-10 w-10 rounded-full bg-teal-500/15 shadow-[0_0_20px_rgba(13,148,136,0.15)] flex items-center justify-center">
                 <Award className="h-5 w-5 text-teal-400" />
@@ -787,10 +788,10 @@ export default function TeamDashboardPage() {
             <p className="text-xs text-[var(--muted-foreground)] mt-1">
               Team Average AES
             </p>
-          </div>
+          </FadeIn>
 
           {/* Member Count */}
-          <div className="gradient-border-card glass-card rounded-xl p-6 animate-fade-in delay-200 glow-effect">
+          <FadeIn delay={2} className="gradient-border-card glass-card rounded-xl p-6 glow-effect">
             <div className="flex items-start justify-between mb-3">
               <div className="h-10 w-10 rounded-full bg-sky-500/15 shadow-[0_0_20px_rgba(56,189,248,0.15)] flex items-center justify-center">
                 <Users className="h-5 w-5 text-sky-400" />
@@ -802,10 +803,10 @@ export default function TeamDashboardPage() {
             <p className="text-xs text-[var(--muted-foreground)] mt-1">
               Team Members
             </p>
-          </div>
+          </FadeIn>
 
           {/* Prompts This Week */}
-          <div className="gradient-border-card glass-card rounded-xl p-6 animate-fade-in delay-300 glow-effect">
+          <FadeIn delay={3} className="gradient-border-card glass-card rounded-xl p-6 glow-effect">
             <div className="flex items-start justify-between mb-3">
               <div className="h-10 w-10 rounded-full bg-emerald-500/15 shadow-[0_0_20px_rgba(16,185,129,0.15)] flex items-center justify-center">
                 <Zap className="h-5 w-5 text-emerald-400" />
@@ -817,10 +818,10 @@ export default function TeamDashboardPage() {
             <p className="text-xs text-[var(--muted-foreground)] mt-1">
               Prompts This Week
             </p>
-          </div>
+          </FadeIn>
 
           {/* Weekly Trend */}
-          <div className="gradient-border-card glass-card rounded-xl p-6 animate-fade-in delay-400 glow-effect">
+          <FadeIn delay={4} className="gradient-border-card glass-card rounded-xl p-6 glow-effect">
             <div className="flex items-start justify-between mb-3">
               <div className="h-10 w-10 rounded-full bg-cyan-500/15 shadow-[0_0_20px_rgba(6,182,212,0.15)] flex items-center justify-center">
                 <TrendingUp className="h-5 w-5 text-cyan-400" />
@@ -833,13 +834,13 @@ export default function TeamDashboardPage() {
             <p className="text-xs text-[var(--muted-foreground)] mt-1">
               AES Change vs Last Week
             </p>
-          </div>
+          </FadeIn>
         </div>
       </div>
 
       {/* Member Performance Table */}
       {!onlyOneMember && (
-        <div className="animate-fade-in delay-200">
+        <FadeIn delay={2}>
           <SectionLabel>Member Performance</SectionLabel>
           <div className="glass-card gradient-border-card rounded-xl p-6">
             <h3 className="text-sm font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
@@ -955,12 +956,12 @@ export default function TeamDashboardPage() {
               </table>
             </div>
           </div>
-        </div>
+        </FadeIn>
       )}
 
       {/* Dimension Heatmap */}
       {!onlyOneMember && (
-        <div className="animate-fade-in delay-300">
+        <FadeIn delay={3}>
           <SectionLabel>Dimension Analysis</SectionLabel>
           <div className="glass-card gradient-border-card rounded-xl p-6">
             <h3 className="text-sm font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
@@ -1025,11 +1026,11 @@ export default function TeamDashboardPage() {
               </table>
             </div>
           </div>
-        </div>
+        </FadeIn>
       )}
 
       {/* Team Trends Chart */}
-      <div className="animate-fade-in delay-200">
+      <FadeIn delay={2}>
         <SectionLabel>Trends</SectionLabel>
         <div className="glass-card gradient-border-card rounded-xl p-6">
           <h3 className="text-sm font-semibold text-[var(--foreground)] mb-1 flex items-center gap-2">
@@ -1054,10 +1055,10 @@ export default function TeamDashboardPage() {
           </div>
           <TeamTrendChart data={data.dailyTrend} />
         </div>
-      </div>
+      </FadeIn>
 
       {/* Training Recommendations */}
-      <div className="animate-fade-in delay-300">
+      <FadeIn delay={3}>
         <SectionLabel>Recommendations</SectionLabel>
         <div className="glass-card gradient-border-card rounded-xl overflow-hidden">
           <div
@@ -1154,7 +1155,7 @@ export default function TeamDashboardPage() {
             </div>
           </div>
         </div>
-      </div>
+      </FadeIn>
     </div>
   );
 }

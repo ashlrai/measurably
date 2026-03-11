@@ -9,6 +9,8 @@ import { DemoBanner } from "@/components/ui/demo-banner";
 import { useSessions } from "@/hooks/use-dashboard-data";
 import { dimensionLabels } from "@/lib/mock-data";
 import type { DimensionScores } from "@/lib/mock-data";
+import { Sparkline } from "@/components/ui/sparkline";
+import { FadeIn } from "@/components/ui/fade-in";
 
 const dimFillClass: Record<keyof DimensionScores, string> = {
   specificity: "fill-specificity",
@@ -20,31 +22,6 @@ const dimFillClass: Record<keyof DimensionScores, string> = {
 };
 
 import { ToolBadge, TOOL_META } from "@/components/tool-badge";
-
-function MiniSparkline({ scores }: { scores: DimensionScores }) {
-  const keys = Object.keys(dimensionLabels) as (keyof DimensionScores)[];
-  const values = keys.map((k) => scores[k]);
-  if (values.length < 2) return null;
-  const max = 100;
-  const w = 80;
-  const h = 24;
-  const points = values
-    .map((v, i) => `${(i / (values.length - 1)) * w},${h - (v / max) * h}`)
-    .join(" ");
-
-  return (
-    <svg width={w} height={h} className="inline-block opacity-60">
-      <polyline
-        points={points}
-        fill="none"
-        stroke="#14b8a6"
-        strokeWidth={1.5}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 // Group sessions by date
 function groupByDate(sessionList: { date: string }[]) {
@@ -97,7 +74,7 @@ function SessionSkeleton() {
 
 function EmptyState() {
   return (
-    <div className="sessions-empty animate-fade-in">
+    <FadeIn className="sessions-empty">
       <div className="sessions-empty-icon">
         <Inbox className="h-8 w-8 text-[var(--primary-light)]" />
       </div>
@@ -108,7 +85,7 @@ function EmptyState() {
         Start using any supported AI tool (ChatGPT, Claude, Gemini, Grok, and more) with the extension installed, and your
         interaction history will appear here.
       </p>
-    </div>
+    </FadeIn>
   );
 }
 
@@ -120,7 +97,7 @@ export default function SessionsPage() {
   return (
     <div className="space-y-8 pb-20 lg:pb-0">
       {/* Page header */}
-      <div className="animate-fade-in">
+      <FadeIn>
         <p className="readout text-[10px] uppercase tracking-[0.2em] text-[var(--primary-light)] mb-1">
           Session History
         </p>
@@ -130,7 +107,7 @@ export default function SessionsPage() {
         <p className="text-sm text-[var(--muted-foreground)] mt-1">
           Your AI interaction history
         </p>
-      </div>
+      </FadeIn>
 
       {isDemo && !loading && <DemoBanner />}
 
@@ -157,10 +134,9 @@ export default function SessionsPage() {
       ) : (
         <>
           {grouped.map(([date, daySessions], groupIdx) => (
-            <div
+            <FadeIn
               key={date}
-              className="animate-fade-in"
-              style={{ animationDelay: `${groupIdx * 100}ms` }}
+              delay={groupIdx}
             >
               {/* Date group header */}
               <div className="date-group-header mb-4">
@@ -180,7 +156,7 @@ export default function SessionsPage() {
                 {(daySessions as typeof sessions).map((session, cardIdx) => (
                   <details
                     key={session.id}
-                    className="session-card glass-card animate-fade-in"
+                    className="session-card glass-card"
                     style={{ animationDelay: `${groupIdx * 100 + cardIdx * 60}ms` }}
                   >
                     <summary className="flex items-center gap-4 p-5">
@@ -212,7 +188,7 @@ export default function SessionsPage() {
 
                       {/* Sparkline (desktop) */}
                       <div className="hidden sm:flex items-center gap-3">
-                        <MiniSparkline scores={session.dimensions} />
+                        <Sparkline data={Object.keys(dimensionLabels).map(k => session.dimensions[k as keyof DimensionScores])} />
                       </div>
 
                       {/* Score badge */}
@@ -277,7 +253,7 @@ export default function SessionsPage() {
                   </details>
                 ))}
               </div>
-            </div>
+            </FadeIn>
           ))}
           <SessionsUpgradeNudge />
         </>
@@ -292,7 +268,7 @@ function SessionsUpgradeNudge() {
   if (loading || tier !== "free") return null;
 
   return (
-    <div className="text-center py-4 animate-fade-in">
+    <FadeIn className="text-center py-4">
       <Link
         href="/dashboard/settings"
         className="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] transition-colors"
@@ -300,6 +276,6 @@ function SessionsUpgradeNudge() {
         <ArrowUpRight className="h-3.5 w-3.5" />
         Export your session data and unlock unlimited history with Pro
       </Link>
-    </div>
+    </FadeIn>
   );
 }

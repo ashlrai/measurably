@@ -18,6 +18,7 @@ import {
   BarChart3,
   Flame,
 } from "lucide-react";
+import { FadeIn } from "@/components/ui/fade-in";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
 import ScoreBadge from "@/components/ui/score-badge";
@@ -115,14 +116,14 @@ function PeriodToggle({
 
 function PrivacyBanner({ handle }: { handle: string }) {
   return (
-    <div className="rounded-xl border border-[var(--primary)]/15 bg-[var(--primary)]/5 p-4 flex items-center gap-3 animate-fade-in">
+    <FadeIn className="rounded-xl border border-[var(--primary)]/15 bg-[var(--primary)]/5 p-4 flex items-center gap-3">
       <Shield className="h-5 w-5 text-[var(--primary)] flex-shrink-0" />
       <p className="text-sm text-[var(--muted-foreground)]">
         All entries are anonymous. Your handle:{" "}
         <span className="font-semibold text-[var(--foreground)]">{handle}</span>.
         Raw prompts are never shared.
       </p>
-    </div>
+    </FadeIn>
   );
 }
 
@@ -170,18 +171,18 @@ function PodiumCard({
   const isFirst = position === 1;
 
   return (
-    <div
-      className={`relative glass-card rounded-2xl p-5 flex flex-col items-center text-center animate-fade-in transition-transform duration-300 hover:scale-[1.02] ${
-        isFirst ? "lg:-mt-4 lg:py-7" : ""
-      }`}
-      style={{
-        borderWidth: "1.5px",
-        borderStyle: "solid",
-        borderColor: config.border,
-        boxShadow: config.glow,
-        animationDelay: `${position * 100}ms`,
-      }}
-    >
+    <FadeIn delay={position}>
+      <div
+        className={`relative glass-card rounded-2xl p-5 flex flex-col items-center text-center transition-transform duration-300 hover:scale-[1.02] ${
+          isFirst ? "lg:-mt-4 lg:py-7" : ""
+        }`}
+        style={{
+          borderWidth: "1.5px",
+          borderStyle: "solid",
+          borderColor: config.border,
+          boxShadow: config.glow,
+        }}
+      >
       {/* Rank badge */}
       <div
         className="absolute -top-3 left-1/2 -translate-x-1/2 w-8 h-8 rounded-full flex items-center justify-center"
@@ -240,7 +241,8 @@ function PodiumCard({
         <ChevronUp className="h-3.5 w-3.5" />
         {boosted ? "Boosted" : "Boost"}
       </button>
-    </div>
+      </div>
+    </FadeIn>
   );
 }
 
@@ -261,7 +263,7 @@ function LeaderboardPodium({
   const positions = [2, 1, 3] as const;
 
   return (
-    <section className="animate-fade-in delay-100">
+    <FadeIn delay={1}>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
         {displayOrder.map((entry, i) => (
           <PodiumCard
@@ -273,7 +275,7 @@ function LeaderboardPodium({
           />
         ))}
       </div>
-    </section>
+    </FadeIn>
   );
 }
 
@@ -292,7 +294,7 @@ function DimensionTooltip({ dims }: { dims: Record<string, number> }) {
   };
 
   return (
-    <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 z-40 w-56 p-3 rounded-xl glass-card shadow-xl border border-[var(--border)] animate-fade-in">
+    <FadeIn className="absolute top-full left-1/2 -translate-x-1/2 mt-2 z-40 w-56 p-3 rounded-xl glass-card shadow-xl border border-[var(--border)]">
       <p className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wider mb-2 font-semibold">
         Dimensions
       </p>
@@ -314,7 +316,7 @@ function DimensionTooltip({ dims }: { dims: Record<string, number> }) {
           </div>
         ))}
       </div>
-    </div>
+    </FadeIn>
   );
 }
 
@@ -455,7 +457,7 @@ function LeaderboardTable({
   if (tableEntries.length === 0) return null;
 
   return (
-    <section className="animate-fade-in delay-300">
+    <FadeIn delay={3}>
       <div className="glass-card rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -494,7 +496,7 @@ function LeaderboardTable({
           </table>
         </div>
       </div>
-    </section>
+    </FadeIn>
   );
 }
 
@@ -506,7 +508,7 @@ function UserRankCard({ entry, total }: { entry: LeaderboardEntry; total: number
   const percentileWidth = `${Math.min(100, Math.max(2, entry.percentile))}%`;
 
   return (
-    <section className="animate-fade-in delay-400">
+    <FadeIn delay={4}>
       <div className="gradient-border-card glow-effect p-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6">
           {/* Rank display */}
@@ -581,7 +583,7 @@ function UserRankCard({ entry, total }: { entry: LeaderboardEntry; total: number
           </Link>
         </div>
       </div>
-    </section>
+    </FadeIn>
   );
 }
 
@@ -595,25 +597,21 @@ function PRCard({ record, index }: { record: PersonalRecord; index: number }) {
   const improvement =
     record.previousRecord !== null ? record.recordScore - record.previousRecord : null;
 
-  const delayClass =
-    index < 3
-      ? ["delay-100", "delay-200", "delay-300"][index]
-      : index < 6
-      ? ["delay-400", "delay-500", "delay-600"][index - 3]
-      : "delay-700";
+  const fadeDelay = Math.min(index + 1, 7);
 
   return (
-    <div
-      className={`glass-card rounded-xl p-4 animate-fade-in ${delayClass} relative overflow-hidden transition-all duration-300 hover:scale-[1.02]`}
-      style={
-        recent
-          ? {
-              borderColor: "rgba(255, 215, 0, 0.25)",
-              boxShadow: "0 0 20px rgba(255, 215, 0, 0.08)",
-            }
-          : {}
-      }
-    >
+    <FadeIn delay={fadeDelay}>
+      <div
+        className="glass-card rounded-xl p-4 relative overflow-hidden transition-all duration-300 hover:scale-[1.02]"
+        style={
+          recent
+            ? {
+                borderColor: "rgba(255, 215, 0, 0.25)",
+                boxShadow: "0 0 20px rgba(255, 215, 0, 0.08)",
+              }
+            : {}
+        }
+      >
       {/* Recent PR badge */}
       {recent && (
         <div className="absolute top-2 right-2">
@@ -673,13 +671,14 @@ function PRCard({ record, index }: { record: PersonalRecord; index: number }) {
           )}
         </div>
       </div>
-    </div>
+      </div>
+    </FadeIn>
   );
 }
 
 function PersonalRecordsSection({ records }: { records: PersonalRecord[] }) {
   return (
-    <section className="animate-fade-in delay-500">
+    <FadeIn delay={5}>
       <h2 className="text-lg font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
         <Award
           className="h-5 w-5 text-amber-400"
@@ -695,7 +694,7 @@ function PersonalRecordsSection({ records }: { records: PersonalRecord[] }) {
           <PRCard key={r.dimension} record={r} index={i} />
         ))}
       </div>
-    </section>
+    </FadeIn>
   );
 }
 
@@ -744,7 +743,7 @@ export default function LeaderboardPage() {
   return (
     <div className="max-w-6xl mx-auto space-y-8 pb-20 lg:pb-0">
       {/* Page header */}
-      <div className="animate-fade-in">
+      <FadeIn>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="relative">
@@ -764,7 +763,7 @@ export default function LeaderboardPage() {
           </div>
           <PeriodToggle value={period} onChange={setPeriod} />
         </div>
-      </div>
+      </FadeIn>
 
       {/* Demo banner */}
       {isDemo && <DemoBanner />}
@@ -795,7 +794,7 @@ export default function LeaderboardPage() {
       <PersonalRecordsSection records={records} />
 
       {/* Stats footer */}
-      <div className="glass-card rounded-xl p-4 flex flex-wrap items-center gap-6 text-xs text-[var(--muted-foreground)] animate-fade-in delay-700">
+      <FadeIn delay={7} className="glass-card rounded-xl p-4 flex flex-wrap items-center gap-6 text-xs text-[var(--muted-foreground)]">
         <span className="flex items-center gap-1.5">
           <span className="lumi-dot" />
           Participants: <strong className="text-[var(--foreground)]">{entries.length}</strong>
@@ -820,7 +819,7 @@ export default function LeaderboardPage() {
           <span className="lumi-dot" />
           Period: <strong className="text-[var(--foreground)]">{period === "current" ? "This Week" : "Last Week"}</strong>
         </span>
-      </div>
+      </FadeIn>
     </div>
   );
 }

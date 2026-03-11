@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useDashboardOverview, useAnalytics } from "@/hooks/use-dashboard-data";
 import { useToast } from "@/hooks/use-toast";
+import { FadeIn } from "@/components/ui/fade-in";
 import { LoadingButton } from "@/components/ui/loading-button";
 import {
   dailyMetrics as mockDailyMetrics,
@@ -422,7 +423,7 @@ export default function ExportPage() {
 
   return (
     <UpgradeGate feature="export" featureLabel="Data Export">
-    <div className="max-w-5xl mx-auto space-y-8 pb-20 lg:pb-0 animate-fade-in">
+    <FadeIn className="max-w-5xl mx-auto space-y-8 pb-20 lg:pb-0">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
         <div>
@@ -769,7 +770,7 @@ export default function ExportPage() {
           Export your AI effectiveness data in PDF, CSV, or clipboard format.
         </p>
       </div>
-    </div>
+    </FadeIn>
     </UpgradeGate>
   );
 }

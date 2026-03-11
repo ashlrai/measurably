@@ -22,6 +22,7 @@ import {
   Snowflake,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FadeIn } from "@/components/ui/fade-in";
 import { DemoBanner } from "@/components/ui/demo-banner";
 import { useDashboardOverview } from "@/hooks/use-dashboard-data";
 import { useLeaderboard } from "@/hooks/use-leaderboard";
@@ -107,7 +108,7 @@ function CelebrationToast({
 
   return (
     <div
-      className="fixed top-6 right-6 z-50 max-w-sm animate-fade-in"
+      className="fixed top-6 right-6 z-50 max-w-sm"
       style={{
         animation: "celebrationSlideIn 0.5s cubic-bezier(0.22, 1, 0.36, 1)",
       }}
@@ -191,7 +192,7 @@ function CelebrationToast({
 function LevelCard({ level }: { level: LevelData }) {
   const progressPercent = Math.round((level.xp / level.xpToNext) * 100);
   return (
-    <div className="relative rounded-xl overflow-hidden animate-fade-in">
+    <FadeIn className="relative rounded-xl overflow-hidden">
       {/* Gradient background */}
       <div
         className="absolute inset-0 animate-gradient"
@@ -264,7 +265,7 @@ function LevelCard({ level }: { level: LevelData }) {
           </div>
         </div>
       </div>
-    </div>
+    </FadeIn>
   );
 }
 
@@ -283,7 +284,7 @@ function StreakCard({
 }) {
   const isHot = streak.currentStreak >= 7;
   return (
-    <div className="relative rounded-xl overflow-hidden animate-fade-in delay-100">
+    <FadeIn delay={1} className="relative rounded-xl overflow-hidden">
       {/* Warm gradient background */}
       <div
         className={`absolute inset-0 ${streak.isAtRisk ? "animate-gradient" : ""}`}
@@ -402,7 +403,7 @@ function StreakCard({
         )}
         <p className="text-sm text-white/70">{message}</p>
       </div>
-    </div>
+    </FadeIn>
   );
 }
 
@@ -417,16 +418,11 @@ function AchievementCard({
 }) {
   const Icon = ICON_MAP[achievement.icon] ?? Star;
   const unlocked = achievement.progress >= 100;
-  const delayClass =
-    index < 3
-      ? ["delay-100", "delay-200", "delay-300"][index]
-      : index < 6
-      ? ["delay-400", "delay-500", "delay-600"][index - 3]
-      : "delay-700";
 
   return (
-    <div
-      className={`relative rounded-xl p-4 transition-all duration-300 animate-fade-in ${delayClass} ${
+    <FadeIn
+      delay={index}
+      className={`relative rounded-xl p-4 transition-all duration-300 ${
         unlocked ? "glass-card" : "bg-[var(--secondary)]/50 border border-[var(--border)]/50 opacity-60"
       }`}
       style={
@@ -565,7 +561,7 @@ function AchievementCard({
           </p>
         )}
       </div>
-    </div>
+    </FadeIn>
   );
 }
 
@@ -588,11 +584,10 @@ function ChallengeCard({
       (deadline.getTime() - now) / (1000 * 60 * 60 * 24)
     )
   );
-  const delayClass = ["delay-100", "delay-200", "delay-300"][index] ?? "delay-400";
-
   return (
-    <div
-      className={`glass-card rounded-xl p-5 animate-fade-in ${delayClass} relative overflow-hidden`}
+    <FadeIn
+      delay={index}
+      className={`glass-card rounded-xl p-5 relative overflow-hidden`}
       style={
         complete
           ? {
@@ -663,7 +658,7 @@ function ChallengeCard({
           </div>
         </div>
       </div>
-    </div>
+    </FadeIn>
   );
 }
 
@@ -874,19 +869,22 @@ export default function AchievementsPage() {
       progress: 100,
     }));
 
-    supabase
-      .from("achievements")
-      .upsert(inserts as never[], { onConflict: "user_id,achievement_id" })
-      .select()
-      .then((res: { data: Record<string, unknown>[] | null; error: unknown }) => {
+    Promise.resolve(
+      supabase
+        .from("achievements")
+        .upsert(inserts as never[], { onConflict: "user_id,achievement_id" })
+        .select()
+    ).then((res: { data: Record<string, unknown>[] | null; error: unknown }) => {
         const rows = res.data as unknown as AchievementRow[] | null;
         const error = res.error;
         if (!error && rows) {
           setDbRows((prev) => [...prev, ...rows]);
-          // Show celebration for each new unlock
           setCelebrationQueue(newUnlocks);
           setNewlyUnlockedIds(new Set(newUnlocks.map((a) => a.id)));
         }
+        savingRef.current = false;
+      })
+      .catch(() => {
         savingRef.current = false;
       });
   }, [achievements, dbRows, dbLoaded, user, isDemo]);
@@ -997,7 +995,7 @@ export default function AchievementsPage() {
       `}</style>
 
       {/* Page header */}
-      <div className="animate-fade-in">
+      <FadeIn>
         <div className="flex items-center gap-3">
           <div className="relative">
             <Trophy
@@ -1013,7 +1011,7 @@ export default function AchievementsPage() {
           Track your progress, earn badges, and level up your prompt engineering
           skills.
         </p>
-      </div>
+      </FadeIn>
 
       {isDemo && <DemoBanner />}
 
@@ -1030,58 +1028,64 @@ export default function AchievementsPage() {
       </div>
 
       {/* Weekly Challenges */}
-      <section className="animate-fade-in delay-200">
-        <SectionHeader
-          icon={Target}
-          iconColor="text-[var(--primary)]"
-          label="Weekly Challenges"
-        />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {challenges.map((c, i) => (
-            <ChallengeCard key={c.id} challenge={c} index={i} />
-          ))}
-        </div>
-      </section>
-
-      {/* Unlocked Achievements */}
-      {unlockedAchievements.length > 0 && (
-        <section className="animate-fade-in delay-300">
+      <FadeIn delay={2}>
+        <section>
           <SectionHeader
-            icon={Award}
-            iconColor="text-yellow-400"
-            label="Unlocked"
-            count={unlockedAchievements.length}
+            icon={Target}
+            iconColor="text-[var(--primary)]"
+            label="Weekly Challenges"
           />
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {unlockedAchievements.map((a, i) => (
-              <AchievementCard
-                key={a.id}
-                achievement={a}
-                index={i}
-                isNew={newlyUnlockedIds.has(a.id)}
-              />
+            {challenges.map((c, i) => (
+              <ChallengeCard key={c.id} challenge={c} index={i} />
             ))}
           </div>
         </section>
+      </FadeIn>
+
+      {/* Unlocked Achievements */}
+      {unlockedAchievements.length > 0 && (
+        <FadeIn delay={3}>
+          <section>
+            <SectionHeader
+              icon={Award}
+              iconColor="text-yellow-400"
+              label="Unlocked"
+              count={unlockedAchievements.length}
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {unlockedAchievements.map((a, i) => (
+                <AchievementCard
+                  key={a.id}
+                  achievement={a}
+                  index={i}
+                  isNew={newlyUnlockedIds.has(a.id)}
+                />
+              ))}
+            </div>
+          </section>
+        </FadeIn>
       )}
 
       {/* Locked / In Progress Achievements */}
-      <section className="animate-fade-in delay-400">
-        <SectionHeader
-          icon={Lock}
-          iconColor="text-[var(--muted-foreground)]"
-          label="In Progress"
-          count={lockedAchievements.length}
-        />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {lockedAchievements.map((a, i) => (
-            <AchievementCard key={a.id} achievement={a} index={i} />
-          ))}
-        </div>
-      </section>
+      <FadeIn delay={4}>
+        <section>
+          <SectionHeader
+            icon={Lock}
+            iconColor="text-[var(--muted-foreground)]"
+            label="In Progress"
+            count={lockedAchievements.length}
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {lockedAchievements.map((a, i) => (
+              <AchievementCard key={a.id} achievement={a} index={i} />
+            ))}
+          </div>
+        </section>
+      </FadeIn>
 
       {/* Stats footer */}
-      <div className="glass-card rounded-xl p-4 flex flex-wrap items-center gap-6 text-xs text-[var(--muted-foreground)] animate-fade-in delay-500">
+      <FadeIn delay={5} className="glass-card rounded-xl p-4 flex flex-wrap items-center gap-6 text-xs text-[var(--muted-foreground)]">
         <span className="flex items-center gap-1.5">
           <span className="lumi-dot" />
           Total prompts: <strong className="text-[var(--foreground)]">{stats.totalPrompts}</strong>
@@ -1098,7 +1102,7 @@ export default function AchievementsPage() {
           <span className="lumi-dot" />
           30-day improvement: <strong className="text-emerald-400">+{stats.pesImprovement30d}</strong>
         </span>
-      </div>
+      </FadeIn>
     </div>
   );
 }

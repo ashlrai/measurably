@@ -202,10 +202,20 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
           ? Math.round(((lastWeekAvg - prevWeekAvg) / prevWeekAvg) * 100)
           : 0;
 
+      // Compute token efficiency as the average of all 6 dimension scores,
+      // falling back to 82 only when no real dimension data exists.
+      const dimValues = dims
+        ? Object.values(dims).filter((v) => typeof v === "number" && v > 0)
+        : [];
+      const tokenEfficiency =
+        dimValues.length > 0
+          ? Math.round(dimValues.reduce((a, b) => a + b, 0) / dimValues.length)
+          : 82;
+
       const todayMetrics = {
         pesScore: pes.pesScore ?? lastWeek[lastWeek.length - 1]?.avg_pes ?? 0,
         totalPrompts: pes.totalPrompts,
-        tokenEfficiency: 82, // computed from real data if available
+        tokenEfficiency,
         weekOverWeekChange: weekChange,
       };
 

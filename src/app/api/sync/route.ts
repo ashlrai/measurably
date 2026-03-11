@@ -206,7 +206,8 @@ export async function POST(request: NextRequest) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await (supabase.from("sessions") as any)
       .update({ prompt_count: count, avg_pes: avgPes })
-      .eq("id", sessionId);
+      .eq("id", sessionId)
+      .eq("user_id", user.id);
 
     // ---------- Upsert daily_metrics for today ----------
     const todayStr = new Date().toISOString().split("T")[0];

@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
 import { useDashboardOverview, useAnalytics } from "@/hooks/use-dashboard-data";
 import { UpgradeGate } from "@/components/upgrade-gate";
+import { FadeIn } from "@/components/ui/fade-in";
 import { TOOL_META } from "@/components/tool-badge";
 import type { Interaction, DailyMetric } from "@/lib/mock-data";
 
@@ -399,7 +400,6 @@ function PatternCard({
   iconBg,
   title,
   subtitle,
-  delay,
   children,
 }: {
   icon: React.ComponentType<{ className?: string }>;
@@ -407,12 +407,11 @@ function PatternCard({
   iconBg: string;
   title: string;
   subtitle?: string;
-  delay?: string;
   children: React.ReactNode;
 }) {
   return (
     <div
-      className={`glass-card gradient-border-card rounded-xl overflow-hidden animate-fade-in ${delay ?? ""} glow-effect`}
+      className="glass-card gradient-border-card rounded-xl overflow-hidden glow-effect"
     >
       <div className="p-6">
         <div className="flex items-center gap-3 mb-5">
@@ -562,7 +561,7 @@ export default function PatternsPage() {
     <UpgradeGate feature="analytics" featureLabel="Prompt Patterns">
       <div className="space-y-8 pb-20 lg:pb-0">
         {/* Page header */}
-        <div className="animate-fade-in">
+        <FadeIn>
           <SectionLabel>Pattern Analysis</SectionLabel>
           <h1 className="text-2xl font-bold text-[var(--foreground)] tracking-tight">
             Prompt Patterns
@@ -570,7 +569,7 @@ export default function PatternsPage() {
           <p className="text-sm text-[var(--muted-foreground)] mt-1">
             Deep analysis of your prompting habits, strengths, and blind spots
           </p>
-        </div>
+        </FadeIn>
 
         {isDemo && !loading && <DemoBanner />}
 
@@ -579,7 +578,7 @@ export default function PatternsPage() {
         ) : (
           <>
             {/* Row 1: Weakest Dimension + Improvement Velocity */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-fade-in delay-100">
+            <FadeIn delay={1} className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {/* 1. Weakest Dimension Over Time */}
               <PatternCard
                 icon={Target}
@@ -647,10 +646,10 @@ export default function PatternsPage() {
                   />
                 </div>
               </PatternCard>
-            </div>
+            </FadeIn>
 
             {/* Row 2: Tool × Dimension Matrix */}
-            <div className="animate-fade-in delay-200">
+            <FadeIn delay={2}>
               <PatternCard
                 icon={BarChart3}
                 iconColor="text-[var(--primary)]"
@@ -703,10 +702,10 @@ export default function PatternsPage() {
                   </table>
                 </div>
               </PatternCard>
-            </div>
+            </FadeIn>
 
             {/* Row 3: Common Patterns + Dimension Correlations */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-fade-in delay-300">
+            <FadeIn delay={3} className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {/* 4. Common Patterns */}
               <PatternCard
                 icon={Dna}
@@ -885,10 +884,10 @@ export default function PatternsPage() {
                   </p>
                 )}
               </PatternCard>
-            </div>
+            </FadeIn>
 
             {/* Row 4: Personalized Recommendations */}
-            <div className="animate-fade-in delay-400">
+            <FadeIn delay={4}>
               <PatternCard
                 icon={Lightbulb}
                 iconColor="text-amber-400"
@@ -938,7 +937,7 @@ export default function PatternsPage() {
                   </p>
                 )}
               </PatternCard>
-            </div>
+            </FadeIn>
           </>
         )}
       </div>

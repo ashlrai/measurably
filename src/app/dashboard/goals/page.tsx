@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { Target, CalendarDays, Trophy, Sparkles } from "lucide-react";
+import { FadeIn } from "@/components/ui/fade-in";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
 import {
@@ -270,7 +271,7 @@ export default function GoalsPage() {
   }
 
   return (
-    <div className="space-y-8 pb-20 lg:pb-0 animate-fade-in">
+    <FadeIn className="space-y-8 pb-20 lg:pb-0">
       {isDemo && <DemoBanner />}
 
       {/* Page header */}
@@ -340,6 +341,6 @@ export default function GoalsPage() {
           </section>
         );
       })}
-    </div>
+    </FadeIn>
   );
 }

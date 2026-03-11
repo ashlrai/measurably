@@ -20,6 +20,7 @@ import {
   dimensionScores as mockDimensionScores,
   dailyMetrics as mockDailyMetrics,
 } from "@/lib/mock-data";
+import { FadeIn } from "@/components/ui/fade-in";
 
 /* ── Tab config ─────────────────────────────────────────────── */
 
@@ -225,7 +226,7 @@ export default function SharePage() {
   return (
     <div className="space-y-8 pb-20 lg:pb-0">
       {/* Header */}
-      <div className="animate-fade-in">
+      <FadeIn>
         <p className="readout text-[10px] uppercase tracking-[0.15em] text-[var(--muted-foreground)] mb-2 opacity-60">
           Share
         </p>
@@ -233,10 +234,10 @@ export default function SharePage() {
         <p className="text-sm text-[var(--muted-foreground)] mt-1">
           Create shareable cards to show off your AI effectiveness
         </p>
-      </div>
+      </FadeIn>
 
       {/* Tab bar */}
-      <div className="animate-fade-in delay-100">
+      <FadeIn delay={1}>
         <div className="flex gap-1 p-1 rounded-xl bg-[var(--card)] border border-[var(--border)] overflow-x-auto">
           {TABS.map((tab) => {
             const Icon = tab.icon;
@@ -258,11 +259,11 @@ export default function SharePage() {
             );
           })}
         </div>
-      </div>
+      </FadeIn>
 
       {/* Selector pills (for achievement and PR tabs) */}
       {activeTab === "achievement" && unlockedAchievements.length > 1 && (
-        <div className="animate-fade-in delay-150">
+        <FadeIn delay={2}>
           <p className="readout text-[9px] uppercase tracking-[0.15em] text-[var(--muted-foreground)] mb-3 text-center opacity-60">
             Select Achievement to Share
           </p>
@@ -289,11 +290,11 @@ export default function SharePage() {
               </button>
             ))}
           </div>
-        </div>
+        </FadeIn>
       )}
 
       {activeTab === "pr" && personalRecords.length > 1 && (
-        <div className="animate-fade-in delay-150">
+        <FadeIn delay={2}>
           <p className="readout text-[9px] uppercase tracking-[0.15em] text-[var(--muted-foreground)] mb-3 text-center opacity-60">
             Select Record to Share
           </p>
@@ -313,11 +314,11 @@ export default function SharePage() {
               </button>
             ))}
           </div>
-        </div>
+        </FadeIn>
       )}
 
       {/* Card */}
-      <div className="flex justify-center animate-fade-in delay-200">
+      <FadeIn delay={3} className="flex justify-center">
         {activeTab === "score" && (
           <ShareScoreCard
             cardType="score"
@@ -386,7 +387,7 @@ export default function SharePage() {
             message="No personal records set yet. Score more prompts to set your first PR."
           />
         )}
-      </div>
+      </FadeIn>
     </div>
   );
 }

@@ -20,6 +20,7 @@ import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { getCommunityAggregates, getCurrentAES, getToolBreakdown } from "@/lib/supabase/queries";
 import { ToolBadge } from "@/components/tool-badge";
+import { FadeIn } from "@/components/ui/fade-in";
 
 // ── Dimension config ────────────────────────────────────────────────────────
 const dimensionConfig = [
@@ -182,7 +183,7 @@ function WeeklyBenchmark({
   }
 
   return (
-    <section className="animate-fade-in delay-100 space-y-4">
+    <FadeIn delay={1} className="space-y-4">
       <div>
         <h2 className="text-xl font-bold text-[var(--foreground)]">Weekly Benchmark</h2>
         <p className="text-sm text-[var(--muted-foreground)] mt-1">
@@ -408,7 +409,7 @@ function WeeklyBenchmark({
           )}
         </p>
       </div>
-    </section>
+    </FadeIn>
   );
 }
 
@@ -522,7 +523,7 @@ export default function ComparePage() {
       )}
 
       {/* HERO: YOUR STANDING */}
-      <section className="animate-fade-in">
+      <FadeIn>
         <div className="gradient-border-card glow-effect p-8 lg:p-10">
           <div className="flex flex-col lg:flex-row items-center gap-8 lg:gap-12">
             <PercentileRing percentile={userPercentile} />
@@ -565,7 +566,7 @@ export default function ComparePage() {
             </div>
           </div>
         </div>
-      </section>
+      </FadeIn>
 
       {/* WEEKLY BENCHMARK */}
       <WeeklyBenchmark
@@ -576,7 +577,7 @@ export default function ComparePage() {
       />
 
       {/* DIMENSION COMPARISON GRID */}
-      <section className="animate-fade-in delay-200">
+      <FadeIn delay={2}>
         <div className="flex items-center justify-between mb-6">
           <div>
             <h2 className="text-xl font-bold text-[var(--foreground)]">Dimension Breakdown</h2>
@@ -604,10 +605,10 @@ export default function ComparePage() {
             const label = config?.label ?? dim.key;
             const delta = deltaLabel(dim.userScore, dim.communityAvg);
             return (
-              <div
+              <FadeIn
                 key={dim.key}
-                className="glass-card glow-effect rounded-2xl p-5 animate-fade-in"
-                style={{ animationDelay: `${200 + i * 80}ms` }}
+                className="glass-card glow-effect rounded-2xl p-5"
+                delay={3 + i}
               >
                 <div className="flex items-center justify-between mb-4">
                   <div className="flex items-center gap-2.5">
@@ -682,14 +683,14 @@ export default function ComparePage() {
                     />
                   </div>
                 </div>
-              </div>
+              </FadeIn>
             );
           })}
         </div>
-      </section>
+      </FadeIn>
 
       {/* TOOL MASTERY */}
-      <section className="animate-fade-in delay-400">
+      <FadeIn delay={4}>
         <div className="mb-6">
           <h2 className="text-xl font-bold text-[var(--foreground)]">Tool Mastery</h2>
           <p className="text-sm text-[var(--muted-foreground)] mt-1">
@@ -701,10 +702,10 @@ export default function ComparePage() {
           {tools.map((tool, i) => {
             const diff = tool.userAES - tool.communityAES;
             return (
-              <div
+              <FadeIn
                 key={tool.key}
-                className="gradient-border-card glow-effect p-5 animate-fade-in"
-                style={{ animationDelay: `${500 + i * 100}ms` }}
+                className="gradient-border-card glow-effect p-5"
+                delay={5 + i}
               >
                 <div className="flex items-center justify-between mb-4">
                   <ToolBadge tool={tool.key} />
@@ -751,14 +752,14 @@ export default function ComparePage() {
                     {diff >= 0 ? "+" : ""}{diff}
                   </span>
                 </div>
-              </div>
+              </FadeIn>
             );
           })}
         </div>
-      </section>
+      </FadeIn>
 
       {/* CTA */}
-      <section className="animate-fade-in delay-1000">
+      <FadeIn delay={10}>
         <div className="gradient-border-card p-6 text-center">
           <p className="text-sm text-[var(--muted-foreground)] mb-3">
             Keep pushing your scores to climb the ranks
@@ -779,7 +780,7 @@ export default function ComparePage() {
             </Link>
           </div>
         </div>
-      </section>
+      </FadeIn>
     </div>
   );
 }

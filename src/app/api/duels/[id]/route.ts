@@ -159,6 +159,10 @@ export async function POST(
     // ACTION: complete
     // -----------------------------------------------------------------------
     if (action === "complete") {
+      if (user.id !== duel.challenger_id && user.id !== duel.opponent_id) {
+        return NextResponse.json({ error: "You are not a participant in this duel" }, { status: 403 });
+      }
+
       if (duel.status === "completed") {
         return NextResponse.json({ duel });
       }

@@ -410,27 +410,6 @@ async function syncToBackend() {
       // Refresh subscription tier on each successful sync
       await fetchSubscriptionTier(auth_token);
 
-      // Check for new personal records in the last sync responses
-      // The /api/sync endpoint may return newRecords in the response body
-      // We re-fetch the last sync result to check for PRs
-      try {
-        const lastSyncResp = await fetch(`${apiBaseUrl}/api/sync`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${auth_token}`,
-          },
-          body: JSON.stringify({ checkRecords: true }),
-        });
-        if (lastSyncResp.ok) {
-          const syncData = await lastSyncResp.json();
-          if (syncData.newRecords && syncData.newRecords.length > 0) {
-            await showPRNotifications(syncData.newRecords);
-          }
-        }
-      } catch (prErr) {
-        if (DEBUG) console.error(TAG, "Error checking PRs:", prErr);
-      }
     }
   } catch (err) {
     console.error(TAG, "Error syncing to backend:", err);
@@ -811,6 +790,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     case "SUGGESTION_EVENT": {
+      const VALID_ACTIONS = new Set(["shown", "accept", "dismiss"]);
+      if (!VALID_ACTIONS.has(message.payload?.action)) { sendResponse({ error: "Invalid action" }); return true; }
       (async () => {
         try {
           const { suggestionEvents = [], suggestionStats = { shown: 0, accepted: 0, dismissed: 0, avgScoreLift: 0 } } =

@@ -25,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import ScoreBadge from "@/components/ui/score-badge";
 import { scorePrompt } from "@/lib/scoring/engine";
 import { useToast } from "@/hooks/use-toast";
+import { FadeIn } from "@/components/ui/fade-in";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -260,7 +261,7 @@ function TemplateCard({
   };
 
   return (
-    <div className="glass-card rounded-2xl p-5 flex flex-col gap-4 animate-fade-in transition-all duration-300 hover:scale-[1.01] hover:shadow-lg">
+    <FadeIn className="glass-card rounded-2xl p-5 flex flex-col gap-4 transition-all duration-300 hover:scale-[1.01] hover:shadow-lg">
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
@@ -378,7 +379,7 @@ function TemplateCard({
           </button>
         </div>
       </div>
-    </div>
+    </FadeIn>
   );
 }
 
@@ -463,7 +464,7 @@ function SubmitTemplateForm({ onSuccess }: { onSuccess: () => void }) {
   };
 
   return (
-    <div className="glass-card rounded-2xl overflow-hidden animate-fade-in">
+    <FadeIn className="glass-card rounded-2xl overflow-hidden">
       {/* Toggle header */}
       <button
         onClick={() => setIsOpen(!isOpen)}
@@ -672,7 +673,7 @@ function SubmitTemplateForm({ onSuccess }: { onSuccess: () => void }) {
           </button>
         </form>
       )}
-    </div>
+    </FadeIn>
   );
 }
 
@@ -682,7 +683,7 @@ function SubmitTemplateForm({ onSuccess }: { onSuccess: () => void }) {
 
 function EmptyState() {
   return (
-    <div className="glass-card rounded-2xl p-12 text-center animate-fade-in">
+    <FadeIn className="glass-card rounded-2xl p-12 text-center">
       <Search className="h-10 w-10 text-[var(--muted-foreground)] mx-auto mb-4" />
       <h3 className="text-lg font-semibold text-[var(--foreground)] mb-2">
         No templates found
@@ -691,7 +692,7 @@ function EmptyState() {
         Try a different category or filter. You can also be the first to share a
         template in this category!
       </p>
-    </div>
+    </FadeIn>
   );
 }
 
@@ -770,7 +771,7 @@ export default function TemplatesPage() {
   return (
     <div className="max-w-6xl mx-auto space-y-8 pb-20 lg:pb-0">
       {/* Page header */}
-      <div className="animate-fade-in">
+      <FadeIn>
         <div className="flex items-center gap-3 mb-1">
           <div className="relative">
             <BookOpen
@@ -789,15 +790,15 @@ export default function TemplatesPage() {
             </p>
           </div>
         </div>
-      </div>
+      </FadeIn>
 
       {/* Category tabs */}
-      <div className="animate-fade-in delay-100">
+      <FadeIn delay={1}>
         <CategoryTabs value={category} onChange={setCategory} />
-      </div>
+      </FadeIn>
 
       {/* Sort + filter bar */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 animate-fade-in delay-200">
+      <FadeIn delay={2} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <SortFilterBar
           sort={sort}
           onSortChange={setSort}
@@ -807,11 +808,11 @@ export default function TemplatesPage() {
         <p className="text-xs text-[var(--muted-foreground)]">
           {total} template{total !== 1 ? "s" : ""} found
         </p>
-      </div>
+      </FadeIn>
 
       {/* Error state */}
       {error && (
-        <div className="glass-card rounded-2xl p-5 border border-red-500/20 animate-fade-in">
+        <FadeIn className="glass-card rounded-2xl p-5 border border-red-500/20">
           <p className="text-sm text-red-400">{error}</p>
           <button
             onClick={refetch}
@@ -819,14 +820,14 @@ export default function TemplatesPage() {
           >
             Retry
           </button>
-        </div>
+        </FadeIn>
       )}
 
       {/* Template grid */}
       {!error && templates.length === 0 ? (
         <EmptyState />
       ) : !error ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 animate-fade-in delay-300">
+        <FadeIn delay={3} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {templates.map((template) => (
             <TemplateCard
               key={template.id}
@@ -835,14 +836,14 @@ export default function TemplatesPage() {
               onFork={() => handleFork(template)}
             />
           ))}
-        </div>
+        </FadeIn>
       ) : null}
 
       {/* Submit form (authenticated users only) */}
       {user ? (
         <SubmitTemplateForm onSuccess={refetch} />
       ) : (
-        <div className="glass-card rounded-2xl p-6 text-center animate-fade-in delay-400">
+        <FadeIn delay={4} className="glass-card rounded-2xl p-6 text-center">
           <Star
             className="h-8 w-8 text-amber-400 mx-auto mb-3"
             style={{
@@ -864,11 +865,11 @@ export default function TemplatesPage() {
           >
             Sign In
           </a>
-        </div>
+        </FadeIn>
       )}
 
       {/* Stats footer */}
-      <div className="glass-card rounded-xl p-4 flex flex-wrap items-center gap-6 text-xs text-[var(--muted-foreground)] animate-fade-in delay-500">
+      <FadeIn delay={5} className="glass-card rounded-xl p-4 flex flex-wrap items-center gap-6 text-xs text-[var(--muted-foreground)]">
         <span className="flex items-center gap-1.5">
           <span className="lumi-dot" />
           Templates:{" "}
@@ -900,7 +901,7 @@ export default function TemplatesPage() {
             {templates.reduce((s, t) => s + t.times_forked, 0)}
           </strong>
         </span>
-      </div>
+      </FadeIn>
     </div>
   );
 }

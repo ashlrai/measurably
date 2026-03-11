@@ -24,6 +24,7 @@ import {
   useDashboardOverview,
 } from "@/hooks/use-dashboard-data";
 import { UpgradeGate } from "@/components/upgrade-gate";
+import { FadeIn } from "@/components/ui/fade-in";
 import WeeklyReport from "@/components/weekly-report";
 import { getTopCoachingTips, getDimensionCoachingTips } from "@/lib/coaching/tips";
 import type { PromptScore, DimensionKey } from "@/lib/scoring/types";
@@ -252,7 +253,7 @@ function CoachingSection({
 
   if (tips.length === 0) {
     return (
-      <div className="glass-card rounded-xl p-6 animate-fade-in">
+      <FadeIn className="glass-card rounded-xl p-6">
         <SectionLabel
           icon={GraduationCap}
           iconColorClass="text-emerald-400"
@@ -263,12 +264,12 @@ function CoachingSection({
           All your dimensions are above 80 -- you&apos;re in great shape!
           Keep refining and experimenting with advanced techniques.
         </p>
-      </div>
+      </FadeIn>
     );
   }
 
   return (
-    <div className="animate-fade-in">
+    <FadeIn>
       <SectionLabel
         icon={GraduationCap}
         iconColorClass="text-[var(--primary)]"
@@ -351,7 +352,7 @@ function CoachingSection({
           </div>
         ))}
       </div>
-    </div>
+    </FadeIn>
   );
 }
 
@@ -455,7 +456,7 @@ function LearningPathSection({
   if (steps.length === 0) return null;
 
   return (
-      <div className="animate-fade-in">
+      <FadeIn>
         <SectionLabel
           icon={Route}
           iconColorClass="text-cyan-400"
@@ -602,7 +603,7 @@ function LearningPathSection({
             </div>
           </div>
         </div>
-      </div>
+      </FadeIn>
   );
 }
 
@@ -620,14 +621,14 @@ export default function InsightsPage() {
     <UpgradeGate feature="coaching" featureLabel="AI Coaching Insights">
     <div className="space-y-8 pb-20 lg:pb-0">
       {/* Page header */}
-      <div className="animate-fade-in">
+      <FadeIn>
         <h1 className="text-2xl font-bold text-[var(--foreground)] tracking-tight">
           Insights
         </h1>
         <p className="text-sm text-[var(--muted-foreground)] mt-1">
           Personalized tips and comparative analysis
         </p>
-      </div>
+      </FadeIn>
 
       {isDemo && !loading && <DemoBanner />}
 
@@ -651,10 +652,7 @@ export default function InsightsPage() {
           />
 
           {/* Weekly Report Summary */}
-          <div
-            className="glass-card rounded-xl p-6 animate-fade-in delay-100"
-            style={{ animationFillMode: "both" }}
-          >
+          <FadeIn delay={1} className="glass-card rounded-xl p-6">
             <div className="flex items-center gap-3 mb-4">
               <div className="h-10 w-10 rounded-lg bg-amber-500/10 flex items-center justify-center">
                 <Sparkles className="h-5 w-5 text-amber-400" />
@@ -664,21 +662,27 @@ export default function InsightsPage() {
                   Weekly AI Effectiveness Report
                 </h2>
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  Week of March 1 - March 7, 2026
+                  {(() => {
+                    const now = new Date();
+                    const day = now.getDay();
+                    const start = new Date(now);
+                    start.setDate(now.getDate() - (day === 0 ? 6 : day - 1));
+                    const end = new Date(start);
+                    end.setDate(start.getDate() + 6);
+                    const fmt = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+                    return `Week of ${fmt(start)} - ${fmt(end)}`;
+                  })()}
                 </p>
               </div>
             </div>
             <p className="text-sm text-[var(--foreground)] leading-relaxed bg-[var(--secondary)]/30 rounded-lg p-4 border border-[var(--border)]/50">
               {weeklyInsight.summary}
             </p>
-          </div>
+          </FadeIn>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Top Patterns */}
-            <div
-              className="glass-card rounded-xl p-6 animate-fade-in delay-200"
-              style={{ animationFillMode: "both" }}
-            >
+            <FadeIn delay={2} className="glass-card rounded-xl p-6">
               <SectionLabel
                 icon={Trophy}
                 iconColorClass="text-amber-400"
@@ -714,13 +718,10 @@ export default function InsightsPage() {
                   );
                 })}
               </ul>
-            </div>
+            </FadeIn>
 
             {/* Growth Opportunities */}
-            <div
-              className="glass-card rounded-xl p-6 animate-fade-in delay-300"
-              style={{ animationFillMode: "both" }}
-            >
+            <FadeIn delay={3} className="glass-card rounded-xl p-6">
               <SectionLabel
                 icon={Target}
                 iconColorClass="text-[var(--primary)]"
@@ -749,14 +750,11 @@ export default function InsightsPage() {
                   </div>
                 ))}
               </div>
-            </div>
+            </FadeIn>
           </div>
 
           {/* Comparative Stats */}
-          <div
-            className="glass-card rounded-xl p-6 animate-fade-in delay-400"
-            style={{ animationFillMode: "both" }}
-          >
+          <FadeIn delay={4} className="glass-card rounded-xl p-6">
             <SectionLabel
               icon={Users}
               iconColorClass="text-[var(--primary)]"
@@ -818,13 +816,10 @@ export default function InsightsPage() {
                 </div>
               ))}
             </div>
-          </div>
+          </FadeIn>
 
           {/* Featured Insight -- gradient border + pulse glow */}
-          <div
-            className="gradient-border-card animate-pulse-glow animate-fade-in delay-500 p-6"
-            style={{ animationFillMode: "both" }}
-          >
+          <FadeIn delay={5} className="gradient-border-card animate-pulse-glow p-6">
             <div className="flex items-start gap-4">
               <div className="shrink-0 h-11 w-11 rounded-xl bg-amber-500/10 flex items-center justify-center">
                 <Lightbulb className="h-6 w-6 text-amber-400" />
@@ -850,7 +845,7 @@ export default function InsightsPage() {
                 </p>
               </div>
             </div>
-          </div>
+          </FadeIn>
         </>
       )}
     </div>

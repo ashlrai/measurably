@@ -306,6 +306,7 @@
   }
 
   window.addEventListener("pagehide", function () {
+    clearTimeout(_observerTimer); _observerTimer = null;
     if (_observer) { _observer.disconnect(); _observer = null; }
   });
 })();

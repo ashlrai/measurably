@@ -11,6 +11,8 @@
  */
 
 (function () {
+  if (self._measurablySuggestionUILoaded) return;
+  self._measurablySuggestionUILoaded = true;
   "use strict";
 
   var TAG = "[Measurably][SuggestUI]";
