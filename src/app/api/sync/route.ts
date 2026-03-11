@@ -229,9 +229,10 @@ export async function POST(request: NextRequest) {
 
     // Set scoring method
     if (scoringMethod === 'llm') {
-      await (supabase.from('interactions') as any)
+      const { error: smErr } = await (supabase.from('interactions') as any)
         .update({ scoring_method: 'llm' })
         .eq('id', interaction.id);
+      if (smErr) console.error("[Sync] Failed to set scoring_method:", smErr);
     }
 
     // Write suggestion telemetry columns if provided
@@ -274,6 +275,9 @@ export async function POST(request: NextRequest) {
     }
 
     // ---------- Update session stats (incremental) ----------
+    // NOTE: Read-modify-write pattern — concurrent sync calls for the same user
+    // could lose an increment. The extension syncs every 5 min so this is rare.
+    // A future improvement would use a Postgres RPC with FOR UPDATE locking.
     // Read current session row instead of fetching all interactions
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: rawSession } = await (supabase.from("sessions") as any)
@@ -291,9 +295,10 @@ export async function POST(request: NextRequest) {
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await (supabase.from("sessions") as any)
-      .update({ prompt_count: newCount, avg_pes: newAvgPes })
-      .eq("id", sessionId)
-      .eq("user_id", user.id);
+      .upsert(
+        { id: sessionId, user_id: user.id, tool: validTool, prompt_count: newCount, avg_pes: newAvgPes },
+        { onConflict: "id" }
+      );
 
     // ---------- Upsert daily_metrics for today (incremental) ----------
     const todayStr = new Date().toISOString().split("T")[0];
@@ -348,10 +353,11 @@ export async function POST(request: NextRequest) {
       : {};
 
     for (const [dim, val] of Object.entries(finalDimensionsJson)) {
-      const oldDimAvg = dimensionAverages[dim] ?? 0;
-      // Use oldPrompts as the count (each interaction contributes one set of dimensions)
-      // If no existing row, oldPrompts is 0 and the new value is just val
-      dimensionAverages[dim] = Math.round(((oldDimAvg * oldPrompts) + val) / totalPrompts);
+      // If dimension key is missing from existing averages, treat as first entry for that dimension
+      const hasDim = dimensionAverages[dim] !== undefined;
+      const oldDimAvg = hasDim ? dimensionAverages[dim] : val;
+      const dimCount = hasDim ? oldPrompts : 0;
+      dimensionAverages[dim] = Math.round(((oldDimAvg * dimCount) + val) / (dimCount + 1));
     }
 
     await upsertDailyMetrics(supabase, user.id, todayStr, {

@@ -12,6 +12,7 @@ import type { Goal } from "@/lib/gamification/goals";
 import type { UserStats } from "@/lib/gamification";
 import {
   dailyMetrics as mockDailyMetrics,
+  dimensionScores as mockDimensionScores,
 } from "@/lib/mock-data";
 
 
@@ -340,13 +341,23 @@ export default function GoalsPage() {
       ? pesValues.slice(-7).reduce((a, b) => a + b, 0) / 7
       : pesValues.reduce((a, b) => a + b, 0) / Math.max(pesValues.length, 1);
 
+    const totalPrompts = isDemo
+      ? mockDailyMetrics.reduce((sum, d) => sum + d.promptCount, 0)
+      : data.todayMetrics.totalPrompts;
+    const currentPes = isDemo
+      ? Math.round(mockDailyMetrics.reduce((sum, d) => sum + d.avgPes, 0) / Math.max(mockDailyMetrics.length, 1))
+      : data.todayMetrics.pesScore;
+    const dims = isDemo
+      ? mockDimensionScores as UserStats["dimensionScores"]
+      : data.dimensionScores as UserStats["dimensionScores"];
+
     return {
       currentStreak: streak.currentStreak,
       longestStreak: streak.longestStreak,
-      totalPrompts: data.todayMetrics.totalPrompts,
-      currentPes: data.todayMetrics.pesScore,
+      totalPrompts,
+      currentPes,
       highestPes: pesValues.length > 0 ? Math.max(...pesValues) : 0,
-      dimensionScores: data.dimensionScores as UserStats["dimensionScores"],
+      dimensionScores: dims,
       pesImprovement30d: Math.round(last7Avg - first7Avg),
       pesImprovementTotal: Math.round(last7Avg - first7Avg),
       toolsUsed: ["chatgpt", "claude"],
@@ -418,7 +429,7 @@ export default function GoalsPage() {
       </FadeIn>
 
       {/* Daily Goals */}
-      <FadeIn delay={1.5}>
+      <FadeIn delay={4}>
         <GoalSection
           icon={Target}
           label="Daily"
@@ -429,7 +440,7 @@ export default function GoalsPage() {
       </FadeIn>
 
       {/* Weekly Goals */}
-      <FadeIn delay={2}>
+      <FadeIn delay={7}>
         <GoalSection
           icon={CalendarDays}
           label="Weekly"
@@ -440,7 +451,7 @@ export default function GoalsPage() {
       </FadeIn>
 
       {/* Milestone Goals */}
-      <FadeIn delay={2.5}>
+      <FadeIn delay={10}>
         <GoalSection
           icon={Trophy}
           label="Milestone"

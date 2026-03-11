@@ -562,9 +562,10 @@ export async function batchCheckPersonalRecords(
 ): Promise<{ dimension: string; score: number; previousRecord: number | null }[]> {
   // 1. Fetch ALL existing personal records for this user in one query
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: existingRecords } = await (client.from("personal_records") as any)
+  const { data: existingRecords, error: prReadError } = await (client.from("personal_records") as any)
     .select("dimension, record_score")
     .eq("user_id", userId);
+  if (prReadError) throw prReadError;
 
   const recordMap = new Map<string, number>();
   for (const r of (existingRecords ?? []) as { dimension: string; record_score: number }[]) {

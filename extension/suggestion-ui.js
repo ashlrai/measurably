@@ -55,7 +55,6 @@
   var _improved = false;
   var _improvedScore = null;
   var _improvedDimensions = null;
-  var _loading = false;
   var _enhanceLoading = false;
   var _authenticated = false;
   var _subscriptionTier = "free";
@@ -1161,12 +1160,6 @@
   function render() {
     if (!_panelEl) return;
 
-    if (_loading) {
-      _panelEl.innerHTML = buildLoadingPanel();
-      positionNearInput();
-      return;
-    }
-
     if (_collapsed) {
       _panelEl.innerHTML = buildCollapsedOrb();
     } else if (_showingImproveResult) {
@@ -1304,6 +1297,7 @@
   function restoreDragPosition() {
     try {
       chrome.storage.local.get("measurably_panel_pos", function (data) {
+        if (!_panelEl) return;
         if (data.measurably_panel_pos && data.measurably_panel_pos.left) {
           _panelEl.style.left = data.measurably_panel_pos.left;
           _panelEl.style.top = data.measurably_panel_pos.top;
@@ -1481,7 +1475,7 @@
         // AI score from server
         if (resp.aiScore) {
           _improvedScore = resp.aiScore.overall || _improvedScore;
-          _improvedDimensions = resp.aiScore;
+          _improvedDimensions = resp.aiScore.dimensions || resp.aiScore;
         }
 
         // Decrement free uses optimistically
@@ -1653,6 +1647,7 @@
     tooltip.querySelector("[data-action=skip-onboard]").addEventListener("click", completeOnboarding);
     tooltip.querySelector("[data-action=next-onboard]").addEventListener("click", function () {
       targetEl.style.boxShadow = "";
+      targetEl.style.borderRadius = "";
       _onboardingStep++;
       showOnboardingStep();
     });
@@ -1700,11 +1695,11 @@
     _improved = false;
     _todayPromptCount++;
 
-    // Check records
-    checkNewRecord(score);
-
     render();
     animateScoreTo(score, 600);
+
+    // Check records after render so celebration confetti isn't wiped
+    checkNewRecord(score);
 
     // Pulse the collapsed orb
     if (_collapsed) {
