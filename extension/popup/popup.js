@@ -32,6 +32,7 @@
     demoLoginLink: document.getElementById("demo-login-link"),
     motivation: document.getElementById("motivation"),
     syncStatus: document.getElementById("sync-status"),
+    headerLogoutBtn: document.getElementById("header-logout-btn"),
   };
 
   const dimKeys = [
@@ -290,6 +291,7 @@
         el.authIndicator.classList.add("online");
         el.authIndicator.title = `Logged in as ${response.email}`;
         el.authLink.textContent = response.email;
+        el.headerLogoutBtn.classList.remove("hidden");
         // Hide demo banner when logged in
         el.demoBanner.classList.add("hidden");
       } else {
@@ -297,6 +299,7 @@
         el.authIndicator.classList.add("offline");
         el.authIndicator.title = "Not logged in";
         el.authLink.textContent = "Login";
+        el.headerLogoutBtn.classList.add("hidden");
         // Show demo banner when not logged in
         el.demoBanner.classList.remove("hidden");
       }
@@ -345,6 +348,13 @@
   el.authLink.addEventListener("click", (e) => {
     e.preventDefault();
     openAuthPanel();
+  });
+
+  // Header logout button
+  el.headerLogoutBtn.addEventListener("click", async () => {
+    await sendMessage({ type: "LOGOUT" });
+    await checkAuthStatus();
+    await loadSyncStatus();
   });
 
   // Demo banner login link

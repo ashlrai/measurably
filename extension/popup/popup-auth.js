@@ -49,7 +49,8 @@
   // Refresh Auth Panel State
   // ---------------------------------------------------------------------------
 
-  async function refreshAuthPanel() {
+  async function refreshAuthPanel(opts) {
+    var autoNav = opts && opts.autoNav;
     try {
       const response = await sendMessage({ type: "GET_AUTH_STATUS" });
 
@@ -57,6 +58,18 @@
         loginForm.classList.add("hidden");
         loggedInState.classList.remove("hidden");
         authEmailDisplay.textContent = `Signed in as ${response.email}`;
+
+        // After a fresh login, navigate back to main content automatically
+        if (autoNav) {
+          var authPanel = document.getElementById("auth-panel");
+          var mainContent = document.getElementById("main-content");
+          var skeletonContent = document.getElementById("skeleton-content");
+          var motivation = document.getElementById("motivation");
+          if (authPanel) authPanel.classList.add("hidden");
+          if (skeletonContent) skeletonContent.classList.add("hidden");
+          if (mainContent) mainContent.classList.remove("hidden");
+          if (motivation) motivation.classList.remove("hidden");
+        }
       } else {
         loginForm.classList.remove("hidden");
         loggedInState.classList.add("hidden");
@@ -134,9 +147,9 @@
 
       if (DEBUG) console.log(TAG, "Login successful:", userEmail);
 
-      // Refresh UI
+      // Refresh UI and navigate back to main
       loginPassword.value = "";
-      await refreshAuthPanel();
+      await refreshAuthPanel({ autoNav: true });
     } catch (err) {
       console.error(TAG, "Login error:", err);
       if (err.name === "AbortError") {
@@ -160,6 +173,13 @@
     return Array.from(arr, function(b) { return b.toString(16).padStart(2, "0"); }).join("");
   }
 
+  async function sha256hash(str) {
+    var encoder = new TextEncoder();
+    var data = encoder.encode(str);
+    var hashBuffer = await crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(hashBuffer), function(b) { return b.toString(16).padStart(2, "0"); }).join("");
+  }
+
   var googleLoginBtn = document.getElementById("google-login-btn");
 
   if (googleLoginBtn) {
@@ -170,16 +190,21 @@
 
       try {
         var redirectUri = chrome.identity.getRedirectURL();
-        var nonce = generateNonce();
+        console.log(TAG, "OAuth redirect URI:", redirectUri);
 
-        // Go directly to Google's OAuth endpoint for an ID token
+        // Generate raw nonce and SHA-256 hash it for Google.
+        // Google embeds the hashed nonce in the JWT. Supabase receives the raw
+        // nonce, hashes it itself, and compares — so both sides match.
+        var rawNonce = generateNonce();
+        var hashedNonce = await sha256hash(rawNonce);
+
         var authUrl = "https://accounts.google.com/o/oauth2/v2/auth?" +
           "client_id=" + encodeURIComponent(GOOGLE_CLIENT_ID) +
           "&redirect_uri=" + encodeURIComponent(redirectUri) +
           "&response_type=id_token" +
           "&scope=openid%20email%20profile" +
-          "&nonce=" + nonce +
-          "&prompt=consent";
+          "&nonce=" + hashedNonce +
+          "&prompt=select_account";
 
         var responseUrl = await new Promise(function(resolve, reject) {
           chrome.identity.launchWebAuthFlow(
@@ -197,9 +222,20 @@
         // Parse id_token from the hash fragment
         var hashStr = responseUrl.includes("#") ? responseUrl.split("#")[1] : responseUrl.split("?")[1];
         var hashParams = new URLSearchParams(hashStr);
+
+        // Check for OAuth errors in the response
+        var oauthError = hashParams.get("error");
+        if (oauthError) {
+          var errorDesc = hashParams.get("error_description") || oauthError;
+          console.error(TAG, "Google OAuth returned error:", oauthError, errorDesc);
+          showError("Google error: " + errorDesc.replace(/\+/g, " "));
+          return;
+        }
+
         var idToken = hashParams.get("id_token");
 
         if (!idToken) {
+          console.error(TAG, "No id_token in response. Full URL:", responseUrl);
           showError("OAuth failed — no token received.");
           return;
         }
@@ -219,7 +255,7 @@
             body: JSON.stringify({
               provider: "google",
               id_token: idToken,
-              nonce: nonce,
+              nonce: rawNonce,
             }),
             signal: oauthController.signal,
           }
@@ -228,7 +264,8 @@
 
         if (!tokenResponse.ok) {
           var errData = await tokenResponse.json().catch(function() { return {}; });
-          showError(errData.error_description || errData.msg || "Google sign-in failed.");
+          console.error(TAG, "Supabase token exchange failed:", tokenResponse.status, errData);
+          showError(errData.error_description || errData.msg || errData.message || "Google sign-in failed.");
           return;
         }
 
@@ -245,9 +282,9 @@
 
         if (DEBUG) console.log(TAG, "Google OAuth successful:", userEmail);
 
-        await refreshAuthPanel();
+        await refreshAuthPanel({ autoNav: true });
       } catch (err) {
-        console.error(TAG, "Google OAuth error:", err);
+        console.error(TAG, "Google OAuth error:", err, "Redirect URI:", redirectUri);
         if (err.name === "AbortError") {
           showError("Request timed out. Please try again.");
         } else if (err.message && err.message.includes("User interaction required")) {
