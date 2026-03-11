@@ -29,9 +29,13 @@
   // ---------------------------------------------------------------------------
 
   function sendMessage(msg) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       chrome.runtime.sendMessage(msg, (response) => {
-        resolve(response);
+        if (chrome.runtime.lastError) {
+          reject(new Error(chrome.runtime.lastError.message));
+        } else {
+          resolve(response);
+        }
       });
     });
   }

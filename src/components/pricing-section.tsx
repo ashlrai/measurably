@@ -36,7 +36,7 @@ const pricingPlans = [
       "Exportable effectiveness reports",
       "Goals, streaks & achievements",
     ],
-    cta: "Start Free Trial",
+    cta: "Upgrade to Pro",
     href: "/auth/signup",
     highlighted: true,
     stripeAction: true,

@@ -1,10 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { Lock, Zap, ArrowRight, Sparkles, Check } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
-import { createBrowserClient } from "@/lib/supabase/client";
-import { type SubscriptionTier } from "@/lib/stripe/config";
+import { useSubscriptionTier } from "@/hooks/use-subscription-tier";
 import { hasAccess } from "@/lib/stripe/gates";
 import { redirectToCheckout } from "@/lib/stripe/checkout";
 
@@ -20,31 +19,12 @@ interface UpgradeGateProps {
 /**
  * Wraps content that requires a paid subscription.
  * Shows the children if user has access, otherwise shows a stunning upgrade prompt.
+ * Uses the shared SubscriptionProvider to avoid redundant DB queries.
  */
 export function UpgradeGate({ feature, children, featureLabel }: UpgradeGateProps) {
   const { user } = useAuth();
-  const [tier, setTier] = useState<SubscriptionTier>("free");
-  const [loading, setLoading] = useState(true);
+  const { tier, loading } = useSubscriptionTier();
   const [upgrading, setUpgrading] = useState(false);
-
-  useEffect(() => {
-    if (!user) {
-      setLoading(false);
-      return;
-    }
-    const supabase = createBrowserClient();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (supabase.from("users") as any)
-      .select("subscription_tier")
-      .eq("id", user.id)
-      .single()
-      .then(({ data }: { data: { subscription_tier: string } | null }) => {
-        if (data?.subscription_tier) {
-          setTier(data.subscription_tier as SubscriptionTier);
-        }
-        setLoading(false);
-      });
-  }, [user]);
 
   const handleUpgrade = useCallback(async () => {
     if (!user) return;

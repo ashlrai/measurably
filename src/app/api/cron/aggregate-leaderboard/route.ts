@@ -152,7 +152,7 @@ export async function GET(request: NextRequest) {
     // -----------------------------------------------------------------------
     const rows = scored.map((entry, idx) => {
       const rank = idx + 1;
-      const percentile = Math.round((rank / totalRanked) * 100);
+      const percentile = Math.round(((totalRanked - rank + 1) / totalRanked) * 100);
       return {
         user_id: entry.userId,
         period_start: periodStart,

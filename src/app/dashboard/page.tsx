@@ -12,6 +12,7 @@ import {
   Sparkles,
   ChevronRight,
   Target,
+  Crown,
 } from "lucide-react";
 import Link from "next/link";
 import ScoreBadge from "@/components/ui/score-badge";
@@ -20,6 +21,7 @@ import TrendChart from "@/components/ui/trend-chart";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
 import { useDashboardOverview } from "@/hooks/use-dashboard-data";
+import { useSubscriptionTier } from "@/hooks/use-subscription-tier";
 import {
   calculateStreak,
   calculateLevel,
@@ -141,6 +143,44 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
     <p className="readout text-[10px] uppercase tracking-[0.15em] text-[var(--muted-foreground)] mb-2 opacity-60">
       {children}
     </p>
+  );
+}
+
+function UpgradeNudgeCard() {
+  const { tier, loading } = useSubscriptionTier();
+
+  if (loading || tier !== "free") return null;
+
+  return (
+    <div className="glass-card gradient-border-card rounded-xl p-5 animate-fade-in delay-300 border border-amber-500/20 relative overflow-hidden">
+      {/* Subtle gradient accent */}
+      <div
+        className="absolute top-0 left-0 right-0 h-0.5"
+        style={{
+          background: "linear-gradient(90deg, #f59e0b, #0d9488, #06b6d4)",
+        }}
+      />
+      <div className="flex items-center gap-4">
+        <div className="h-10 w-10 rounded-full bg-amber-500/10 flex items-center justify-center flex-shrink-0">
+          <Crown className="h-5 w-5 text-amber-400" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold text-[var(--foreground)]">
+            Unlock Analytics, AI Coaching & Export
+          </p>
+          <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+            Get deeper insights into your AI effectiveness with Pro.
+          </p>
+        </div>
+        <Link
+          href="/dashboard/settings"
+          className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white text-xs font-semibold hover:brightness-110 transition-all whitespace-nowrap flex-shrink-0"
+        >
+          <Zap className="h-3.5 w-3.5" />
+          Upgrade
+        </Link>
+      </div>
+    </div>
   );
 }
 
@@ -289,6 +329,9 @@ export default function DashboardOverview() {
           </div>
         )}
       </div>
+
+      {/* Upgrade nudge for free-tier users */}
+      {!loading && !isDemo && <UpgradeNudgeCard />}
 
       {/* Row 2: Charts */}
       <div>

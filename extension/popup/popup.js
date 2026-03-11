@@ -33,6 +33,8 @@
     motivation: document.getElementById("motivation"),
     syncStatus: document.getElementById("sync-status"),
     headerLogoutBtn: document.getElementById("header-logout-btn"),
+    tierBadge: document.getElementById("tier-badge"),
+    upgradeBanner: document.getElementById("upgrade-banner"),
   };
 
   const dimKeys = [
@@ -196,6 +198,8 @@
     ctx.clearRect(0, 0, w, h);
 
     const scores = data.map((d) => d.avgScore);
+    if (scores.length < 2) return;
+
     const max = Math.max(...scores, 100);
     const min = 0;
     const range = max - min || 1;
@@ -261,9 +265,13 @@
   }
 
   function sendMessage(msg) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       chrome.runtime.sendMessage(msg, (response) => {
-        resolve(response);
+        if (chrome.runtime.lastError) {
+          reject(new Error(chrome.runtime.lastError.message));
+        } else {
+          resolve(response);
+        }
       });
     });
   }
@@ -286,7 +294,8 @@
   async function checkAuthStatus() {
     try {
       const response = await sendMessage({ type: "GET_AUTH_STATUS" });
-      if (response && response.authenticated) {
+      const isAuth = response && response.authenticated;
+      if (isAuth) {
         el.authIndicator.classList.remove("offline");
         el.authIndicator.classList.add("online");
         el.authIndicator.title = `Logged in as ${response.email}`;
@@ -303,8 +312,43 @@
         // Show demo banner when not logged in
         el.demoBanner.classList.remove("hidden");
       }
+      // Load tier badge / upgrade banner
+      await loadTierStatus(isAuth);
     } catch (err) {
       console.error(TAG, "Error checking auth:", err);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Subscription Tier
+  // ---------------------------------------------------------------------------
+
+  async function loadTierStatus(isAuthenticated) {
+    // Reset tier UI
+    el.tierBadge.classList.add("hidden");
+    el.tierBadge.classList.remove("tier-pro", "tier-team");
+    el.upgradeBanner.classList.add("hidden");
+
+    if (!isAuthenticated) return;
+
+    try {
+      const response = await sendMessage({ type: "GET_SUBSCRIPTION_TIER" });
+      const tier = response && response.tier ? response.tier : "free";
+
+      if (tier === "pro") {
+        el.tierBadge.textContent = "Pro";
+        el.tierBadge.classList.remove("hidden");
+        el.tierBadge.classList.add("tier-pro");
+      } else if (tier === "team") {
+        el.tierBadge.textContent = "Team";
+        el.tierBadge.classList.remove("hidden");
+        el.tierBadge.classList.add("tier-team");
+      } else {
+        // Free tier — show upgrade banner
+        el.upgradeBanner.classList.remove("hidden");
+      }
+    } catch (err) {
+      console.error(TAG, "Error loading tier status:", err);
     }
   }
 
@@ -355,6 +399,10 @@
     await sendMessage({ type: "LOGOUT" });
     await checkAuthStatus();
     await loadSyncStatus();
+    // Refresh auth panel state so it doesn't flash stale logged-in UI
+    if (typeof window.refreshAuthPanel === "function") {
+      window.refreshAuthPanel();
+    }
   });
 
   // Demo banner login link
@@ -368,7 +416,7 @@
   document.getElementById("back-to-main").addEventListener("click", (e) => {
     e.preventDefault();
     el.authPanel.classList.add("hidden");
-    el.mainContent.classList.remove("hidden");
+    el.mainContent.classList.remove("hidden", "loading");
     el.motivation.classList.remove("hidden");
     checkAuthStatus();
     loadSyncStatus();

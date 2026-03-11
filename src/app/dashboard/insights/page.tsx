@@ -17,12 +17,16 @@ import {
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
-import { useInsights } from "@/hooks/use-dashboard-data";
+import {
+  useInsights,
+  useDashboardOverview,
+} from "@/hooks/use-dashboard-data";
 import { UpgradeGate } from "@/components/upgrade-gate";
 import WeeklyReport from "@/components/weekly-report";
 import { getTopCoachingTips } from "@/lib/coaching/tips";
 import type { PromptScore, DimensionKey } from "@/lib/scoring/types";
 import { dimensionScores as mockDimensionScores } from "@/lib/mock-data";
+import type { DimensionScores } from "@/lib/mock-data";
 
 // ---------------------------------------------------------------------------
 // Convert flat DimensionScores → PromptScore shape for coaching API
@@ -219,9 +223,30 @@ function scoreBarGradient(score: number): string {
   return "linear-gradient(90deg, #22c55e, #10b981)";
 }
 
-function CoachingSection() {
-  const promptScore = buildPromptScoreFromDimensions(mockDimensionScores);
-  const tips = getTopCoachingTips(promptScore, 6);
+function CoachingSection({
+  dimensionScores,
+  isDemo,
+}: {
+  dimensionScores: DimensionScores;
+  isDemo: boolean;
+}) {
+  // Use real dimension data when available, fall back to mock for demo users
+  const scores = isDemo ? mockDimensionScores : dimensionScores;
+  const promptScore = buildPromptScoreFromDimensions(scores);
+  const allTips = getTopCoachingTips(promptScore, 6);
+
+  // Rotate tips daily so returning users see fresh coaching advice.
+  // We use day-of-year as a rotation offset into the sorted tips array.
+  const dayOfYear = Math.floor(
+    (Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) /
+      86400000,
+  );
+  const tips =
+    allTips.length > 0
+      ? allTips.map(
+          (_, i, arr) => arr[(i + dayOfYear) % arr.length],
+        )
+      : allTips;
 
   if (tips.length === 0) {
     return (
@@ -334,6 +359,8 @@ function CoachingSection() {
 
 export default function InsightsPage() {
   const { data, loading, isDemo } = useInsights();
+  const { data: overviewData, isDemo: overviewIsDemo } =
+    useDashboardOverview();
   const { weeklyInsight } = data;
 
   return (
@@ -359,7 +386,10 @@ export default function InsightsPage() {
           <WeeklyReport />
 
           {/* Coaching Section */}
-          <CoachingSection />
+          <CoachingSection
+            dimensionScores={overviewData.dimensionScores}
+            isDemo={overviewIsDemo}
+          />
 
           {/* Weekly Report Summary */}
           <div

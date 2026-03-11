@@ -31,16 +31,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid token" }, { status: 401 });
     }
 
-    let body: Record<string, unknown>;
-    try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+    // Look up the authenticated user's Stripe customer ID from the database
+    // instead of trusting client-supplied values.
+    const { data: userData, error: userError } = await supabase
+      .from("users")
+      .select("stripe_customer_id")
+      .eq("id", user.id)
+      .single();
+
+    if (userError || !userData) {
+      return NextResponse.json({ error: "User not found" }, { status: 400 });
     }
 
-    const customerId = body.customerId as string;
+    const customerId = (userData as Record<string, unknown>).stripe_customer_id as string | null;
     if (!customerId) {
-      return NextResponse.json({ error: "Missing customerId" }, { status: 400 });
+      return NextResponse.json(
+        { error: "No Stripe customer ID associated with this account" },
+        { status: 400 }
+      );
     }
 
     const stripe = getStripe();

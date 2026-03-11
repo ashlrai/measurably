@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { Database } from "@/lib/supabase/types";
 import { rateLimit } from "@/lib/rate-limit";
+import { hasAccess } from "@/lib/stripe/gates";
+import type { SubscriptionTier } from "@/lib/stripe/config";
 
 /**
  * GET /api/export?format=csv|json&days=7|30|90
@@ -44,6 +46,25 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         { error: "Invalid or expired token" },
         { status: 401 }
+      );
+    }
+
+    // ---------- Tier gate ----------
+    const { data: userData, error: userError } = await supabase
+      .from("users")
+      .select("subscription_tier")
+      .eq("id", user.id)
+      .single();
+
+    if (userError || !userData) {
+      return NextResponse.json({ error: "User not found" }, { status: 400 });
+    }
+
+    const tier = ((userData as Record<string, unknown>).subscription_tier as SubscriptionTier) ?? "free";
+    if (!hasAccess(tier, "export")) {
+      return NextResponse.json(
+        { error: "upgrade_required", message: "Export requires a Pro subscription" },
+        { status: 403 }
       );
     }
 

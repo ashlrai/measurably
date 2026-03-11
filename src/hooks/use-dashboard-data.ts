@@ -176,9 +176,7 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
               hour: "numeric",
               minute: "2-digit",
             }),
-            tool: (int.tool === "chatgpt" || int.tool === "claude"
-              ? int.tool
-              : "claude") as "chatgpt" | "claude",
+            tool: normalizeToolName(int.tool),
             pesScore: int.prompt_score,
             topDimension: formatDimensionName(topDim),
             tip: generateTip(topDim),
@@ -461,9 +459,7 @@ export function useSessions(): HookResult<SessionsData> {
               hour: "numeric",
               minute: "2-digit",
             }),
-            tool: (int.tool === "chatgpt" || int.tool === "claude"
-              ? int.tool
-              : "claude") as "chatgpt" | "claude",
+            tool: normalizeToolName(int.tool),
             pesScore: int.prompt_score,
             topDimension: formatDimensionName(topDim),
             tip: generateTip(topDim),
@@ -475,9 +471,7 @@ export function useSessions(): HookResult<SessionsData> {
         return {
           id: s.id,
           date: startDate.toISOString().split("T")[0],
-          tool: (s.tool === "chatgpt" || s.tool === "claude"
-            ? s.tool
-            : "claude") as "chatgpt" | "claude",
+          tool: normalizeToolName(s.tool),
           startTime: startDate.toLocaleTimeString("en-US", {
             hour: "numeric",
             minute: "2-digit",
@@ -626,6 +620,38 @@ function buildMockOverview(): DashboardOverviewData {
     recentInteractions: mockRecentInteractions,
     weeklyInsight: mockWeeklyInsight,
   };
+}
+
+/** Known tool names that map to ToolType. Anything else passes through as-is. */
+const KNOWN_TOOLS: Record<string, import("@/lib/mock-data").ToolType> = {
+  chatgpt: "chatgpt",
+  claude: "claude",
+  gemini: "gemini",
+  grok: "grok",
+  deepseek: "deepseek",
+  perplexity: "perplexity",
+};
+
+/**
+ * Normalize a tool name from the DB to a ToolType.
+ * Preserves distinct tool names (gemini, grok, deepseek, perplexity, claude-code, etc.)
+ * instead of collapsing everything to "chatgpt" or "claude".
+ * Falls back to "claude" only for truly unrecognizable values.
+ */
+function normalizeToolName(raw: string | null | undefined): import("@/lib/mock-data").ToolType {
+  if (!raw) return "claude";
+  const lower = raw.trim().toLowerCase();
+  if (KNOWN_TOOLS[lower]) return KNOWN_TOOLS[lower];
+  // Pass through hyphenated/underscored variants (e.g. "claude-code", "github-copilot")
+  // as their closest known match, or return the raw lowercase value cast to ToolType
+  if (lower.startsWith("chatgpt") || lower.startsWith("openai")) return "chatgpt";
+  if (lower.startsWith("claude")) return "claude";
+  if (lower.startsWith("gemini") || lower.startsWith("google")) return "gemini";
+  if (lower.startsWith("grok")) return "grok";
+  if (lower.startsWith("deepseek")) return "deepseek";
+  if (lower.startsWith("perplexity")) return "perplexity";
+  // Return as-is for unknown tools (custom tools, copilot, codex, cursor, etc.)
+  return lower as import("@/lib/mock-data").ToolType;
 }
 
 function formatDimensionName(key: string): string {

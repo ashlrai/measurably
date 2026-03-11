@@ -923,6 +923,67 @@ input:focus-visible {
   font-style: italic;
 }
 
+/* ============================================================
+   Tier Badge
+   ============================================================ */
+
+.tier-badge {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  line-height: 1.4;
+}
+
+.tier-badge.tier-pro {
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.2), rgba(6, 182, 212, 0.2));
+  color: var(--accent-light);
+  border: 1px solid rgba(13, 148, 136, 0.3);
+}
+
+.tier-badge.tier-team {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.15), rgba(251, 191, 36, 0.15));
+  color: var(--yellow);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+/* ============================================================
+   Upgrade Banner
+   ============================================================ */
+
+.upgrade-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.08), rgba(6, 182, 212, 0.06));
+  border: 1px solid rgba(13, 148, 136, 0.2);
+  border-radius: var(--radius);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.upgrade-banner svg {
+  color: var(--accent);
+}
+
+.upgrade-banner a {
+  color: var(--accent-light);
+  text-decoration: underline;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+@media (prefers-color-scheme: light) {
+  .upgrade-banner {
+    background: linear-gradient(135deg, rgba(13, 148, 136, 0.06), rgba(6, 182, 212, 0.04));
+    border-color: rgba(13, 148, 136, 0.15);
+  }
+}
+
 .hidden {
   display: none !important;
 }

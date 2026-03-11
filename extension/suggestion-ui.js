@@ -39,6 +39,7 @@
   var _isDragging = false;
   var _dragOffsetX = 0;
   var _dragOffsetY = 0;
+  var _subscriptionTier = "free"; // Cached subscription tier
 
   // ---------------------------------------------------------------------------
   // Helpers
@@ -642,12 +643,22 @@
         _authenticated = true;
       }
     });
+    // Load subscription tier
+    safeSendMessage({ type: "GET_SUBSCRIPTION_TIER" }, function (resp) {
+      if (resp && resp.tier) {
+        _subscriptionTier = resp.tier;
+      }
+    });
     try {
       // Check AI disclosure
       chrome.storage.local.get(["ai_disclosure_shown"], function (result) {
         _aiDisclosureShown = !!result.ai_disclosure_shown;
       });
     } catch (e) { /* not in extension context */ }
+  }
+
+  function isPaidTier() {
+    return _subscriptionTier === "pro" || _subscriptionTier === "team";
   }
 
   // Check auth on load
@@ -859,8 +870,8 @@
     html += '<div class="measurably-suggest-header-text">';
     html += '<div class="measurably-suggest-score-label">Live AES</div>';
     html += '<div class="measurably-suggest-hint">' + hint + '</div>';
-    // AI Score link (only for authenticated users)
-    if (_authenticated && !_lastAiScore) {
+    // AI Score link (only for paid tier users)
+    if (_authenticated && isPaidTier() && !_lastAiScore) {
       html += '<div class="measurably-suggest-ai-score-link" data-action="ai-score">AI Score</div>';
     }
     html += '</div>';
@@ -898,8 +909,8 @@
         html += '<div class="measurably-suggest-ai-feedback">' + escapeHtml(_lastAiScore.feedback) + '</div>';
       }
     } else if (canImprove) {
-      // Button label changes based on auth status
-      var btnLabel = _authenticated ? 'AI Improve' : 'Improve Prompt';
+      // Button label: AI Improve for paid tier users, Improve Prompt for free/unauth
+      var btnLabel = (_authenticated && isPaidTier()) ? 'AI Improve' : 'Improve Prompt';
       html += '<button class="measurably-suggest-improve-btn">';
       html += ICONS.improve + ' ' + btnLabel;
       html += '</button>';
@@ -1016,8 +1027,8 @@
 
     var toolName = detectToolName();
 
-    // If authenticated, try AI rewrite first
-    if (_authenticated) {
+    // If authenticated with paid tier, try AI rewrite first
+    if (_authenticated && isPaidTier()) {
       // One-time privacy disclosure — show inline notice and wait for consent
       if (!_aiDisclosureShown) {
         _pendingDisclosureCb = function () {
@@ -1086,15 +1097,6 @@
                 positionPanel(_containerEl);
               }
             }, 150);
-          } else if (response && response.error === "upgrade_required") {
-            // Show upgrade message in panel
-            renderPanel(scoreResult);
-            positionPanel(_containerEl);
-            showToast("Upgrade to Pro for AI-powered rewriting");
-          } else if (response && response.error === "not_authenticated") {
-            renderPanel(scoreResult);
-            positionPanel(_containerEl);
-            showToast("Sign in for AI-powered improvement");
           } else {
             // Fallback to heuristic (null response = timeout or extension died)
             fallbackHeuristicImprove(currentText, scoreResult, toolName);
@@ -1141,6 +1143,7 @@
 
   function handleAiScore(scoreResult) {
     if (!_inputEl || _loading) return;
+    if (!_authenticated || !isPaidTier()) return; // Proactively gate on tier
 
     var currentText = getInputText(_inputEl);
     if (!currentText || currentText.length < 5) return;
@@ -1156,10 +1159,6 @@
 
         if (response && response.success && response.aiScore && typeof response.aiScore.overall === 'number') {
           _lastAiScore = response.aiScore;
-        } else if (response && response.error === "upgrade_required") {
-          showToast("Upgrade to Pro for AI scoring");
-        } else if (response && response.error === "not_authenticated") {
-          showToast("Sign in for AI scoring");
         } else {
           showToast("AI scoring unavailable");
         }

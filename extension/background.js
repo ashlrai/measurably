@@ -27,6 +27,7 @@ const SUPABASE_ANON_KEY_KEY = "supabase_anon_key";
 const AUTH_TOKEN_KEY = "auth_token";
 const AUTH_REFRESH_TOKEN_KEY = "auth_refresh_token";
 const AUTH_EMAIL_KEY = "auth_email";
+const SUBSCRIPTION_TIER_KEY = "subscription_tier";
 const API_BASE_URL_KEY = "api_base_url";
 
 // ---------------------------------------------------------------------------
@@ -43,6 +44,54 @@ async function setToStorage(data) {
   return new Promise((resolve) => {
     chrome.storage.local.set(data, () => resolve());
   });
+}
+
+// ---------------------------------------------------------------------------
+// Subscription Tier
+// ---------------------------------------------------------------------------
+
+/**
+ * Fetch the user's subscription_tier from Supabase users table.
+ * Requires a valid auth token. Returns the tier string or "free" on failure.
+ */
+async function fetchSubscriptionTier(authToken) {
+  try {
+    const stored = await getFromStorage([SUPABASE_URL_KEY, SUPABASE_ANON_KEY_KEY]);
+    const supabaseUrl = stored[SUPABASE_URL_KEY] || SUPABASE_URL;
+    const supabaseAnonKey = stored[SUPABASE_ANON_KEY_KEY] || SUPABASE_ANON_KEY;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+
+    const response = await fetch(
+      `${supabaseUrl}/rest/v1/users?select=subscription_tier&limit=1`,
+      {
+        method: "GET",
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${authToken}`,
+          Accept: "application/json",
+        },
+        signal: controller.signal,
+      }
+    );
+    clearTimeout(timer);
+
+    if (response.ok) {
+      const data = await response.json();
+      if (data && data.length > 0 && data[0].subscription_tier) {
+        const tier = data[0].subscription_tier;
+        await setToStorage({ [SUBSCRIPTION_TIER_KEY]: tier });
+        if (DEBUG) console.log(TAG, "Subscription tier cached:", tier);
+        return tier;
+      }
+    }
+  } catch (err) {
+    if (DEBUG) console.error(TAG, "Error fetching subscription tier:", err);
+  }
+  // Default to free
+  await setToStorage({ [SUBSCRIPTION_TIER_KEY]: "free" });
+  return "free";
 }
 
 // ---------------------------------------------------------------------------
@@ -357,6 +406,9 @@ async function syncToBackend() {
       );
       await setToStorage({ interactions: updated, lastSyncTime: Date.now() });
       if (DEBUG) console.log(TAG, `Synced ${syncedCount}/${unsynced.length} interactions successfully.`);
+
+      // Refresh subscription tier on each successful sync
+      await fetchSubscriptionTier(auth_token);
     }
   } catch (err) {
     console.error(TAG, "Error syncing to backend:", err);
@@ -613,6 +665,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
     }
 
+    case "GET_SUBSCRIPTION_TIER": {
+      (async () => {
+        const { subscription_tier } = await getFromStorage([SUBSCRIPTION_TIER_KEY]);
+        sendResponse({ tier: subscription_tier || "free" });
+      })();
+      return true;
+    }
+
     case "SET_AUTH": {
       (async () => {
         const data = {
@@ -623,6 +683,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           data[AUTH_REFRESH_TOKEN_KEY] = message.refreshToken;
         }
         await setToStorage(data);
+        // Fetch and cache subscription tier on login
+        await fetchSubscriptionTier(message.token);
         sendResponse({ success: true });
       })();
       return true;
@@ -630,7 +692,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     case "LOGOUT": {
       (async () => {
-        await chrome.storage.local.remove([AUTH_TOKEN_KEY, AUTH_REFRESH_TOKEN_KEY, AUTH_EMAIL_KEY]);
+        await chrome.storage.local.remove([AUTH_TOKEN_KEY, AUTH_REFRESH_TOKEN_KEY, AUTH_EMAIL_KEY, SUBSCRIPTION_TIER_KEY]);
         sendResponse({ success: true });
       })();
       return true;

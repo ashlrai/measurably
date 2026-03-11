@@ -1,6 +1,8 @@
 "use client";
 
-import { Clock, MessageSquare, ChevronRight, Inbox } from "lucide-react";
+import { Clock, MessageSquare, ChevronRight, Inbox, ArrowUpRight } from "lucide-react";
+import Link from "next/link";
+import { useSubscriptionTier } from "@/hooks/use-subscription-tier";
 import ScoreBadge from "@/components/ui/score-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
@@ -277,8 +279,27 @@ export default function SessionsPage() {
               </div>
             </div>
           ))}
+          <SessionsUpgradeNudge />
         </>
       )}
+    </div>
+  );
+}
+
+function SessionsUpgradeNudge() {
+  const { tier, loading } = useSubscriptionTier();
+
+  if (loading || tier !== "free") return null;
+
+  return (
+    <div className="text-center py-4 animate-fade-in">
+      <Link
+        href="/dashboard/settings"
+        className="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] hover:text-[var(--primary)] transition-colors"
+      >
+        <ArrowUpRight className="h-3.5 w-3.5" />
+        Export your session data and unlock unlimited history with Pro
+      </Link>
     </div>
   );
 }

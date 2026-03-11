@@ -568,6 +568,7 @@ serve(async (req) => {
       .toISOString()
       .slice(0, 10);
 
+    // Find active users, then filter to paid tiers only (weekly_digest is a Pro feature)
     const { data: users, error: usersError } = await supabase
       .from("daily_metrics")
       .select("user_id")
@@ -575,11 +576,22 @@ serve(async (req) => {
 
     if (usersError) throw usersError;
 
-    const uniqueUserIds = [
+    const allActiveUserIds = [
       ...new Set((users || []).map((r: { user_id: string }) => r.user_id)),
     ];
+
+    // Filter to users with a paid subscription tier
+    const { data: paidUsers, error: paidUsersError } = await supabase
+      .from("users")
+      .select("id, subscription_tier")
+      .in("id", allActiveUserIds)
+      .in("subscription_tier", ["pro", "team", "enterprise"]);
+
+    if (paidUsersError) throw paidUsersError;
+
+    const uniqueUserIds = (paidUsers || []).map((u: { id: string }) => u.id);
     console.log(
-      `[Measurably][WeeklyDigest] Processing ${uniqueUserIds.length} users`
+      `[Measurably][WeeklyDigest] Processing ${uniqueUserIds.length} paid users (${allActiveUserIds.length} total active)`
     );
 
     const results: Array<{

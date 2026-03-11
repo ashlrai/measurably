@@ -23,6 +23,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
 import { useDashboardOverview } from "@/hooks/use-dashboard-data";
+import { useLeaderboard } from "@/hooks/use-leaderboard";
+import { usePersonalRecords } from "@/hooks/use-personal-records";
 import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
 import {
@@ -344,7 +346,7 @@ function StreakCard({
           >
             <p className="text-xs font-medium text-yellow-200 flex items-center gap-1.5">
               <Clock className="h-3.5 w-3.5" />
-              At risk! Score 5 prompts today to keep your streak.
+              At risk! Score at least 1 prompt today to keep your streak!
             </p>
           </div>
         )}
@@ -649,6 +651,8 @@ function SectionHeader({
 export default function AchievementsPage() {
   const { data, loading, isDemo } = useDashboardOverview();
   const { user } = useAuth();
+  const { userEntry: leaderboardEntry } = useLeaderboard();
+  const { records: personalRecords } = usePersonalRecords();
 
   // DB-persisted achievement records
   const [dbRows, setDbRows] = useState<AchievementRow[]>([]);
@@ -727,6 +731,23 @@ export default function AchievementsPage() {
           ? pesValues.slice(-7).reduce((a, b) => a + b, 0) / 7
           : pesValues[pesValues.length - 1] ?? 0;
 
+      // Derive distinct tools from recent interactions
+      const toolsUsed = Array.from(
+        new Set(data.recentInteractions.map((i) => i.tool))
+      );
+
+      // Map personal records to the shape expected by UserStats
+      const mappedPRs = personalRecords.map((pr) => ({
+        dimension: pr.dimension,
+        score: pr.recordScore,
+        setAt: pr.setAt,
+      }));
+
+      // Compute suggestion stats from interactions (suggestion_accepted field if available)
+      const totalSuggestionsAccepted = data.recentInteractions.filter(
+        (i) => (i as Record<string, unknown>).suggestionAccepted
+      ).length;
+
       const stats: UserStats = {
         currentStreak: streak.currentStreak,
         longestStreak: streak.longestStreak,
@@ -736,13 +757,13 @@ export default function AchievementsPage() {
         dimensionScores: dimScores,
         pesImprovement30d: Math.round(last7Avg - first7Avg),
         pesImprovementTotal: Math.round(last7Avg - first7Avg),
-        toolsUsed: ["chatgpt", "claude"],
+        toolsUsed: toolsUsed.length > 0 ? toolsUsed : ["chatgpt", "claude"],
         hasPerfect100: highestPes >= 100,
-        personalRecords: [],
+        personalRecords: mappedPRs,
         suggestionAcceptanceRate: 0,
-        totalSuggestionsAccepted: 0,
-        leaderboardRank: null,
-        leaderboardPercentile: null,
+        totalSuggestionsAccepted,
+        leaderboardRank: leaderboardEntry?.rank ?? null,
+        leaderboardPercentile: leaderboardEntry?.percentile ?? null,
       };
 
       const totalXp = estimateTotalXp(
@@ -754,7 +775,7 @@ export default function AchievementsPage() {
       const challenges = getWeeklyChallenges(stats);
 
       return { streak, streakMessage, level, computedAchievements, challenges, stats };
-    }, [data, isDemo]);
+    }, [data, isDemo, leaderboardEntry, personalRecords]);
 
   // Merge computed achievements with DB records
   const achievements = useMemo(() => {

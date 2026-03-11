@@ -1,6 +1,7 @@
 "use client";
 
-import { Suspense, useState, useEffect, useCallback } from "react";
+import { Suspense, useState, useEffect, useCallback, useRef } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import {
   User,
   Bell,
@@ -18,6 +19,8 @@ import {
   Settings,
   Loader2,
   ExternalLink,
+  X,
+  PartyPopper,
 } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
@@ -42,12 +45,55 @@ function SettingsPageInner() {
   const [streakUpdates, setStreakUpdates] = useState(true);
   const [scoringTooltips, setScoringTooltips] = useState(true);
   const [shareAnonymized, setShareAnonymized] = useState(false);
+  const [leaderboardOptIn, setLeaderboardOptIn] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [subscriptionTier, setSubscriptionTier] = useState<SubscriptionTier>("free");
   const [stripeCustomerId, setStripeCustomerId] = useState<string | null>(null);
   const [upgrading, setUpgrading] = useState(false);
+  const [checkoutBanner, setCheckoutBanner] = useState<"success" | "cancelled" | null>(null);
+  const upgradeCardRef = useRef<HTMLDivElement>(null);
+  const searchParams = useSearchParams();
+  const router = useRouter();
+
+  // Handle checkout redirect params (?checkout=success|cancelled, ?upgrade=pro)
+  useEffect(() => {
+    const checkout = searchParams.get("checkout");
+    const upgrade = searchParams.get("upgrade");
+
+    if (checkout === "success") {
+      setCheckoutBanner("success");
+      // Re-fetch subscription tier after successful checkout
+      if (user) {
+        const supabase = createBrowserClient();
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (supabase.from("users") as any)
+          .select("subscription_tier, stripe_customer_id")
+          .eq("id", user.id)
+          .single()
+          .then(({ data }: { data: Record<string, unknown> | null }) => {
+            if (data) {
+              setSubscriptionTier((data.subscription_tier as SubscriptionTier) ?? "free");
+              setStripeCustomerId((data.stripe_customer_id as string) ?? null);
+            }
+          });
+      }
+      // Clear the URL param without a full navigation
+      router.replace("/dashboard/settings", { scroll: false });
+    } else if (checkout === "cancelled") {
+      setCheckoutBanner("cancelled");
+      router.replace("/dashboard/settings", { scroll: false });
+    }
+
+    if (upgrade === "pro") {
+      // Auto-scroll to the upgrade card after a short delay for render
+      setTimeout(() => {
+        upgradeCardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 300);
+      router.replace("/dashboard/settings", { scroll: false });
+    }
+  }, [searchParams, user, router]);
 
   // Load user data and notification preferences
   useEffect(() => {
@@ -84,13 +130,14 @@ function SettingsPageInner() {
     // Fetch subscription tier
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (supabase.from("users") as any)
-      .select("subscription_tier, stripe_customer_id")
+      .select("subscription_tier, stripe_customer_id, leaderboard_opt_in")
       .eq("id", user.id)
       .single()
       .then(({ data }: { data: Record<string, unknown> | null }) => {
         if (data) {
           setSubscriptionTier((data.subscription_tier as SubscriptionTier) ?? "free");
           setStripeCustomerId((data.stripe_customer_id as string) ?? null);
+          setLeaderboardOptIn((data.leaderboard_opt_in as boolean) ?? false);
         }
       })
       .catch((err: unknown) => {
@@ -140,6 +187,12 @@ function SettingsPageInner() {
         { onConflict: "user_id" }
       );
 
+      // Update leaderboard opt-in on users table
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (supabase.from("users") as any)
+        .update({ leaderboard_opt_in: leaderboardOptIn })
+        .eq("id", user.id);
+
       // Update display name in auth metadata
       if (name !== (user.user_metadata?.full_name || user.user_metadata?.name)) {
         await supabase.auth.updateUser({
@@ -154,7 +207,7 @@ function SettingsPageInner() {
     } finally {
       setSaving(false);
     }
-  }, [user, name, weeklyDigest, scoreMilestones, streakUpdates, scoringTooltips, shareAnonymized]);
+  }, [user, name, weeklyDigest, scoreMilestones, streakUpdates, scoringTooltips, shareAnonymized, leaderboardOptIn]);
 
   return (
     <div className="space-y-8 max-w-3xl pb-20 lg:pb-0">
@@ -170,6 +223,39 @@ function SettingsPageInner() {
           Manage your account, preferences, and subscription
         </p>
       </div>
+
+      {/* Checkout feedback banner */}
+      {checkoutBanner === "success" && (
+        <div className="flex items-center justify-between p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 animate-fade-in">
+          <div className="flex items-center gap-3">
+            <PartyPopper className="w-5 h-5 text-emerald-400 flex-shrink-0" />
+            <div>
+              <div className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                Welcome to Pro!
+              </div>
+              <div className="text-xs text-[var(--muted-foreground)]">
+                Your account has been upgraded. All Pro features are now unlocked.
+              </div>
+            </div>
+          </div>
+          <button onClick={() => setCheckoutBanner(null)} className="p-1 rounded-lg hover:bg-emerald-500/10 transition-colors flex-shrink-0">
+            <X className="w-4 h-4 text-[var(--muted-foreground)]" />
+          </button>
+        </div>
+      )}
+      {checkoutBanner === "cancelled" && (
+        <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]/50 border border-[var(--border)] animate-fade-in">
+          <div className="flex items-center gap-3">
+            <CreditCard className="w-4 h-4 text-[var(--muted-foreground)] flex-shrink-0" />
+            <div className="text-sm text-[var(--muted-foreground)]">
+              Checkout cancelled. You can upgrade anytime from here.
+            </div>
+          </div>
+          <button onClick={() => setCheckoutBanner(null)} className="p-1 rounded-lg hover:bg-[var(--secondary)] transition-colors flex-shrink-0">
+            <X className="w-4 h-4 text-[var(--muted-foreground)]" />
+          </button>
+        </div>
+      )}
 
       {/* Profile */}
       <section className="glass-card rounded-2xl p-6 animate-fade-in">
@@ -311,6 +397,28 @@ function SettingsPageInner() {
             />
           </button>
         </div>
+        <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]/50 border border-[var(--border)] mt-3">
+          <div>
+            <div className="text-sm font-medium text-[var(--foreground)]">
+              Appear on Weekly Leaderboard
+            </div>
+            <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
+              Your prompts are always anonymous — only your handle and scores are shown
+            </div>
+          </div>
+          <button
+            onClick={() => setLeaderboardOptIn(!leaderboardOptIn)}
+            className={`relative w-12 h-7 rounded-full transition-colors duration-200 flex-shrink-0 ${
+              leaderboardOptIn ? "bg-teal-500" : "bg-[var(--muted)]"
+            }`}
+          >
+            <span
+              className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                leaderboardOptIn ? "translate-x-5" : ""
+              }`}
+            />
+          </button>
+        </div>
       </section>
 
       {/* Subscription */}
@@ -356,7 +464,7 @@ function SettingsPageInner() {
 
         {/* Pro upgrade card — only show for free users */}
         {subscriptionTier === "free" && (
-          <div className="pro-card rounded-2xl p-6">
+          <div ref={upgradeCardRef} className="pro-card rounded-2xl p-6">
             <div className="flex items-center gap-2 mb-4">
               <Zap className="w-5 h-5 text-cyan-400" />
               <h3 className="text-base font-bold text-[var(--foreground)]">

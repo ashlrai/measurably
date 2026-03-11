@@ -100,37 +100,42 @@
       return;
     }
 
-    // Request host permission
-    var granted = false;
+    addBtn.disabled = true;
     try {
-      granted = await chrome.permissions.request({
-        origins: ["https://" + domain + "/*"],
+      // Request host permission
+      var granted = false;
+      try {
+        granted = await chrome.permissions.request({
+          origins: ["https://" + domain + "/*"],
+        });
+      } catch (err) {
+        showError("Permission denied. Try again.");
+        return;
+      }
+
+      if (!granted) {
+        showError("Permission needed to track prompts on this site.");
+        return;
+      }
+
+      // Add via background
+      var urlPattern = "https://" + domain + "/*";
+      var response = await sendMsg({
+        type: "ADD_CUSTOM_TOOL",
+        name: name,
+        urlPattern: urlPattern,
+        domain: domain,
       });
-    } catch (err) {
-      showError("Permission denied. Try again.");
-      return;
-    }
 
-    if (!granted) {
-      showError("Permission needed to track prompts on this site.");
-      return;
-    }
-
-    // Add via background
-    var urlPattern = "https://" + domain + "/*";
-    var response = await sendMsg({
-      type: "ADD_CUSTOM_TOOL",
-      name: name,
-      urlPattern: urlPattern,
-      domain: domain,
-    });
-
-    if (response && response.success) {
-      toolNameInput.value = "";
-      toolUrlInput.value = "";
-      loadToolsList();
-    } else {
-      showError(response && response.error ? response.error : "Failed to add tool.");
+      if (response && response.success) {
+        toolNameInput.value = "";
+        toolUrlInput.value = "";
+        loadToolsList();
+      } else {
+        showError(response && response.error ? response.error : "Failed to add tool.");
+      }
+    } finally {
+      addBtn.disabled = false;
     }
   }
 
@@ -149,7 +154,8 @@
       item.className = "custom-tool-item" + (tool.enabled ? "" : " disabled");
       item.style.animationDelay = (i * 0.05) + "s";
 
-      var initial = (tool.name || "?").charAt(0).toUpperCase();
+      var initial = escapeHtml((tool.name || "?").charAt(0).toUpperCase());
+      var safeId = escapeHtml(tool.id);
       item.innerHTML =
         '<div class="tool-icon">' + initial + '</div>' +
         '<div class="tool-info">' +
@@ -157,10 +163,10 @@
           '<span class="tool-domain">' + escapeHtml(tool.domain) + '</span>' +
         '</div>' +
         '<div class="tool-actions">' +
-          '<button class="tool-toggle" title="' + (tool.enabled ? 'Disable' : 'Enable') + '" data-id="' + tool.id + '">' +
+          '<button class="tool-toggle" title="' + (tool.enabled ? 'Disable' : 'Enable') + '" data-id="' + safeId + '">' +
             (tool.enabled ? pauseIcon() : playIcon()) +
           '</button>' +
-          '<button class="tool-remove" title="Remove" data-id="' + tool.id + '">' +
+          '<button class="tool-remove" title="Remove" data-id="' + safeId + '">' +
             removeIcon() +
           '</button>' +
         '</div>';
@@ -202,9 +208,13 @@
   }
 
   function sendMsg(msg) {
-    return new Promise(function (resolve) {
+    return new Promise(function (resolve, reject) {
       chrome.runtime.sendMessage(msg, function (response) {
-        resolve(response);
+        if (chrome.runtime.lastError) {
+          reject(new Error(chrome.runtime.lastError.message));
+        } else {
+          resolve(response);
+        }
       });
     });
   }
