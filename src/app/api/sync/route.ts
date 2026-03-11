@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { Database } from "@/lib/supabase/types";
-import { insertInteraction, upsertDailyMetrics, upsertPersonalRecord } from "@/lib/supabase/queries";
+import { insertInteraction, upsertDailyMetrics, batchCheckPersonalRecords } from "@/lib/supabase/queries";
 import { rateLimitDb } from "@/lib/rate-limit-db";
 import { chatCompletion, extractContent } from "@/lib/ai/client";
 import { SCORER_SYSTEM_PROMPT, MODEL, SCORER_TEMPERATURE, toolContext } from "@/lib/ai/prompts";
@@ -258,105 +258,100 @@ export async function POST(request: NextRequest) {
         .eq("id", interaction.id);
     }
 
-    // ---------- Check personal records ----------
-    const newRecords: { dimension: string; score: number; previousRecord: number | null }[] = [];
+    // ---------- Check personal records (batched: 1 read + 0-2 writes) ----------
+    let newRecords: { dimension: string; score: number; previousRecord: number | null }[] = [];
     const dimensionEntries = Object.entries(finalDimensionsJson) as [string, number][];
 
-    // Check each dimension + overall score
-    const prChecks = [
+    const prScores = [
       ...dimensionEntries.map(([dim, score]) => ({ dimension: dim, score })),
       { dimension: "overall", score: finalPromptScore },
     ];
 
-    for (const { dimension, score } of prChecks) {
-      try {
-        const result = await upsertPersonalRecord(supabase, user.id, dimension, score, validTool);
-        if (result.isNew) {
-          newRecords.push({
-            dimension,
-            score,
-            previousRecord: result.previousRecord ?? null,
-          });
-        }
-      } catch (prErr) {
-        console.error("[Sync] Personal record check failed:", dimension, prErr);
-      }
+    try {
+      newRecords = await batchCheckPersonalRecords(supabase, user.id, prScores, validTool);
+    } catch (prErr) {
+      console.error("[Sync] Personal records batch check failed:", prErr);
     }
 
-    // ---------- Update session stats ----------
-    // Fetch all interactions for this session to recompute averages
-    const { data: rawSessionInteractions } = await supabase
-      .from("interactions")
-      .select("prompt_score")
-      .eq("session_id", sessionId);
+    // ---------- Update session stats (incremental) ----------
+    // Read current session row instead of fetching all interactions
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: rawSession } = await (supabase.from("sessions") as any)
+      .select("prompt_count, avg_pes")
+      .eq("id", sessionId)
+      .eq("user_id", user.id)
+      .maybeSingle();
 
-    const sessionInteractions = (rawSessionInteractions ?? []) as { prompt_score: number }[];
-    const count = sessionInteractions.length || 1;
-    const avgPes = Math.round(
-      sessionInteractions.reduce((sum, i) => sum + i.prompt_score, 0) / count
-    );
+    const sessionRow = rawSession as { prompt_count: number; avg_pes: number } | null;
+    const oldCount = sessionRow?.prompt_count ?? 0;
+    const oldAvg = sessionRow?.avg_pes ?? 0;
+    const newCount = oldCount + 1;
+    // Incremental average: new_avg = ((old_avg * old_count) + new_score) / new_count
+    const newAvgPes = Math.round(((oldAvg * oldCount) + finalPromptScore) / newCount);
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await (supabase.from("sessions") as any)
-      .update({ prompt_count: count, avg_pes: avgPes })
+      .update({ prompt_count: newCount, avg_pes: newAvgPes })
       .eq("id", sessionId)
       .eq("user_id", user.id);
 
-    // ---------- Upsert daily_metrics for today ----------
+    // ---------- Upsert daily_metrics for today (incremental) ----------
     const todayStr = new Date().toISOString().split("T")[0];
 
-    // Fetch all of today's interactions for this user to aggregate
-    const todayStart = `${todayStr}T00:00:00.000Z`;
-    const todayEnd = `${todayStr}T23:59:59.999Z`;
-    const { data: rawTodayInteractions } = await supabase
-      .from("interactions")
-      .select("prompt_score, token_count, tool, dimensions_json")
+    // Fetch current daily_metrics row (single read, not all interactions)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: rawDailyRow } = await (supabase.from("daily_metrics") as any)
+      .select("total_prompts, avg_pes, total_tokens, tool_breakdown, dimension_averages")
       .eq("user_id", user.id)
-      .gte("timestamp", todayStart)
-      .lte("timestamp", todayEnd);
+      .eq("date", todayStr)
+      .maybeSingle();
 
-    type TodayInt = {
-      prompt_score: number;
-      token_count: number;
-      tool: string;
-      dimensions_json: Record<string, number> | null;
+    type DailyRow = {
+      total_prompts: number;
+      avg_pes: number;
+      total_tokens: number;
+      tool_breakdown: Record<string, { count: number; avg_pes: number }> | null;
+      dimension_averages: Record<string, number> | null;
     };
-    const allInts = (rawTodayInteractions ?? []) as TodayInt[];
-    const totalPrompts = allInts.length;
-    const totalTokens = allInts.reduce((s, i) => s + (i.token_count ?? 0), 0);
-    const dailyAvgPes =
-      totalPrompts > 0
-        ? Math.round(allInts.reduce((s, i) => s + i.prompt_score, 0) / totalPrompts)
-        : promptScore;
+    const dailyRow = rawDailyRow as DailyRow | null;
 
-    // Build tool breakdown
-    const toolBreakdown: Record<string, { count: number; avg_pes: number }> = {};
-    for (const int of allInts) {
-      const t = int.tool ?? "other";
-      if (!toolBreakdown[t]) toolBreakdown[t] = { count: 0, avg_pes: 0 };
-      toolBreakdown[t].count += 1;
-      toolBreakdown[t].avg_pes += int.prompt_score;
-    }
-    for (const t of Object.keys(toolBreakdown)) {
-      toolBreakdown[t].avg_pes = Math.round(
-        toolBreakdown[t].avg_pes / toolBreakdown[t].count
-      );
+    const oldPrompts = dailyRow?.total_prompts ?? 0;
+    const oldAvgPes = dailyRow?.avg_pes ?? 0;
+    const oldTokens = dailyRow?.total_tokens ?? 0;
+    const totalPrompts = oldPrompts + 1;
+
+    // Incremental average: new_avg = ((old_avg * old_count) + new_score) / new_count
+    const dailyAvgPes = Math.round(((oldAvgPes * oldPrompts) + finalPromptScore) / totalPrompts);
+    const totalTokens = oldTokens + (tokenCount ?? 0);
+
+    // Incremental tool breakdown
+    const toolBreakdown: Record<string, { count: number; avg_pes: number }> = dailyRow?.tool_breakdown
+      ? { ...dailyRow.tool_breakdown }
+      : {};
+
+    if (!toolBreakdown[validTool]) {
+      // First interaction for this tool today
+      toolBreakdown[validTool] = { count: 1, avg_pes: finalPromptScore };
+    } else {
+      const tb = toolBreakdown[validTool];
+      const newTbCount = tb.count + 1;
+      // Reverse the avg to get the sum, add new score, recompute avg
+      toolBreakdown[validTool] = {
+        count: newTbCount,
+        avg_pes: Math.round(((tb.avg_pes * tb.count) + finalPromptScore) / newTbCount),
+      };
     }
 
-    // Build dimension averages
-    const dimSums: Record<string, number> = {};
-    const dimCounts: Record<string, number> = {};
-    for (const int of allInts) {
-      const dims = int.dimensions_json as Record<string, number> | null;
-      if (!dims) continue;
-      for (const [k, v] of Object.entries(dims)) {
-        dimSums[k] = (dimSums[k] ?? 0) + v;
-        dimCounts[k] = (dimCounts[k] ?? 0) + 1;
-      }
-    }
-    const dimensionAverages: Record<string, number> = {};
-    for (const [k, sum] of Object.entries(dimSums)) {
-      dimensionAverages[k] = Math.round(sum / (dimCounts[k] ?? 1));
+    // Incremental dimension averages
+    const dimensionAverages: Record<string, number> = dailyRow?.dimension_averages
+      ? { ...dailyRow.dimension_averages }
+      : {};
+
+    for (const [dim, val] of Object.entries(finalDimensionsJson)) {
+      const oldDimAvg = dimensionAverages[dim] ?? 0;
+      // Use oldPrompts as the count (each interaction contributes one set of dimensions)
+      // If no existing row, oldPrompts is 0 and the new value is just val
+      dimensionAverages[dim] = Math.round(((oldDimAvg * oldPrompts) + val) / totalPrompts);
     }
 
     await upsertDailyMetrics(supabase, user.id, todayStr, {

@@ -272,7 +272,8 @@ export async function getCommunityAggregates(
   const top10AES = sorted[top10Idx] ?? sorted[sorted.length - 1];
   const top1AES = sorted[top1Idx] ?? sorted[sorted.length - 1];
 
-  // User's percentile
+  // Percentile = % of users who score below this user.
+  // Consistent with the leaderboard cron's formula: (totalRanked - rank) / totalRanked.
   const currentUser = userAvgs.find((u) => u.userId === userId);
   const userAES = currentUser?.avgAES ?? 0;
   const belowCount = sorted.filter((s) => s < userAES).length;
@@ -546,6 +547,68 @@ export async function upsertPersonalRecord(
 
   if (error) throw error;
   return { isNew: true, previousRecord: current?.record_score ?? null };
+}
+
+/**
+ * Batch-check personal records: fetch all existing records in one query,
+ * compare locally, and only upsert the ones that improved.
+ * Reduces N+1 pattern (7 reads + up to 7 writes → 1 read + 0-2 writes).
+ */
+export async function batchCheckPersonalRecords(
+  client: Client,
+  userId: string,
+  scores: { dimension: string; score: number }[],
+  tool: string
+): Promise<{ dimension: string; score: number; previousRecord: number | null }[]> {
+  // 1. Fetch ALL existing personal records for this user in one query
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: existingRecords } = await (client.from("personal_records") as any)
+    .select("dimension, record_score")
+    .eq("user_id", userId);
+
+  const recordMap = new Map<string, number>();
+  for (const r of (existingRecords ?? []) as { dimension: string; record_score: number }[]) {
+    recordMap.set(r.dimension, r.record_score);
+  }
+
+  // 2. Compare locally — find which dimensions actually improved
+  const improved: { dimension: string; score: number; previousRecord: number | null }[] = [];
+  const upsertPayloads: {
+    user_id: string;
+    dimension: string;
+    record_score: number;
+    set_at: string;
+    tool: string;
+    previous_record: number | null;
+  }[] = [];
+
+  const now = new Date().toISOString();
+
+  for (const { dimension, score } of scores) {
+    const current = recordMap.get(dimension) ?? null;
+    if (current !== null && current >= score) continue; // Not a new record
+
+    improved.push({ dimension, score, previousRecord: current });
+    upsertPayloads.push({
+      user_id: userId,
+      dimension,
+      record_score: score,
+      set_at: now,
+      tool,
+      previous_record: current,
+    });
+  }
+
+  // 3. Batch upsert only the improved records (typically 0-2)
+  if (upsertPayloads.length > 0) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error } = await (client.from("personal_records") as any)
+      .upsert(upsertPayloads, { onConflict: "user_id,dimension" });
+
+    if (error) throw error;
+  }
+
+  return improved;
 }
 
 /** Insert a boost (kudos) for a leaderboard entry */

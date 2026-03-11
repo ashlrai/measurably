@@ -60,6 +60,7 @@ var MeasurablyBase = (function () {
           });
         } catch (e) { /* ignore */ }
         _selectorFailCount = 0; // Reset after reporting
+        showSelectorWarning();
       }
       return null;
     }
@@ -72,6 +73,31 @@ var MeasurablyBase = (function () {
       } catch (e) {
         return false;
       }
+    }
+
+    // -- Selector Warning --
+    function showSelectorWarning() {
+      if (document.getElementById("measurably-selector-warn")) return;
+
+      // Inject animation keyframes if not already present
+      if (!document.getElementById("measurably-warn-style")) {
+        var style = document.createElement("style");
+        style.id = "measurably-warn-style";
+        style.textContent = "@keyframes measurably-warn-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}";
+        document.head.appendChild(style);
+      }
+
+      var warn = document.createElement("div");
+      warn.id = "measurably-selector-warn";
+      warn.style.cssText = "position:fixed;bottom:16px;right:16px;z-index:9999;background:rgba(239,68,68,0.9);backdrop-filter:blur(12px);color:#fff;padding:8px 14px;border-radius:10px;font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;font-size:12px;box-shadow:0 4px 16px rgba(0,0,0,0.2);cursor:pointer;display:flex;align-items:center;gap:6px;animation:measurably-warn-in 0.3s ease-out";
+      warn.innerHTML = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1L13 12H1L7 1Z" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/><line x1="7" y1="5" x2="7" y2="8" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/><circle cx="7" cy="10" r="0.75" fill="#fff"/></svg>Measurably can\'t detect the input on this page';
+      warn.addEventListener("click", function () { warn.remove(); });
+      document.body.appendChild(warn);
+
+      // Auto-dismiss after 10 seconds
+      setTimeout(function () {
+        if (warn.parentNode) warn.remove();
+      }, 10000);
     }
 
     // -- Prompt Extraction --

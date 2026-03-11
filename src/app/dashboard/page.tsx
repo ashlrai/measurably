@@ -842,8 +842,17 @@ function ActiveGoalsWidget({
         })}
       </div>
 
-      <div className="mt-3 text-center text-xs text-[var(--muted-foreground)]">
-        {completedCount}/{dailyGoals.length} daily goals completed
+      <div className="mt-3 flex items-center justify-between">
+        <span className="text-xs text-[var(--muted-foreground)]">
+          {completedCount}/{dailyGoals.length} daily goals completed
+        </span>
+        <Link
+          href="/dashboard/goals"
+          className="text-xs font-medium text-[var(--primary)] hover:text-[var(--primary)]/80 flex items-center gap-1 transition-colors"
+        >
+          View all goals
+          <ChevronRight className="h-3 w-3" />
+        </Link>
       </div>
     </div>
   );
