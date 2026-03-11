@@ -180,14 +180,15 @@
     }
   }
 
+  let _observer = null;
   let _observerTimer = null;
 
   function startObserver() {
-    const observer = new MutationObserver(() => {
+    _observer = new MutationObserver(() => {
       clearTimeout(_observerTimer);
       _observerTimer = setTimeout(() => attachListeners(), 200);
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    _observer.observe(document.body, { childList: true, subtree: true });
     if (DEBUG) console.log(TAG, "MutationObserver started.");
   }
 
@@ -203,4 +204,8 @@
   } else {
     init();
   }
+
+  window.addEventListener("pagehide", function () {
+    if (_observer) { _observer.disconnect(); _observer = null; }
+  });
 })();

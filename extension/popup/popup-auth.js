@@ -96,6 +96,9 @@
       const supabaseAnonKey = config.supabase_anon_key || SUPABASE_ANON_KEY;
 
       // Call Supabase Auth
+      var controller = new AbortController();
+      var timeoutId = setTimeout(function() { controller.abort(); }, 10000);
+
       const response = await fetch(
         `${supabaseUrl}/auth/v1/token?grant_type=password`,
         {
@@ -105,8 +108,10 @@
             apikey: supabaseAnonKey,
           },
           body: JSON.stringify({ email, password }),
+          signal: controller.signal,
         }
       );
+      clearTimeout(timeoutId);
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
@@ -134,7 +139,11 @@
       await refreshAuthPanel();
     } catch (err) {
       console.error(TAG, "Login error:", err);
-      showError("Network error. Please try again.");
+      if (err.name === "AbortError") {
+        showError("Request timed out. Please try again.");
+      } else {
+        showError("Network error. Please try again.");
+      }
     }
   });
 
@@ -196,6 +205,9 @@
         }
 
         // Exchange Google ID token for a Supabase session
+        var oauthController = new AbortController();
+        var oauthTimeoutId = setTimeout(function() { oauthController.abort(); }, 10000);
+
         var tokenResponse = await fetch(
           SUPABASE_URL + "/auth/v1/token?grant_type=id_token",
           {
@@ -209,8 +221,10 @@
               id_token: idToken,
               nonce: nonce,
             }),
+            signal: oauthController.signal,
           }
         );
+        clearTimeout(oauthTimeoutId);
 
         if (!tokenResponse.ok) {
           var errData = await tokenResponse.json().catch(function() { return {}; });
@@ -234,7 +248,9 @@
         await refreshAuthPanel();
       } catch (err) {
         console.error(TAG, "Google OAuth error:", err);
-        if (err.message && err.message.includes("User interaction required")) {
+        if (err.name === "AbortError") {
+          showError("Request timed out. Please try again.");
+        } else if (err.message && err.message.includes("User interaction required")) {
           showError("Sign-in was cancelled.");
         } else if (err.message && err.message.includes("OAuth2 not granted")) {
           showError("Permission was denied. Please try again.");

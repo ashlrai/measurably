@@ -22,6 +22,7 @@ import { ToolBadge, TOOL_META } from "@/components/tool-badge";
 function MiniSparkline({ scores }: { scores: DimensionScores }) {
   const keys = Object.keys(dimensionLabels) as (keyof DimensionScores)[];
   const values = keys.map((k) => scores[k]);
+  if (values.length < 2) return null;
   const max = 100;
   const w = 80;
   const h = 24;

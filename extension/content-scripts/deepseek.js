@@ -223,17 +223,18 @@
   // MutationObserver — re-attach if DOM changes (DeepSeek re-renders often)
   // ---------------------------------------------------------------------------
 
+  let _observer = null;
   let _observerTimer = null;
 
   function startObserver() {
-    const observer = new MutationObserver(() => {
+    _observer = new MutationObserver(() => {
       clearTimeout(_observerTimer);
       _observerTimer = setTimeout(() => {
         attachListeners();
       }, 200);
     });
 
-    observer.observe(document.body, {
+    _observer.observe(document.body, {
       childList: true,
       subtree: true,
     });
@@ -257,4 +258,8 @@
   } else {
     init();
   }
+
+  window.addEventListener("pagehide", function () {
+    if (_observer) { _observer.disconnect(); _observer = null; }
+  });
 })();

@@ -40,15 +40,9 @@
       document.querySelector('button[aria-label="Research"]') ||
       document.querySelector('button[aria-label="Submit"]') ||
       document.querySelector('button[aria-label="Send"]') ||
-      document.querySelector('button[type="submit"]') ||
       document.querySelector('button[aria-label="Ask"]') ||
-      (function () {
-        // Fallback: find a button near the input with an SVG icon
-        var input = Selectors.promptInput();
-        if (!input) return null;
-        var container = input.closest('[class*="input"]') || input.parentElement;
-        return container ? container.querySelector('button:has(svg)') : null;
-      })(),
+      document.querySelector('button[type="submit"]') ||
+      document.querySelector('button[data-testid="send-button"]'),
 
     // Container to anchor the tooltip badge near
     inputContainer: () =>
@@ -229,17 +223,18 @@
   // MutationObserver — re-attach if DOM changes (Perplexity re-renders on navigation)
   // ---------------------------------------------------------------------------
 
+  let _observer = null;
   let _observerTimer = null;
 
   function startObserver() {
-    const observer = new MutationObserver(() => {
+    _observer = new MutationObserver(() => {
       clearTimeout(_observerTimer);
       _observerTimer = setTimeout(() => {
         attachListeners();
       }, 200);
     });
 
-    observer.observe(document.body, {
+    _observer.observe(document.body, {
       childList: true,
       subtree: true,
     });
@@ -263,4 +258,8 @@
   } else {
     init();
   }
+
+  window.addEventListener("pagehide", function () {
+    if (_observer) { _observer.disconnect(); _observer = null; }
+  });
 })();

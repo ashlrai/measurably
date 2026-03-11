@@ -348,17 +348,18 @@
   // MutationObserver
   // ---------------------------------------------------------------------------
 
+  var _observer = null;
   var _observerTimer = null;
 
   function startObserver() {
-    var observer = new MutationObserver(function () {
+    _observer = new MutationObserver(function () {
       clearTimeout(_observerTimer);
       _observerTimer = setTimeout(function () {
         attachListeners();
       }, 200);
     });
 
-    observer.observe(document.body, {
+    _observer.observe(document.body, {
       childList: true,
       subtree: true,
     });
@@ -382,4 +383,8 @@
   } else {
     init();
   }
+
+  window.addEventListener("pagehide", function () {
+    if (_observer) { _observer.disconnect(); _observer = null; }
+  });
 })();

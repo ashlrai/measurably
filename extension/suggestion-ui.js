@@ -1383,4 +1383,9 @@
   if (typeof self !== "undefined") {
     self.SuggestionPanel = SuggestionPanel;
   }
+
+  window.addEventListener("pagehide", function () {
+    destroy();
+    _acceptCallbacks = [];
+  });
 })();

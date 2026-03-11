@@ -25,7 +25,7 @@ function LoginPageInner() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(
-    errorParam === "auth_callback_error" ? "Sign in failed. Please try again." : ""
+    errorParam ? (messageParam || "Sign in failed. Please try again.") : ""
   );
 
   async function handleSubmit(e: React.FormEvent) {

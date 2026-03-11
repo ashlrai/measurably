@@ -15,7 +15,7 @@
         <h1>Measurably</h1>
       </div>
       <div class="header-right">
-        <span id="auth-indicator" class="auth-dot offline" title="Not logged in" role="status" aria-label="Authentication status"></span>
+        <span id="auth-indicator" class="auth-dot offline" title="Not logged in" role="status" aria-label="Authentication status" aria-live="polite"></span>
       </div>
     </header>
 
@@ -141,9 +141,9 @@
 
       <!-- Footer Links -->
       <div class="footer-links">
-        <a href="#" id="open-dashboard">Open Dashboard</a>
-        <a href="#" id="custom-tools-link">Custom Tools</a>
-        <a href="#" id="auth-link">Login</a>
+        <a href="#" id="open-dashboard" aria-label="Open full dashboard">Open Dashboard</a>
+        <a href="#" id="custom-tools-link" aria-label="Manage custom AI tools">Custom Tools</a>
+        <a href="#" id="auth-link" aria-label="Sign in or manage account">Login</a>
       </div>
     </main>
 
@@ -160,7 +160,7 @@
         <input type="text" id="custom-tool-name" placeholder="Tool name (e.g. Mistral)" maxlength="30" />
         <label for="custom-tool-url" class="sr-only">Website URL</label>
         <input type="url" id="custom-tool-url" placeholder="URL (e.g. https://chat.mistral.ai)" />
-        <button type="button" id="add-custom-tool-btn" class="btn-primary">Add Tool</button>
+        <button type="button" id="add-custom-tool-btn" class="btn-primary" aria-label="Add custom AI tool">Add Tool</button>
         <p id="custom-tool-error" class="error-text hidden"></p>
       </div>
 

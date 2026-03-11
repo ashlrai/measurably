@@ -145,7 +145,17 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  await Promise.allSettled(sideEffects);
+  const results = await Promise.allSettled(sideEffects);
+  const failures = results.filter((r) => r.status === "rejected").length;
+
+  // If ALL side effects failed, report partial failure
+  if (sideEffects.length > 0 && failures === sideEffects.length) {
+    console.error("[Feedback] All side effects failed");
+    return NextResponse.json(
+      { success: true, warning: "Feedback recorded but notifications failed" },
+      { status: 201 }
+    );
+  }
 
   return NextResponse.json({ success: true }, { status: 201 });
 }

@@ -45,5 +45,5 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  return NextResponse.redirect(`${origin}/auth/login?error=auth_callback_error`);
+  return NextResponse.redirect(`${origin}/auth/login?error=auth_callback_error&message=${encodeURIComponent("Sign-in failed. Please try again.")}`);
 }

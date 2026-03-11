@@ -697,7 +697,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     case "FORCE_SYNC": {
-      syncToBackend().then(() => sendResponse({ success: true }));
+      syncToBackend().then(() => sendResponse({ success: true })).catch((err) => {
+        console.error(TAG, "FORCE_SYNC error:", err);
+        sendResponse({ success: false, error: err.message });
+      });
       return true;
     }
 

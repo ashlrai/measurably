@@ -75,6 +75,10 @@ function SettingsPageInner() {
           setShareAnonymized((data.share_anonymized as boolean) ?? false);
         }
         setLoaded(true);
+      })
+      .catch((err: unknown) => {
+        console.error("Failed to load notification preferences:", err);
+        setLoaded(true);
       });
 
     // Fetch subscription tier
@@ -88,6 +92,9 @@ function SettingsPageInner() {
           setSubscriptionTier((data.subscription_tier as SubscriptionTier) ?? "free");
           setStripeCustomerId((data.stripe_customer_id as string) ?? null);
         }
+      })
+      .catch((err: unknown) => {
+        console.error("Failed to load subscription tier:", err);
       });
   }, [user]);
 
@@ -115,33 +122,38 @@ function SettingsPageInner() {
   const handleSave = useCallback(async () => {
     if (!user) return;
     setSaving(true);
-    const supabase = createBrowserClient();
+    try {
+      const supabase = createBrowserClient();
 
-    // Upsert notification preferences
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (supabase.from("notification_preferences") as any).upsert(
-      {
-        user_id: user.id,
-        weekly_digest_email: weeklyDigest,
-        score_milestone_email: scoreMilestones,
-        streak_milestone_email: streakUpdates,
-        coaching_tips_email: scoringTooltips,
-        share_anonymized: shareAnonymized,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id" }
-    );
+      // Upsert notification preferences
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (supabase.from("notification_preferences") as any).upsert(
+        {
+          user_id: user.id,
+          weekly_digest_email: weeklyDigest,
+          score_milestone_email: scoreMilestones,
+          streak_milestone_email: streakUpdates,
+          coaching_tips_email: scoringTooltips,
+          share_anonymized: shareAnonymized,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "user_id" }
+      );
 
-    // Update display name in auth metadata
-    if (name !== (user.user_metadata?.full_name || user.user_metadata?.name)) {
-      await supabase.auth.updateUser({
-        data: { full_name: name },
-      });
+      // Update display name in auth metadata
+      if (name !== (user.user_metadata?.full_name || user.user_metadata?.name)) {
+        await supabase.auth.updateUser({
+          data: { full_name: name },
+        });
+      }
+
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (err) {
+      console.error("Failed to save settings:", err);
+    } finally {
+      setSaving(false);
     }
-
-    setSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
   }, [user, name, weeklyDigest, scoreMilestones, streakUpdates, scoringTooltips, shareAnonymized]);
 
   return (
