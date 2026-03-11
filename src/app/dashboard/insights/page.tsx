@@ -14,6 +14,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   Circle,
+  Route,
+  ChevronRight,
 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
@@ -23,7 +25,7 @@ import {
 } from "@/hooks/use-dashboard-data";
 import { UpgradeGate } from "@/components/upgrade-gate";
 import WeeklyReport from "@/components/weekly-report";
-import { getTopCoachingTips } from "@/lib/coaching/tips";
+import { getTopCoachingTips, getDimensionCoachingTips } from "@/lib/coaching/tips";
 import type { PromptScore, DimensionKey } from "@/lib/scoring/types";
 import { dimensionScores as mockDimensionScores } from "@/lib/mock-data";
 import type { DimensionScores } from "@/lib/mock-data";
@@ -354,6 +356,259 @@ function CoachingSection({
 }
 
 // ---------------------------------------------------------------------------
+// Learning Path section
+// ---------------------------------------------------------------------------
+
+const DIMENSION_WEIGHTS: Record<DimensionKey, number> = {
+  specificity: 0.20,
+  contextEngineering: 0.20,
+  outputSpecification: 0.20,
+  taskDecomposition: 0.15,
+  tokenEfficiency: 0.15,
+  iterationQuality: 0.10,
+};
+
+const DIMENSION_ICONS: Record<DimensionKey, string> = {
+  specificity: "\uD83D\uDD0D",
+  contextEngineering: "\uD83D\uDCCB",
+  outputSpecification: "\uD83C\uDFAF",
+  taskDecomposition: "\uD83E\uDDE9",
+  tokenEfficiency: "\u26A1",
+  iterationQuality: "\uD83D\uDD04",
+};
+
+interface LearningStep {
+  dimensionKey: DimensionKey;
+  label: string;
+  icon: string;
+  currentScore: number;
+  targetScore: number;
+  estimatedGain: number;
+  tips: string[];
+}
+
+function buildLearningPath(
+  dims: Record<string, number>,
+): { steps: LearningStep[]; currentAES: number; projectedAES: number } {
+  // Calculate current weighted AES
+  const currentAES = Math.round(
+    Object.entries(DIMENSION_WEIGHTS).reduce(
+      (sum, [key, weight]) => sum + (dims[key as DimensionKey] ?? 50) * weight,
+      0,
+    ),
+  );
+
+  // Sort dimensions by score ascending, pick weakest 3
+  const sorted = (Object.keys(DIMENSION_WEIGHTS) as DimensionKey[])
+    .map((key) => ({
+      key,
+      score: dims[key] ?? 50,
+      weight: DIMENSION_WEIGHTS[key],
+    }))
+    .sort((a, b) => a.score - b.score)
+    .slice(0, 3);
+
+  // Build a PromptScore so we can pull coaching tips
+  const promptScore = buildPromptScoreFromDimensions(dims);
+
+  let totalGain = 0;
+  const steps: LearningStep[] = sorted.map((dim) => {
+    // Target: move up ~15 points, capped at 100
+    const targetScore = Math.min(100, dim.score + 15);
+    const scoreDelta = targetScore - dim.score;
+    const estimatedGain = Math.round(scoreDelta * dim.weight * 10) / 10;
+    totalGain += estimatedGain;
+
+    // Get 2 coaching tips for this dimension
+    const allDimTips = getDimensionCoachingTips(promptScore, dim.key);
+    const tipTexts = allDimTips.slice(0, 2).map((t) => t.tip);
+
+    return {
+      dimensionKey: dim.key,
+      label: DIMENSION_LABELS[dim.key],
+      icon: DIMENSION_ICONS[dim.key],
+      currentScore: dim.score,
+      targetScore,
+      estimatedGain,
+      tips: tipTexts,
+    };
+  });
+
+  return {
+    steps,
+    currentAES,
+    projectedAES: Math.round((currentAES + totalGain) * 10) / 10,
+  };
+}
+
+function LearningPathSection({
+  dimensionScores,
+  isDemo,
+}: {
+  dimensionScores: DimensionScores;
+  isDemo: boolean;
+}) {
+  const scores = isDemo ? mockDimensionScores : dimensionScores;
+  const { steps, currentAES, projectedAES } = buildLearningPath(scores);
+  const totalGain = Math.round((projectedAES - currentAES) * 10) / 10;
+
+  if (steps.length === 0) return null;
+
+  return (
+    <UpgradeGate feature="coaching" featureLabel="Personalized Learning Path">
+      <div className="animate-fade-in">
+        <SectionLabel
+          icon={Route}
+          iconColorClass="text-cyan-400"
+          iconBgClass="bg-cyan-500/10"
+          title="Your Learning Path"
+          subtitle="A personalized roadmap based on your weakest dimensions"
+        />
+
+        {/* Steps */}
+        <div className="relative space-y-4">
+          {/* Vertical connector line */}
+          <div className="absolute left-[22px] top-8 bottom-24 w-0.5 bg-gradient-to-b from-[var(--primary)]/40 via-[var(--primary)]/20 to-transparent hidden sm:block" />
+
+          {steps.map((step, idx) => {
+            const progress = Math.round(
+              (step.currentScore / step.targetScore) * 100,
+            );
+            return (
+              <div
+                key={step.dimensionKey}
+                className="glass-card rounded-xl p-5 hover:border-[var(--primary)]/30 transition-all duration-300 relative"
+                style={{ animationDelay: `${idx * 120}ms` }}
+              >
+                <div className="flex items-start gap-4">
+                  {/* Step number */}
+                  <div className="shrink-0 relative z-10">
+                    <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-[var(--primary)] to-cyan-500 flex items-center justify-center text-white text-sm font-bold shadow-lg shadow-teal-500/20">
+                      {idx + 1}
+                    </div>
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    {/* Header */}
+                    <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">{step.icon}</span>
+                        <h3 className="text-sm font-bold text-[var(--foreground)]">
+                          {idx === 0
+                            ? "Master"
+                            : idx === 1
+                            ? "Improve"
+                            : "Sharpen"}{" "}
+                          {step.label}
+                        </h3>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-[var(--foreground)]">
+                          {step.currentScore}
+                        </span>
+                        <ChevronRight className="h-3 w-3 text-[var(--muted-foreground)]" />
+                        <span className="text-xs font-semibold text-[var(--primary)]">
+                          {step.targetScore}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Progress bar: current → target */}
+                    <div className="relative w-full h-2 rounded-full bg-[var(--secondary)] overflow-hidden mb-3">
+                      <div
+                        className="absolute inset-y-0 left-0 rounded-full transition-all duration-700"
+                        style={{
+                          width: `${step.currentScore}%`,
+                          background: scoreBarGradient(step.currentScore),
+                        }}
+                      />
+                      {/* Target marker */}
+                      <div
+                        className="absolute top-0 bottom-0 w-0.5 bg-[var(--primary)]"
+                        style={{ left: `${step.targetScore}%` }}
+                      >
+                        <div className="absolute -top-0.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-[var(--primary)]" />
+                      </div>
+                    </div>
+
+                    {/* Insight line */}
+                    <p className="text-xs text-[var(--muted-foreground)] mb-3 leading-relaxed">
+                      {step.currentScore < 50
+                        ? `Focusing on ${step.label.toLowerCase()} is your biggest lever for AES improvement`
+                        : step.currentScore < 70
+                        ? `Pushing ${step.label.toLowerCase()} to ${step.targetScore} will unlock noticeable gains`
+                        : `Fine-tuning ${step.label.toLowerCase()} will round out your overall score`}
+                    </p>
+
+                    {/* Tips */}
+                    <div className="space-y-2 mb-3">
+                      {step.tips.map((tip, tipIdx) => (
+                        <div
+                          key={tipIdx}
+                          className="flex items-start gap-2 bg-[var(--secondary)]/30 rounded-lg p-3 border border-[var(--border)]/50"
+                        >
+                          <span className="shrink-0 mt-0.5 h-4 w-4 rounded-full bg-[var(--primary)]/10 flex items-center justify-center">
+                            <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary)]" />
+                          </span>
+                          <span className="text-xs text-[var(--foreground)] leading-relaxed">
+                            {tip}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Estimated gain badge */}
+                    <div className="flex items-center justify-between">
+                      <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/15">
+                        <ArrowUp className="h-3 w-3 text-emerald-400" />
+                        <span className="text-[11px] text-emerald-400 font-semibold">
+                          Estimated AES gain: +{step.estimatedGain} points
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-[var(--muted-foreground)]">
+                        {progress}% to target
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Projected total */}
+          <div className="gradient-border-card p-5">
+            <div className="flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-xl bg-emerald-500/10 flex items-center justify-center">
+                  <TrendingUp className="h-5 w-5 text-emerald-400" />
+                </div>
+                <div>
+                  <p className="text-xs text-[var(--muted-foreground)] font-medium uppercase tracking-wider">
+                    Projected AES after completing path
+                  </p>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <span className="text-lg font-bold text-[var(--foreground)]">
+                      {currentAES}
+                    </span>
+                    <ChevronRight className="h-4 w-4 text-[var(--muted-foreground)]" />
+                    <span className="text-lg font-bold text-gradient">
+                      {Math.round(projectedAES)}
+                    </span>
+                    <span className="text-sm font-semibold text-emerald-400">
+                      (+{totalGain > 0 ? totalGain.toFixed(1) : "0"} points)
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </UpgradeGate>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Main page
 // ---------------------------------------------------------------------------
 
@@ -387,6 +642,12 @@ export default function InsightsPage() {
 
           {/* Coaching Section */}
           <CoachingSection
+            dimensionScores={overviewData.dimensionScores}
+            isDemo={overviewIsDemo}
+          />
+
+          {/* Learning Path Section */}
+          <LearningPathSection
             dimensionScores={overviewData.dimensionScores}
             isDemo={overviewIsDemo}
           />

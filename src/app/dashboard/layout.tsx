@@ -24,6 +24,11 @@ import {
   ChevronsRight,
   MessageSquarePlus,
   MoreHorizontal,
+  Sparkles,
+  BookTemplate,
+  Swords,
+  Dna,
+  Users,
 } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
 import { useAuth } from "@/components/auth-provider";
@@ -35,10 +40,15 @@ import { FeedbackDialog } from "@/components/feedback-dialog";
 const navItems = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
   { href: "/dashboard/analytics", label: "Analytics", icon: BarChart3 },
+  { href: "/dashboard/patterns", label: "Patterns", icon: Dna },
   { href: "/dashboard/sessions", label: "Sessions", icon: MessageSquare },
   { href: "/dashboard/insights", label: "Insights", icon: Lightbulb },
+  { href: "/dashboard/improve", label: "Improve", icon: Sparkles },
+  { href: "/dashboard/templates", label: "Templates", icon: BookTemplate },
   { href: "/dashboard/achievements", label: "Achievements", icon: Trophy },
   { href: "/dashboard/leaderboard", label: "Leaderboard", icon: Medal },
+  { href: "/dashboard/duels", label: "Duels", icon: Swords },
+  { href: "/dashboard/team", label: "Team", icon: Users },
   { href: "/dashboard/goals", label: "Goals", icon: Target },
   { href: "/dashboard/share", label: "Share", icon: Share2 },
   { href: "/dashboard/export", label: "Export", icon: FileDown },
@@ -402,16 +412,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         const bottomBarItems = [
           navItems[0], // Overview
           navItems[1], // Analytics
-          navItems[4], // Achievements
-          navItems[5], // Leaderboard
+          navItems[7], // Achievements
+          navItems[8], // Leaderboard
         ];
         const moreMenuItems = [
-          navItems[2], // Sessions
-          navItems[3], // Insights
-          navItems[6], // Goals
-          navItems[7], // Share
-          navItems[8], // Export
-          navItems[9], // Settings
+          navItems[2],  // Patterns
+          navItems[3],  // Sessions
+          navItems[4],  // Insights
+          navItems[5],  // Improve
+          navItems[6],  // Templates
+          navItems[9],  // Duels
+          navItems[10], // Team
+          navItems[11], // Goals
+          navItems[12], // Share
+          navItems[13], // Export
+          navItems[14], // Settings
         ];
         const moreIsActive = moreMenuItems.some((item) => isActive(item.href));
 
