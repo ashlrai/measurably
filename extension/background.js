@@ -1122,8 +1122,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           scoreBefore: message.scoreBefore || null,
           scoreAfter: data.aiScore?.overall || null,
           method: "ai",
+          rewritten: data.rewritten,
         });
-        await setToStorage({ rewriteHistory: rewriteHistory.slice(-200) });
+        await setToStorage({
+          rewriteHistory: rewriteHistory.slice(-200),
+          lastRewrite: data.rewritten,
+        });
 
         sendResponse({ success: true, rewritten: data.rewritten, aiScore: data.aiScore });
       })();
@@ -1214,9 +1218,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     case "GET_LAST_REWRITE": {
       (async () => {
-        const { rewriteHistory = [] } = await getFromStorage(["rewriteHistory"]);
-        const last = rewriteHistory.length > 0 ? rewriteHistory[rewriteHistory.length - 1] : null;
-        sendResponse({ lastRewrite: last });
+        const { lastRewrite } = await getFromStorage(["lastRewrite"]);
+        if (lastRewrite) {
+          sendResponse({ rewritten: lastRewrite });
+        } else {
+          // Fallback to ring buffer
+          const { rewriteHistory = [] } = await getFromStorage(["rewriteHistory"]);
+          const last = rewriteHistory.length > 0 ? rewriteHistory[rewriteHistory.length - 1] : null;
+          sendResponse({ rewritten: last ? last.rewritten : null });
+        }
       })();
       return true;
     }

@@ -54,6 +54,8 @@
   var _todayPromptCount = 0;
   var _personalRecord = 0;
   var _showingImproveResult = false;
+  var _rewrittenText = null; // Stores the improved prompt text (from AI or local)
+  var _isLocalImprovement = false; // true if local fallback was used
 
   // Onboarding
   var _onboardingStep = -1; // -1 = not active
@@ -70,6 +72,19 @@
     var div = document.createElement("div");
     div.textContent = str;
     return div.innerHTML;
+  }
+
+  function showToast(msg) {
+    var el = document.createElement("div");
+    el.className = "measurably-toast";
+    el.textContent = msg;
+    el.style.cssText = "position:fixed;bottom:80px;right:24px;z-index:10001;background:#1e293b;color:#fff;padding:8px 16px;border-radius:8px;font-size:13px;font-family:system-ui,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,0.3);opacity:0;transition:opacity 0.3s";
+    document.body.appendChild(el);
+    requestAnimationFrame(function () { el.style.opacity = "1"; });
+    setTimeout(function () {
+      el.style.opacity = "0";
+      setTimeout(function () { el.remove(); }, 300);
+    }, 3000);
   }
 
   function scoreColor(score) {
@@ -632,7 +647,7 @@
       var c = dimChipColor(d.score);
       return '<div class="measurably-dim-chip" style="background:' + c.bg + ';border-color:' + c.border + '" title="' + escapeHtml(d.displayName) + ': ' + d.score + '">' +
         '<span class="measurably-dim-name">' + escapeHtml(d.shortName) + '</span>' +
-        '<span class="measurably-dim-score" style="color:' + c.text + '">' + d.score + '</span>' +
+        '<span class="measurably-dim-score" style="color:' + c.text + '">' + Math.round(d.score) + '</span>' +
         '</div>';
     }).join("");
 
@@ -722,8 +737,8 @@
         var key = keys[i];
         var oldVal = 0;
         var dim = _lastDimensions[key];
-        if (dim != null) oldVal = typeof dim === "object" ? dim.score : dim;
-        var newVal = typeof _improvedDimensions[key] === "object" ? _improvedDimensions[key].score : _improvedDimensions[key];
+        if (dim != null) oldVal = Math.round(typeof dim === "object" ? dim.score : dim);
+        var newVal = Math.round(typeof _improvedDimensions[key] === "object" ? _improvedDimensions[key].score : _improvedDimensions[key]);
         var d = newVal - oldVal;
         if (d === 0) continue;
         var meta = self.SuggestionEngine ? self.SuggestionEngine.DIMENSION_META[key] : null;
@@ -762,6 +777,11 @@
         '</button>' +
       '</div>' +
       '<div class="measurably-improve-result">' +
+        '<div class="measurably-improve-method" style="text-align:center;margin-bottom:6px;font-size:11px;font-weight:600;letter-spacing:0.5px">' +
+          (_isLocalImprovement
+            ? '<span style="color:#f59e0b">\u26A1 Quick Improve</span>'
+            : '<span style="color:#0d9488">\u2728 AI Enhanced</span>') +
+        '</div>' +
         '<div class="measurably-before-after">' +
           '<span class="measurably-ba-score" style="color:rgba(255,255,255,0.4)">' + before + '</span>' +
           '<span class="measurably-ba-arrow">\u2192</span>' +
@@ -1036,20 +1056,24 @@
       type: "AI_REWRITE",
       prompt: text,
       tool: self._measurablyToolName || "unknown",
+      scoreBefore: _lastScore,
     }, function (resp) {
       _loading = false;
       if (chrome.runtime.lastError || !resp || resp.error) {
-        render();
+        // AI rewrite failed — fall back to local PromptImprover
+        _tryLocalImprove(text);
         return;
       }
 
       if (resp.rewritten) {
+        _rewrittenText = resp.rewritten;
+        _isLocalImprovement = false;
         _improved = true;
         _showingImproveResult = true;
 
         // Score the rewritten prompt
         if (self.PromptScorer) {
-          var newScore = self.PromptScorer.score(resp.rewritten);
+          var newScore = self.PromptScorer.scorePrompt(resp.rewritten);
           _improvedScore = newScore.overall;
           _improvedDimensions = newScore.dimensions;
         }
@@ -1076,28 +1100,48 @@
           });
         } catch (e) {}
       } else {
-        render();
+        // Server returned no rewritten text — fall back to local
+        _tryLocalImprove(text);
       }
     });
   }
 
-  function applyImprovement() {
-    if (!_inputEl || !_improved) return;
-
-    // Get the rewritten text from the last AI_REWRITE response
-    chrome.runtime.sendMessage({ type: "GET_LAST_REWRITE" }, function (resp) {
-      if (chrome.runtime.lastError) return;
-      var rewritten = resp && resp.rewritten;
-      if (!rewritten) return;
-
-      setInputText(rewritten);
-      _showingImproveResult = false;
-      render();
-
-      for (var i = 0; i < _acceptCallbacks.length; i++) {
-        try { _acceptCallbacks[i](rewritten); } catch (e) {}
+  function _tryLocalImprove(text) {
+    if (self.PromptImprover) {
+      var localResult = self.PromptImprover.improve(
+        text,
+        { dimensions: _lastDimensions || {}, overall: _lastScore || 0 },
+        self._measurablyToolName
+      );
+      if (localResult && localResult.improved) {
+        _rewrittenText = localResult.improved;
+        _isLocalImprovement = true;
+        _improved = true;
+        _showingImproveResult = true;
+        if (self.PromptScorer) {
+          var newScore = self.PromptScorer.scorePrompt(localResult.improved);
+          _improvedScore = newScore.overall;
+          _improvedDimensions = newScore.dimensions;
+        }
+        render();
+        return;
       }
-    });
+    }
+    // Both AI and local failed
+    showToast("Could not improve prompt. Try adding more detail.");
+    render();
+  }
+
+  function applyImprovement() {
+    if (!_inputEl || !_improved || !_rewrittenText) return;
+
+    setInputText(_rewrittenText);
+    _showingImproveResult = false;
+    render();
+
+    for (var i = 0; i < _acceptCallbacks.length; i++) {
+      try { _acceptCallbacks[i](_rewrittenText); } catch (e) {}
+    }
   }
 
   function undoImprovement() {
@@ -1107,6 +1151,8 @@
     _improved = false;
     _improvedScore = null;
     _improvedDimensions = null;
+    _rewrittenText = null;
+    _isLocalImprovement = false;
     render();
   }
 
@@ -1331,6 +1377,7 @@
   // ---------------------------------------------------------------------------
 
   var SuggestionPanel = {
+    // New API
     updateScore: updateScore,
     setPromptText: setPromptText,
     show: show,
@@ -1341,6 +1388,13 @@
     setTier: setTier,
     setAuthenticated: setAuthenticated,
     cleanup: cleanup,
+    // Backward compat for _base.js (init/update/onAccept)
+    init: function (containerEl, inputEl) { show(inputEl, containerEl); },
+    update: function (scoreResult, text) {
+      setPromptText(text);
+      updateScore(scoreResult.overall, scoreResult.dimensions);
+    },
+    onAccept: onAcceptCallback,
   };
 
   if (typeof globalThis !== "undefined") globalThis.SuggestionPanel = SuggestionPanel;

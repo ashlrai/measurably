@@ -2,11 +2,14 @@
  * Measurably Prompt Improver (Vanilla JS)
  *
  * Takes a raw prompt and its score result, then produces a genuinely
- * improved version by restructuring, adding missing context, constraints,
- * output specifications, and removing filler. Runs entirely locally.
+ * improved version by restructuring the actual prompt text into a clear,
+ * specific, natural-language request. Runs entirely locally.
  *
  * The improvement is guided by which scoring dimensions are weakest,
  * and the prompt's detected domain (code, writing, data, general).
+ *
+ * Key principle: Produce natural prose, never append markdown template
+ * sections like "## Constraints" or "## Expected Output".
  *
  * Exported via self.PromptImprover.
  */
@@ -60,7 +63,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Filler/preamble cleaning (same as before, these work well)
+  // Filler/preamble cleaning
   // ---------------------------------------------------------------------------
 
   var REPLACEMENTS = [
@@ -100,133 +103,102 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Extract the core task from a prompt
+  // Vague verb upgrades — replace weak verbs with stronger directives
   // ---------------------------------------------------------------------------
 
-  function extractCoreTask(text) {
-    // Remove greetings and filler to get the actual ask
-    var core = cleanFiller(text);
-    // Remove trailing periods for cleaner composition
-    core = core.replace(/\.\s*$/, "");
-    return core;
-  }
+  var VAGUE_VERB_MAP = [
+    { regex: /^tell\s+me\s+(all\s+)?about\b/i, replacement: "Explain" },
+    { regex: /^give\s+me\s+(some\s+)?(info|information)\s+(on|about)\b/i, replacement: "Describe" },
+    { regex: /^talk\s+about\b/i, replacement: "Analyze" },
+    { regex: /^do\s+(something|stuff)\s+(with|about|on)\b/i, replacement: "Work on" },
+    { regex: /^help\s+(me\s+)?(with|understand)\b/i, replacement: "Explain" },
+    { regex: /^what\s+is\b/i, replacement: "Define and explain" },
+    { regex: /^what\s+are\b/i, replacement: "List and explain" },
+    { regex: /^how\s+do\s+i\b/i, replacement: "Provide step-by-step instructions for how to" },
+    { regex: /^how\s+does\b/i, replacement: "Explain the mechanism by which" },
+  ];
 
-  // ---------------------------------------------------------------------------
-  // Role prefixes by domain
-  // ---------------------------------------------------------------------------
-
-  var ROLE_BY_DOMAIN = {
-    code: "You are a senior software engineer with expertise in clean, production-ready code.",
-    writing: "You are an experienced writer who produces clear, engaging, and well-structured content.",
-    data: "You are a data analyst skilled at extracting actionable insights from complex datasets.",
-    research: "You are a thorough researcher who evaluates evidence objectively and presents balanced findings.",
-    creative: "You are a creative writer with a distinctive voice and strong storytelling instincts.",
-    general: "",
-  };
-
-  // ---------------------------------------------------------------------------
-  // Context section builders (triggered by weak dimension scores)
-  // ---------------------------------------------------------------------------
-
-  function needsContextSection(text) {
-    // Check if the prompt already has background/context
-    return !/\b(i'm\s+(working|building)|we're\s+(building|working)|the\s+project|background|context)\s*:/i.test(text) &&
-           !/^#{1,4}\s+(context|background)/im.test(text);
-  }
-
-  function buildContextHint(text, domain) {
-    switch (domain) {
-      case "code":
-        return "\n\n## Context\n[Describe your tech stack, project type, and relevant constraints here]";
-      case "writing":
-        return "\n\n## Context\nAudience: [target reader]\nTone: [formal/casual/technical]\nLength: [word count or format]";
-      case "data":
-        return "\n\n## Context\nDataset: [describe your data source, format, and size]\nGoal: [what decision or insight should this support?]";
-      case "research":
-        return "\n\n## Context\nPurpose: [why you need this research]\nScope: [what should be included/excluded]";
-      default:
-        return "\n\n## Context\n[Add relevant background about your situation, goals, and constraints]";
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // Output specification builders
-  // ---------------------------------------------------------------------------
-
-  function hasOutputSpec(text) {
-    return /\b(format|return\s+as|respond\s+with|give\s+me\s+a|as\s+json|as\s+a\s+table|as\s+a\s+list|in\s+markdown|bullet|numbered|include|with\s+examples?|show\s+me)\b/i.test(text);
-  }
-
-  function buildOutputSpec(text, domain) {
-    switch (domain) {
-      case "code":
-        return "\n\n## Expected Output\n- Working, production-ready code\n- Brief inline comments for non-obvious logic\n- Include error handling for edge cases\n- Add a usage example showing how to call the code";
-      case "writing":
-        return "\n\n## Format\n- Use clear headings and short paragraphs\n- Lead with the key takeaway\n- Include a brief summary at the end";
-      case "data":
-        return "\n\n## Expected Output\n- Present key findings first with supporting data\n- Include relevant numbers and percentages\n- Highlight actionable insights separately from observations";
-      case "research":
-        return "\n\n## Expected Output\n- Organized comparison with clear criteria\n- Pros and cons for each option\n- A recommendation with reasoning";
-      case "creative":
-        return "\n\n## Format\n- Focus on vivid, specific details over generic descriptions\n- Show don't tell where possible";
-      default:
-        return "\n\n## Expected Output\n- Organize the response with clear sections\n- Lead with the most important information\n- Be specific and actionable";
-    }
-  }
-
-  // ---------------------------------------------------------------------------
-  // Task decomposition: restructure into clear steps
-  // ---------------------------------------------------------------------------
-
-  function hasStructure(text) {
-    return /^\s*\d+[.)]\s/m.test(text) ||
-           /^\s*[-*]\s/m.test(text) ||
-           /^#{1,4}\s+/m.test(text);
-  }
-
-  function decomposeTask(text) {
-    // Split on sentence boundaries and conjunctions
-    var parts = text
-      .split(/(?<=[.!?])\s+|\s+(?:and\s+(?:then|also)\s+|also\s+|additionally\s+|then\s+|next\s+|finally\s+)/i)
-      .filter(function (s) { return s.trim().length > 5; });
-
-    if (parts.length < 2) return null;
-
-    // Only decompose if there are distinct tasks
-    var steps = parts.map(function (s, i) {
-      var cleaned = s.trim();
-      // Remove leading conjunctions
-      cleaned = cleaned.replace(/^(and|but|then|also|next|finally|additionally)\s+/i, "");
-      // Capitalize
-      if (cleaned.length > 0) {
-        cleaned = cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+  function upgradeVerb(text) {
+    for (var i = 0; i < VAGUE_VERB_MAP.length; i++) {
+      if (VAGUE_VERB_MAP[i].regex.test(text)) {
+        return text.replace(VAGUE_VERB_MAP[i].regex, VAGUE_VERB_MAP[i].replacement);
       }
-      // Ensure period at end
-      if (!/[.!?]$/.test(cleaned)) cleaned += ".";
-      return (i + 1) + ". " + cleaned;
-    });
-
-    return steps.join("\n");
+    }
+    return text;
   }
 
   // ---------------------------------------------------------------------------
-  // Constraint injection for specificity boost
+  // Extract subject/topic from a prompt for scope injection
   // ---------------------------------------------------------------------------
 
-  function hasConstraints(text) {
-    return /\b(must|must\s+not|do\s+not|don't|ensure|make\s+sure|constraint|requirement|limit|avoid|only\s+use|prefer)\b/i.test(text);
+  function extractSubject(text) {
+    // Try to pull the main topic — everything after the verb phrase
+    var match = text.match(/(?:about|regarding|on|for|of)\s+(.+?)(?:\.|$)/i);
+    if (match) return match[1].trim();
+    // Fallback: just take the last significant noun phrase
+    var words = text.split(/\s+/);
+    if (words.length <= 3) return text;
+    return words.slice(Math.max(0, words.length - 4)).join(" ");
   }
 
-  function buildConstraints(text, domain) {
+  // ---------------------------------------------------------------------------
+  // Domain-specific scope injectors
+  // ---------------------------------------------------------------------------
+
+  function buildScopeClause(domain, subject) {
     switch (domain) {
       case "code":
-        return "\n\n## Constraints\n- Follow established patterns in the codebase\n- Handle error cases gracefully\n- Keep the solution simple and readable";
+        return ", including implementation approach, error handling, and performance considerations";
       case "writing":
-        return "\n\n## Constraints\n- Avoid jargon unless writing for a technical audience\n- Keep paragraphs focused on one idea each\n- Use active voice";
+        return ", covering key points, structure, and tone appropriate for the target audience";
       case "data":
-        return "\n\n## Constraints\n- Cite specific numbers from the data\n- Distinguish correlation from causation\n- Flag any assumptions or data limitations";
+        return ", including relevant metrics, data sources, and actionable insights";
+      case "research":
+        return ", covering current evidence, key arguments on each side, and practical implications";
+      case "creative":
+        return ", with vivid details, compelling narrative arc, and distinctive voice";
       default:
-        return "\n\n## Constraints\n- Be specific and concrete, not generic\n- Focus on practical, actionable advice\n- Prioritize quality over quantity";
+        return ", covering the most important aspects with specific examples and practical takeaways";
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Domain-specific output expectations (as natural prose, not markdown)
+  // ---------------------------------------------------------------------------
+
+  function buildOutputExpectation(domain) {
+    switch (domain) {
+      case "code":
+        return "Include working code with brief comments, error handling, and a usage example.";
+      case "writing":
+        return "Structure the response with clear sections, lead with the key takeaway, and keep paragraphs concise.";
+      case "data":
+        return "Present findings with specific numbers, distinguish observations from insights, and highlight actionable recommendations.";
+      case "research":
+        return "Organize the comparison with clear criteria, present evidence for each position, and include a recommendation with reasoning.";
+      case "creative":
+        return "Focus on vivid, specific details and show rather than tell.";
+      default:
+        return "Organize the response clearly, lead with the most important information, and include specific examples.";
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Domain-specific constraint clauses (inline, not sections)
+  // ---------------------------------------------------------------------------
+
+  function buildConstraintClause(domain) {
+    switch (domain) {
+      case "code":
+        return " Keep the solution simple, readable, and production-ready.";
+      case "writing":
+        return " Use active voice and keep each paragraph focused on one idea.";
+      case "data":
+        return " Cite specific data points and flag any assumptions.";
+      case "research":
+        return " Be objective and distinguish well-supported claims from speculation.";
+      default:
+        return " Be concrete and actionable rather than generic.";
     }
   }
 
@@ -251,85 +223,62 @@
     var changes = [];
     var domain = detectDomain(text);
 
-    // Extract and clean the core ask
-    var coreTask = extractCoreTask(text);
+    // Clean filler and upgrade verb
+    var core = cleanFiller(text);
+    if (core !== text.trim()) changes.push("Removed filler words");
 
-    // ---------------------------------------------------------------------------
-    // Build the improved prompt from sections
-    // ---------------------------------------------------------------------------
-
-    var sections = [];
-
-    // Section 1: Role prefix (if context engineering is weak)
-    var ctxScore = getScore(dims.contextEngineering);
-    var hasExistingRole = /\b(you\s+are\s+a|act\s+as\s+a|as\s+a\s+senior|as\s+an?\s+expert)\b/i.test(coreTask);
-    if (ctxScore < 45 && !hasExistingRole && ROLE_BY_DOMAIN[domain]) {
-      sections.push(ROLE_BY_DOMAIN[domain]);
-      changes.push("Added expert role framing");
+    var upgraded = upgradeVerb(core);
+    if (upgraded !== core) {
+      core = upgraded;
+      changes.push("Strengthened directive verb");
     }
 
-    // Section 2: The core task (cleaned of filler)
-    var taskSection = coreTask;
+    // Remove trailing period for composition
+    core = core.replace(/\.\s*$/, "");
 
-    // If task decomposition is weak and the prompt has multiple tasks, restructure
-    var decompScore = getScore(dims.taskDecomposition);
-    if (decompScore < 50 && !hasStructure(coreTask)) {
-      var words = coreTask.split(/\s+/).filter(Boolean).length;
-      if (words > 25) {
-        var decomposed = decomposeTask(coreTask);
-        if (decomposed) {
-          taskSection = "## Task\n" + decomposed;
-          changes.push("Broke task into clear steps");
-        }
-      }
-    }
-
-    // If specificity is weak, upgrade vague parts
     var specScore = getScore(dims.specificity);
-    if (specScore < 50) {
-      // Replace vague words with specific placeholders
-      var VAGUE_UPGRADES = [
-        { regex: /\bsomething\b/gi, hint: "[specify what]" },
-        { regex: /\bstuff\b/gi, hint: "[specify what]" },
-        { regex: /\bthings\b/gi, hint: "[list specific items]" },
-        { regex: /\bsomehow\b/gi, hint: "[describe the approach]" },
-        { regex: /\bwhatever\b/gi, hint: "[specify criteria]" },
-        { regex: /\ba\s+bit\b/gi, hint: "[specify amount]" },
-        { regex: /\bpretty\s+much\b/gi, hint: "[be precise]" },
-      ];
-      for (var v = 0; v < VAGUE_UPGRADES.length; v++) {
-        var before = taskSection;
-        taskSection = taskSection.replace(VAGUE_UPGRADES[v].regex, VAGUE_UPGRADES[v].hint);
-        if (taskSection !== before) changes.push("Flagged vague term for specificity");
-      }
-    }
-
-    sections.push(taskSection);
-
-    // Section 3: Context (if context engineering is weak and no existing context)
-    if (ctxScore < 40 && needsContextSection(text)) {
-      sections.push(buildContextHint(text, domain));
-      changes.push("Added context template");
-    }
-
-    // Section 4: Constraints (if specificity or context is weak and none exist)
-    if ((specScore < 45 || ctxScore < 45) && !hasConstraints(text)) {
-      sections.push(buildConstraints(text, domain));
-      changes.push("Added constraints");
-    }
-
-    // Section 5: Output specification (if output spec is weak)
+    var ctxScore = getScore(dims.contextEngineering);
     var outputScore = getScore(dims.outputSpecification);
-    if (outputScore < 45 && !hasOutputSpec(text)) {
-      sections.push(buildOutputSpec(text, domain));
-      changes.push("Added output format specification");
+    var decompScore = getScore(dims.taskDecomposition);
+
+    // --- Build the improved prompt as natural prose ---
+
+    var parts = [];
+
+    // Start with the core ask, potentially with scope injection
+    if (specScore < 50) {
+      var subject = extractSubject(core);
+      var scope = buildScopeClause(domain, subject);
+      // Inject scope into the core ask
+      parts.push(core + scope + ".");
+      changes.push("Added specific scope");
+    } else {
+      // Ensure it ends with a period
+      parts.push(core + (/[.!?]$/.test(core) ? "" : "."));
     }
 
-    // ---------------------------------------------------------------------------
-    // Assemble final prompt
-    // ---------------------------------------------------------------------------
+    // Add context/constraint hints as inline prose (not markdown sections)
+    if (ctxScore < 45 && specScore < 55) {
+      parts.push(buildConstraintClause(domain));
+      changes.push("Added inline constraints");
+    }
 
-    var result = sections.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    // Add output expectation as a natural sentence
+    if (outputScore < 45) {
+      parts.push(buildOutputExpectation(domain));
+      changes.push("Added output expectations");
+    }
+
+    // If the prompt has multiple tasks, help structure them
+    if (decompScore < 40 && text.split(/\s+/).length > 30) {
+      // For long prompts, add a structuring hint
+      parts.push("Address each aspect in a separate section with clear headings.");
+      changes.push("Added structure guidance");
+    }
+
+    // --- Assemble ---
+
+    var result = parts.join(" ").replace(/\s{2,}/g, " ").trim();
 
     // Don't return if nothing meaningful changed
     if (result === text.trim() || changes.length === 0) {
@@ -340,12 +289,11 @@
     if (toolName && TOOL_MAX_LENGTHS[toolName]) {
       var maxLen = TOOL_MAX_LENGTHS[toolName];
       if (result.length > maxLen) {
-        // Strip the least important sections (constraints first, then context)
-        var trimmed = sections.slice(0, -1).join("\n").replace(/\n{3,}/g, "\n\n").trim();
-        if (trimmed.length > maxLen) {
-          trimmed = sections.slice(0, -2).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+        // Trim from the end (output/constraint clauses are least critical)
+        result = parts.slice(0, -1).join(" ").replace(/\s{2,}/g, " ").trim();
+        if (result.length > maxLen) {
+          result = parts[0]; // Just the improved core
         }
-        result = trimmed || coreTask;
       }
     }
 
