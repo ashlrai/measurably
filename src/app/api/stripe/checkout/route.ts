@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getStripe } from "@/lib/stripe/client";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimitDb } from "@/lib/rate-limit-db";
 
 /**
  * POST /api/stripe/checkout
@@ -10,7 +10,7 @@ import { rateLimit } from "@/lib/rate-limit";
  * Body: { priceId: string }
  */
 export async function POST(request: NextRequest) {
-  const { success } = rateLimit(request, { window: 60, max: 10 });
+  const { success } = await rateLimitDb(request, { window: 60, max: 10 });
   if (!success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
 
   try {

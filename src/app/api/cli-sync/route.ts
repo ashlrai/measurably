@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { insertInteraction, upsertDailyMetrics } from '@/lib/supabase/queries';
-import { rateLimit } from '@/lib/rate-limit';
+import { rateLimitDb } from '@/lib/rate-limit-db';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -39,7 +39,7 @@ const REQUIRED_DIMS = [
 // ---------------------------------------------------------------------------
 
 export async function POST(request: NextRequest) {
-  const { success } = rateLimit(request, { window: 60, max: 10 });
+  const { success } = await rateLimitDb(request, { window: 60, max: 10 });
   if (!success) return NextResponse.json({ error: 'Too many requests' }, { status: 429 });
 
   try {

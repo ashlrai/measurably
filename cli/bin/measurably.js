@@ -119,25 +119,36 @@ async function main() {
     }
 
     case "login": {
-      const email = args[1];
-      const password = args[2];
-      if (!email || !password) {
-        console.log(`${DIM}Usage: measurably login <email> <password>${RESET}`);
-        process.exit(1);
-      }
-      try {
-        const res = await fetch(`${getApiUrl()}/api/sessions`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
+      const tokenFlag = args.indexOf("--token");
+      if (tokenFlag !== -1 && args[tokenFlag + 1]) {
+        // Token-based login: measurably login --token msr_xxx
+        const token = args[tokenFlag + 1];
+        setToken(token);
+        console.log(`${GREEN}  ✓ Token saved. Run 'measurably status' to verify.${RESET}`);
+      } else if (args[1] && !args[1].startsWith("--")) {
+        // Legacy: open browser for token
+        console.log(`${TEAL}  Opening Measurably settings to generate a CLI token...${RESET}`);
+        const url = `${getApiUrl()}/dashboard/settings`;
+        // Try to open browser
+        import("child_process").then(({ exec }) => {
+          const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "start" : "xdg-open";
+          exec(`${cmd} "${url}"`, (err) => {
+            if (err) console.log(`${DIM}  Open ${url} in your browser${RESET}`);
+          });
         });
-        if (!res.ok) throw new Error(`Login failed (${res.status})`);
-        const data = await res.json();
-        setToken(data.token || data.access_token);
-        console.log(`${GREEN}  ✓ Logged in as ${email}${RESET}`);
-      } catch (err) {
-        console.log(`${RED}  ✗ ${err.message}${RESET}`);
-        process.exit(1);
+        console.log();
+        console.log(`${DIM}  1. Go to Settings → CLI Token → Generate${RESET}`);
+        console.log(`${DIM}  2. Copy the token${RESET}`);
+        console.log(`${DIM}  3. Run: measurably login --token <your-token>${RESET}`);
+        console.log();
+      } else {
+        console.log(`${BOLD}  ${TEAL}Login to Measurably${RESET}`);
+        console.log();
+        console.log(`  ${DIM}Option 1:${RESET} Token auth (recommended)`);
+        console.log(`    ${DIM}1. Go to ${TEAL}${getApiUrl()}/dashboard/settings${RESET}`);
+        console.log(`    ${DIM}2. Generate a CLI token${RESET}`);
+        console.log(`    ${DIM}3. Run: ${TEAL}measurably login --token <your-token>${RESET}`);
+        console.log();
       }
       break;
     }
@@ -161,7 +172,8 @@ async function main() {
       console.log(`    ${TEAL}score${RESET} <text>          Score a prompt and display breakdown`);
       console.log(`    ${TEAL}score${RESET}                 Score from stdin (pipe-friendly)`);
       console.log(`    ${TEAL}track${RESET} <tool> <text>   Score and sync to dashboard`);
-      console.log(`    ${TEAL}login${RESET} <email> <pass>  Authenticate with Measurably`);
+      console.log(`    ${TEAL}login${RESET} --token <tok>   Save CLI auth token`);
+      console.log(`    ${TEAL}login${RESET}                 Show login instructions`);
       console.log(`    ${TEAL}status${RESET}                Show config and auth state`);
       console.log(`    ${TEAL}help${RESET}                  Show this help`);
       console.log();

@@ -6,6 +6,9 @@
     "measurably": "./bin/measurably.js"
   },
   "type": "module",
+  "scripts": {
+    "build": "node build.js"
+  },
   "engines": {
     "node": ">=18"
   },

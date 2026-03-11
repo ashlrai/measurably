@@ -40,3 +40,6 @@ BEGIN
   RETURN NEXT;
 END;
 $$ LANGUAGE plpgsql;
+
+-- CLI token storage
+ALTER TABLE users ADD COLUMN IF NOT EXISTS cli_token_hash TEXT;

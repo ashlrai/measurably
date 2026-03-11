@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimitDb } from "@/lib/rate-limit-db";
 import { authenticateProUser } from "@/lib/ai/auth";
 import { chatCompletion, extractContent } from "@/lib/ai/client";
 import {
@@ -21,7 +21,7 @@ import {
  * Returns: { rewritten, aiScore: { overall, dimensions, feedback } }
  */
 export async function POST(request: NextRequest) {
-  const { success } = rateLimit(request, { window: 60, max: 60 });
+  const { success } = await rateLimitDb(request, { window: 60, max: 60 });
   if (!success) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }

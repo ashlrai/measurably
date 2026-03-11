@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimitDb } from "@/lib/rate-limit-db";
 
 const GITHUB_REPO = "ashlrai/prompt-trackr";
 
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Rate limit: 3 submissions per 5 minutes
-  const { success: rateLimitOk } = rateLimit(req, { window: 300, max: 3 });
+  const { success: rateLimitOk } = await rateLimitDb(req, { window: 300, max: 3 });
   if (!rateLimitOk) {
     return NextResponse.json(
       { error: "Too many feedback submissions. Please wait." },

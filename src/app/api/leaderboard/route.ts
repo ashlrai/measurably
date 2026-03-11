@@ -6,7 +6,7 @@ import {
   getUserLeaderboardEntry,
   getNearbyEntries,
 } from "@/lib/supabase/queries";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimitDb } from "@/lib/rate-limit-db";
 
 /**
  * GET /api/leaderboard
@@ -17,7 +17,7 @@ import { rateLimit } from "@/lib/rate-limit";
  * CRITICAL: user_id is stripped from all entries before returning.
  */
 export async function GET(request: NextRequest) {
-  const { success } = rateLimit(request, { window: 60, max: 30 });
+  const { success } = await rateLimitDb(request, { window: 60, max: 30 });
   if (!success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
 
   try {

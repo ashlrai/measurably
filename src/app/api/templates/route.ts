@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { scorePrompt } from "@/lib/scoring/engine";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimitDb } from "@/lib/rate-limit-db";
 
 // ---------------------------------------------------------------------------
 // Seed templates — inserted when the table is empty
@@ -154,7 +154,7 @@ async function ensureSeedData(supabase: any) {
 // ---------------------------------------------------------------------------
 
 export async function GET(request: NextRequest) {
-  const { success } = rateLimit(request, { window: 60, max: 60 });
+  const { success } = await rateLimitDb(request, { window: 60, max: 60 });
   if (!success)
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
 
@@ -234,7 +234,7 @@ export async function GET(request: NextRequest) {
 // ---------------------------------------------------------------------------
 
 export async function POST(request: NextRequest) {
-  const { success: rateLimitOk } = rateLimit(request, { window: 300, max: 10 });
+  const { success: rateLimitOk } = await rateLimitDb(request, { window: 300, max: 10 });
   if (!rateLimitOk)
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
 

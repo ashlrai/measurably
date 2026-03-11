@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { Database } from "@/lib/supabase/types";
-import { rateLimit } from "@/lib/rate-limit";
+import { rateLimitDb } from "@/lib/rate-limit-db";
 import { hasAccess } from "@/lib/stripe/gates";
 import type { SubscriptionTier } from "@/lib/stripe/config";
 
@@ -12,7 +12,7 @@ import type { SubscriptionTier } from "@/lib/stripe/config";
  * Requires Authorization: Bearer <supabase_access_token>
  */
 export async function GET(request: NextRequest) {
-  const { success } = rateLimit(request, { window: 60, max: 10 });
+  const { success } = await rateLimitDb(request, { window: 60, max: 10 });
   if (!success) return NextResponse.json({ error: "Too many requests" }, { status: 429 });
 
   try {

@@ -20,6 +20,8 @@ import {
   ExternalLink,
   X,
   PartyPopper,
+  Terminal,
+  Copy,
 } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
@@ -56,6 +58,9 @@ function SettingsPageInner() {
   const [stripeCustomerId, setStripeCustomerId] = useState<string | null>(null);
   const [upgrading, setUpgrading] = useState(false);
   const [checkoutBanner, setCheckoutBanner] = useState<"success" | "cancelled" | null>(null);
+  const [cliToken, setCliToken] = useState<string | null>(null);
+  const [cliTokenLoading, setCliTokenLoading] = useState(false);
+  const [cliTokenCopied, setCliTokenCopied] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteConfirmEmail, setDeleteConfirmEmail] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -202,6 +207,60 @@ function SettingsPageInner() {
       setDeleting(false);
     }
   }, [user, deleteConfirmEmail, toast]);
+
+  const handleGenerateCliToken = useCallback(async () => {
+    if (!user) return;
+    setCliTokenLoading(true);
+    try {
+      const supabase = createBrowserClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("No session");
+
+      const res = await fetch("/api/cli-token", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!res.ok) throw new Error("Failed to generate token");
+      const data = await res.json();
+      setCliToken(data.token);
+      toast({ title: "CLI token generated", type: "success" });
+    } catch (err) {
+      console.error("Generate CLI token error:", err);
+      toast({ title: "Failed to generate token", type: "error" });
+    } finally {
+      setCliTokenLoading(false);
+    }
+  }, [user, toast]);
+
+  const handleRevokeCliToken = useCallback(async () => {
+    if (!user) return;
+    setCliTokenLoading(true);
+    try {
+      const supabase = createBrowserClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error("No session");
+
+      const res = await fetch("/api/cli-token", {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!res.ok) throw new Error("Failed to revoke token");
+      setCliToken(null);
+      toast({ title: "CLI token revoked", type: "success" });
+    } catch (err) {
+      console.error("Revoke CLI token error:", err);
+      toast({ title: "Failed to revoke token", type: "error" });
+    } finally {
+      setCliTokenLoading(false);
+    }
+  }, [user, toast]);
+
+  const handleCopyCliToken = useCallback(() => {
+    if (!cliToken) return;
+    navigator.clipboard.writeText(cliToken);
+    setCliTokenCopied(true);
+    setTimeout(() => setCliTokenCopied(false), 2000);
+  }, [cliToken]);
 
   const handleSave = useCallback(async () => {
     if (!user) return;
@@ -577,8 +636,82 @@ function SettingsPageInner() {
         </div>
       </FadeIn>
 
-      {/* Data */}
+      {/* CLI Token */}
       <FadeIn delay={5} className="glass-card rounded-2xl p-6">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="h-10 w-10 rounded-xl bg-teal-500/15 flex items-center justify-center">
+            <Terminal className="w-5 h-5 text-teal-400" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold text-[var(--foreground)]">
+              CLI Token
+            </h2>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Authenticate the Measurably CLI with your account
+            </p>
+          </div>
+        </div>
+
+        {cliToken ? (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 p-3 rounded-xl bg-[var(--secondary)]/50 border border-[var(--border)] font-mono text-xs">
+              <code className="flex-1 truncate text-[var(--foreground)]">{cliToken}</code>
+              <button
+                onClick={handleCopyCliToken}
+                className="flex-shrink-0 p-1.5 rounded-lg hover:bg-[var(--secondary)] transition-colors"
+                title="Copy token"
+              >
+                {cliTokenCopied ? (
+                  <Check className="w-4 h-4 text-emerald-400" />
+                ) : (
+                  <Copy className="w-4 h-4 text-[var(--muted-foreground)]" />
+                )}
+              </button>
+            </div>
+            <p className="text-[10px] text-amber-400">
+              Save this token — it won&apos;t be shown again after you leave this page.
+            </p>
+            <div className="flex gap-2">
+              <button
+                onClick={handleGenerateCliToken}
+                disabled={cliTokenLoading}
+                className="text-xs text-[var(--primary)] hover:text-[var(--primary-light)] transition-colors"
+              >
+                Regenerate
+              </button>
+              <span className="text-[var(--muted-foreground)]">&middot;</span>
+              <button
+                onClick={handleRevokeCliToken}
+                disabled={cliTokenLoading}
+                className="text-xs text-red-400 hover:text-red-300 transition-colors"
+              >
+                Revoke
+              </button>
+            </div>
+            <div className="mt-3 p-3 rounded-xl bg-[var(--secondary)]/30 border border-[var(--border)]">
+              <p className="text-xs text-[var(--muted-foreground)] mb-1">Run in your terminal:</p>
+              <code className="text-xs text-[var(--foreground)] font-mono">measurably login --token {cliToken.slice(0, 8)}...</code>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-[var(--muted-foreground)]">
+              Generate a token to use the Measurably CLI for tracking AI usage from Claude Code, Cursor, and other terminal tools.
+            </p>
+            <LoadingButton
+              loading={cliTokenLoading}
+              onClick={handleGenerateCliToken}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--secondary)] border border-[var(--border)] text-sm font-medium text-[var(--foreground)] hover:bg-[var(--secondary)]/80 transition-colors"
+            >
+              <Terminal className="w-4 h-4" />
+              Generate CLI Token
+            </LoadingButton>
+          </div>
+        )}
+      </FadeIn>
+
+      {/* Data */}
+      <FadeIn delay={6} className="glass-card rounded-2xl p-6">
         <div className="flex items-center gap-3 mb-6">
           <div className="h-10 w-10 rounded-xl bg-teal-500/15 flex items-center justify-center">
             <BarChart3 className="w-5 h-5 text-teal-400" />
