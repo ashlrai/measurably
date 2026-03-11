@@ -22,6 +22,8 @@ import {
   Coins,
 } from "lucide-react";
 import { useDashboardOverview, useAnalytics } from "@/hooks/use-dashboard-data";
+import { useToast } from "@/hooks/use-toast";
+import { LoadingButton } from "@/components/ui/loading-button";
 import {
   dailyMetrics as mockDailyMetrics,
   dimensionScores as mockDimensionScores,
@@ -213,6 +215,9 @@ export default function ExportPage() {
   const [range, setRange] = useState<DateRange>("30");
   const [copied, setCopied] = useState(false);
   const [shareStub, setShareStub] = useState(false);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [csvLoading, setCsvLoading] = useState(false);
+  const { toast } = useToast();
 
   const days = range === "custom" ? 30 : parseInt(range, 10);
   const reportData = useReportData(days);
@@ -229,24 +234,38 @@ export default function ExportPage() {
   } = reportData;
 
   const handleCopy = useCallback(async () => {
-    const text = generateClipboardText(reportData, days);
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }, [reportData, days]);
+    try {
+      const text = generateClipboardText(reportData, days);
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      toast({ title: "Copied to clipboard", type: "success" });
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast({ title: "Failed to copy", type: "error" });
+    }
+  }, [reportData, days, toast]);
 
   const handleCSV = useCallback(() => {
-    const csv = generateCSV(reportData, dims, days);
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `measurably-report-${days}d.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }, [reportData, dims, days]);
+    setCsvLoading(true);
+    try {
+      const csv = generateCSV(reportData, dims, days);
+      const blob = new Blob([csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `measurably-report-${days}d.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast({ title: "CSV downloaded", type: "success" });
+    } catch {
+      toast({ title: "CSV export failed", type: "error" });
+    } finally {
+      setCsvLoading(false);
+    }
+  }, [reportData, dims, days, toast]);
 
   const handlePDF = useCallback(() => {
+    setPdfLoading(true);
     const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
     const pageW = doc.internal.pageSize.getWidth();
     const margin = 20;
@@ -366,7 +385,9 @@ export default function ExportPage() {
     doc.text(`Last ${days} days`, pageW - margin, y, { align: "right" });
 
     doc.save(`measurably-report-${days}d.pdf`);
-  }, [avgAES, trendDelta, totalPrompts, totalTokens, dims, toolUsage, topInsights, days]);
+    toast({ title: "PDF downloaded", type: "success" });
+    setPdfLoading(false);
+  }, [avgAES, trendDelta, totalPrompts, totalTokens, dims, toolUsage, topInsights, days, toast]);
 
   const handleShare = useCallback(async () => {
     const shareData = {
@@ -382,12 +403,13 @@ export default function ExportPage() {
           `${shareData.text}\n${shareData.url}`
         );
         setShareStub(true);
+        toast({ title: "Share link copied", type: "success" });
         setTimeout(() => setShareStub(false), 2500);
       }
     } catch {
       // User cancelled or share failed — ignore
     }
-  }, [avgAES]);
+  }, [avgAES, toast]);
 
   const TrendIcon =
     trendDelta > 0 ? TrendingUp : trendDelta < 0 ? TrendingDown : Minus;
@@ -708,20 +730,22 @@ export default function ExportPage() {
           Export Options
         </h3>
         <div className="flex flex-wrap gap-3">
-          <button
+          <LoadingButton
+            loading={pdfLoading}
             onClick={handlePDF}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)] transition-all duration-200 shadow-md shadow-teal-500/20 hover:shadow-lg hover:shadow-teal-500/30"
           >
             <Download className="h-4 w-4" />
             Download PDF
-          </button>
-          <button
+          </LoadingButton>
+          <LoadingButton
+            loading={csvLoading}
             onClick={handleCSV}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--secondary)]/80 transition-all duration-200 border border-[var(--border)]"
           >
             <FileDown className="h-4 w-4" />
             Download CSV
-          </button>
+          </LoadingButton>
           <button
             onClick={handleCopy}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--secondary)]/80 transition-all duration-200 border border-[var(--border)]"

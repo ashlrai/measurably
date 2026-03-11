@@ -1525,3 +1525,11 @@ h1, h2, h3 {
 .animate-toast-in {
   animation: toast-in 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+
+/* ===== MOBILE CHART POLISH ===== */
+@media (max-width: 640px) {
+  .chart-label-y { font-size: 8px !important; }
+  .chart-label-x { font-size: 7px !important; }
+  .radar-label { font-size: 8px !important; }
+  .radar-value { font-size: 9px !important; }
+}

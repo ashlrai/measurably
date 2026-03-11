@@ -27,6 +27,8 @@ import { createBrowserClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import { tiers, type SubscriptionTier } from "@/lib/stripe/config";
 import { redirectToCheckout, redirectToBillingPortal } from "@/lib/stripe/checkout";
+import { useToast } from "@/hooks/use-toast";
+import { LoadingButton } from "@/components/ui/loading-button";
 
 export default function SettingsPage() {
   return (
@@ -38,6 +40,7 @@ export default function SettingsPage() {
 
 function SettingsPageInner() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [weeklyDigest, setWeeklyDigest] = useState(true);
@@ -152,19 +155,26 @@ function SettingsPageInner() {
       await redirectToCheckout();
     } catch (err) {
       console.error("Checkout error:", err);
+      toast({ title: "Checkout failed", description: "Please try again.", type: "error" });
     } finally {
       setUpgrading(false);
     }
-  }, [user]);
+  }, [user, toast]);
+
+  const [billingLoading, setBillingLoading] = useState(false);
 
   const handleManageBilling = useCallback(async () => {
     if (!user || !stripeCustomerId) return;
+    setBillingLoading(true);
     try {
       await redirectToBillingPortal(stripeCustomerId);
     } catch (err) {
       console.error("Portal error:", err);
+      toast({ title: "Failed to open billing portal", type: "error" });
+    } finally {
+      setBillingLoading(false);
     }
-  }, [user, stripeCustomerId]);
+  }, [user, stripeCustomerId, toast]);
 
   const handleSave = useCallback(async () => {
     if (!user) return;
@@ -201,9 +211,11 @@ function SettingsPageInner() {
       }
 
       setSaved(true);
+      toast({ title: "Settings saved", type: "success" });
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
       console.error("Failed to save settings:", err);
+      toast({ title: "Failed to save settings", description: "Please try again.", type: "error" });
     } finally {
       setSaving(false);
     }
@@ -452,13 +464,14 @@ function SettingsPageInner() {
             </span>
           </div>
           {stripeCustomerId && (
-            <button
+            <LoadingButton
+              loading={billingLoading}
               onClick={handleManageBilling}
               className="flex items-center gap-1.5 text-xs text-[var(--primary)] hover:text-[var(--primary-light)] transition-colors"
             >
               Manage Billing
               <ExternalLink className="w-3 h-3" />
-            </button>
+            </LoadingButton>
           )}
         </div>
 
@@ -484,13 +497,13 @@ function SettingsPageInner() {
                 </div>
               ))}
             </div>
-            <button
+            <LoadingButton
+              loading={upgrading}
               onClick={handleUpgrade}
-              disabled={upgrading}
-              className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white text-sm font-semibold hover:brightness-110 transition-all animate-pulse-glow disabled:opacity-60 disabled:cursor-not-allowed"
+              className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white text-sm font-semibold hover:brightness-110 transition-all animate-pulse-glow"
             >
-              {upgrading ? "Redirecting..." : "Upgrade to Pro — $9/mo"}
-            </button>
+              Upgrade to Pro — $9/mo
+            </LoadingButton>
           </div>
         )}
       </section>
@@ -602,20 +615,18 @@ function SettingsPageInner() {
 
       {/* Save Button */}
       <div className="flex justify-end pt-2">
-        <button
+        <LoadingButton
+          loading={saving}
           onClick={handleSave}
-          disabled={saving}
-          className="flex items-center gap-2 px-8 py-3 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white font-semibold hover:brightness-110 hover:shadow-lg hover:shadow-teal-500/25 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
+          className="flex items-center gap-2 px-8 py-3 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white font-semibold hover:brightness-110 hover:shadow-lg hover:shadow-teal-500/25 transition-all"
         >
-          {saving ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : saved ? (
+          {saved ? (
             <Check className="w-4 h-4" />
           ) : (
             <Save className="w-4 h-4" />
           )}
-          {saving ? "Saving..." : saved ? "Saved!" : "Save Changes"}
-        </button>
+          {saved ? "Saved!" : "Save Changes"}
+        </LoadingButton>
       </div>
     </div>
   );

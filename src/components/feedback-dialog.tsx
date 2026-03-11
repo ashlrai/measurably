@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { Bug, Lightbulb, Loader2, X } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 interface FeedbackDialogProps {
   open: boolean;
@@ -14,6 +15,7 @@ export function FeedbackDialog({ open, onClose }: FeedbackDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<"success" | "error" | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
+  const { toast } = useToast();
 
   useEffect(() => {
     if (open) {
@@ -56,9 +58,11 @@ export function FeedbackDialog({ open, onClose }: FeedbackDialogProps) {
       }
 
       setResult("success");
+      toast({ title: "Thanks for your feedback!", type: "success" });
       setTimeout(() => onClose(), 1500);
     } catch {
       setResult("error");
+      toast({ title: "Something went wrong", description: "Please try again.", type: "error" });
     } finally {
       setSubmitting(false);
     }

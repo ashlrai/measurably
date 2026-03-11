@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { TrendingUp, TrendingDown, Minus, ChevronDown, DollarSign, Coins } from "lucide-react";
+import { TrendingUp, TrendingDown, Minus, ChevronDown, DollarSign, Coins, Users } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
 import TrendChart from "@/components/ui/trend-chart";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -10,6 +10,10 @@ import { DemoBanner } from "@/components/ui/demo-banner";
 import { useAnalytics } from "@/hooks/use-dashboard-data";
 import { UpgradeGate } from "@/components/upgrade-gate";
 import { ToolIconTile, TOOL_META } from "@/components/tool-badge";
+import { useAuth } from "@/components/auth-provider";
+import { createBrowserClient } from "@/lib/supabase/client";
+import { getCommunityAggregates } from "@/lib/supabase/queries";
+import { DIMENSION_COLORS } from "@/lib/dimension-colors";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -104,20 +108,58 @@ function ToolCard({
   );
 }
 
+// Map display dimension names back to camelCase keys for color lookup
+const DISPLAY_TO_KEY: Record<string, keyof typeof DIMENSION_COLORS> = {
+  "Specificity": "specificity",
+  "Context Engineering": "contextEngineering",
+  "Task Decomposition": "taskDecomposition",
+  "Iteration Quality": "iterationQuality",
+  "Token Efficiency": "tokenEfficiency",
+  "Output Specification": "outputSpecification",
+};
+
+function ComparisonBar({ label, userScore, communityAvg, color }: { label: string; userScore: number; communityAvg: number; color: string }) {
+  const diff = userScore - communityAvg;
+  return (
+    <div className="flex items-center gap-3">
+      <span className="text-[10px] w-8 text-right font-medium text-[var(--muted-foreground)]">{label}</span>
+      <div className="flex-1 h-2 rounded-full bg-[var(--secondary)] overflow-hidden relative">
+        <div
+          className="h-full rounded-full"
+          style={{ width: `${userScore}%`, background: color }}
+        />
+        {/* Community avg marker */}
+        <div
+          className="absolute top-0 h-full w-0.5 bg-[var(--muted-foreground)]"
+          style={{ left: `${communityAvg}%` }}
+          title={`Community avg: ${communityAvg}`}
+        />
+      </div>
+      <span className={`text-[10px] font-bold w-10 text-right ${diff >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+        {diff >= 0 ? "+" : ""}{diff}
+      </span>
+    </div>
+  );
+}
+
 function DimensionDetailCard({
   dimension,
   trendData,
   index,
+  communityAvg,
 }: {
   dimension: string;
   trendData: { date: string; value: number }[];
   index: number;
+  communityAvg?: number;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const reducedMotion = useReducedMotion();
   const latestValue = trendData[trendData.length - 1]?.value ?? 0;
   const previousValue = trendData[trendData.length - 8]?.value ?? latestValue;
   const change = latestValue - previousValue;
+  const dimKey = DISPLAY_TO_KEY[dimension];
+  const dimColor = dimKey ? DIMENSION_COLORS[dimKey] : "#14b8a6";
 
   return (
     <motion.div
@@ -161,8 +203,27 @@ function DimensionDetailCard({
             className="overflow-hidden"
           >
             <div className="px-5 pb-5 pt-0">
-              <div className="pt-3 border-t border-[var(--border)]/40">
-                <TrendChart data={trendData} height={160} showDots={false} />
+              <div className="pt-3 border-t border-[var(--border)]/40 space-y-4">
+                <TrendChart data={trendData} height={160} showDots={false} color={dimColor} />
+
+                {/* You vs Community */}
+                {communityAvg !== undefined && communityAvg > 0 && (
+                  <div className="pt-3 border-t border-[var(--border)]/30">
+                    <p className="readout text-[10px] uppercase tracking-[0.1em] text-[var(--muted-foreground)] mb-2 flex items-center gap-1.5">
+                      <Users className="h-3 w-3" />
+                      You vs Community
+                    </p>
+                    <ComparisonBar
+                      label="You"
+                      userScore={latestValue}
+                      communityAvg={communityAvg}
+                      color={dimColor}
+                    />
+                    <p className="text-[10px] text-[var(--muted-foreground)] mt-1.5">
+                      Community avg: <span className="font-medium">{communityAvg}</span>
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </motion.div>
@@ -216,7 +277,39 @@ function DimensionSkeleton() {
 export default function AnalyticsPage() {
   const { data, loading, isDemo } = useAnalytics();
   const { toolComparison, dimensionTrends, dailyMetrics } = data;
+  const { user } = useAuth();
   const reducedMotion = useReducedMotion();
+
+  // Fetch community aggregates for comparison bars
+  const [communityDims, setCommunityDims] = useState<Record<string, number>>({});
+  const fetchCommunity = useCallback(async () => {
+    if (!user) return;
+    try {
+      const supabase = createBrowserClient();
+      const agg = await getCommunityAggregates(supabase, user.id, 30);
+      if (agg?.dimensionAverages) {
+        // Map camelCase keys to display names for matching dimensionTrends keys
+        const mapped: Record<string, number> = {};
+        for (const [key, val] of Object.entries(agg.dimensionAverages)) {
+          const displayKey = DISPLAY_TO_KEY;
+          // Reverse lookup: find display name for this camelCase key
+          for (const [displayName, camelKey] of Object.entries(DISPLAY_TO_KEY)) {
+            if (camelKey === key) {
+              mapped[displayName] = Math.round(val);
+              break;
+            }
+          }
+        }
+        setCommunityDims(mapped);
+      }
+    } catch {
+      // Community data is optional — silently fail
+    }
+  }, [user]);
+
+  useEffect(() => {
+    fetchCommunity();
+  }, [fetchCommunity]);
 
   const tokenData = dailyMetrics.map((d) => ({
     date: d.date,
@@ -294,6 +387,7 @@ export default function AnalyticsPage() {
                 dimension={dim}
                 trendData={trendData}
                 index={idx}
+                communityAvg={communityDims[dim]}
               />
             ))}
           </div>

@@ -24,6 +24,7 @@ import { useAuth } from "@/components/auth-provider";
 import { Skeleton } from "@/components/ui/skeleton";
 import ScoreBadge from "@/components/ui/score-badge";
 import { scorePrompt } from "@/lib/scoring/engine";
+import { useToast } from "@/hooks/use-toast";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -227,6 +228,7 @@ function TemplateCard({
   onFork: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const { toast } = useToast();
   const [expanded, setExpanded] = useState(false);
 
   const catColor = CATEGORY_COLORS[template.category] ?? {
@@ -241,6 +243,7 @@ function TemplateCard({
       await navigator.clipboard.writeText(template.template_text);
       setCopied(true);
       onUse();
+      toast({ title: "Template copied!", type: "success" });
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Fallback for older browsers
@@ -394,6 +397,7 @@ function SubmitTemplateForm({ onSuccess }: { onSuccess: () => void }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
+  const { toast } = useToast();
 
   // Live AES preview
   const liveScore = useMemo(() => {
@@ -443,15 +447,16 @@ function SubmitTemplateForm({ onSuccess }: { onSuccess: () => void }) {
       setTemplateText("");
       setTagsInput("");
       onSuccess();
+      toast({ title: "Template submitted!", type: "success" });
 
       setTimeout(() => {
         setSubmitSuccess(false);
         setIsOpen(false);
       }, 2000);
     } catch (err) {
-      setSubmitError(
-        err instanceof Error ? err.message : "Failed to submit"
-      );
+      const msg = err instanceof Error ? err.message : "Failed to submit";
+      setSubmitError(msg);
+      toast({ title: "Submission failed", description: msg, type: "error" });
     } finally {
       setIsSubmitting(false);
     }

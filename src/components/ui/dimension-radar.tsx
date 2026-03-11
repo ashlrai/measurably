@@ -192,7 +192,7 @@ export default function DimensionRadar({
             y={l.y}
             textAnchor="middle"
             dominantBaseline="middle"
-            className="fill-[var(--muted-foreground)] text-[10px]"
+            className="fill-[var(--muted-foreground)] text-[10px] radar-label"
             style={{
               opacity: activeVertex === null || activeVertex === i ? 1 : 0.4,
               transition: "opacity 0.2s ease",
@@ -204,7 +204,7 @@ export default function DimensionRadar({
             <tspan
               x={l.x}
               dy="1.2em"
-              className="font-bold text-[11px]"
+              className="font-bold text-[11px] radar-value"
               style={{ fill: DIMENSION_COLORS[l.key] }}
             >
               {l.value}

@@ -163,7 +163,7 @@ export default function TrendChart({
               y={y(tick)}
               textAnchor="end"
               dominantBaseline="middle"
-              className="fill-[var(--muted-foreground)] text-[10px]"
+              className="fill-[var(--muted-foreground)] text-[10px] chart-label-y"
             >
               {tick}
             </text>
@@ -267,7 +267,7 @@ export default function TrendChart({
               x={x(i)}
               y={padTop + chartH + 18}
               textAnchor="middle"
-              className="fill-[var(--muted-foreground)] text-[9px]"
+              className="fill-[var(--muted-foreground)] text-[9px] chart-label-x"
             >
               {shortDate}
             </text>
