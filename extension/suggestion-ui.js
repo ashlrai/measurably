@@ -120,6 +120,9 @@
   // Pending celebration (deferred when in pill state)
   var _pendingCelebration = null; // null | "record" | "best"
 
+  // Hide fade timer (cancel on show to prevent stale timeout)
+  var _hideFadeTimer = null;
+
   // Pill persistence — once shown, stays visible
   var _hasBeenShown = false;
 
@@ -137,6 +140,16 @@
     iterationQuality: "Building on previous conversation turns",
     tokenEfficiency: "Concise language without redundancy",
     outputSpecification: "Defining expected output format clearly"
+  };
+
+  // Dimension abbreviations for dot labels
+  var DIM_ABBREVS = {
+    specificity: "Sp",
+    contextEngineering: "Cx",
+    taskDecomposition: "Dc",
+    iterationQuality: "It",
+    tokenEfficiency: "Ef",
+    outputSpecification: "Os"
   };
 
   // ---------------------------------------------------------------------------
@@ -1131,7 +1144,7 @@
 \
       /* ─── Smooth expand/collapse transitions ─── */\
       .measurably-pill-collapsing {\
-        animation: measurably-pill-collapse 0.2s ease forwards;\
+        animation: measurably-pill-collapse 0.15s ease forwards;\
       }\
       @keyframes measurably-pill-collapse {\
         from { opacity: 1; transform: scale(1); }\
@@ -1377,29 +1390,10 @@
 
   /**
    * Update pill in-place without destroying DOM. No re-render, no animation replay.
+   * Score text and arc gauge are owned by updateScoreDisplay() / animateScoreTo(),
+   * so we only update dimension dots here to avoid double-write flashes.
    */
   function updatePill() {
-    var score = _lastScore || 0;
-    var color = scoreColor(score);
-
-    // Update score text
-    if (_pillScoreText) {
-      _pillScoreText.textContent = score;
-      _pillScoreText.style.color = color;
-    }
-
-    // Update arc gauge
-    if (_pillArcFg) {
-      var arcR = 14;
-      var arcCirc = 2 * Math.PI * arcR;
-      var arcFraction = 0.75;
-      var arcLen = arcCirc * arcFraction;
-      var arcOffset = arcLen - (arcLen * score / 100);
-      _pillArcFg.style.strokeDashoffset = arcOffset;
-      _pillArcFg.style.stroke = color;
-    }
-
-    // Update dimension dots
     var allDims = getDimArray();
     for (var i = 0; i < _pillDots.length && i < allDims.length; i++) {
       _pillDots[i].style.opacity = dotOpacity(allDims[i].score);
@@ -1407,15 +1401,28 @@
     }
   }
 
-  // Legacy compat
-  function buildCollapsedPill() {
-    createPill();
-    return "";
-  }
-
   // ---------------------------------------------------------------------------
   // Build expanded panel
   // ---------------------------------------------------------------------------
+
+  function headerBarHtml() {
+    return '<div class="measurably-header-bar">' +
+      '<div class="measurably-header-brand">' +
+        mLogo(20) +
+        '<span class="measurably-header-wordmark">Measurably</span>' +
+      '</div>' +
+      '<div class="measurably-header-actions">' +
+        '<button class="measurably-collapse-btn measurably-reset-pos-btn" data-action="reset-position" title="Reset position">' +
+          SVG_ICONS.crosshair +
+          '<span class="measurably-collapse-tip">Reset</span>' +
+        '</button>' +
+        '<button class="measurably-collapse-btn" data-action="collapse">' +
+          SVG_ICONS.chevronDown +
+          '<span class="measurably-collapse-tip">Minimize</span>' +
+        '</button>' +
+      '</div>' +
+    '</div>';
+  }
 
   function getDimArray() {
     if (self.SuggestionEngine) {
@@ -1475,7 +1482,6 @@
 
     // Dimension dots row
     var allDims = getDimArray();
-    var DIM_ABBREVS = { specificity: "Sp", contextEngineering: "Cx", taskDecomposition: "Dc", iterationQuality: "It", tokenEfficiency: "Ef", outputSpecification: "Os" };
     var dotsRowHtml = allDims.map(function (d) {
       var op = dotOpacity(d.score);
       var abbr = DIM_ABBREVS[d.key] || d.shortName || d.key.slice(0, 2);
@@ -1551,23 +1557,7 @@
       '</div>';
 
     return '<div class="measurably-expanded">' +
-      // Header bar
-      '<div class="measurably-header-bar">' +
-        '<div class="measurably-header-brand">' +
-          mLogo(20) +
-          '<span class="measurably-header-wordmark">Measurably</span>' +
-        '</div>' +
-        '<div class="measurably-header-actions">' +
-          '<button class="measurably-collapse-btn measurably-reset-pos-btn" data-action="reset-position" title="Reset position">' +
-            SVG_ICONS.crosshair +
-            '<span class="measurably-collapse-tip">Reset</span>' +
-          '</button>' +
-          '<button class="measurably-collapse-btn" data-action="collapse">' +
-            SVG_ICONS.chevronDown +
-            '<span class="measurably-collapse-tip">Minimize</span>' +
-          '</button>' +
-        '</div>' +
-      '</div>' +
+      headerBarHtml() +
       // Two-column main
       '<div class="measurably-main" data-action="drag">' +
         '<div class="measurably-main-left">' +
@@ -1652,22 +1642,7 @@
     }
 
     return '<div class="measurably-expanded">' +
-      '<div class="measurably-header-bar">' +
-        '<div class="measurably-header-brand">' +
-          mLogo(20) +
-          '<span class="measurably-header-wordmark">Measurably</span>' +
-        '</div>' +
-        '<div class="measurably-header-actions">' +
-          '<button class="measurably-collapse-btn measurably-reset-pos-btn" data-action="reset-position" title="Reset position">' +
-            SVG_ICONS.crosshair +
-            '<span class="measurably-collapse-tip">Reset</span>' +
-          '</button>' +
-          '<button class="measurably-collapse-btn" data-action="collapse">' +
-            SVG_ICONS.chevronDown +
-            '<span class="measurably-collapse-tip">Minimize</span>' +
-          '</button>' +
-        '</div>' +
-      '</div>' +
+      headerBarHtml() +
       '<div class="measurably-main" data-action="drag">' +
         '<div class="measurably-main-left">' +
           '<div class="measurably-ring-wrap" style="filter:drop-shadow(0 0 6px ' + scoreColor(after) + '15)">' +
@@ -1726,6 +1701,10 @@
         break;
 
       case STATE.EXPANDED:
+        _pillCreated = false; // Pill DOM destroyed — force re-creation on next collapse
+        _pillScoreText = null;
+        _pillArcFg = null;
+        _pillDots = [];
         _panelEl.innerHTML = buildExpandedPanel();
         // Trigger staggered bar fill animations if detail visible
         if (_dimsDetailVisible) {
@@ -1745,6 +1724,10 @@
         break;
 
       case STATE.IMPROVE_RESULT:
+        _pillCreated = false;
+        _pillScoreText = null;
+        _pillArcFg = null;
+        _pillDots = [];
         _panelEl.innerHTML = buildImproveResult();
         break;
     }
@@ -2347,7 +2330,7 @@
           if (_onboardingStep === -1) {
             setTimeout(checkOnboarding, 500);
           }
-        }, 100);
+        }, 150);
         return;
       }
     }
@@ -2414,6 +2397,10 @@
     ensurePanel();
     observeContainer();
 
+    // Cancel any pending hide fade to prevent stale timeout from hiding this new show
+    clearTimeout(_hideFadeTimer);
+    _hideFadeTimer = null;
+
     if (_state === STATE.HIDDEN) {
       _state = STATE.PILL;
     }
@@ -2428,8 +2415,10 @@
     if (_hasBeenShown && !force) return;
     if (_panelEl) {
       _panelEl.style.opacity = "0";
-      setTimeout(function () {
+      clearTimeout(_hideFadeTimer);
+      _hideFadeTimer = setTimeout(function () {
         if (_panelEl) _panelEl.style.display = "none";
+        _hideFadeTimer = null;
       }, 250);
     }
     _state = STATE.HIDDEN;
@@ -2492,6 +2481,12 @@
   }
 
   function cleanup() {
+    clearTimeout(_submitFlashTimer);
+    clearTimeout(_hideFadeTimer);
+    if (_scoreAnimFrame) cancelAnimationFrame(_scoreAnimFrame);
+    _submitFlashTimer = null;
+    _hideFadeTimer = null;
+    _scoreAnimFrame = null;
     if (_panelEl) {
       _panelEl.remove();
       _panelEl = null;
