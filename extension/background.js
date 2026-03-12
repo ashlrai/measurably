@@ -1208,10 +1208,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         try {
           const { timestamp, score, dimensions, scoringMethod } = message.payload || {};
           if (!timestamp) { sendResponse({ ok: false }); return; }
-          const { interactions = [] } = await getFromStorage(["interactions"]);
+          const { interactions = [], dailyMetrics = {} } = await getFromStorage(["interactions", "dailyMetrics"]);
           // Find the interaction by timestamp (most recent match)
+          let oldScore = null;
+          let oldDimensions = null;
           for (let i = interactions.length - 1; i >= 0; i--) {
             if (interactions[i].timestamp === timestamp) {
+              oldScore = interactions[i].score;
+              oldDimensions = interactions[i].dimensions;
               interactions[i].score = score;
               interactions[i].dimensions = dimensions;
               interactions[i].scoringMethod = scoringMethod || "llm";
@@ -1219,6 +1223,26 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             }
           }
           await setToStorage({ interactions });
+
+          // Update daily metrics with the score delta
+          if (oldScore !== null) {
+            const dateKey = getDateKey(timestamp);
+            const day = dailyMetrics[dateKey];
+            if (day) {
+              day.totalScore += (score - oldScore);
+              day.avgScore = Math.round(day.totalScore / day.promptCount);
+              day.bestScore = Math.max(day.bestScore, score);
+              if (dimensions && oldDimensions) {
+                for (const [key, value] of Object.entries(dimensions)) {
+                  if (day.dimensionTotals[key] !== undefined) {
+                    const oldVal = typeof oldDimensions[key] === "number" ? oldDimensions[key] : 0;
+                    day.dimensionTotals[key] += (value - oldVal);
+                  }
+                }
+              }
+              await setToStorage({ dailyMetrics });
+            }
+          }
           sendResponse({ ok: true });
         } catch (err) {
           if (DEBUG) console.error(TAG, "UPDATE_INTERACTION_SCORE error:", err);
