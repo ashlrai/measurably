@@ -46,14 +46,19 @@
   var _logoUid = Math.random().toString(36).slice(2, 8);
 
   function mLogo(size) {
-    size = size || 16;
-    return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none">' +
-      '<defs><linearGradient id="m-grad-' + _logoUid + '" x1="0" y1="0" x2="1" y2="1">' +
-      '<stop offset="0%" stop-color="#0d9488"/>' +
-      '<stop offset="100%" stop-color="#06b6d4"/>' +
+    size = size || 20;
+    var id = 'm-bg-' + _logoUid;
+    return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 32 32" fill="none">' +
+      '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="32" y2="32">' +
+      '<stop stop-color="#0d9488"/><stop offset="1" stop-color="#06b6d4"/>' +
       '</linearGradient></defs>' +
-      '<path d="M4 20V7l8 8 8-8v13" stroke="url(#m-grad-' + _logoUid + ')" stroke-width="2.5" ' +
-      'stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+      '<rect width="32" height="32" rx="7" fill="url(#' + id + ')"/>' +
+      '<path d="M7.5 24V12L12.5 7L16 14L19.5 7L24.5 12V24" stroke="#fff" stroke-width="2.5" ' +
+      'stroke-linecap="round" stroke-linejoin="round" fill="none"/>' +
+      '<circle cx="12.5" cy="7" r="1" fill="#fff" opacity="0.9"/>' +
+      '<circle cx="16" cy="14" r="1" fill="#fff" opacity="0.9"/>' +
+      '<circle cx="19.5" cy="7" r="1" fill="#fff" opacity="0.9"/>' +
+      '</svg>';
   }
 
   // ---------------------------------------------------------------------------
@@ -114,6 +119,25 @@
 
   // Pending celebration (deferred when in pill state)
   var _pendingCelebration = null; // null | "record" | "best"
+
+  // Pill persistence — once shown, stays visible
+  var _hasBeenShown = false;
+
+  // Pill DOM references for incremental updates (avoid full re-render)
+  var _pillCreated = false;
+  var _pillScoreText = null;
+  var _pillArcFg = null;
+  var _pillDots = [];
+
+  // Dimension descriptions for hover tooltips
+  var DIM_DESCRIPTIONS = {
+    specificity: "How specific and detailed your prompt is",
+    contextEngineering: "Background context and constraints provided",
+    taskDecomposition: "Breaking complex tasks into clear steps",
+    iterationQuality: "Building on previous conversation turns",
+    tokenEfficiency: "Concise language without redundancy",
+    outputSpecification: "Defining expected output format clearly"
+  };
 
   // ---------------------------------------------------------------------------
   // Helpers
@@ -195,7 +219,7 @@
     // Collapsed pill arc gauge
     var arcGauge = _panelEl.querySelector(".measurably-pill-arc-fg");
     if (arcGauge) {
-      var arcR = 11;
+      var arcR = 14;
       var arcCirc = 2 * Math.PI * arcR;
       var arcFraction = 0.75; // 270 degrees
       var arcLen = arcCirc * arcFraction;
@@ -248,25 +272,27 @@
       .measurably-pill {\
         display: flex;\
         align-items: center;\
-        gap: 8px;\
-        height: 36px;\
-        padding: 0 12px 0 8px;\
-        border-radius: 18px;\
+        gap: 10px;\
+        height: 44px;\
+        padding: 0 14px 0 10px;\
+        border-radius: 22px;\
         background: rgba(8, 10, 18, 0.92);\
         backdrop-filter: blur(24px) saturate(150%);\
         -webkit-backdrop-filter: blur(24px) saturate(150%);\
-        border: 1px solid rgba(255,255,255,0.06);\
-        box-shadow: 0 8px 24px rgba(0,0,0,0.3);\
+        border: 1px solid rgba(255,255,255,0.08);\
+        box-shadow: 0 12px 32px rgba(0,0,0,0.25), 0 0 0 1px rgba(255,255,255,0.06);\
         cursor: pointer;\
         transition: transform 0.2s ease, box-shadow 0.2s ease;\
-        animation: measurably-pill-in 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);\
         position: relative;\
         user-select: none;\
         white-space: nowrap;\
       }\
+      .measurably-pill-enter {\
+        animation: measurably-pill-in 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);\
+      }\
       .measurably-pill:hover {\
         transform: scale(1.02);\
-        box-shadow: 0 12px 32px rgba(0,0,0,0.4);\
+        box-shadow: 0 16px 40px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,255,255,0.08);\
       }\
       @keyframes measurably-pill-in {\
         from { opacity: 0; transform: scale(0.9) translateX(10px); }\
@@ -278,10 +304,16 @@
         justify-content: center;\
         flex-shrink: 0;\
       }\
+      .measurably-pill-divider {\
+        width: 1px;\
+        height: 16px;\
+        background: rgba(255,255,255,0.06);\
+        flex-shrink: 0;\
+      }\
       .measurably-pill-gauge {\
         position: relative;\
-        width: 28px;\
-        height: 28px;\
+        width: 34px;\
+        height: 34px;\
         flex-shrink: 0;\
       }\
       .measurably-pill-gauge svg {\
@@ -293,7 +325,7 @@
         display: flex;\
         align-items: center;\
         justify-content: center;\
-        font-size: 10px;\
+        font-size: 13px;\
         font-weight: 700;\
         font-variant-numeric: tabular-nums;\
         line-height: 1;\
@@ -312,11 +344,11 @@
       .measurably-pill-dots {\
         display: flex;\
         align-items: center;\
-        gap: 3px;\
+        gap: 4px;\
       }\
       .measurably-pill-dot {\
-        width: 5px;\
-        height: 5px;\
+        width: 7px;\
+        height: 7px;\
         border-radius: 50%;\
         transition: opacity 0.3s ease;\
       }\
@@ -341,9 +373,9 @@
         animation: measurably-pill-flash-anim 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);\
       }\
       @keyframes measurably-pill-flash-anim {\
-        0% { transform: scale(1); box-shadow: 0 8px 24px rgba(0,0,0,0.3); }\
-        40% { transform: scale(1.08); box-shadow: 0 8px 24px rgba(0,0,0,0.3), 0 0 20px rgba(13,148,136,0.4); }\
-        100% { transform: scale(1); box-shadow: 0 8px 24px rgba(0,0,0,0.3); }\
+        0% { transform: scale(1); box-shadow: 0 12px 32px rgba(0,0,0,0.25); }\
+        40% { transform: scale(1.08); box-shadow: 0 12px 32px rgba(0,0,0,0.25), 0 0 20px rgba(13,148,136,0.4); }\
+        100% { transform: scale(1); box-shadow: 0 12px 32px rgba(0,0,0,0.25); }\
       }\
 \
       /* ─── Expanded Panel ─── */\
@@ -547,16 +579,88 @@
         border-radius: 6px;\
         transition: background 0.15s;\
         font-family: inherit;\
+        position: relative;\
       }\
       .measurably-dim-dot-btn:hover {\
-        background: rgba(255,255,255,0.04);\
+        background: rgba(255,255,255,0.06);\
       }\
       .measurably-dim-dot-circle {\
         width: 6px;\
         height: 6px;\
         border-radius: 50%;\
-        transition: opacity 0.3s ease;\
+        transition: opacity 0.3s ease, transform 0.15s ease;\
       }\
+      .measurably-dim-dot-btn:hover .measurably-dim-dot-circle {\
+        transform: scale(1.3);\
+      }\
+\
+      /* ─── Dimension hover tooltip ─── */\
+      .measurably-dim-tooltip {\
+        position: absolute;\
+        bottom: calc(100% + 10px);\
+        left: 50%;\
+        transform: translateX(-50%) translateY(4px);\
+        width: 200px;\
+        padding: 10px 12px;\
+        background: rgba(8, 10, 18, 0.95);\
+        backdrop-filter: blur(20px);\
+        -webkit-backdrop-filter: blur(20px);\
+        border: 1px solid rgba(255,255,255,0.08);\
+        border-radius: 12px;\
+        box-shadow: 0 12px 32px rgba(0,0,0,0.4);\
+        opacity: 0;\
+        pointer-events: none;\
+        transition: opacity 0.15s ease, transform 0.15s ease;\
+        z-index: 10002;\
+      }\
+      .measurably-dim-tooltip::after {\
+        content: "";\
+        position: absolute;\
+        top: 100%;\
+        left: 50%;\
+        transform: translateX(-50%);\
+        border: 6px solid transparent;\
+        border-top-color: rgba(8, 10, 18, 0.95);\
+      }\
+      .measurably-dim-dot-btn:hover .measurably-dim-tooltip {\
+        opacity: 1;\
+        transform: translateX(-50%) translateY(0);\
+        pointer-events: auto;\
+      }\
+      .measurably-dim-tooltip-header {\
+        display: flex;\
+        align-items: center;\
+        justify-content: space-between;\
+        margin-bottom: 6px;\
+      }\
+      .measurably-dim-tooltip-name {\
+        font-size: 12px;\
+        font-weight: 600;\
+        color: #e2e8f0;\
+      }\
+      .measurably-dim-tooltip-score {\
+        font-size: 12px;\
+        font-weight: 700;\
+        font-variant-numeric: tabular-nums;\
+      }\
+      .measurably-dim-tooltip-bar {\
+        width: 100%;\
+        height: 4px;\
+        border-radius: 2px;\
+        background: rgba(255,255,255,0.06);\
+        margin-bottom: 6px;\
+        overflow: hidden;\
+      }\
+      .measurably-dim-tooltip-bar-fill {\
+        height: 100%;\
+        border-radius: 2px;\
+        transition: width 0.3s ease;\
+      }\
+      .measurably-dim-tooltip-desc {\
+        font-size: 11px;\
+        color: rgba(255,255,255,0.45);\
+        line-height: 1.4;\
+      }\\
       .measurably-dim-dot-label {\
         font-size: 8px;\
         font-weight: 600;\
@@ -643,6 +747,7 @@
         justify-content: center;\
         transition: all 0.15s;\
         flex-shrink: 0;\
+        overflow: visible;\
       }\
       .measurably-collapse-btn:hover {\
         background: rgba(255,255,255,0.1);\
@@ -908,21 +1013,164 @@
         font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\
       }\
 \
+      /* ─── Score ring hover glow ─── */\
+      .measurably-ring-wrap {\
+        transition: filter 0.2s ease;\
+      }\
+      .measurably-ring-wrap:hover {\
+        filter: drop-shadow(0 0 10px currentColor) !important;\
+      }\
+      .measurably-ring-wrap:hover .measurably-score-number {\
+        transform: scale(1.08);\
+        transition: transform 0.15s ease;\
+      }\
+      .measurably-score-number {\
+        transition: transform 0.15s ease;\
+      }\
+\
+      /* ─── Coaching card hover ─── */\
+      .measurably-coach-secondary {\
+        transition: border-left-width 0.15s ease, opacity 0.15s ease;\
+      }\
+      .measurably-main-right:hover .measurably-coach-secondary {\
+        border-left-width: 3px;\
+        opacity: 1;\
+      }\
+\
+      /* ─── Enhance button shimmer ─── */\
+      .measurably-enhance-btn::before {\
+        content: "";\
+        position: absolute;\
+        top: 0;\
+        left: -100%;\
+        width: 50%;\
+        height: 100%;\
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent);\
+        transition: none;\
+      }\
+      .measurably-enhance-btn:hover:not(:disabled)::before {\
+        animation: measurably-shimmer-sweep 0.8s ease;\
+      }\
+      @keyframes measurably-shimmer-sweep {\
+        0% { left: -50%; }\
+        100% { left: 150%; }\
+      }\
+\
+      /* ─── Footer tooltips ─── */\
+      .measurably-footer-left,\
+      .measurably-pr {\
+        position: relative;\
+        cursor: default;\
+      }\
+      .measurably-footer-tip {\
+        position: absolute;\
+        bottom: calc(100% + 8px);\
+        left: 50%;\
+        transform: translateX(-50%) translateY(4px);\
+        padding: 6px 10px;\
+        background: rgba(8, 10, 18, 0.95);\
+        backdrop-filter: blur(16px);\
+        border: 1px solid rgba(255,255,255,0.08);\
+        border-radius: 8px;\
+        box-shadow: 0 8px 24px rgba(0,0,0,0.3);\
+        font-size: 11px;\
+        color: #e2e8f0;\
+        white-space: nowrap;\
+        opacity: 0;\
+        pointer-events: none;\
+        transition: opacity 0.15s ease, transform 0.15s ease;\
+        z-index: 10002;\
+      }\
+      .measurably-footer-tip::after {\
+        content: "";\
+        position: absolute;\
+        top: 100%;\
+        left: 50%;\
+        transform: translateX(-50%);\
+        border: 5px solid transparent;\
+        border-top-color: rgba(8, 10, 18, 0.95);\
+      }\
+      .measurably-footer-left:hover .measurably-footer-tip,\
+      .measurably-pr:hover .measurably-footer-tip {\
+        opacity: 1;\
+        transform: translateX(-50%) translateY(0);\
+      }\
+\
+      /* ─── Collapse button tooltip + chevron rotation ─── */\
+      .measurably-collapse-btn {\
+        position: relative;\
+      }\
+      .measurably-collapse-tip {\
+        position: absolute;\
+        bottom: calc(100% + 8px);\
+        left: 50%;\
+        transform: translateX(-50%) translateY(4px);\
+        padding: 4px 8px;\
+        background: rgba(8, 10, 18, 0.95);\
+        border: 1px solid rgba(255,255,255,0.08);\
+        border-radius: 6px;\
+        box-shadow: 0 4px 12px rgba(0,0,0,0.3);\
+        font-size: 10px;\
+        color: #e2e8f0;\
+        white-space: nowrap;\
+        opacity: 0;\
+        pointer-events: none;\
+        transition: opacity 0.15s ease, transform 0.15s ease;\
+        z-index: 10002;\
+      }\
+      .measurably-collapse-btn:hover .measurably-collapse-tip {\
+        opacity: 1;\
+        transform: translateX(-50%) translateY(0);\
+      }\
+      .measurably-collapse-btn svg {\
+        transition: transform 0.25s ease;\
+      }\
+      .measurably-collapse-btn[data-action=collapse] svg {\
+        transform: rotate(0deg);\
+      }\
+\
+      /* ─── Smooth expand/collapse transitions ─── */\
+      .measurably-pill-collapsing {\
+        animation: measurably-pill-collapse 0.2s ease forwards;\
+      }\
+      @keyframes measurably-pill-collapse {\
+        from { opacity: 1; transform: scale(1); }\
+        to { opacity: 0; transform: scale(0.95); }\
+      }\
+      .measurably-expanded-collapsing {\
+        animation: measurably-expand-collapse 0.2s ease forwards;\
+      }\
+      @keyframes measurably-expand-collapse {\
+        from { opacity: 1; transform: scale(1); }\
+        to { opacity: 0; transform: scale(0.95); }\
+      }\
+\
       /* ─── Light mode ─── */\
       @media (prefers-color-scheme: light) {\
         .measurably-pill {\
           background: rgba(255, 255, 255, 0.94);\
           border-color: rgba(0,0,0,0.06);\
-          box-shadow: 0 8px 24px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04);\
+          box-shadow: 0 12px 32px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04);\
         }\
         .measurably-pill:hover {\
-          box-shadow: 0 12px 32px rgba(0,0,0,0.12), 0 0 0 1px rgba(0,0,0,0.04);\
+          box-shadow: 0 16px 40px rgba(0,0,0,0.12), 0 0 0 1px rgba(0,0,0,0.04);\
         }\
+        .measurably-pill-divider { background: rgba(0,0,0,0.06); }\
         @keyframes measurably-pill-flash-anim {\
-          0% { transform: scale(1); box-shadow: 0 8px 24px rgba(0,0,0,0.08); }\
-          40% { transform: scale(1.08); box-shadow: 0 8px 24px rgba(0,0,0,0.08), 0 0 20px rgba(13,148,136,0.3); }\
-          100% { transform: scale(1); box-shadow: 0 8px 24px rgba(0,0,0,0.08); }\
+          0% { transform: scale(1); box-shadow: 0 12px 32px rgba(0,0,0,0.08); }\
+          40% { transform: scale(1.08); box-shadow: 0 12px 32px rgba(0,0,0,0.08), 0 0 20px rgba(13,148,136,0.3); }\
+          100% { transform: scale(1); box-shadow: 0 12px 32px rgba(0,0,0,0.08); }\
         }\
+        .measurably-dim-tooltip, .measurably-footer-tip, .measurably-collapse-tip {\
+          background: rgba(255, 255, 255, 0.95);\
+          border-color: rgba(0,0,0,0.06);\
+          color: #1e293b;\
+        }\
+        .measurably-dim-tooltip::after { border-top-color: rgba(255, 255, 255, 0.95); }\
+        .measurably-footer-tip::after { border-top-color: rgba(255, 255, 255, 0.95); }\
+        .measurably-dim-tooltip-name { color: #1e293b; }\
+        .measurably-dim-tooltip-desc { color: rgba(0,0,0,0.4); }\
+        .measurably-dim-tooltip-bar { background: rgba(0,0,0,0.06); }\
         .measurably-pill-arc-bg { stroke: rgba(0,0,0,0.06); }\
         .measurably-expanded {\
           background: rgba(255, 255, 255, 0.94);\
@@ -1012,8 +1260,8 @@
       var viewportWidth = window.innerWidth;
       var viewportHeight = window.innerHeight;
 
-      // Right-align with input container
-      var left = containerRect.right - panelWidth;
+      // Left-align with input container
+      var left = containerRect.left;
       // Place above input
       var top = containerRect.top - panelHeight - gap;
 
@@ -1063,28 +1311,30 @@
   // Build collapsed pill
   // ---------------------------------------------------------------------------
 
-  function buildCollapsedPill() {
+  /**
+   * Create the pill DOM once (first render). Stores references for incremental updates.
+   */
+  function createPill() {
     var score = _lastScore || 0;
     var color = scoreColor(score);
 
-    // Arc gauge: 270-degree arc
-    var arcR = 11;
+    // Arc gauge: 270-degree arc (34x34, r=14)
+    var arcR = 14;
     var arcCirc = 2 * Math.PI * arcR;
     var arcFraction = 0.75; // 270 degrees
     var arcLen = arcCirc * arcFraction;
     var arcOffset = arcLen - (arcLen * score / 100);
-    // Rotate so arc starts at ~135deg (bottom-left)
     var arcRotate = 135;
 
-    var arcSvg = '<svg width="28" height="28" viewBox="0 0 28 28">' +
-      '<circle class="measurably-pill-arc-bg" cx="14" cy="14" r="' + arcR + '" ' +
+    var arcSvg = '<svg width="34" height="34" viewBox="0 0 34 34">' +
+      '<circle class="measurably-pill-arc-bg" cx="17" cy="17" r="' + arcR + '" ' +
         'stroke-dasharray="' + arcLen + ' ' + (arcCirc - arcLen) + '" ' +
-        'transform="rotate(' + arcRotate + ' 14 14)"/>' +
-      '<circle class="measurably-pill-arc-fg" cx="14" cy="14" r="' + arcR + '" ' +
+        'transform="rotate(' + arcRotate + ' 17 17)"/>' +
+      '<circle class="measurably-pill-arc-fg" cx="17" cy="17" r="' + arcR + '" ' +
         'stroke-dasharray="' + arcLen + ' ' + (arcCirc - arcLen) + '" ' +
         'stroke-dashoffset="' + arcOffset + '" ' +
         'style="stroke:' + color + '" ' +
-        'transform="rotate(' + arcRotate + ' 14 14)"/>' +
+        'transform="rotate(' + arcRotate + ' 17 17)"/>' +
       '</svg>';
 
     // Dimension dots
@@ -1093,21 +1343,74 @@
     for (var i = 0; i < allDims.length; i++) {
       var d = allDims[i];
       var op = dotOpacity(d.score);
-      dotsHtml += '<span class="measurably-pill-dot" style="background:' + d.color + ';opacity:' + op + '"></span>';
+      dotsHtml += '<span class="measurably-pill-dot" data-dim-index="' + i + '" style="background:' + d.color + ';opacity:' + op + '"></span>';
     }
 
     // Streak badge
     var streakHtml = _streak > 0 ? '<span class="measurably-pill-streak">' + SVG_ICONS.flame + _streak + '</span>' : '';
 
-    return '<div class="measurably-pill" data-action="expand">' +
-      '<span class="measurably-pill-logo">' + mLogo(16) + '</span>' +
+    _panelEl.innerHTML = '<div class="measurably-pill measurably-pill-enter" data-action="expand">' +
+      '<span class="measurably-pill-logo">' + mLogo(20) + '</span>' +
       '<span class="measurably-pill-gauge">' +
         arcSvg +
         '<span class="measurably-pill-score-text" style="color:' + color + '">' + score + '</span>' +
       '</span>' +
+      '<span class="measurably-pill-divider"></span>' +
       '<span class="measurably-pill-dots">' + dotsHtml + '</span>' +
       streakHtml +
       '</div>';
+
+    // Store references for incremental updates
+    _pillScoreText = _panelEl.querySelector(".measurably-pill-score-text");
+    _pillArcFg = _panelEl.querySelector(".measurably-pill-arc-fg");
+    _pillDots = Array.prototype.slice.call(_panelEl.querySelectorAll(".measurably-pill-dot"));
+    _pillCreated = true;
+
+    // Remove entrance animation class after it plays
+    var pillEl = _panelEl.querySelector(".measurably-pill");
+    if (pillEl) {
+      setTimeout(function () {
+        if (pillEl) pillEl.classList.remove("measurably-pill-enter");
+      }, 260);
+    }
+  }
+
+  /**
+   * Update pill in-place without destroying DOM. No re-render, no animation replay.
+   */
+  function updatePill() {
+    var score = _lastScore || 0;
+    var color = scoreColor(score);
+
+    // Update score text
+    if (_pillScoreText) {
+      _pillScoreText.textContent = score;
+      _pillScoreText.style.color = color;
+    }
+
+    // Update arc gauge
+    if (_pillArcFg) {
+      var arcR = 14;
+      var arcCirc = 2 * Math.PI * arcR;
+      var arcFraction = 0.75;
+      var arcLen = arcCirc * arcFraction;
+      var arcOffset = arcLen - (arcLen * score / 100);
+      _pillArcFg.style.strokeDashoffset = arcOffset;
+      _pillArcFg.style.stroke = color;
+    }
+
+    // Update dimension dots
+    var allDims = getDimArray();
+    for (var i = 0; i < _pillDots.length && i < allDims.length; i++) {
+      _pillDots[i].style.opacity = dotOpacity(allDims[i].score);
+      _pillDots[i].style.background = allDims[i].color;
+    }
+  }
+
+  // Legacy compat
+  function buildCollapsedPill() {
+    createPill();
+    return "";
   }
 
   // ---------------------------------------------------------------------------
@@ -1176,9 +1479,23 @@
     var dotsRowHtml = allDims.map(function (d) {
       var op = dotOpacity(d.score);
       var abbr = DIM_ABBREVS[d.key] || d.shortName || d.key.slice(0, 2);
-      return '<button class="measurably-dim-dot-btn" data-action="toggle-dims" title="' + escapeHtml(d.displayName) + '">' +
+      var dimScore = Math.round(d.score);
+      var dimColor = scoreColor(dimScore);
+      var desc = DIM_DESCRIPTIONS[d.key] || "";
+      var tooltip = '<div class="measurably-dim-tooltip">' +
+        '<div class="measurably-dim-tooltip-header">' +
+          '<span class="measurably-dim-tooltip-name">' + escapeHtml(d.displayName) + '</span>' +
+          '<span class="measurably-dim-tooltip-score" style="color:' + dimColor + '">' + dimScore + '/100</span>' +
+        '</div>' +
+        '<div class="measurably-dim-tooltip-bar">' +
+          '<div class="measurably-dim-tooltip-bar-fill" style="width:' + dimScore + '%;background:' + d.color + '"></div>' +
+        '</div>' +
+        (desc ? '<div class="measurably-dim-tooltip-desc">' + escapeHtml(desc) + '</div>' : '') +
+        '</div>';
+      return '<button class="measurably-dim-dot-btn" data-action="toggle-dims">' +
         '<span class="measurably-dim-dot-circle" style="background:' + d.color + ';opacity:' + op + '"></span>' +
         '<span class="measurably-dim-dot-label">' + abbr + '</span>' +
+        tooltip +
         '</button>';
     }).join("");
 
@@ -1223,25 +1540,31 @@
         '</a>';
     }
 
-    // Footer stats
+    // Footer stats with hover tooltips
     var footerHtml = '<div class="measurably-footer">' +
-      '<span class="measurably-footer-left">' + _todayPromptCount + ' prompts today</span>' +
-      (_personalRecord > 0 ? '<span class="measurably-pr"><span style="display:inline-flex">' + SVG_ICONS.star + '</span> PR ' + _personalRecord + '</span>' : '') +
+      '<span class="measurably-footer-left">' + _todayPromptCount + ' prompts today' +
+        '<span class="measurably-footer-tip">You\u2019ve scored ' + _todayPromptCount + ' prompt' + (_todayPromptCount !== 1 ? 's' : '') + ' today. Keep going!</span>' +
+      '</span>' +
+      (_personalRecord > 0 ? '<span class="measurably-pr"><span style="display:inline-flex">' + SVG_ICONS.star + '</span> PR ' + _personalRecord +
+        '<span class="measurably-footer-tip">Your all-time best score</span>' +
+      '</span>' : '') +
       '</div>';
 
     return '<div class="measurably-expanded">' +
       // Header bar
       '<div class="measurably-header-bar">' +
         '<div class="measurably-header-brand">' +
-          mLogo(16) +
+          mLogo(20) +
           '<span class="measurably-header-wordmark">Measurably</span>' +
         '</div>' +
         '<div class="measurably-header-actions">' +
           '<button class="measurably-collapse-btn measurably-reset-pos-btn" data-action="reset-position" title="Reset position">' +
             SVG_ICONS.crosshair +
+            '<span class="measurably-collapse-tip">Reset</span>' +
           '</button>' +
-          '<button class="measurably-collapse-btn" data-action="collapse" title="Collapse">' +
+          '<button class="measurably-collapse-btn" data-action="collapse">' +
             SVG_ICONS.chevronDown +
+            '<span class="measurably-collapse-tip">Minimize</span>' +
           '</button>' +
         '</div>' +
       '</div>' +
@@ -1331,15 +1654,17 @@
     return '<div class="measurably-expanded">' +
       '<div class="measurably-header-bar">' +
         '<div class="measurably-header-brand">' +
-          mLogo(16) +
+          mLogo(20) +
           '<span class="measurably-header-wordmark">Measurably</span>' +
         '</div>' +
         '<div class="measurably-header-actions">' +
           '<button class="measurably-collapse-btn measurably-reset-pos-btn" data-action="reset-position" title="Reset position">' +
             SVG_ICONS.crosshair +
+            '<span class="measurably-collapse-tip">Reset</span>' +
           '</button>' +
-          '<button class="measurably-collapse-btn" data-action="collapse" title="Collapse">' +
+          '<button class="measurably-collapse-btn" data-action="collapse">' +
             SVG_ICONS.chevronDown +
+            '<span class="measurably-collapse-tip">Minimize</span>' +
           '</button>' +
         '</div>' +
       '</div>' +
@@ -1389,7 +1714,15 @@
         return;
 
       case STATE.PILL:
-        _panelEl.innerHTML = buildCollapsedPill();
+        if (_pillCreated && _panelEl.querySelector(".measurably-pill")) {
+          updatePill();
+          // Incremental update — actions already bound, just reposition
+          _panelEl.style.display = "";
+          positionNearInput();
+          return;
+        } else {
+          createPill();
+        }
         break;
 
       case STATE.EXPANDED:
@@ -1977,16 +2310,50 @@
   // ---------------------------------------------------------------------------
 
   function collapse() {
-    _state = STATE.PILL;
     _dimsDetailVisible = false;
+    // Smooth collapse: animate expanded panel out, then swap to pill
+    if (_panelEl && _state === STATE.EXPANDED) {
+      var expanded = _panelEl.querySelector(".measurably-expanded");
+      if (expanded) {
+        expanded.classList.add("measurably-expanded-collapsing");
+        setTimeout(function () {
+          _state = STATE.PILL;
+          _pillCreated = false; // Force pill re-creation after expanded view
+          render();
+        }, 200);
+        return;
+      }
+    }
+    _state = STATE.PILL;
+    _pillCreated = false;
     render();
   }
 
   function expand() {
-    _state = STATE.EXPANDED;
     loadInterFont();
+    // Smooth expand: animate pill out, then swap to expanded
+    if (_panelEl && _state === STATE.PILL) {
+      var pill = _panelEl.querySelector(".measurably-pill");
+      if (pill) {
+        pill.classList.add("measurably-pill-collapsing");
+        setTimeout(function () {
+          _state = STATE.EXPANDED;
+          _pillCreated = false; // Reset pill state so next collapse creates fresh
+          render();
+          if (_pendingCelebration) {
+            showCelebration(_pendingCelebration === "record");
+            _pendingCelebration = null;
+          }
+          if (_onboardingStep === -1) {
+            setTimeout(checkOnboarding, 500);
+          }
+        }, 100);
+        return;
+      }
+    }
+    _state = STATE.EXPANDED;
+    _pillCreated = false;
     render();
-    // Fire deferred celebration if pending
     if (_pendingCelebration) {
       showCelebration(_pendingCelebration === "record");
       _pendingCelebration = null;
@@ -2021,6 +2388,7 @@
 
   function ensurePanel() {
     injectStyles();
+    loadInterFont();
 
     if (!_panelEl) {
       _panelEl = document.createElement("div");
@@ -2051,10 +2419,13 @@
     }
     _panelEl.style.display = "";
     _panelEl.style.opacity = "1";
+    _hasBeenShown = true;
     render();
   }
 
-  function hide() {
+  function hide(force) {
+    // Once shown, the pill persists — only hide on page navigation or explicit force
+    if (_hasBeenShown && !force) return;
     if (_panelEl) {
       _panelEl.style.opacity = "0";
       setTimeout(function () {
@@ -2084,6 +2455,7 @@
       _state = STATE.PILL;
       _panelEl.style.display = "";
       _panelEl.style.opacity = "1";
+      _hasBeenShown = true;
     } else if (_state === STATE.IMPROVE_RESULT) {
       _state = STATE.EXPANDED;
     }
@@ -2125,6 +2497,11 @@
       _panelEl = null;
     }
     _state = STATE.HIDDEN;
+    _hasBeenShown = false;
+    _pillCreated = false;
+    _pillScoreText = null;
+    _pillArcFg = null;
+    _pillDots = [];
     removeTooltip();
     if (_containerObserver) { _containerObserver.disconnect(); _containerObserver = null; }
     window.removeEventListener("scroll", onScrollThrottled, true);

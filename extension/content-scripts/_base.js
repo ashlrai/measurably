@@ -220,9 +220,9 @@ var MeasurablyBase = (function () {
                   self.SuggestionPanel.update(liveScore, text);
                   Promise.resolve().then(function () { _mutationFromSelf = false; });
                 }
-              } else if (self.SuggestionPanel) {
-                self.SuggestionPanel.hide();
               }
+              // Don't hide the pill when text drops below 10 chars —
+              // once shown, it stays visible until page navigation
             }, 400);
           };
           input.addEventListener("input", onInputChange);
@@ -299,7 +299,7 @@ var MeasurablyBase = (function () {
         _observer = null;
       }
       if (self.SuggestionPanel) {
-        try { self.SuggestionPanel.hide(); } catch (e) { /* ignore */ }
+        try { self.SuggestionPanel.hide(true); } catch (e) { /* ignore */ }
       }
     });
   }
