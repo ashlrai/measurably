@@ -2308,7 +2308,15 @@
 
         if (resp.aiScore) {
           _improvedScore = resp.aiScore.overall || _improvedScore;
-          _improvedDimensions = resp.aiScore.dimensions || resp.aiScore;
+          // Extract only the 6 dimension scores — aiScore is flat and includes
+          // extra keys (overall, feedback) that would corrupt dimension display
+          var DIM_KEYS = ["specificity", "contextEngineering", "taskDecomposition", "iterationQuality", "tokenEfficiency", "outputSpecification"];
+          var filteredDims = {};
+          for (var di = 0; di < DIM_KEYS.length; di++) {
+            var dk = DIM_KEYS[di];
+            if (typeof resp.aiScore[dk] === "number") filteredDims[dk] = resp.aiScore[dk];
+          }
+          _improvedDimensions = Object.keys(filteredDims).length === 6 ? filteredDims : (resp.aiScore.dimensions || _improvedDimensions);
         }
 
         if (_subscriptionTier === "free") {
