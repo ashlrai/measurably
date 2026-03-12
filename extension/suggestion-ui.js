@@ -673,7 +673,7 @@
         font-size: 11px;\
         color: rgba(255,255,255,0.45);\
         line-height: 1.4;\
-      }\\
+      }\
       .measurably-dim-dot-label {\
         font-size: 8px;\
         font-weight: 600;\

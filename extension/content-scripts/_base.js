@@ -221,8 +221,6 @@ var MeasurablyBase = (function () {
                   Promise.resolve().then(function () { _mutationFromSelf = false; });
                 }
               }
-              // Don't hide the pill when text drops below 10 chars —
-              // once shown, it stays visible until page navigation
             }, 400);
           };
           input.addEventListener("input", onInputChange);
