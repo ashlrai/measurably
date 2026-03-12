@@ -142,7 +142,8 @@ export async function rollbackFreeAiUse(
     await supabase
       .from("users")
       .update({ ai_free_uses_count: current - 1 } as Record<string, unknown>)
-      .eq("id", userId);
+      .eq("id", userId)
+      .eq("ai_free_uses_count", current); // optimistic lock — prevents double-decrement
   }
 }
 

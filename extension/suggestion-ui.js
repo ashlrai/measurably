@@ -102,6 +102,8 @@
   var _isLocalImprovement = false;
   var _enhanceCount = 0;
   var MAX_ENHANCES = 3;
+  var _preEnhanceScore = null;
+  var _preEnhanceDimensions = null;
 
   // Onboarding
   var _onboardingStep = -1;
@@ -1903,8 +1905,12 @@
       el.addEventListener("click", function (e) {
         e.stopPropagation();
         if (_rewrittenText && _enhanceCount < MAX_ENHANCES) {
-          _enhanceCount++;
-          // Update _lastScore/_lastDimensions to the current improved values for the next round
+          // Save original scores on first re-enhance so undo can restore them
+          if (_preEnhanceScore == null) {
+            _preEnhanceScore = _lastScore;
+            _preEnhanceDimensions = _lastDimensions;
+          }
+          // Update baseline to current improved values for the next round
           _lastScore = _improvedScore;
           _lastDimensions = _improvedDimensions;
           handleEnhance(_rewrittenText);
@@ -2164,10 +2170,21 @@
     var text = reEnhanceText || extractInputText();
     if (!text || text.length < 5) return;
 
+    var isReEnhance = !!reEnhanceText;
+    // Save baseline so we can roll back on re-enhance failure
+    var savedScore = _lastScore;
+    var savedDimensions = _lastDimensions;
     // Only set original text on first enhance, not re-enhances
     if (!_originalText) _originalText = extractInputText();
     _enhanceLoading = true;
     render();
+
+    function rollbackOnFailure() {
+      if (isReEnhance) {
+        _lastScore = savedScore;
+        _lastDimensions = savedDimensions;
+      }
+    }
 
     chrome.runtime.sendMessage({
       type: "AI_REWRITE",
@@ -2177,11 +2194,13 @@
     }, function (resp) {
       _enhanceLoading = false;
       if (chrome.runtime.lastError) {
+        rollbackOnFailure();
         showToast("Extension error — try reloading the page", "error");
         render();
         return;
       }
       if (!resp || resp.error) {
+        rollbackOnFailure();
         var errCode = resp && resp.error;
         var ERROR_MESSAGES = {
           not_authenticated: "Sign in to use AI Enhance",
@@ -2202,6 +2221,7 @@
         _isLocalImprovement = false;
         _improved = true;
         _state = STATE.IMPROVE_RESULT;
+        if (isReEnhance) _enhanceCount++;
 
         if (self.PromptScorer) {
           var newScore = self.PromptScorer.scorePrompt(resp.rewritten);
@@ -2273,6 +2293,8 @@
     _state = STATE.EXPANDED;
     _enhanceCount = 0;
     _originalText = null;
+    _preEnhanceScore = null;
+    _preEnhanceDimensions = null;
     render();
 
     for (var i = 0; i < _acceptCallbacks.length; i++) {
@@ -2291,6 +2313,13 @@
     _isLocalImprovement = false;
     _enhanceCount = 0;
     _originalText = null;
+    // Restore pre-enhance baseline scores if re-enhance had overwritten them
+    if (_preEnhanceScore != null) {
+      _lastScore = _preEnhanceScore;
+      _lastDimensions = _preEnhanceDimensions;
+      _preEnhanceScore = null;
+      _preEnhanceDimensions = null;
+    }
     render();
   }
 
@@ -2500,6 +2529,8 @@
     _improved = false;
     _enhanceCount = 0;
     _originalText = null;
+    _preEnhanceScore = null;
+    _preEnhanceDimensions = null;
 
     if (_state === STATE.IMPROVE_RESULT) {
       _state = STATE.EXPANDED;
@@ -2589,6 +2620,8 @@
     _todayPromptCount++;
     _enhanceCount = 0;
     _originalText = null;
+    _preEnhanceScore = null;
+    _preEnhanceDimensions = null;
 
     if (_state === STATE.HIDDEN) {
       _state = STATE.PILL;
