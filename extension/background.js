@@ -1118,7 +1118,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         rewriteHistory.push({
           timestamp: Date.now(),
           tool: message.tool || null,
-          scoreBefore: message.scoreBefore || null,
+          scoreBefore: message.scoreBefore != null ? message.scoreBefore : null,
           scoreAfter: data.aiScore?.overall || null,
           method: "ai",
           rewritten: data.rewritten,

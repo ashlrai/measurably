@@ -1700,12 +1700,14 @@
       pointsBadge = '<div class="measurably-improve-badge" style="color:#ef4444;font-size:13px;font-weight:700;margin-top:2px">' + delta + ' points</div>';
     }
 
-    // Animated dimension bars
+    // Animated dimension bars — use DIMENSION_META when available for canonical keys/names
     var dimBarsHtml = "";
-    var DIM_KEYS = ["specificity", "contextEngineering", "taskDecomposition", "iterationQuality", "tokenEfficiency", "outputSpecification"];
-    var DIM_NAMES = { specificity: "Specificity", contextEngineering: "Context", taskDecomposition: "Decomposition", iterationQuality: "Iteration", tokenEfficiency: "Efficiency", outputSpecification: "Output Spec" };
-    for (var i = 0; i < DIM_KEYS.length; i++) {
-      var key = DIM_KEYS[i];
+    var META = self.SuggestionEngine ? self.SuggestionEngine.DIMENSION_META : null;
+    var DIM_KEYS_FALLBACK = ["specificity", "contextEngineering", "taskDecomposition", "iterationQuality", "tokenEfficiency", "outputSpecification"];
+    var DIM_NAMES_FALLBACK = { specificity: "Specificity", contextEngineering: "Context", taskDecomposition: "Decomposition", iterationQuality: "Iteration", tokenEfficiency: "Efficiency", outputSpecification: "Output Spec" };
+    var dimKeys = META ? Object.keys(META) : DIM_KEYS_FALLBACK;
+    for (var i = 0; i < dimKeys.length; i++) {
+      var key = dimKeys[i];
       var oldVal = 0;
       var newVal = 0;
       if (_lastDimensions) {
@@ -1718,10 +1720,13 @@
       }
       var d = newVal - oldVal;
       var dSign = d > 0 ? "+" : "";
-      var dColor = d > 0 ? "#10b981" : d < 0 ? "#ef4444" : "rgba(255,255,255,0.3)";
+      var dColor;
+      if (d > 0) dColor = "#10b981";
+      else if (d < 0) dColor = "#ef4444";
+      else dColor = "rgba(255,255,255,0.3)";
       var barColor = scoreColor(newVal);
       var delay = i * 80;
-      var name = DIM_NAMES[key] || key;
+      var name = META && META[key] ? META[key].displayName : (DIM_NAMES_FALLBACK[key] || key);
 
       dimBarsHtml += '<div class="measurably-ir-dim-row">' +
         '<div class="measurably-ir-dim-header">' +
@@ -2493,6 +2498,8 @@
     _lastDimensions = dimensions;
     _animatedScore = _previousScore || 0;
     _improved = false;
+    _enhanceCount = 0;
+    _originalText = null;
 
     if (_state === STATE.IMPROVE_RESULT) {
       _state = STATE.EXPANDED;
@@ -2580,6 +2587,8 @@
     _lastDimensions = scoreResult.dimensions;
     _animatedScore = _previousScore || 0;
     _todayPromptCount++;
+    _enhanceCount = 0;
+    _originalText = null;
 
     if (_state === STATE.HIDDEN) {
       _state = STATE.PILL;

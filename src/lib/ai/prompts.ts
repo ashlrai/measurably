@@ -117,8 +117,6 @@ export function getRewriterPrompt(scoreBefore?: number): string {
   return REWRITER_PROMPT_POLISH;
 }
 
-// Keep the old export name for backwards compatibility with any other consumers
-export const REWRITER_SYSTEM_PROMPT = REWRITER_PROMPT_SURGICAL;
 
 export const SCORER_SYSTEM_PROMPT = `You are a prompt quality evaluator. Score the given prompt across 6 dimensions on a 0-100 scale.
 
