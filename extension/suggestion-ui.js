@@ -2782,13 +2782,20 @@
         _lastDimensions = newDims;
 
         // Persist updated scores back to background.js for sync
+        // Flatten dimension objects to numeric values for daily metrics compatibility
+        var flatDims = {};
+        for (var dk in newDims) {
+          if (newDims.hasOwnProperty(dk)) {
+            flatDims[dk] = typeof newDims[dk].score === "number" ? newDims[dk].score : 0;
+          }
+        }
         try {
           chrome.runtime.sendMessage({
             type: "UPDATE_INTERACTION_SCORE",
             payload: {
               timestamp: message.timestamp,
               score: ai.overall,
-              dimensions: newDims,
+              dimensions: flatDims,
               scoringMethod: "llm",
             },
           });

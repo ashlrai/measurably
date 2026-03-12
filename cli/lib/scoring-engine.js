@@ -112,8 +112,8 @@ export function isPrompt(text) {
   if (trimmed.length < 3) return false;
   const words = trimmed.split(/\s+/).filter(w => w.length > 0);
   if (words.length < 2 && !/\?/.test(trimmed)) return false;
-  if (GREETING_RE.test(trimmed)) return false;
-  if (ACK_RE.test(trimmed)) return false;
+  if (words.length <= 3 && GREETING_RE.test(trimmed)) return false;
+  if (words.length <= 3 && ACK_RE.test(trimmed)) return false;
   try { if (EMOJI_ONLY_RE.test(trimmed)) return false; } catch (e) {}
   if (PURE_PUNCTUATION_RE.test(trimmed)) return false;
   return true;

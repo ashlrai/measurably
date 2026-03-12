@@ -20,10 +20,10 @@
   // Non-Prompt Detection
   // ---------------------------------------------------------------------------
 
-  var GREETING_RE = /^(hi|hello|hey|sup|yo|howdy|hola|morning|afternoon|evening)\b/i;
-  var ACK_RE = /^(thanks|thank\s+you|thx|ty|ok|okay|sure|yes|no|yeah|yep|nope|got\s+it|cool|nice|great|awesome|perfect|lol|lmao|haha|hmm|ah|oh|wow)\b/i;
-  var EMOJI_ONLY_RE = /^[\p{Emoji_Presentation}\p{Extended_Pictographic}\s]+$/u;
-  var PURE_PUNCTUATION_RE = /^[^a-zA-Z0-9]+$/;
+  const GREETING_RE = /^(hi|hello|hey|sup|yo|howdy|hola|morning|afternoon|evening)\b/i;
+  const ACK_RE = /^(thanks|thank\s+you|thx|ty|ok|okay|sure|yes|no|yeah|yep|nope|got\s+it|cool|nice|great|awesome|perfect|lol|lmao|haha|hmm|ah|oh|wow)\b/i;
+  const EMOJI_ONLY_RE = /^[\p{Emoji_Presentation}\p{Extended_Pictographic}\s]+$/u;
+  const PURE_PUNCTUATION_RE = /^[^a-zA-Z0-9]+$/;
 
   /**
    * Determines whether text is an actual prompt worth scoring.
@@ -40,9 +40,9 @@
     var words = trimmed.split(/\s+/).filter(function (w) { return w.length > 0; });
     if (words.length < 2 && !/\?/.test(trimmed)) return false;
 
-    // Rule 3: Non-prompt patterns
-    if (GREETING_RE.test(trimmed)) return false;
-    if (ACK_RE.test(trimmed)) return false;
+    // Rule 3: Non-prompt patterns (only reject short standalone phrases)
+    if (words.length <= 3 && GREETING_RE.test(trimmed)) return false;
+    if (words.length <= 3 && ACK_RE.test(trimmed)) return false;
 
     // Rule 4: Emoji-only or pure punctuation
     try {

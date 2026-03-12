@@ -736,12 +736,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         sendResponse({ success: true });
 
-        // Auto-trigger LLM scoring in the background if authenticated
+        // Auto-trigger LLM scoring in the background if opted in and authenticated
         // Result is sent back to the originating tab via AI_SCORE_RESULT
         if (payload.rawPrompt && sender && sender.tab && sender.tab.id) {
           try {
-            const { auth_token, subscription_tier } = await getFromStorage([AUTH_TOKEN_KEY, SUBSCRIPTION_TIER_KEY]);
-            if (auth_token) {
+            const { auth_token, llmScoringEnabled } = await getFromStorage([AUTH_TOKEN_KEY, "llmScoringEnabled"]);
+            if (auth_token && (llmScoringEnabled ?? false)) {
               const result = await authenticatedApiFetch("api/ai/score", {
                 prompt: payload.rawPrompt,
               });
