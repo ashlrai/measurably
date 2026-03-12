@@ -1,13 +1,13 @@
 /**
- * Free AI uses helper — 3 AI rewrites/scores per week for free users.
+ * Free AI uses helper — 5 AI rewrites/scores per day for free users.
  *
- * Resets automatically when 7 days have passed since last reset.
+ * Resets automatically when 24 hours have passed since last reset.
  */
 
 import { createClient } from "@supabase/supabase-js";
 
-const FREE_AI_USES_PER_WEEK = 3;
-const RESET_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const FREE_AI_USES_PER_DAY = 5;
+const RESET_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 interface FreeUsesResult {
   allowed: boolean;
@@ -42,7 +42,7 @@ async function getAndMaybeReset(
     ? new Date(row.ai_free_uses_reset_at as string)
     : new Date();
 
-  // Reset if 7 days have passed
+  // Reset if 24 hours have passed
   const now = new Date();
   if (now.getTime() - resetAt.getTime() >= RESET_INTERVAL_MS) {
     usesCount = 0;
@@ -68,13 +68,13 @@ export async function checkFreeAiUses(
   userId: string
 ): Promise<FreeUsesResult> {
   const { usesCount, resetAt } = await getAndMaybeReset(accessToken, userId);
-  const remaining = Math.max(0, FREE_AI_USES_PER_WEEK - usesCount);
+  const remaining = Math.max(0, FREE_AI_USES_PER_DAY - usesCount);
   const resetsAtDate = new Date(resetAt.getTime() + RESET_INTERVAL_MS);
 
   return {
     allowed: remaining > 0,
     remaining,
-    total: FREE_AI_USES_PER_WEEK,
+    total: FREE_AI_USES_PER_DAY,
     resetsAt: resetsAtDate.toISOString(),
   };
 }
@@ -89,13 +89,13 @@ export async function claimFreeAiUse(
   userId: string
 ): Promise<FreeUsesResult> {
   const { usesCount, resetAt } = await getAndMaybeReset(accessToken, userId);
-  const remaining = Math.max(0, FREE_AI_USES_PER_WEEK - usesCount);
+  const remaining = Math.max(0, FREE_AI_USES_PER_DAY - usesCount);
 
   if (remaining <= 0) {
     return {
       allowed: false,
       remaining: 0,
-      total: FREE_AI_USES_PER_WEEK,
+      total: FREE_AI_USES_PER_DAY,
       resetsAt: new Date(resetAt.getTime() + RESET_INTERVAL_MS).toISOString(),
     };
   }
@@ -114,11 +114,11 @@ export async function claimFreeAiUse(
     return checkFreeAiUses(accessToken, userId);
   }
 
-  const newRemaining = Math.max(0, FREE_AI_USES_PER_WEEK - (usesCount + 1));
+  const newRemaining = Math.max(0, FREE_AI_USES_PER_DAY - (usesCount + 1));
   return {
     allowed: true,
     remaining: newRemaining,
-    total: FREE_AI_USES_PER_WEEK,
+    total: FREE_AI_USES_PER_DAY,
     resetsAt: new Date(resetAt.getTime() + RESET_INTERVAL_MS).toISOString(),
   };
 }
@@ -146,4 +146,4 @@ export async function rollbackFreeAiUse(
   }
 }
 
-export { FREE_AI_USES_PER_WEEK };
+export { FREE_AI_USES_PER_DAY };

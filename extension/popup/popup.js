@@ -397,12 +397,12 @@
       }
 
       const remaining = response.remaining ?? 0;
-      const total = response.total ?? 3;
+      const total = response.total ?? 5;
 
       if (remaining > 0) {
         // Show AI uses counter
         el.aiUsesBanner.classList.remove("hidden");
-        el.aiUsesText.innerHTML = `AI enhances: <strong>${remaining}/${total}</strong> free this week`;
+        el.aiUsesText.innerHTML = `AI enhances: <strong>${remaining}/${total}</strong> free today`;
       } else {
         // Exhausted — show upgrade banner with compelling copy
         el.upgradeBanner.classList.remove("hidden");

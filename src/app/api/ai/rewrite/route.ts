@@ -4,7 +4,7 @@ import { authenticateAiUser } from "@/lib/ai/auth";
 import { rollbackFreeAiUse } from "@/lib/ai/free-uses";
 import { chatCompletion, extractContent } from "@/lib/ai/client";
 import {
-  REWRITER_SYSTEM_PROMPT,
+  getRewriterPrompt,
   SCORER_SYSTEM_PROMPT,
   MODEL,
   REWRITER_TEMPERATURE,
@@ -58,17 +58,27 @@ export async function POST(request: NextRequest) {
     const tool =
       typeof body.tool === "string" ? body.tool.slice(0, 50) : undefined;
 
+    const scoreBefore =
+      typeof body.scoreBefore === "number" &&
+      body.scoreBefore >= 0 &&
+      body.scoreBefore <= 100
+        ? body.scoreBefore
+        : undefined;
+
     // Build tool-aware user message
     const toolHint = tool ? toolContext(tool) : "";
     const rewriteUserMsg = toolHint
       ? `${toolHint}\n\n${prompt}`
       : prompt;
 
+    // Select prompt tier based on score
+    const rewriterPrompt = getRewriterPrompt(scoreBefore);
+
     // Rewrite
     const rewriteResponse = await chatCompletion({
       model: MODEL,
       messages: [
-        { role: "system", content: REWRITER_SYSTEM_PROMPT },
+        { role: "system", content: rewriterPrompt },
         { role: "user", content: rewriteUserMsg },
       ],
       temperature: REWRITER_TEMPERATURE,

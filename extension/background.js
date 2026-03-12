@@ -1105,6 +1105,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         const result = await authenticatedApiFetch("api/ai/rewrite", {
           prompt: message.prompt,
           tool: message.tool || undefined,
+          scoreBefore: typeof message.scoreBefore === "number" ? message.scoreBefore : undefined,
         });
         if (result.error) {
           sendResponse({ error: result.error });

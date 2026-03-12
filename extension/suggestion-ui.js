@@ -10,7 +10,7 @@
  * - Gamification: streak counter, daily best, personal records
  * - First-use onboarding tooltip tour
  * - Smooth score animations with spring easing
- * - Free AI uses counter (3/week for free users)
+ * - Free AI uses counter (5/day for free users)
  * - No emojis — all SVG icons
  *
  * Exported via self.SuggestionPanel.
@@ -52,12 +52,9 @@
       '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="32" y2="32">' +
       '<stop stop-color="#0d9488"/><stop offset="1" stop-color="#06b6d4"/>' +
       '</linearGradient></defs>' +
-      '<rect width="32" height="32" rx="7" fill="url(#' + id + ')"/>' +
-      '<path d="M7.5 24V12L12.5 7L16 14L19.5 7L24.5 12V24" stroke="#fff" stroke-width="2.5" ' +
+      '<rect width="32" height="32" rx="8" fill="url(#' + id + ')"/>' +
+      '<path d="M8 22V14l4-4 4 6 4-8 4 6v8" stroke="#fff" stroke-width="2.5" ' +
       'stroke-linecap="round" stroke-linejoin="round" fill="none"/>' +
-      '<circle cx="12.5" cy="7" r="1" fill="#fff" opacity="0.9"/>' +
-      '<circle cx="16" cy="14" r="1" fill="#fff" opacity="0.9"/>' +
-      '<circle cx="19.5" cy="7" r="1" fill="#fff" opacity="0.9"/>' +
       '</svg>';
   }
 
@@ -91,8 +88,8 @@
   var _isDragging = false;
   var _dragOffsetX = 0;
   var _dragOffsetY = 0;
-  var _freeUsesRemaining = 3;
-  var _freeUsesTotal = 3;
+  var _freeUsesRemaining = 5;
+  var _freeUsesTotal = 5;
   var _promptText = "";
   var _dimsDetailVisible = false;
 
@@ -103,6 +100,8 @@
   var _personalRecord = 0;
   var _rewrittenText = null;
   var _isLocalImprovement = false;
+  var _enhanceCount = 0;
+  var MAX_ENHANCES = 3;
 
   // Onboarding
   var _onboardingStep = -1;
@@ -938,6 +937,88 @@
         background: #0f766e;\
         box-shadow: 0 0 0 3px rgba(13,148,136,0.12);\
       }\
+      .measurably-action-btn-reenhance {\
+        flex: 1 1 100%;\
+        margin-top: 4px;\
+        background: rgba(13,148,136,0.08);\
+        border-color: rgba(13,148,136,0.2);\
+        color: #5eead4;\
+        display: inline-flex;\
+        align-items: center;\
+        justify-content: center;\
+        gap: 6px;\
+      }\
+      .measurably-action-btn-reenhance:hover {\
+        background: rgba(13,148,136,0.15);\
+        border-color: rgba(13,148,136,0.3);\
+      }\
+\
+      /* ─── Improve Result Dimension Bars ─── */\
+      .measurably-ir-dims {\
+        display: flex;\
+        flex-direction: column;\
+        gap: 6px;\
+      }\
+      .measurably-ir-dim-row {\
+        display: flex;\
+        flex-direction: column;\
+        gap: 3px;\
+      }\
+      .measurably-ir-dim-header {\
+        display: flex;\
+        align-items: center;\
+        justify-content: space-between;\
+        font-size: 11px;\
+      }\
+      .measurably-ir-dim-name {\
+        color: rgba(255,255,255,0.55);\
+        font-weight: 500;\
+      }\
+      .measurably-ir-dim-scores {\
+        display: flex;\
+        align-items: center;\
+        gap: 4px;\
+        font-weight: 600;\
+        font-variant-numeric: tabular-nums;\
+      }\
+      .measurably-ir-dim-delta {\
+        font-size: 10px;\
+        font-weight: 700;\
+        margin-left: 2px;\
+      }\
+      .measurably-ir-dim-bar-track {\
+        position: relative;\
+        height: 6px;\
+        border-radius: 3px;\
+        background: rgba(255,255,255,0.06);\
+        overflow: hidden;\
+      }\
+      .measurably-ir-dim-bar-old {\
+        position: absolute;\
+        top: 0;\
+        left: 0;\
+        height: 100%;\
+        border-radius: 3px;\
+        background: rgba(255,255,255,0.08);\
+      }\
+      .measurably-ir-dim-bar-new {\
+        position: absolute;\
+        top: 0;\
+        left: 0;\
+        height: 100%;\
+        border-radius: 3px;\
+        transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);\
+      }\
+      .measurably-ring-glow {\
+        animation: measurably-ring-pulse 2s ease-in-out 1;\
+      }\
+      @keyframes measurably-ring-pulse {\
+        0%, 100% { filter: drop-shadow(0 0 8px rgba(13,148,136,0.15)); }\
+        50% { filter: drop-shadow(0 0 16px rgba(13,148,136,0.4)); }\
+      }\
+      .measurably-improve-badge {\
+        text-align: center;\
+      }\
 \
       /* ─── Loading skeleton ─── */\
       .measurably-skeleton {\
@@ -1213,6 +1294,11 @@
         .measurably-ba-score { color: #0f172a; }\
         .measurably-enhance-btn { color: #fff; }\
         .measurably-dim-dot-btn:hover { background: rgba(0,0,0,0.04); }\
+        .measurably-ir-dim-name { color: rgba(0,0,0,0.55); }\
+        .measurably-ir-dim-bar-track { background: rgba(0,0,0,0.06); }\
+        .measurably-ir-dim-bar-old { background: rgba(0,0,0,0.08); }\
+        .measurably-action-btn-reenhance { background: rgba(13,148,136,0.06); color: #0d9488; }\
+        .measurably-action-btn-reenhance:hover { background: rgba(13,148,136,0.12); }\
       }\
     ';
     document.head.appendChild(style);
@@ -1599,31 +1685,7 @@
     else deltaColor = "rgba(255,255,255,0.4)";
     var circumference = 2 * Math.PI * 21;
 
-    var dimDeltasHtml = "";
-    if (_lastDimensions && _improvedDimensions) {
-      var keys = Object.keys(_improvedDimensions);
-      for (var i = 0; i < keys.length; i++) {
-        var key = keys[i];
-        var oldVal = 0;
-        var dim = _lastDimensions[key];
-        if (dim != null) oldVal = Math.round(typeof dim === "object" ? dim.score : dim);
-        var newVal = Math.round(typeof _improvedDimensions[key] === "object" ? _improvedDimensions[key].score : _improvedDimensions[key]);
-        var d = newVal - oldVal;
-        if (d === 0) continue;
-        var meta = self.SuggestionEngine ? self.SuggestionEngine.DIMENSION_META[key] : null;
-        var name = meta ? meta.displayName : key.slice(0, 6);
-        var arrowIcon = d > 0 ? SVG_ICONS.arrowUp : SVG_ICONS.arrowDown;
-        var arrowColor = d > 0 ? "#10b981" : "#ef4444";
-        dimDeltasHtml += '<div class="measurably-dim-delta">' +
-          '<span>' + escapeHtml(name) + '</span>' +
-          '<span class="measurably-dim-delta-change">' + oldVal + ' \u2192 ' + newVal +
-          ' <span style="color:' + arrowColor + ';font-weight:700;display:inline-flex;align-items:center;gap:2px">' +
-          arrowIcon + Math.abs(d) + '</span></span>' +
-          '</div>';
-      }
-    }
-
-    // Method indicator
+    // Method indicator + total improvement badge
     var methodHtml;
     if (_isLocalImprovement) {
       methodHtml = '<span style="color:#f59e0b;display:inline-flex;align-items:center;gap:4px">' + SVG_ICONS.bolt + ' Quick Improve</span>';
@@ -1631,21 +1693,68 @@
       methodHtml = '<span style="color:#0d9488;display:inline-flex;align-items:center;gap:4px">' + SVG_ICONS.wand + ' AI Enhanced</span>';
     }
 
-    // Delta display
-    var deltaDisplay;
+    var pointsBadge = '';
     if (delta > 0) {
-      deltaDisplay = '<span style="display:inline-flex;align-items:center;gap:2px">' + SVG_ICONS.arrowUp + '+' + delta + ' improvement!</span>';
+      pointsBadge = '<div class="measurably-improve-badge" style="color:#10b981;font-size:13px;font-weight:700;margin-top:2px">+' + delta + ' points</div>';
     } else if (delta < 0) {
-      deltaDisplay = '<span style="display:inline-flex;align-items:center;gap:2px">' + SVG_ICONS.arrowDown + Math.abs(delta) + '</span>';
-    } else {
-      deltaDisplay = 'No change';
+      pointsBadge = '<div class="measurably-improve-badge" style="color:#ef4444;font-size:13px;font-weight:700;margin-top:2px">' + delta + ' points</div>';
+    }
+
+    // Animated dimension bars
+    var dimBarsHtml = "";
+    var DIM_KEYS = ["specificity", "contextEngineering", "taskDecomposition", "iterationQuality", "tokenEfficiency", "outputSpecification"];
+    var DIM_NAMES = { specificity: "Specificity", contextEngineering: "Context", taskDecomposition: "Decomposition", iterationQuality: "Iteration", tokenEfficiency: "Efficiency", outputSpecification: "Output Spec" };
+    for (var i = 0; i < DIM_KEYS.length; i++) {
+      var key = DIM_KEYS[i];
+      var oldVal = 0;
+      var newVal = 0;
+      if (_lastDimensions) {
+        var dim = _lastDimensions[key];
+        if (dim != null) oldVal = Math.round(typeof dim === "object" ? dim.score : dim);
+      }
+      if (_improvedDimensions) {
+        var iDim = _improvedDimensions[key];
+        if (iDim != null) newVal = Math.round(typeof iDim === "object" ? iDim.score : iDim);
+      }
+      var d = newVal - oldVal;
+      var dSign = d > 0 ? "+" : "";
+      var dColor = d > 0 ? "#10b981" : d < 0 ? "#ef4444" : "rgba(255,255,255,0.3)";
+      var barColor = scoreColor(newVal);
+      var delay = i * 80;
+      var name = DIM_NAMES[key] || key;
+
+      dimBarsHtml += '<div class="measurably-ir-dim-row">' +
+        '<div class="measurably-ir-dim-header">' +
+          '<span class="measurably-ir-dim-name">' + escapeHtml(name) + '</span>' +
+          '<span class="measurably-ir-dim-scores">' +
+            '<span style="color:rgba(255,255,255,0.4)">' + oldVal + '</span>' +
+            '<span style="color:rgba(255,255,255,0.25)">\u2192</span>' +
+            '<span style="color:' + barColor + '">' + newVal + '</span>' +
+            (d !== 0 ? '<span class="measurably-ir-dim-delta" style="color:' + dColor + '">' + dSign + d + '</span>' : '') +
+          '</span>' +
+        '</div>' +
+        '<div class="measurably-ir-dim-bar-track">' +
+          '<div class="measurably-ir-dim-bar-old" style="width:' + oldVal + '%"></div>' +
+          '<div class="measurably-ir-dim-bar-new" style="background:' + barColor + ';width:0%;transition-delay:' + delay + 'ms" data-target-width="' + newVal + '%"></div>' +
+        '</div>' +
+        '</div>';
+    }
+
+    // Re-enhance button
+    var reEnhanceHtml = "";
+    if (_enhanceCount < MAX_ENHANCES && !_isLocalImprovement) {
+      var reLabel = "Enhance Again";
+      if (_enhanceCount > 0) reLabel += " (" + (_enhanceCount + 1) + "/" + MAX_ENHANCES + ")";
+      reEnhanceHtml = '<button class="measurably-action-btn measurably-action-btn-reenhance" data-action="re-enhance">' +
+        '<span style="display:inline-flex">' + SVG_ICONS.wand + '</span> ' + reLabel +
+        '</button>';
     }
 
     return '<div class="measurably-expanded">' +
       headerBarHtml() +
       '<div class="measurably-main" data-action="drag">' +
         '<div class="measurably-main-left">' +
-          '<div class="measurably-ring-wrap" style="filter:drop-shadow(0 0 6px ' + scoreColor(after) + '15)">' +
+          '<div class="measurably-ring-wrap measurably-ring-glow" style="filter:drop-shadow(0 0 8px ' + scoreColor(after) + '30)">' +
             '<svg viewBox="0 0 48 48">' +
               '<circle class="measurably-score-ring-bg" cx="24" cy="24" r="21"/>' +
               '<circle class="measurably-score-ring-fg" cx="24" cy="24" r="21" ' +
@@ -1657,21 +1766,21 @@
               '<span class="measurably-score-number" style="color:' + scoreColor(after) + '">' + after + '</span>' +
             '</div>' +
           '</div>' +
-          '<div style="font-size:14px;font-weight:700;color:' + deltaColor + '">' + deltaDisplay + '</div>' +
-        '</div>' +
-        '<div class="measurably-main-right">' +
-          '<div class="measurably-improve-method">' + methodHtml + '</div>' +
-          '<div class="measurably-before-after">' +
+          '<div class="measurably-improve-method" style="margin-top:4px">' + methodHtml + '</div>' +
+          '<div class="measurably-before-after" style="margin-top:2px">' +
             '<span class="measurably-ba-score" style="color:rgba(255,255,255,0.4)">' + before + '</span>' +
             '<span class="measurably-ba-arrow">\u2192</span>' +
             '<span class="measurably-ba-score" style="color:' + scoreColor(after) + '">' + after + '</span>' +
           '</div>' +
-          dimDeltasHtml +
+          pointsBadge +
         '</div>' +
       '</div>' +
+      // Dimension bars section
+      '<div class="measurably-ir-dims" style="padding:0 16px 8px">' + dimBarsHtml + '</div>' +
       '<div class="measurably-action-btns" style="padding:0 16px 12px">' +
         '<button class="measurably-action-btn measurably-action-btn-primary" data-action="apply">Apply to Prompt</button>' +
         '<button class="measurably-action-btn" data-action="undo">Undo</button>' +
+        reEnhanceHtml +
       '</div>' +
       '</div>';
   }
@@ -1729,6 +1838,18 @@
         _pillArcFg = null;
         _pillDots = [];
         _panelEl.innerHTML = buildImproveResult();
+        // Animate dimension bars after paint
+        requestAnimationFrame(function () {
+          if (!_panelEl) return;
+          requestAnimationFrame(function () {
+            if (!_panelEl) return;
+            var bars = _panelEl.querySelectorAll(".measurably-ir-dim-bar-new");
+            bars.forEach(function (bar) {
+              var target = bar.getAttribute("data-target-width");
+              if (target) bar.style.width = target;
+            });
+          });
+        });
         break;
     }
 
@@ -1770,6 +1891,20 @@
     });
     _panelEl.querySelectorAll("[data-action=undo]").forEach(function (el) {
       el.addEventListener("click", function (e) { e.stopPropagation(); undoImprovement(); });
+    });
+
+    // Re-enhance
+    _panelEl.querySelectorAll("[data-action=re-enhance]").forEach(function (el) {
+      el.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (_rewrittenText && _enhanceCount < MAX_ENHANCES) {
+          _enhanceCount++;
+          // Update _lastScore/_lastDimensions to the current improved values for the next round
+          _lastScore = _improvedScore;
+          _lastDimensions = _improvedDimensions;
+          handleEnhance(_rewrittenText);
+        }
+      });
     });
 
     // Toggle dimension detail
@@ -1817,6 +1952,7 @@
   function isDragIgnoreTarget(target) {
     return target.closest("[data-action=collapse]") ||
       target.closest("[data-action=enhance]") ||
+      target.closest("[data-action=re-enhance]") ||
       target.closest("[data-action=reset-position]") ||
       target.closest("[data-action=toggle-dims]");
   }
@@ -2003,8 +2139,8 @@
           if (_subscriptionTier === "free") {
             chrome.runtime.sendMessage({ type: "GET_FREE_AI_USES" }, function (usesResp) {
               if (chrome.runtime.lastError || !usesResp) return;
-              _freeUsesRemaining = usesResp.remaining != null ? usesResp.remaining : 3;
-              _freeUsesTotal = usesResp.total || 3;
+              _freeUsesRemaining = usesResp.remaining != null ? usesResp.remaining : 5;
+              _freeUsesTotal = usesResp.total || 5;
               render();
             });
           }
@@ -2017,13 +2153,14 @@
   // Enhance flow
   // ---------------------------------------------------------------------------
 
-  function handleEnhance() {
+  function handleEnhance(reEnhanceText) {
     if (_enhanceLoading || !_inputEl) return;
 
-    var text = extractInputText();
+    var text = reEnhanceText || extractInputText();
     if (!text || text.length < 5) return;
 
-    _originalText = text;
+    // Only set original text on first enhance, not re-enhances
+    if (!_originalText) _originalText = extractInputText();
     _enhanceLoading = true;
     render();
 
@@ -2043,7 +2180,7 @@
         var errCode = resp && resp.error;
         var ERROR_MESSAGES = {
           not_authenticated: "Sign in to use AI Enhance",
-          rate_limited: "AI Enhance limit reached. Resets weekly.",
+          rate_limited: "AI Enhance limit reached. Resets daily.",
           server_error: "AI Enhance is temporarily unavailable",
         };
         if (ERROR_MESSAGES[errCode]) {
@@ -2129,6 +2266,8 @@
 
     setInputText(_rewrittenText);
     _state = STATE.EXPANDED;
+    _enhanceCount = 0;
+    _originalText = null;
     render();
 
     for (var i = 0; i < _acceptCallbacks.length; i++) {
@@ -2145,6 +2284,8 @@
     _improvedDimensions = null;
     _rewrittenText = null;
     _isLocalImprovement = false;
+    _enhanceCount = 0;
+    _originalText = null;
     render();
   }
 

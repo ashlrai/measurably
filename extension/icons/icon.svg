@@ -5,14 +5,7 @@
       <stop offset="1" stop-color="#06b6d4"/>
     </linearGradient>
   </defs>
-  <!-- Background -->
-  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
-  <rect x="1" y="1" width="126" height="126" rx="27" stroke="white" stroke-opacity="0.15" stroke-width="2"/>
-  <!-- Stylized M with chart-line aesthetic -->
-  <path d="M30 96V48L50 28L64 56L78 28L98 48V96" 
+  <rect width="128" height="128" rx="32" fill="url(#bg)"/>
+  <path d="M32 88V56L48 40L64 64L80 32L96 56V88"
         stroke="white" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <!-- Small dot accents at the peaks -->
-  <circle cx="50" cy="28" r="4" fill="white" opacity="0.9"/>
-  <circle cx="64" cy="56" r="4" fill="white" opacity="0.9"/>
-  <circle cx="78" cy="28" r="4" fill="white" opacity="0.9"/>
 </svg>
