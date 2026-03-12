@@ -45,13 +45,30 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    const usage = await checkFreeAiUses(accessToken, user.id);
+    const [enhanceUsage, scoreUsage] = await Promise.all([
+      checkFreeAiUses(accessToken, user.id, "enhance"),
+      checkFreeAiUses(accessToken, user.id, "score"),
+    ]);
     return NextResponse.json({
-      used: usage.total - usage.remaining,
-      remaining: usage.remaining,
-      total: usage.total,
-      resetsAt: usage.resetsAt,
+      // Legacy fields (enhance budget) for backward compat
+      used: enhanceUsage.total - enhanceUsage.remaining,
+      remaining: enhanceUsage.remaining,
+      total: enhanceUsage.total,
+      resetsAt: enhanceUsage.resetsAt,
       tier: "free",
+      // New: separate budgets
+      enhance: {
+        used: enhanceUsage.total - enhanceUsage.remaining,
+        remaining: enhanceUsage.remaining,
+        total: enhanceUsage.total,
+        resetsAt: enhanceUsage.resetsAt,
+      },
+      score: {
+        used: scoreUsage.total - scoreUsage.remaining,
+        remaining: scoreUsage.remaining,
+        total: scoreUsage.total,
+        resetsAt: scoreUsage.resetsAt,
+      },
     });
   } catch (err) {
     console.error("[AI Usage] Error:", err);

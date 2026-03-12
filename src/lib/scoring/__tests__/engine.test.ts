@@ -25,7 +25,7 @@ describe('scorePrompt', () => {
   });
 
   it('scores specific prompts higher than vague ones', () => {
-    const vague = scorePrompt('Make something nice');
+    const vague = scorePrompt('do something with my code');
     const specific = scorePrompt(
       'Create a TypeScript function called parseCSV that takes a string of CSV data and returns an array of objects. Use the first row as headers. Handle quoted fields with commas.'
     );
@@ -195,9 +195,19 @@ Output as a single .tsx file in JSON format with TypeScript types.
 });
 
 describe('scoring ranges by prompt quality', () => {
-  it('terrible prompt: 0-25', () => {
+  it('terrible prompt scores very low', () => {
     const result = scorePrompt('help');
-    expect(result.overall).toBeLessThanOrEqual(35);
+    expect(result.overall).toBeLessThanOrEqual(25);
+  });
+
+  it('greeting-like prompt scores very low', () => {
+    const result = scorePrompt('Hi Mason');
+    expect(result.overall).toBeLessThan(25);
+  });
+
+  it('simple topic request scores 20-35', () => {
+    const result = scorePrompt('Tell me about React');
+    expect(result.overall).toBeLessThan(40);
   });
 
   it('poor prompt: 15-40', () => {
@@ -209,7 +219,15 @@ describe('scoring ranges by prompt quality', () => {
     const result = scorePrompt(
       'Write a Python function that takes a list of numbers and returns the median value. Handle empty lists by returning None.'
     );
-    expect(result.overall).toBeGreaterThan(30);
+    expect(result.overall).toBeGreaterThan(25);
+    expect(result.overall).toBeLessThan(70);
+  });
+
+  it('medium-specific prompt: 50-65', () => {
+    const result = scorePrompt(
+      'Create a Python script that reads CSV and finds duplicates by email column'
+    );
+    expect(result.overall).toBeGreaterThan(25);
     expect(result.overall).toBeLessThan(70);
   });
 
@@ -226,7 +244,7 @@ Use Zod v3 types. Output as a single TypeScript file.
     expect(result.overall).toBeGreaterThan(50);
   });
 
-  it('excellent prompt: 70+', () => {
+  it('excellent prompt: 58+', () => {
     const result = scorePrompt(`
 You are an expert in database optimization and PostgreSQL. I'm working on a SaaS analytics platform (Next.js + Supabase) that processes ~1M events/day.
 

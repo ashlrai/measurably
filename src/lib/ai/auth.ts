@@ -8,7 +8,7 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { claimFreeAiUse } from "@/lib/ai/free-uses";
+import { claimFreeAiUse, type UseBudget } from "@/lib/ai/free-uses";
 
 type AuthSuccess = {
   ok: true;
@@ -92,7 +92,8 @@ export async function authenticateProUser(
  * Returns additional info about whether a free use was consumed.
  */
 export async function authenticateAiUser(
-  authHeader: string | null
+  authHeader: string | null,
+  budget: UseBudget = "enhance"
 ): Promise<AiAuthSuccess | AuthFailure> {
   if (!authHeader?.startsWith("Bearer ")) {
     return {
@@ -147,7 +148,7 @@ export async function authenticateAiUser(
   }
 
   // Free tier — atomically claim a free use (check + increment in one step)
-  const usage = await claimFreeAiUse(accessToken, user.id);
+  const usage = await claimFreeAiUse(accessToken, user.id, budget);
   if (!usage.allowed) {
     return {
       ok: false,

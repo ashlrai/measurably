@@ -19,9 +19,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "rate_limited" }, { status: 429 });
   }
 
-  // Auth outside try so rollback is accessible in catch
+  // Auth outside try so rollback is accessible in catch — use "score" budget
   const auth = await authenticateAiUser(
-    request.headers.get("authorization")
+    request.headers.get("authorization"),
+    "score"
   );
   if (!auth.ok) return auth.response;
 
@@ -85,7 +86,7 @@ export async function POST(request: NextRequest) {
   } catch (err: unknown) {
     // Roll back the claimed free use on failure so the user isn't charged
     if (auth.isFreeUse) {
-      await rollbackFreeAiUse(auth.accessToken, auth.userId).catch(() => {});
+      await rollbackFreeAiUse(auth.accessToken, auth.userId, "score").catch(() => {});
     }
     if (err instanceof Error && err.name === "AbortError") {
       return NextResponse.json({ error: "timeout" }, { status: 504 });

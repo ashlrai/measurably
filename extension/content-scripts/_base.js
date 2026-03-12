@@ -123,6 +123,13 @@ var MeasurablyBase = (function () {
     // -- Scoring --
     function handlePromptSubmission(text) {
       if (!text || text.length < 2) return;
+
+      // Skip non-prompts entirely — greetings, acks, fragments
+      if (self.PromptScorer && self.PromptScorer.isPrompt && !self.PromptScorer.isPrompt(text)) {
+        if (DEBUG) console.log(TAG, "Non-prompt detected, skipping scoring:", text.slice(0, 40));
+        return;
+      }
+
       if (DEBUG) console.log(TAG, "Prompt captured (" + text.length + " chars). Scoring locally...");
 
       try {
@@ -210,7 +217,7 @@ var MeasurablyBase = (function () {
             clearTimeout(_suggestTimer);
             _suggestTimer = setTimeout(function () {
               var text = extractPromptText(input);
-              if (text && text.length >= 10 && self.PromptScorer && self.SuggestionPanel) {
+              if (text && text.length >= 10 && self.PromptScorer && self.SuggestionPanel && (!self.PromptScorer.isPrompt || self.PromptScorer.isPrompt(text))) {
                 var liveScore = self.PromptScorer.scorePrompt(text);
                 var container = Selectors.inputContainer();
                 if (container) {

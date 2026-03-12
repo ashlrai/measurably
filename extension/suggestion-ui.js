@@ -353,7 +353,7 @@
         fill: none;\
         stroke-width: 2.5;\
         stroke-linecap: round;\
-        transition: stroke-dashoffset 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), stroke 0.4s ease;\
+        transition: stroke 0.4s ease;\
       }\
       .measurably-pill-dots {\
         display: flex;\
@@ -490,7 +490,7 @@
         fill: none;\
         stroke-width: 3;\
         stroke-linecap: round;\
-        transition: stroke-dashoffset 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), stroke 0.4s ease;\
+        transition: stroke 0.4s ease;\
       }\
       .measurably-score-center {\
         position: absolute;\
@@ -1022,6 +1022,63 @@
         text-align: center;\
       }\
 \
+      /* ─── Wide panel for diff view ─── */\
+      .measurably-expanded-wide {\
+        width: min(520px, calc(100vw - 40px));\
+        transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);\
+      }\
+      .measurably-ir-header {\
+        display: flex;\
+        align-items: center;\
+        padding: 12px 16px 8px;\
+        cursor: grab;\
+      }\
+      .measurably-ir-header:active { cursor: grabbing; }\
+      .measurably-diff-container {\
+        display: flex;\
+        gap: 1px;\
+        margin: 0 16px 10px;\
+        border-radius: 10px;\
+        overflow: hidden;\
+        border: 1px solid rgba(255,255,255,0.06);\
+        max-height: 180px;\
+      }\
+      .measurably-diff-col {\
+        flex: 1;\
+        min-width: 0;\
+        padding: 10px 12px;\
+        background: rgba(255,255,255,0.02);\
+      }\
+      .measurably-diff-col:first-child {\
+        border-right: 1px solid rgba(255,255,255,0.06);\
+      }\
+      .measurably-diff-divider {\
+        display: none;\
+      }\
+      .measurably-diff-label {\
+        font-size: 10px;\
+        text-transform: uppercase;\
+        letter-spacing: 0.5px;\
+        color: rgba(255,255,255,0.4);\
+        margin-bottom: 6px;\
+        font-weight: 600;\
+      }\
+      .measurably-diff-text {\
+        font-size: 12px;\
+        line-height: 1.5;\
+        color: rgba(255,255,255,0.7);\
+        white-space: pre-wrap;\
+        word-break: break-word;\
+        overflow-y: auto;\
+        max-height: 140px;\
+      }\
+      .measurably-diff-original {\
+        color: rgba(255,255,255,0.35);\
+      }\
+      .measurably-diff-enhanced {\
+        color: rgba(255,255,255,0.85);\
+      }\
+\
       /* ─── Loading skeleton ─── */\
       .measurably-skeleton {\
         background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.04) 75%);\
@@ -1547,25 +1604,34 @@
     // Ring glow
     var glowFilter = 'filter:drop-shadow(0 0 6px ' + color + '15)';
 
-    // Coaching content (right column)
-    var suggestions = self.SuggestionEngine ? self.SuggestionEngine.getSuggestions({ dimensions: _lastDimensions || {}, overall: score }, _promptText) : [];
-    var coachHtml = "";
-    if (suggestions.length > 0) {
-      var s = suggestions[0];
-      var secondaryHtml = "";
-      if (suggestions.length > 1) {
-        var s2 = suggestions[1];
-        secondaryHtml = '<div class="measurably-coach-secondary" style="border-left-color:' + s2.color + '">' +
-          escapeHtml(s2.suggestion) + '</div>';
-      }
-      coachHtml = '<div class="measurably-coach-dim-tag" style="color:' + s.color + '">' +
-        '<span style="display:inline-flex">' + s.icon + '</span>' +
-        escapeHtml(s.dimensionName) +
-        '</div>' +
-        '<div class="measurably-coach-text">' + escapeHtml(s.suggestion) + '</div>' +
-        secondaryHtml;
+    // Scoring method badge
+    var methodBadge = _scoringMethod === "llm"
+      ? '<div style="font-size:9px;color:#0d9488;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;font-weight:600">AI Scored</div>'
+      : '<div style="font-size:9px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">Quick Score</div>';
+
+    // Coaching content (right column) — use LLM feedback if available
+    var coachHtml = methodBadge;
+    if (_scoringMethod === "llm" && _llmFeedback) {
+      coachHtml += '<div class="measurably-coach-text">' + escapeHtml(_llmFeedback) + '</div>';
     } else {
-      coachHtml = '<div class="measurably-coach-good">Your prompt covers all key dimensions</div>';
+      var suggestions = self.SuggestionEngine ? self.SuggestionEngine.getSuggestions({ dimensions: _lastDimensions || {}, overall: score }, _promptText) : [];
+      if (suggestions.length > 0) {
+        var s = suggestions[0];
+        var secondaryHtml = "";
+        if (suggestions.length > 1) {
+          var s2 = suggestions[1];
+          secondaryHtml = '<div class="measurably-coach-secondary" style="border-left-color:' + s2.color + '">' +
+            escapeHtml(s2.suggestion) + '</div>';
+        }
+        coachHtml += '<div class="measurably-coach-dim-tag" style="color:' + s.color + '">' +
+          '<span style="display:inline-flex">' + s.icon + '</span>' +
+          escapeHtml(s.dimensionName) +
+          '</div>' +
+          '<div class="measurably-coach-text">' + escapeHtml(s.suggestion) + '</div>' +
+          secondaryHtml;
+      } else {
+        coachHtml += '<div class="measurably-coach-good">Your prompt covers all key dimensions</div>';
+      }
     }
 
     // Dimension dots row
@@ -1687,13 +1753,8 @@
     else deltaColor = "rgba(255,255,255,0.4)";
     var circumference = 2 * Math.PI * 21;
 
-    // Method indicator + total improvement badge
-    var methodHtml;
-    if (_isLocalImprovement) {
-      methodHtml = '<span style="color:#f59e0b;display:inline-flex;align-items:center;gap:4px">' + SVG_ICONS.bolt + ' Quick Improve</span>';
-    } else {
-      methodHtml = '<span style="color:#0d9488;display:inline-flex;align-items:center;gap:4px">' + SVG_ICONS.wand + ' AI Enhanced</span>';
-    }
+    // Method indicator
+    var methodHtml = '<span style="color:#0d9488;display:inline-flex;align-items:center;gap:4px">' + SVG_ICONS.wand + ' AI Enhanced</span>';
 
     var pointsBadge = '';
     if (delta > 0) {
@@ -1749,7 +1810,7 @@
 
     // Re-enhance button
     var reEnhanceHtml = "";
-    if (_enhanceCount < MAX_ENHANCES && !_isLocalImprovement) {
+    if (_enhanceCount < MAX_ENHANCES) {
       var reLabel = "Enhance Again";
       if (_enhanceCount > 0) reLabel += " (" + (_enhanceCount + 1) + "/" + MAX_ENHANCES + ")";
       reEnhanceHtml = '<button class="measurably-action-btn measurably-action-btn-reenhance" data-action="re-enhance">' +
@@ -1757,36 +1818,54 @@
         '</button>';
     }
 
-    return '<div class="measurably-expanded">' +
+    // Side-by-side diff view
+    var originalText = _originalText || "";
+    var enhancedText = _rewrittenText || "";
+
+    var diffHtml = '<div class="measurably-diff-container">' +
+      '<div class="measurably-diff-col">' +
+        '<div class="measurably-diff-label">Original</div>' +
+        '<div class="measurably-diff-text measurably-diff-original">' + escapeHtml(originalText) + '</div>' +
+      '</div>' +
+      '<div class="measurably-diff-divider"></div>' +
+      '<div class="measurably-diff-col">' +
+        '<div class="measurably-diff-label" style="color:#0d9488">Enhanced</div>' +
+        '<div class="measurably-diff-text measurably-diff-enhanced">' + escapeHtml(enhancedText) + '</div>' +
+      '</div>' +
+    '</div>';
+
+    return '<div class="measurably-expanded measurably-expanded-wide">' +
       headerBarHtml() +
-      '<div class="measurably-main" data-action="drag">' +
-        '<div class="measurably-main-left">' +
-          '<div class="measurably-ring-wrap measurably-ring-glow" style="filter:drop-shadow(0 0 8px ' + scoreColor(after) + '30)">' +
-            '<svg viewBox="0 0 48 48">' +
-              '<circle class="measurably-score-ring-bg" cx="24" cy="24" r="21"/>' +
-              '<circle class="measurably-score-ring-fg" cx="24" cy="24" r="21" ' +
-                'stroke-dasharray="' + circumference + '" ' +
-                'stroke-dashoffset="' + (circumference - (circumference * after / 100)) + '" ' +
-                'style="stroke:' + scoreColor(after) + '"/>' +
-            '</svg>' +
-            '<div class="measurably-score-center">' +
-              '<span class="measurably-score-number" style="color:' + scoreColor(after) + '">' + after + '</span>' +
-            '</div>' +
+      '<div class="measurably-ir-header" data-action="drag">' +
+        '<div class="measurably-ring-wrap measurably-ring-glow" style="filter:drop-shadow(0 0 8px ' + scoreColor(after) + '30);width:40px;height:40px">' +
+          '<svg viewBox="0 0 48 48">' +
+            '<circle class="measurably-score-ring-bg" cx="24" cy="24" r="21"/>' +
+            '<circle class="measurably-score-ring-fg" cx="24" cy="24" r="21" ' +
+              'stroke-dasharray="' + circumference + '" ' +
+              'stroke-dashoffset="' + (circumference - (circumference * after / 100)) + '" ' +
+              'style="stroke:' + scoreColor(after) + '"/>' +
+          '</svg>' +
+          '<div class="measurably-score-center">' +
+            '<span class="measurably-score-number" style="color:' + scoreColor(after) + ';font-size:14px">' + after + '</span>' +
           '</div>' +
-          '<div class="measurably-improve-method" style="margin-top:4px">' + methodHtml + '</div>' +
+        '</div>' +
+        '<div style="margin-left:12px">' +
+          '<div>' + methodHtml + '</div>' +
           '<div class="measurably-before-after" style="margin-top:2px">' +
             '<span class="measurably-ba-score" style="color:rgba(255,255,255,0.4)">' + before + '</span>' +
             '<span class="measurably-ba-arrow">\u2192</span>' +
             '<span class="measurably-ba-score" style="color:' + scoreColor(after) + '">' + after + '</span>' +
+            (delta > 0 ? '<span style="color:#10b981;font-weight:700;margin-left:6px">+' + delta + '</span>' : '') +
           '</div>' +
-          pointsBadge +
         '</div>' +
       '</div>' +
-      // Dimension bars section
+      // Side-by-side diff
+      diffHtml +
+      // Dimension bars
       '<div class="measurably-ir-dims" style="padding:0 16px 8px">' + dimBarsHtml + '</div>' +
       '<div class="measurably-action-btns" style="padding:0 16px 12px">' +
-        '<button class="measurably-action-btn measurably-action-btn-primary" data-action="apply">Apply to Prompt</button>' +
-        '<button class="measurably-action-btn" data-action="undo">Undo</button>' +
+        '<button class="measurably-action-btn measurably-action-btn-primary" data-action="apply">Apply Enhanced</button>' +
+        '<button class="measurably-action-btn" data-action="undo">Keep Original</button>' +
         reEnhanceHtml +
       '</div>' +
       '</div>';
@@ -2150,8 +2229,9 @@
           if (_subscriptionTier === "free") {
             chrome.runtime.sendMessage({ type: "GET_FREE_AI_USES" }, function (usesResp) {
               if (chrome.runtime.lastError || !usesResp) return;
-              _freeUsesRemaining = usesResp.remaining != null ? usesResp.remaining : 5;
-              _freeUsesTotal = usesResp.total || 5;
+              var enhance = usesResp.enhance || usesResp;
+              _freeUsesRemaining = enhance.remaining != null ? enhance.remaining : 5;
+              _freeUsesTotal = enhance.total || 5;
               render();
             });
           }
@@ -2207,12 +2287,9 @@
           rate_limited: "AI Enhance limit reached. Resets daily.",
           server_error: "AI Enhance is temporarily unavailable",
         };
-        if (ERROR_MESSAGES[errCode]) {
-          showToast(ERROR_MESSAGES[errCode], "error");
-          render();
-        } else {
-          _tryLocalImprove(text);
-        }
+        var msg = ERROR_MESSAGES[errCode] || "AI Enhance failed — please try again";
+        showToast(msg, "error");
+        render();
         return;
       }
 
@@ -2251,40 +2328,13 @@
           });
         } catch (e) {}
       } else {
-        _tryLocalImprove(text);
+        showToast("AI Enhance returned an empty result — please try again", "error");
+        render();
       }
     });
   }
 
-  function _tryLocalImprove(text) {
-    _enhanceLoading = false;
-    if (self.PromptImprover) {
-      var localResult = self.PromptImprover.improve(
-        text,
-        { dimensions: _lastDimensions || {}, overall: _lastScore || 0 },
-        self._measurablyToolName
-      );
-      if (localResult && localResult.improved) {
-        _rewrittenText = localResult.improved;
-        _isLocalImprovement = true;
-        _improved = true;
-        _state = STATE.IMPROVE_RESULT;
-        if (self.PromptScorer) {
-          var newScore = self.PromptScorer.scorePrompt(localResult.improved);
-          _improvedScore = newScore.overall;
-          _improvedDimensions = newScore.dimensions;
-        }
-        render();
-        return;
-      }
-    }
-    if (text.length < 20) {
-      showToast("Add more detail to your prompt for improvement suggestions", "info");
-    } else {
-      showToast("Could not find improvements. Your prompt may already be well-structured!", "info");
-    }
-    render();
-  }
+  // _tryLocalImprove removed — Quick Improve killed, AI Enhance is the only path
 
   function applyImprovement() {
     if (!_inputEl || !_improved || !_rewrittenText) return;
@@ -2635,6 +2685,8 @@
     _originalText = null;
     _preEnhanceScore = null;
     _preEnhanceDimensions = null;
+    _scoringMethod = "heuristic"; // Reset — will be updated when LLM score arrives
+    _llmFeedback = null;
 
     if (_state === STATE.HIDDEN) {
       _state = STATE.PILL;
@@ -2697,6 +2749,63 @@
     if (_containerObserver) { _containerObserver.disconnect(); _containerObserver = null; }
     window.removeEventListener("scroll", onScrollThrottled, true);
     window.removeEventListener("resize", onResizeThrottled);
+  }
+
+  // ---------------------------------------------------------------------------
+  // LLM Score Replacement (heuristic → AI scored)
+  // ---------------------------------------------------------------------------
+
+  var _scoringMethod = "heuristic"; // "heuristic" | "llm"
+  var _llmFeedback = null; // feedback text from LLM scorer
+
+  // Listen for AI_SCORE_RESULT messages from background.js
+  try {
+    chrome.runtime && chrome.runtime.onMessage && chrome.runtime.onMessage.addListener(function (message) {
+      if (message && message.type === "AI_SCORE_RESULT" && message.aiScore) {
+        var ai = message.aiScore;
+        // Replace the current score with the LLM score
+        _scoringMethod = "llm";
+        _llmFeedback = ai.feedback || null;
+        _lastScore = ai.overall;
+        // Convert flat dimension scores to dimension objects for compatibility
+        var dimKeys = ["specificity", "contextEngineering", "taskDecomposition", "iterationQuality", "tokenEfficiency", "outputSpecification"];
+        var newDims = {};
+        for (var i = 0; i < dimKeys.length; i++) {
+          var k = dimKeys[i];
+          if (_lastDimensions && _lastDimensions[k]) {
+            // Keep the existing dimension object structure, just update the score
+            newDims[k] = Object.assign({}, _lastDimensions[k], { score: typeof ai[k] === "number" ? ai[k] : (_lastDimensions[k].score || 0) });
+          } else {
+            newDims[k] = { name: k, score: typeof ai[k] === "number" ? ai[k] : 0, feedback: "", tips: [] };
+          }
+        }
+        _lastDimensions = newDims;
+
+        // Persist updated scores back to background.js for sync
+        try {
+          chrome.runtime.sendMessage({
+            type: "UPDATE_INTERACTION_SCORE",
+            payload: {
+              timestamp: message.timestamp,
+              score: ai.overall,
+              dimensions: newDims,
+              scoringMethod: "llm",
+            },
+          });
+        } catch (e) {}
+
+        // Animate score transition
+        render();
+        animateScoreTo(ai.overall, 400);
+
+        // Pulse the pill to indicate score updated
+        if (_state === STATE.PILL) {
+          triggerPillFlash();
+        }
+      }
+    });
+  } catch (e) {
+    // Extension context may not be available
   }
 
   // ---------------------------------------------------------------------------

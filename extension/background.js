@@ -116,6 +116,7 @@ async function storeInteraction(payload) {
       timestamp: payload.timestamp,
       synced: false,
       rawPrompt: payload.rawPrompt || undefined,
+      scoringMethod: "heuristic",
     };
 
     interactions.push(interaction);
@@ -388,6 +389,7 @@ async function syncToBackend() {
             promptScore: interaction.score,
             tokenCount: interaction.estimatedTokens || 0,
             dimensionsJson: interaction.dimensions,
+            scoringMethod: interaction.scoringMethod || "heuristic",
           };
 
           // Only send rawPrompt if LLM scoring is enabled and prompt exists
@@ -733,6 +735,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           await updateDailyMetrics(interaction);
         }
         sendResponse({ success: true });
+
+        // Auto-trigger LLM scoring in the background if authenticated
+        // Result is sent back to the originating tab via AI_SCORE_RESULT
+        if (payload.rawPrompt && sender && sender.tab && sender.tab.id) {
+          try {
+            const { auth_token, subscription_tier } = await getFromStorage([AUTH_TOKEN_KEY, SUBSCRIPTION_TIER_KEY]);
+            if (auth_token) {
+              const result = await authenticatedApiFetch("api/ai/score", {
+                prompt: payload.rawPrompt,
+              });
+              if (result.data && !result.error) {
+                chrome.tabs.sendMessage(sender.tab.id, {
+                  type: "AI_SCORE_RESULT",
+                  aiScore: result.data,
+                  timestamp: payload.timestamp,
+                  scoringMethod: "llm",
+                });
+              }
+            }
+          } catch (e) {
+            // LLM scoring failed silently — heuristic score remains
+            if (DEBUG) console.log(TAG, "Auto LLM score failed:", e.message);
+          }
+        }
       })();
       return true; // async response
     }
@@ -1174,6 +1200,32 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       console.warn(TAG, "Selector broken:", message.payload?.tool);
       sendResponse({ ok: true });
       return false;
+    }
+
+    // Update stored interaction when LLM score replaces heuristic
+    case "UPDATE_INTERACTION_SCORE": {
+      (async () => {
+        try {
+          const { timestamp, score, dimensions, scoringMethod } = message.payload || {};
+          if (!timestamp) { sendResponse({ ok: false }); return; }
+          const { interactions = [] } = await getFromStorage(["interactions"]);
+          // Find the interaction by timestamp (most recent match)
+          for (let i = interactions.length - 1; i >= 0; i--) {
+            if (interactions[i].timestamp === timestamp) {
+              interactions[i].score = score;
+              interactions[i].dimensions = dimensions;
+              interactions[i].scoringMethod = scoringMethod || "llm";
+              break;
+            }
+          }
+          await setToStorage({ interactions });
+          sendResponse({ ok: true });
+        } catch (err) {
+          if (DEBUG) console.error(TAG, "UPDATE_INTERACTION_SCORE error:", err);
+          sendResponse({ ok: false });
+        }
+      })();
+      return true;
     }
 
     // -----------------------------------------------------------------------

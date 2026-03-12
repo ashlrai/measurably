@@ -10,11 +10,15 @@ function containsAny(t, kw) { const l = t.toLowerCase(); return kw.some(k => l.i
 function countMatches(t, kw) { const l = t.toLowerCase(); return kw.reduce((n, k) => n + (l.includes(k.toLowerCase()) ? 1 : 0), 0); }
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
-const WEIGHTS = { specificity: 0.2, contextEngineering: 0.2, taskDecomposition: 0.15, iterationQuality: 0.1, tokenEfficiency: 0.15, outputSpecification: 0.2 };
+const WEIGHTS = { specificity: 0.25, contextEngineering: 0.2, taskDecomposition: 0.15, iterationQuality: 0.05, tokenEfficiency: 0.15, outputSpecification: 0.2 };
 
 function analyzeSpecificity(text) {
   const words = wc(text);
-  let score = 30;
+  let score;
+  if (words <= 3) score = 10;
+  else if (words <= 6) score = 18;
+  else if (words <= 10) score = 25;
+  else score = 30;
   if (words >= 10) score += 5;
   if (words >= 20) score += 5;
   if (words >= 40) score += 5;
@@ -60,7 +64,7 @@ function analyzeDecomposition(text) {
   const headings = text.match(/(?:^|\n)#+\s|(?:^|\n)[A-Z][A-Za-z\s]+:/gm);
   if (headings && headings.length >= 2) score += 10;
   if (words > 80 && text.split(/\n\s*\n/).filter(p => p.trim().length > 0).length === 1 && listCount === 0) score -= 10;
-  if (words < 15) score = Math.max(score, 50);
+  if (words < 15) score = Math.min(score, 50);
   return clamp(score, 0, 100);
 }
 
@@ -95,6 +99,24 @@ function analyzeOutput(text) {
   if (containsAny(text, ["include","exclude","omit","skip","leave out","make sure to include","don't include","without"])) score += 8;
   if (containsAny(text, ["section","header","title","introduction","conclusion","summary","overview","breakdown","outline","schema"])) score += 8;
   return clamp(score, 0, 100);
+}
+
+const GREETING_RE = /^(hi|hello|hey|sup|yo|howdy|hola|morning|afternoon|evening)\b/i;
+const ACK_RE = /^(thanks|thank\s+you|thx|ty|ok|okay|sure|yes|no|yeah|yep|nope|got\s+it|cool|nice|great|awesome|perfect|lol|lmao|haha|hmm|ah|oh|wow)\b/i;
+const EMOJI_ONLY_RE = /^[\p{Emoji_Presentation}\p{Extended_Pictographic}\s]+$/u;
+const PURE_PUNCTUATION_RE = /^[^a-zA-Z0-9]+$/;
+
+export function isPrompt(text) {
+  if (!text || typeof text !== 'string') return false;
+  const trimmed = text.trim();
+  if (trimmed.length < 3) return false;
+  const words = trimmed.split(/\s+/).filter(w => w.length > 0);
+  if (words.length < 2 && !/\?/.test(trimmed)) return false;
+  if (GREETING_RE.test(trimmed)) return false;
+  if (ACK_RE.test(trimmed)) return false;
+  try { if (EMOJI_ONLY_RE.test(trimmed)) return false; } catch (e) {}
+  if (PURE_PUNCTUATION_RE.test(trimmed)) return false;
+  return true;
 }
 
 export function scorePrompt(text) {

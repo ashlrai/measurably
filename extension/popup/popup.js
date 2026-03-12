@@ -396,13 +396,15 @@
         return;
       }
 
-      const remaining = response.remaining ?? 0;
-      const total = response.total ?? 5;
+      // Use new enhance-specific fields if available, fall back to legacy
+      const enhance = response.enhance || response;
+      const remaining = enhance.remaining ?? 0;
+      const total = enhance.total ?? 5;
 
       if (remaining > 0) {
-        // Show AI uses counter
+        // Show enhance uses counter
         el.aiUsesBanner.classList.remove("hidden");
-        el.aiUsesText.innerHTML = `AI enhances: <strong>${remaining}/${total}</strong> free today`;
+        el.aiUsesText.innerHTML = `Enhances: <strong>${remaining}/${total}</strong> free today`;
       } else {
         // Exhausted — show upgrade banner with compelling copy
         el.upgradeBanner.classList.remove("hidden");
@@ -411,7 +413,7 @@
         link.target = "_blank";
         link.rel = "noopener";
         link.textContent = "Upgrade to Pro";
-        el.upgradeText.textContent = "Free AI enhances used up \u2014 ";
+        el.upgradeText.textContent = "Free enhances used up \u2014 ";
         el.upgradeText.appendChild(link);
         el.upgradeText.append(" for unlimited");
       }

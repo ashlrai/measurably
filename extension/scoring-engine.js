@@ -17,6 +17,45 @@
   "use strict";
 
   // ---------------------------------------------------------------------------
+  // Non-Prompt Detection
+  // ---------------------------------------------------------------------------
+
+  var GREETING_RE = /^(hi|hello|hey|sup|yo|howdy|hola|morning|afternoon|evening)\b/i;
+  var ACK_RE = /^(thanks|thank\s+you|thx|ty|ok|okay|sure|yes|no|yeah|yep|nope|got\s+it|cool|nice|great|awesome|perfect|lol|lmao|haha|hmm|ah|oh|wow)\b/i;
+  var EMOJI_ONLY_RE = /^[\p{Emoji_Presentation}\p{Extended_Pictographic}\s]+$/u;
+  var PURE_PUNCTUATION_RE = /^[^a-zA-Z0-9]+$/;
+
+  /**
+   * Determines whether text is an actual prompt worth scoring.
+   * Returns false for greetings, acknowledgments, fragments, emoji-only, etc.
+   */
+  function isPrompt(text) {
+    if (!text || typeof text !== "string") return false;
+    var trimmed = text.trim();
+
+    // Rule 1: Too short
+    if (trimmed.length < 3) return false;
+
+    // Rule 2: Single word with no question mark
+    var words = trimmed.split(/\s+/).filter(function (w) { return w.length > 0; });
+    if (words.length < 2 && !/\?/.test(trimmed)) return false;
+
+    // Rule 3: Non-prompt patterns
+    if (GREETING_RE.test(trimmed)) return false;
+    if (ACK_RE.test(trimmed)) return false;
+
+    // Rule 4: Emoji-only or pure punctuation
+    try {
+      if (EMOJI_ONLY_RE.test(trimmed)) return false;
+    } catch (e) {
+      // Unicode regex not supported in older engines — skip
+    }
+    if (PURE_PUNCTUATION_RE.test(trimmed)) return false;
+
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
 
@@ -59,10 +98,10 @@
   // ---------------------------------------------------------------------------
 
   const WEIGHTS = {
-    specificity: 0.2,
+    specificity: 0.25,
     contextEngineering: 0.2,
     taskDecomposition: 0.15,
-    iterationQuality: 0.1,
+    iterationQuality: 0.05,
     tokenEfficiency: 0.15,
     outputSpecification: 0.2,
   };
@@ -233,6 +272,13 @@
     var concreteVerbCount = countRegex(text, CONCRETE_VERBS);
     var fileRefCount = countRegex(text, FILE_REFERENCES);
 
+    // Scale base score by prompt length (very short = very low base)
+    var baseScore;
+    if (words <= 3) baseScore = 10;
+    else if (words <= 6) baseScore = 18;
+    else if (words <= 10) baseScore = 25;
+    else baseScore = 35;
+
     // Vague word ratio penalty (0-30 points lost)
     var vagueRatio = vagueCount / words;
     var vaguePenalty = Math.min(30, vagueRatio * 200);
@@ -246,11 +292,13 @@
     var technicalRatio = technicalCount / words;
     var stuffingPenalty = (technicalRatio > 0.3) ? 20 : 0;
 
-    // Anti-gaming: coherence check — require at least one imperative verb or question mark
-    // Use .match() instead of .test() to avoid stateful lastIndex issue with /gi regex
+    // Coherence check — require at least one actionable verb OR question mark to score above 20
     var hasImperative = text.match(CONCRETE_VERBS) !== null;
     var hasQuestion = /\?/.test(text);
-    var coherencePenalty = (!hasImperative && !hasQuestion && words > 5) ? 15 : 0;
+    // Also check for common non-concrete but still actionable verbs
+    var hasActionVerb = /\b(explain|describe|write|list|tell|show|find|help|make|give|compare|summarize|analyze|design|plan|review|suggest|recommend|define|outline|clarify)\b/i.test(text);
+    var hasAnyAction = hasImperative || hasQuestion || hasActionVerb;
+    var coherencePenalty = (!hasAnyAction && words > 3) ? 20 : 0;
 
     // Positive signals (with diminishing returns)
     var quantifierBonus = Math.min(15, cappedQuantifiers * 5);
@@ -259,7 +307,11 @@
     var verbBonus = Math.min(15, cappedVerbs * 3);
     var fileBonus = Math.min(10, fileRefCount * 5);
 
-    var raw = 35 + quantifierBonus + technicalBonus + entityBonus + verbBonus + fileBonus - vaguePenalty - stuffingPenalty - coherencePenalty;
+    var raw = baseScore + quantifierBonus + technicalBonus + entityBonus + verbBonus + fileBonus - vaguePenalty - stuffingPenalty - coherencePenalty;
+
+    // Cap at 50 for prompts under 10 words regardless of keyword density
+    if (words < 10) raw = Math.min(50, raw);
+
     var score = clamp(raw, 0, 100);
 
     var tips = [];
@@ -333,24 +385,35 @@
     if (words > 100 && signals >= 3) signals += 0.5;
 
     var ratio = Math.min(1, signals / maxSignals);
-    var score = clamp(ratio * 90 + (words > 20 ? 10 : 0), 0, 100);
+
+    // Length-proportional expectation curve
+    var score;
+    if (words < 5 && signals === 0) {
+      score = 20; // Very short — no context expected but not neutral either
+    } else if (words < 15 && signals === 0) {
+      score = 35; // Short — context not critical but slightly below neutral
+    } else if (words > 30 && signals === 0) {
+      score = 15; // Long prompts should have context
+    } else {
+      score = clamp(ratio * 90 + (words > 20 ? 10 : 0), 0, 100);
+    }
 
     var tips = [];
     var feedbackParts = [];
 
-    if (bgMatches === 0) {
+    if (bgMatches === 0 && words > 15) {
       tips.push("Add background context: \"I'm working on a Next.js app that...\" or \"The codebase uses...\".");
     }
-    if (!ROLE_ASSIGNMENT.test(text)) {
+    if (!ROLE_ASSIGNMENT.test(text) && words > 10) {
       tips.push("Assign a role: \"You are a senior backend engineer\" to frame the response perspective.");
     }
-    if (constraintMatches === 0) {
+    if (constraintMatches === 0 && words > 15) {
       tips.push("State constraints explicitly: \"Must be backward-compatible\" or \"Do not use any external dependencies\".");
     }
     if (codeBlockCount === 0 && inlineCodeCount === 0 && words > 20) {
       tips.push("Include relevant code snippets or file contents for grounding.");
     }
-    if (exampleMatches === 0) {
+    if (exampleMatches === 0 && words > 20) {
       tips.push("Provide an example of expected input/output to anchor the response.");
     }
 
@@ -371,12 +434,16 @@
       return { name: "Task Decomposition", score: 0, feedback: "Empty prompt.", tips: ["Break your request into clear steps."] };
     }
 
-    // Short prompts don't need decomposition
+    // Short prompts — score based on clarity of the single task, not auto-55
     if (words < 15) {
+      var hasImperativeOrQ = /\b(create|build|implement|write|explain|describe|list|show|find|make|compare|analyze|design|generate|parse|validate|fix|refactor|optimize|deploy)\b/i.test(text) || /\?/.test(text);
+      var shortScore = hasImperativeOrQ ? 50 : 30;
       return {
         name: "Task Decomposition",
-        score: 55,
-        feedback: "Short prompt — decomposition is less critical for simple requests.",
+        score: shortScore,
+        feedback: hasImperativeOrQ
+          ? "Short prompt with a clear task — decomposition is less critical."
+          : "Short prompt without a clear directive — consider being more specific.",
         tips: ["For more complex tasks, break the request into numbered steps."],
       };
     }
@@ -540,13 +607,19 @@
       return { name: "Token Efficiency", score: 0, feedback: "Empty prompt.", tips: ["Write a prompt to get started."] };
     }
 
-    // Very short prompts are inherently efficient
+    // Very short prompts — score based on whether they contain actionable content
     if (words < 5) {
+      var hasActionContent = /\b(create|build|implement|write|explain|describe|list|show|find|make|compare|analyze|design|generate|parse|validate|fix|refactor|optimize|deploy)\b/i.test(text) || /\?/.test(text);
+      var shortEffScore = hasActionContent ? 75 : 20;
       return {
         name: "Token Efficiency",
-        score: 70,
-        feedback: "Very concise. Efficiency is high, but ensure enough detail is present.",
-        tips: ["Short is good, but make sure you include enough information for a quality response."],
+        score: shortEffScore,
+        feedback: hasActionContent
+          ? "Concise and purposeful — every token counts."
+          : "Very short but lacks actionable content — concise doesn't mean empty.",
+        tips: hasActionContent
+          ? ["Good brevity. Consider if more detail would improve the response quality."]
+          : ["Add a clear directive or question to make your prompt useful."],
       };
     }
 
@@ -633,25 +706,36 @@
     if (hasCodeFence && hasExample) signals += 0.5;
 
     var ratio = Math.min(1, signals / maxSignals);
-    var raw = 15 + ratio * 80;
+
+    // Length-proportional expectations
+    var raw;
+    if (words < 5 && signals === 0) {
+      raw = 20; // Very short — output spec is irrelevant
+    } else if (words < 10 && signals === 0) {
+      raw = 30; // Short — simple questions don't always need output specs
+    } else if (words > 30 && signals === 0) {
+      raw = 10; // Longer prompts should specify output
+    } else {
+      raw = 15 + ratio * 80;
+    }
     var score = clamp(raw, 0, 100);
 
     var tips = [];
     var feedbackParts = [];
 
-    if (!hasFormat) {
+    if (!hasFormat && words > 10) {
       tips.push("Specify the output format: \"Return as JSON\", \"Format as a markdown table\", etc.");
     }
-    if (!hasLength) {
+    if (!hasLength && words > 15) {
       tips.push("Add length constraints: \"in 3 bullet points\", \"under 200 words\".");
     }
-    if (!hasStructure) {
+    if (!hasStructure && words > 15) {
       tips.push("Define the output structure: expected fields, sections, or organization.");
     }
-    if (!hasExample) {
+    if (!hasExample && words > 15) {
       tips.push("Include an example of the desired output to remove ambiguity.");
     }
-    if (!hasQuality) {
+    if (!hasQuality && words > 20) {
       tips.push("State quality criteria: \"production-ready\", \"with error handling\", \"well-documented\".");
     }
     if (!hasTone && words > 20) {
@@ -779,7 +863,7 @@
   // Export
   // ---------------------------------------------------------------------------
 
-  var PromptScorer = { scorePrompt: scorePrompt, getQuickTip: getQuickTip };
+  var PromptScorer = { scorePrompt: scorePrompt, getQuickTip: getQuickTip, isPrompt: isPrompt };
 
   if (typeof globalThis !== "undefined") {
     globalThis.PromptScorer = PromptScorer;

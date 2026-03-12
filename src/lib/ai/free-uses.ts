@@ -1,13 +1,20 @@
 /**
- * Free AI uses helper — 5 AI rewrites/scores per day for free users.
+ * Free AI uses helper — separate budgets for enhance and scoring.
  *
- * Resets automatically when 24 hours have passed since last reset.
+ * Enhance: 5/day for free users (visible to user)
+ * LLM Scoring: 10/day for free users (silent fallback to heuristic)
+ *
+ * Both reset automatically when 24 hours have passed since last reset.
  */
 
 import { createClient } from "@supabase/supabase-js";
 
-const FREE_AI_USES_PER_DAY = 5;
+const FREE_ENHANCE_USES_PER_DAY = 5;
+const FREE_LLM_SCORES_PER_DAY = 10;
 const RESET_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+// Legacy alias
+const FREE_AI_USES_PER_DAY = FREE_ENHANCE_USES_PER_DAY;
 
 interface FreeUsesResult {
   allowed: boolean;
@@ -15,6 +22,19 @@ interface FreeUsesResult {
   total: number;
   resetsAt: string;
 }
+
+type UseBudget = "enhance" | "score";
+
+// Column mappings for each budget
+const BUDGET_COLUMNS: Record<UseBudget, { count: string; reset: string }> = {
+  enhance: { count: "ai_free_uses_count", reset: "ai_free_uses_reset_at" },
+  score: { count: "ai_score_uses_count", reset: "ai_score_uses_reset_at" },
+};
+
+const BUDGET_LIMITS: Record<UseBudget, number> = {
+  enhance: FREE_ENHANCE_USES_PER_DAY,
+  score: FREE_LLM_SCORES_PER_DAY,
+};
 
 function makeClient(accessToken: string) {
   return createClient(
@@ -26,20 +46,22 @@ function makeClient(accessToken: string) {
 
 async function getAndMaybeReset(
   accessToken: string,
-  userId: string
+  userId: string,
+  budget: UseBudget = "enhance"
 ): Promise<{ usesCount: number; resetAt: Date }> {
+  const cols = BUDGET_COLUMNS[budget];
   const supabase = makeClient(accessToken);
 
   const { data: user } = await supabase
     .from("users")
-    .select("ai_free_uses_count, ai_free_uses_reset_at")
+    .select(`${cols.count}, ${cols.reset}`)
     .eq("id", userId)
     .single();
 
   const row = user as Record<string, unknown> | null;
-  let usesCount = (row?.ai_free_uses_count as number) ?? 0;
-  let resetAt = row?.ai_free_uses_reset_at
-    ? new Date(row.ai_free_uses_reset_at as string)
+  let usesCount = (row?.[cols.count] as number) ?? 0;
+  let resetAt = row?.[cols.reset]
+    ? new Date(row[cols.reset] as string)
     : new Date();
 
   // Reset if 24 hours have passed
@@ -50,8 +72,8 @@ async function getAndMaybeReset(
     await supabase
       .from("users")
       .update({
-        ai_free_uses_count: 0,
-        ai_free_uses_reset_at: now.toISOString(),
+        [cols.count]: 0,
+        [cols.reset]: now.toISOString(),
       } as Record<string, unknown>)
       .eq("id", userId);
   }
@@ -61,41 +83,43 @@ async function getAndMaybeReset(
 
 /**
  * Check whether a free user still has AI uses remaining (read-only).
- * Use this for display/status endpoints that don't consume a use.
  */
 export async function checkFreeAiUses(
   accessToken: string,
-  userId: string
+  userId: string,
+  budget: UseBudget = "enhance"
 ): Promise<FreeUsesResult> {
-  const { usesCount, resetAt } = await getAndMaybeReset(accessToken, userId);
-  const remaining = Math.max(0, FREE_AI_USES_PER_DAY - usesCount);
+  const limit = BUDGET_LIMITS[budget];
+  const { usesCount, resetAt } = await getAndMaybeReset(accessToken, userId, budget);
+  const remaining = Math.max(0, limit - usesCount);
   const resetsAtDate = new Date(resetAt.getTime() + RESET_INTERVAL_MS);
 
   return {
     allowed: remaining > 0,
     remaining,
-    total: FREE_AI_USES_PER_DAY,
+    total: limit,
     resetsAt: resetsAtDate.toISOString(),
   };
 }
 
 /**
- * Atomically claim a free AI use: checks remaining AND increments in one step.
- * Returns allowed: false if no uses remain (does not increment in that case).
- * This prevents the race condition where concurrent requests both read remaining=1.
+ * Atomically claim a free AI use with optimistic locking.
  */
 export async function claimFreeAiUse(
   accessToken: string,
-  userId: string
+  userId: string,
+  budget: UseBudget = "enhance"
 ): Promise<FreeUsesResult> {
-  const { usesCount, resetAt } = await getAndMaybeReset(accessToken, userId);
-  const remaining = Math.max(0, FREE_AI_USES_PER_DAY - usesCount);
+  const cols = BUDGET_COLUMNS[budget];
+  const limit = BUDGET_LIMITS[budget];
+  const { usesCount, resetAt } = await getAndMaybeReset(accessToken, userId, budget);
+  const remaining = Math.max(0, limit - usesCount);
 
   if (remaining <= 0) {
     return {
       allowed: false,
       remaining: 0,
-      total: FREE_AI_USES_PER_DAY,
+      total: limit,
       resetsAt: new Date(resetAt.getTime() + RESET_INTERVAL_MS).toISOString(),
     };
   }
@@ -104,21 +128,21 @@ export async function claimFreeAiUse(
   const supabase = makeClient(accessToken);
   const { data: updated, error } = await (supabase
     .from("users")
-    .update({ ai_free_uses_count: usesCount + 1 } as Record<string, unknown>)
+    .update({ [cols.count]: usesCount + 1 } as Record<string, unknown>)
     .eq("id", userId)
-    .eq("ai_free_uses_count", usesCount) // optimistic lock
-    .select("ai_free_uses_count") as any);
+    .eq(cols.count, usesCount) // optimistic lock
+    .select(cols.count) as any);
 
   if (error || !updated || updated.length === 0) {
     // Another request beat us — re-check
-    return checkFreeAiUses(accessToken, userId);
+    return checkFreeAiUses(accessToken, userId, budget);
   }
 
-  const newRemaining = Math.max(0, FREE_AI_USES_PER_DAY - (usesCount + 1));
+  const newRemaining = Math.max(0, limit - (usesCount + 1));
   return {
     allowed: true,
     remaining: newRemaining,
-    total: FREE_AI_USES_PER_DAY,
+    total: limit,
     resetsAt: new Date(resetAt.getTime() + RESET_INTERVAL_MS).toISOString(),
   };
 }
@@ -128,23 +152,26 @@ export async function claimFreeAiUse(
  */
 export async function rollbackFreeAiUse(
   accessToken: string,
-  userId: string
+  userId: string,
+  budget: UseBudget = "enhance"
 ): Promise<void> {
+  const cols = BUDGET_COLUMNS[budget];
   const supabase = makeClient(accessToken);
   const { data } = await supabase
     .from("users")
-    .select("ai_free_uses_count")
+    .select(cols.count)
     .eq("id", userId)
     .single();
 
-  const current = (data as Record<string, unknown>)?.ai_free_uses_count as number ?? 0;
+  const current = ((data as unknown) as Record<string, unknown>)?.[cols.count] as number ?? 0;
   if (current > 0) {
     await supabase
       .from("users")
-      .update({ ai_free_uses_count: current - 1 } as Record<string, unknown>)
+      .update({ [cols.count]: current - 1 } as Record<string, unknown>)
       .eq("id", userId)
-      .eq("ai_free_uses_count", current); // optimistic lock — prevents double-decrement
+      .eq(cols.count, current); // optimistic lock — prevents double-decrement
   }
 }
 
-export { FREE_AI_USES_PER_DAY };
+export { FREE_AI_USES_PER_DAY, FREE_ENHANCE_USES_PER_DAY, FREE_LLM_SCORES_PER_DAY };
+export type { UseBudget };

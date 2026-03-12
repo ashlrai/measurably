@@ -9,10 +9,10 @@ import {
 } from './analyzers';
 
 const DEFAULT_WEIGHTS: Record<DimensionKey, number> = {
-  specificity: 0.20,
+  specificity: 0.25,
   contextEngineering: 0.20,
   taskDecomposition: 0.15,
-  iterationQuality: 0.10,
+  iterationQuality: 0.05,
   tokenEfficiency: 0.15,
   outputSpecification: 0.20,
 };

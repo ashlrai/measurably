@@ -45,19 +45,45 @@ export function analyzeSpecificity(prompt: string): DimensionScore {
   const concreteVerbCount = countMatches(prompt, CONCRETE_VERBS);
   const fileRefCount = countMatches(prompt, FILE_REFERENCES);
 
+  // Scale base score by prompt length (very short = very low base)
+  let baseScore: number;
+  if (words <= 3) baseScore = 10;
+  else if (words <= 6) baseScore = 18;
+  else if (words <= 10) baseScore = 25;
+  else baseScore = 35;
+
   // Vague word ratio penalty (0-30 points lost)
   const vagueRatio = vagueCount / words;
   const vaguePenalty = Math.min(30, vagueRatio * 200);
 
-  // Positive signals (each contributes up to ~15 pts)
-  const quantifierBonus = Math.min(15, quantifierCount * 5);
-  const technicalBonus = Math.min(15, technicalCount * 4);
+  // Anti-gaming: diminishing returns — cap at 5 matches per signal type
+  const cappedQuantifiers = Math.min(5, quantifierCount);
+  const cappedTechnical = Math.min(5, technicalCount);
+  const cappedVerbs = Math.min(5, concreteVerbCount);
+
+  // Anti-gaming: keyword stuffing detection
+  const technicalRatio = technicalCount / words;
+  const stuffingPenalty = (technicalRatio > 0.3) ? 20 : 0;
+
+  // Coherence check — require at least one actionable verb OR question mark
+  const hasImperative = (prompt.match(CONCRETE_VERBS) || []).length > 0;
+  const hasQuestion = /\?/.test(prompt);
+  const hasActionVerb = /\b(explain|describe|write|list|tell|show|find|help|make|give|compare|summarize|analyze|design|plan|review|suggest|recommend|define|outline|clarify)\b/i.test(prompt);
+  const hasAnyAction = hasImperative || hasQuestion || hasActionVerb;
+  const coherencePenalty = (!hasAnyAction && words > 3) ? 20 : 0;
+
+  // Positive signals (with diminishing returns)
+  const quantifierBonus = Math.min(15, cappedQuantifiers * 5);
+  const technicalBonus = Math.min(15, cappedTechnical * 4);
   const entityBonus = Math.min(10, namedEntityCount * 3);
-  const verbBonus = Math.min(15, concreteVerbCount * 3);
+  const verbBonus = Math.min(15, cappedVerbs * 3);
   const fileBonus = Math.min(10, fileRefCount * 5);
 
-  // Base score starts at 35 for any non-empty prompt
-  const raw = 35 + quantifierBonus + technicalBonus + entityBonus + verbBonus + fileBonus - vaguePenalty;
+  let raw = baseScore + quantifierBonus + technicalBonus + entityBonus + verbBonus + fileBonus - vaguePenalty - stuffingPenalty - coherencePenalty;
+
+  // Cap at 50 for prompts under 10 words regardless of keyword density
+  if (words < 10) raw = Math.min(50, raw);
+
   const score = clamp(raw);
 
   const tips: string[] = [];
@@ -161,25 +187,35 @@ export function analyzeContextEngineering(prompt: string): DimensionScore {
   if (words > 100 && signals >= 3) signals += 0.5;
 
   const ratio = Math.min(1, signals / maxSignals);
-  // Curve: boost low-signal prompts less aggressively
-  const score = clamp(ratio * 90 + (words > 20 ? 10 : 0));
+
+  // Length-proportional expectation curve
+  let score: number;
+  if (words < 5 && signals === 0) {
+    score = 20; // Very short — no context expected but not neutral either
+  } else if (words < 15 && signals === 0) {
+    score = 35; // Short — context not critical but slightly below neutral
+  } else if (words > 30 && signals === 0) {
+    score = 15; // Long prompts should have context
+  } else {
+    score = clamp(ratio * 90 + (words > 20 ? 10 : 0));
+  }
 
   const tips: string[] = [];
   const feedbackParts: string[] = [];
 
-  if (bgMatches === 0) {
+  if (bgMatches === 0 && words > 15) {
     tips.push('Add background context: "I\'m working on a Next.js app that..." or "The codebase uses...".');
   }
-  if (!ROLE_ASSIGNMENT.test(prompt)) {
+  if (!ROLE_ASSIGNMENT.test(prompt) && words > 10) {
     tips.push('Assign a role: "You are a senior backend engineer" to frame the response perspective.');
   }
-  if (constraintMatches === 0) {
+  if (constraintMatches === 0 && words > 15) {
     tips.push('State constraints explicitly: "Must be backward-compatible" or "Do not use any external dependencies".');
   }
   if (codeBlockCount === 0 && inlineCodeCount === 0 && words > 20) {
     tips.push('Include relevant code snippets or file contents for grounding.');
   }
-  if (exampleMatches === 0) {
+  if (exampleMatches === 0 && words > 20) {
     tips.push('Provide an example of expected input/output to anchor the response.');
   }
 
@@ -207,12 +243,16 @@ export function analyzeTaskDecomposition(prompt: string): DimensionScore {
     return { name: 'Task Decomposition', score: 0, feedback: 'Empty prompt.', tips: ['Break your request into clear steps.'] };
   }
 
-  // Short, simple prompts don't need decomposition
+  // Short prompts — score based on clarity of the single task
   if (words < 15) {
+    const hasImperativeOrQ = /\b(create|build|implement|write|explain|describe|list|show|find|make|compare|analyze|design|generate|parse|validate|fix|refactor|optimize|deploy)\b/i.test(prompt) || /\?/.test(prompt);
+    const shortScore = hasImperativeOrQ ? 50 : 30;
     return {
       name: 'Task Decomposition',
-      score: 55,
-      feedback: 'Short prompt — decomposition is less critical for simple requests.',
+      score: shortScore,
+      feedback: hasImperativeOrQ
+        ? 'Short prompt with a clear task — decomposition is less critical.'
+        : 'Short prompt without a clear directive — consider being more specific.',
       tips: ['For more complex tasks, break the request into numbered steps.'],
     };
   }
@@ -425,13 +465,19 @@ export function analyzeTokenEfficiency(prompt: string): DimensionScore {
     return { name: 'Token Efficiency', score: 0, feedback: 'Empty prompt.', tips: ['Write a prompt to get started.'] };
   }
 
-  // Very short prompts are inherently efficient (but may lack content)
+  // Very short prompts — score based on whether they contain actionable content
   if (words < 5) {
+    const hasActionContent = /\b(create|build|implement|write|explain|describe|list|show|find|make|compare|analyze|design|generate|parse|validate|fix|refactor|optimize|deploy)\b/i.test(prompt) || /\?/.test(prompt);
+    const shortEffScore = hasActionContent ? 75 : 20;
     return {
       name: 'Token Efficiency',
-      score: 70,
-      feedback: 'Very concise. Efficiency is high, but ensure enough detail is present.',
-      tips: ['Short is good, but make sure you include enough information for a quality response.'],
+      score: shortEffScore,
+      feedback: hasActionContent
+        ? 'Concise and purposeful — every token counts.'
+        : 'Very short but lacks actionable content — concise doesn\'t mean empty.',
+      tips: hasActionContent
+        ? ['Good brevity. Consider if more detail would improve the response quality.']
+        : ['Add a clear directive or question to make your prompt useful.'],
     };
   }
 
@@ -563,25 +609,36 @@ export function analyzeOutputSpecification(prompt: string): DimensionScore {
   if (hasCodeFence && hasExample) signals += 0.5;
 
   const ratio = Math.min(1, signals / maxSignals);
-  const raw = 15 + ratio * 80;
+
+  // Length-proportional expectations
+  let raw: number;
+  if (words < 5 && signals === 0) {
+    raw = 20; // Very short — output spec is irrelevant
+  } else if (words < 10 && signals === 0) {
+    raw = 30; // Short — simple questions don't always need output specs
+  } else if (words > 30 && signals === 0) {
+    raw = 10; // Longer prompts should specify output
+  } else {
+    raw = 15 + ratio * 80;
+  }
   const score = clamp(raw);
 
   const tips: string[] = [];
   const feedbackParts: string[] = [];
 
-  if (!hasFormat) {
+  if (!hasFormat && words > 10) {
     tips.push('Specify the output format: "Return as JSON", "Format as a markdown table", etc.');
   }
-  if (!hasLength) {
+  if (!hasLength && words > 15) {
     tips.push('Add length constraints: "in 3 bullet points", "under 200 words".');
   }
-  if (!hasStructure) {
+  if (!hasStructure && words > 15) {
     tips.push('Define the output structure: expected fields, sections, or organization.');
   }
-  if (!hasExample) {
+  if (!hasExample && words > 15) {
     tips.push('Include an example of the desired output to remove ambiguity.');
   }
-  if (!hasQuality) {
+  if (!hasQuality && words > 20) {
     tips.push('State quality criteria: "production-ready", "with error handling", "well-documented".');
   }
   if (!hasTone && words > 20) {
