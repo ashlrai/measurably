@@ -230,15 +230,15 @@
       scoreRing.style.stroke = scoreColor(_animatedScore);
     }
 
-    // Collapsed pill arc gauge
+    // Collapsed pill arc gauge — control fill via dasharray, not dashoffset
     var arcGauge = _panelEl.querySelector(".measurably-pill-arc-fg");
     if (arcGauge) {
       var arcR = 14;
       var arcCirc = 2 * Math.PI * arcR;
       var arcFraction = 0.75; // 270 degrees
       var arcLen = arcCirc * arcFraction;
-      var arcOffset = arcLen - (arcLen * _animatedScore / 100);
-      arcGauge.style.strokeDashoffset = arcOffset;
+      var fillLen = arcLen * _animatedScore / 100;
+      arcGauge.setAttribute("stroke-dasharray", fillLen + " " + arcCirc);
       arcGauge.style.stroke = scoreColor(_animatedScore);
     }
     var pillScore = _panelEl.querySelector(".measurably-pill-score-text");
@@ -1477,11 +1477,12 @@
     var color = scoreColor(score);
 
     // Arc gauge: 270-degree arc (34x34, r=14)
+    // Fill is controlled via stroke-dasharray (not dashoffset) so it grows from the start
     var arcR = 14;
     var arcCirc = 2 * Math.PI * arcR;
     var arcFraction = 0.75; // 270 degrees
     var arcLen = arcCirc * arcFraction;
-    var arcOffset = arcLen - (arcLen * score / 100);
+    var fillLen = arcLen * score / 100;
     var arcRotate = 135;
 
     var arcSvg = '<svg width="34" height="34" viewBox="0 0 34 34">' +
@@ -1489,8 +1490,7 @@
         'stroke-dasharray="' + arcLen + ' ' + (arcCirc - arcLen) + '" ' +
         'transform="rotate(' + arcRotate + ' 17 17)"/>' +
       '<circle class="measurably-pill-arc-fg" cx="17" cy="17" r="' + arcR + '" ' +
-        'stroke-dasharray="' + arcLen + ' ' + (arcCirc - arcLen) + '" ' +
-        'stroke-dashoffset="' + arcOffset + '" ' +
+        'stroke-dasharray="' + fillLen + ' ' + arcCirc + '" ' +
         'style="stroke:' + color + '" ' +
         'transform="rotate(' + arcRotate + ' 17 17)"/>' +
       '</svg>';
@@ -2284,7 +2284,11 @@
         var errCode = resp && resp.error;
         var ERROR_MESSAGES = {
           not_authenticated: "Sign in to use AI Enhance",
+          session_expired: "Session expired — please sign in again",
+          upgrade_required: "Upgrade to Pro for AI Enhance",
           rate_limited: "AI Enhance limit reached. Resets daily.",
+          timeout: "AI Enhance timed out — please try again",
+          api_error: "AI Enhance is temporarily unavailable",
           server_error: "AI Enhance is temporarily unavailable",
         };
         var msg = ERROR_MESSAGES[errCode] || "AI Enhance failed — please try again";

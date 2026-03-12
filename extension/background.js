@@ -670,7 +670,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
  * Make an authenticated POST request to the Measurably API with timeout handling.
  * Returns { data } on success, or { error } with a descriptive error code on failure.
  */
-async function authenticatedApiFetch(endpoint, body) {
+async function authenticatedApiFetch(endpoint, body, timeoutMs) {
   try {
     const { auth_token } = await getFromStorage([AUTH_TOKEN_KEY]);
     if (!auth_token) return { error: "not_authenticated" };
@@ -679,7 +679,7 @@ async function authenticatedApiFetch(endpoint, body) {
     const apiBaseUrl = stored[API_BASE_URL_KEY] || API_BASE_URL;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs || 8000);
 
     try {
       const response = await fetch(`${apiBaseUrl}/${endpoint}`, {
@@ -1128,11 +1128,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
     case "AI_REWRITE": {
       (async () => {
+        // Rewrite makes 2 sequential LLM calls (rewrite + score), so needs a longer timeout
         const result = await authenticatedApiFetch("api/ai/rewrite", {
           prompt: message.prompt,
           tool: message.tool || undefined,
           scoreBefore: typeof message.scoreBefore === "number" ? message.scoreBefore : undefined,
-        });
+        }, 25000);
         if (result.error) {
           sendResponse({ error: result.error });
           return;
