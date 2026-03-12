@@ -2289,8 +2289,21 @@
   function applyImprovement() {
     if (!_inputEl || !_improved || !_rewrittenText) return;
 
-    setInputText(_rewrittenText);
+    var appliedText = _rewrittenText;
+    setInputText(appliedText);
+
+    // Promote improved score to baseline so the expanded panel shows the right number
+    _previousScore = _lastScore;
+    if (_improvedScore != null) _lastScore = _improvedScore;
+    if (_improvedDimensions) _lastDimensions = _improvedDimensions;
+
+    // Clear all improvement state (mirror undoImprovement cleanup)
     _state = STATE.EXPANDED;
+    _improved = false;
+    _improvedScore = null;
+    _improvedDimensions = null;
+    _rewrittenText = null;
+    _isLocalImprovement = false;
     _enhanceCount = 0;
     _originalText = null;
     _preEnhanceScore = null;
@@ -2298,7 +2311,7 @@
     render();
 
     for (var i = 0; i < _acceptCallbacks.length; i++) {
-      try { _acceptCallbacks[i](_rewrittenText); } catch (e) {}
+      try { _acceptCallbacks[i](appliedText); } catch (e) {}
     }
   }
 
