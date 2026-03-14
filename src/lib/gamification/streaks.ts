@@ -95,9 +95,9 @@ export function calculateStreak(
     longestStreak = Math.max(longestStreak, tempStreak);
   }
 
-  // Calculate current streak (counting backward from today)
+  // Calculate current streak (counting backward from today, UTC)
   const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  today.setUTCHours(0, 0, 0, 0);
   const todayStr = today.toISOString().split("T")[0];
 
   let currentStreak = 0;
@@ -107,14 +107,14 @@ export function calculateStreak(
   const isAtRisk = !qualifyingDates.has(todayStr);
 
   if (isAtRisk) {
-    checkDate.setDate(checkDate.getDate() - 1);
+    checkDate.setUTCDate(checkDate.getUTCDate() - 1);
   }
 
   while (true) {
     const dateStr = checkDate.toISOString().split("T")[0];
     if (qualifyingDates.has(dateStr)) {
       currentStreak++;
-      checkDate.setDate(checkDate.getDate() - 1);
+      checkDate.setUTCDate(checkDate.getUTCDate() - 1);
     } else {
       break;
     }
@@ -128,11 +128,11 @@ export function calculateStreak(
   const streakFreezes = Math.floor(longestStreak / 7);
   const streakFreezesAvailable = Math.max(0, streakFreezes - streakFreezesUsed);
 
-  // Build streak history from the last 30 days
+  // Build streak history from the last 30 days (UTC)
   const streakHistory: StreakData["streakHistory"] = [];
   for (let i = 29; i >= 0; i--) {
     const d = new Date(today);
-    d.setDate(d.getDate() - i);
+    d.setUTCDate(d.getUTCDate() - i);
     const dateStr = d.toISOString().split("T")[0];
     const entry = historyMap.get(dateStr);
     streakHistory.push({

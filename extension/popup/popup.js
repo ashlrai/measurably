@@ -38,8 +38,6 @@
     upgradeText: document.getElementById("upgrade-text"),
     aiUsesBanner: document.getElementById("ai-uses-banner"),
     aiUsesText: document.getElementById("ai-uses-text"),
-    llmScoringToggle: document.getElementById("llm-scoring-toggle"),
-    llmScoringCheckbox: document.getElementById("llm-scoring-checkbox"),
     streakCount: document.getElementById("streak-count"),
     levelDisplay: document.getElementById("level-display"),
     challengeProgress: document.getElementById("challenge-progress"),
@@ -371,17 +369,6 @@
         await loadFreeAiUses();
       }
 
-      // Show LLM scoring toggle for Pro/Team users
-      if (tier === "pro" || tier === "team") {
-        el.llmScoringToggle.classList.remove("hidden");
-        // Load current setting
-        try {
-          const llmResponse = await sendMessage({ type: "GET_LLM_SCORING" });
-          el.llmScoringCheckbox.checked = llmResponse?.enabled ?? false;
-        } catch (e) {
-          // Ignore — default unchecked
-        }
-      }
     } catch (err) {
       console.error(TAG, "Error loading tier status:", err);
     }
@@ -424,21 +411,6 @@
     }
   }
 
-  // LLM scoring toggle change handler
-  if (el.llmScoringCheckbox) {
-    el.llmScoringCheckbox.addEventListener("change", async () => {
-      try {
-        await sendMessage({
-          type: "SET_LLM_SCORING",
-          payload: { enabled: el.llmScoringCheckbox.checked },
-        });
-      } catch (err) {
-        console.error(TAG, "Error setting LLM scoring:", err);
-        // Revert checkbox on failure
-        el.llmScoringCheckbox.checked = !el.llmScoringCheckbox.checked;
-      }
-    });
-  }
 
   // ---------------------------------------------------------------------------
   // Motivational Message

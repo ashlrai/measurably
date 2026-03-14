@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { Database } from "@/lib/supabase/types";
-import { insertInteraction, upsertDailyMetrics, batchCheckPersonalRecords } from "@/lib/supabase/queries";
+import { insertInteraction, batchCheckPersonalRecords } from "@/lib/supabase/queries";
 import { rateLimitDb } from "@/lib/rate-limit-db";
 import { chatCompletion, extractContent } from "@/lib/ai/client";
 import { SCORER_SYSTEM_PROMPT, MODEL, SCORER_TEMPERATURE, toolContext } from "@/lib/ai/prompts";
@@ -265,102 +265,42 @@ export async function POST(request: NextRequest) {
       console.error("[Sync] Personal records batch check failed:", prErr);
     }
 
-    // ---------- Update session stats (incremental) ----------
-    // NOTE: Read-modify-write pattern — concurrent sync calls for the same user
-    // could lose an increment. The extension syncs every 5 min so this is rare.
-    // A future improvement would use a Postgres RPC with FOR UPDATE locking.
-    // Read current session row instead of fetching all interactions
+    // ---------- Update session stats (atomic RPC) ----------
+    // Uses Postgres RPC with ON CONFLICT for race-free incremental updates
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: rawSession } = await (supabase.from("sessions") as any)
-      .select("prompt_count, avg_pes")
-      .eq("id", sessionId)
-      .eq("user_id", user.id)
-      .maybeSingle();
+    const { error: sessionRpcErr } = await (supabase.rpc as any)("increment_session_stats", {
+      p_session_id: sessionId,
+      p_user_id: user.id,
+      p_tool: validTool,
+      p_score: finalPromptScore,
+    });
+    if (sessionRpcErr) console.error("[Sync] increment_session_stats RPC failed:", sessionRpcErr);
 
-    const sessionRow = rawSession as { prompt_count: number; avg_pes: number } | null;
-    const oldCount = sessionRow?.prompt_count ?? 0;
-    const oldAvg = sessionRow?.avg_pes ?? 0;
-    const newCount = oldCount + 1;
-    // Incremental average: new_avg = ((old_avg * old_count) + new_score) / new_count
-    const newAvgPes = Math.round(((oldAvg * oldCount) + finalPromptScore) / newCount);
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (supabase.from("sessions") as any)
-      .upsert(
-        { id: sessionId, user_id: user.id, tool: validTool, prompt_count: newCount, avg_pes: newAvgPes },
-        { onConflict: "id" }
-      );
-
-    // ---------- Upsert daily_metrics for today (incremental) ----------
+    // ---------- Upsert daily_metrics for today (atomic RPC) ----------
     const todayStr = new Date().toISOString().split("T")[0];
 
-    // Fetch current daily_metrics row (single read, not all interactions)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error: dailyRpcErr } = await (supabase.rpc as any)("increment_daily_metrics", {
+      p_user_id: user.id,
+      p_date: todayStr,
+      p_score: finalPromptScore,
+      p_tokens: tokenCount ?? 0,
+      p_tool: validTool,
+      p_dimensions: finalDimensionsJson,
+    });
+    if (dailyRpcErr) console.error("[Sync] increment_daily_metrics RPC failed:", dailyRpcErr);
+
+    // Read back daily metrics for the response
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: rawDailyRow } = await (supabase.from("daily_metrics") as any)
-      .select("total_prompts, avg_pes, total_tokens, tool_breakdown, dimension_averages")
+      .select("total_prompts, avg_pes, total_tokens")
       .eq("user_id", user.id)
       .eq("date", todayStr)
       .maybeSingle();
 
-    type DailyRow = {
-      total_prompts: number;
-      avg_pes: number;
-      total_tokens: number;
-      tool_breakdown: Record<string, { count: number; avg_pes: number }> | null;
-      dimension_averages: Record<string, number> | null;
-    };
-    const dailyRow = rawDailyRow as DailyRow | null;
-
-    const oldPrompts = dailyRow?.total_prompts ?? 0;
-    const oldAvgPes = dailyRow?.avg_pes ?? 0;
-    const oldTokens = dailyRow?.total_tokens ?? 0;
-    const totalPrompts = oldPrompts + 1;
-
-    // Incremental average: new_avg = ((old_avg * old_count) + new_score) / new_count
-    const dailyAvgPes = Math.round(((oldAvgPes * oldPrompts) + finalPromptScore) / totalPrompts);
-    const totalTokens = oldTokens + (tokenCount ?? 0);
-
-    // Incremental tool breakdown
-    const toolBreakdown: Record<string, { count: number; avg_pes: number }> = dailyRow?.tool_breakdown
-      ? { ...dailyRow.tool_breakdown }
-      : {};
-
-    if (!toolBreakdown[validTool]) {
-      // First interaction for this tool today
-      toolBreakdown[validTool] = { count: 1, avg_pes: finalPromptScore };
-    } else {
-      const tb = toolBreakdown[validTool];
-      const newTbCount = tb.count + 1;
-      // Reverse the avg to get the sum, add new score, recompute avg
-      toolBreakdown[validTool] = {
-        count: newTbCount,
-        avg_pes: Math.round(((tb.avg_pes * tb.count) + finalPromptScore) / newTbCount),
-      };
-    }
-
-    // Incremental dimension averages
-    const dimensionAverages: Record<string, number> = dailyRow?.dimension_averages
-      ? { ...dailyRow.dimension_averages }
-      : {};
-
-    for (const [dim, val] of Object.entries(finalDimensionsJson)) {
-      // If dimension key is missing from existing averages, treat as first entry for that dimension.
-      // Note: All 6 dimensions are required by validation above, so `hasDim` should be consistent
-      // across all keys after the first interaction. The fallback handles the edge case where
-      // dimension_averages was partially written (e.g., schema migration or manual edit).
-      const hasDim = dimensionAverages[dim] !== undefined;
-      const oldDimAvg = hasDim ? dimensionAverages[dim] : val;
-      const dimCount = hasDim ? oldPrompts : 0;
-      dimensionAverages[dim] = Math.round(((oldDimAvg * dimCount) + val) / (dimCount + 1));
-    }
-
-    await upsertDailyMetrics(supabase, user.id, todayStr, {
-      total_prompts: totalPrompts,
-      avg_pes: dailyAvgPes,
-      total_tokens: totalTokens,
-      tool_breakdown: toolBreakdown,
-      dimension_averages: dimensionAverages,
-    });
+    const dailyRow = rawDailyRow as { total_prompts: number; avg_pes: number } | null;
+    const totalPrompts = dailyRow?.total_prompts ?? 1;
+    const dailyAvgPes = dailyRow?.avg_pes ?? finalPromptScore;
 
     return NextResponse.json({
       success: true,

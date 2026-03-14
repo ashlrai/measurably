@@ -35,6 +35,8 @@ var MeasurablyBase = (function () {
     var _observerTimer = null;
     var _mutationFromSelf = false;
     var lastCapturedText = "";
+    var _scoringReady = !!self.PromptScorer;
+    var _pendingPrompts = [];
 
     // Selector validation with caching
     var _selectorFailCount = 0;
@@ -121,11 +123,31 @@ var MeasurablyBase = (function () {
     }
 
     // -- Scoring --
+    function processPendingPrompts() {
+      if (!_scoringReady || _pendingPrompts.length === 0) return;
+      var queued = _pendingPrompts.slice();
+      _pendingPrompts = [];
+      for (var i = 0; i < queued.length; i++) {
+        handlePromptSubmission(queued[i]);
+      }
+    }
+
     function handlePromptSubmission(text) {
       if (!text || text.length < 2) return;
 
+      // If scoring engine isn't ready yet, queue for later
+      if (!_scoringReady) {
+        if (!self.PromptScorer) {
+          if (DEBUG) console.log(TAG, "Scoring engine not ready, queuing prompt.");
+          _pendingPrompts.push(text);
+          return;
+        }
+        // PromptScorer just became available
+        _scoringReady = true;
+      }
+
       // Skip non-prompts entirely — greetings, acks, fragments
-      if (self.PromptScorer && self.PromptScorer.isPrompt && !self.PromptScorer.isPrompt(text)) {
+      if (self.PromptScorer.isPrompt && !self.PromptScorer.isPrompt(text)) {
         if (DEBUG) console.log(TAG, "Non-prompt detected, skipping scoring:", text.slice(0, 40));
         return;
       }
@@ -133,10 +155,6 @@ var MeasurablyBase = (function () {
       if (DEBUG) console.log(TAG, "Prompt captured (" + text.length + " chars). Scoring locally...");
 
       try {
-        if (!self.PromptScorer) {
-          console.warn(TAG, "Scoring engine not loaded.");
-          return;
-        }
 
         _turnCount++;
         var scoreResult = self.PromptScorer.scorePrompt(text, { turnNumber: _turnCount });
@@ -287,6 +305,26 @@ var MeasurablyBase = (function () {
       if (DEBUG) console.log(TAG, "Initializing...");
       attachListeners();
       startObserver();
+
+      // Check if PromptScorer loaded after us — process any queued prompts
+      if (self.PromptScorer && !_scoringReady) {
+        _scoringReady = true;
+        if (DEBUG) console.log(TAG, "Scoring engine now available.");
+      }
+      // Poll briefly for PromptScorer if it hasn't loaded yet (injected as separate script)
+      if (!_scoringReady) {
+        var readyCheck = setInterval(function () {
+          if (self.PromptScorer) {
+            _scoringReady = true;
+            clearInterval(readyCheck);
+            if (DEBUG) console.log(TAG, "Scoring engine loaded (deferred).");
+            processPendingPrompts();
+          }
+        }, 50);
+        // Stop polling after 5 seconds — if not loaded by then, something is wrong
+        setTimeout(function () { clearInterval(readyCheck); }, 5000);
+      }
+
       if (DEBUG) console.log(TAG, "Ready.");
     }
 

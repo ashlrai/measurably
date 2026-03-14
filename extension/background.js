@@ -350,9 +350,9 @@ async function syncToBackend() {
     const stored = await getFromStorage([API_BASE_URL_KEY]);
     const apiBaseUrl = stored[API_BASE_URL_KEY] || API_BASE_URL;
 
-    // Check if LLM scoring is opted in (once per sync, not per interaction)
-    const llmSettings = await getFromStorage(["llmScoringEnabled"]);
-    const llmEnabled = llmSettings.llmScoringEnabled ?? false;
+    // LLM scoring is auto-enabled for all authenticated users
+    // (server-side /api/ai/score handles tier-based rate limiting)
+    const llmEnabled = true;
 
     // Batch: take up to SYNC_BATCH_SIZE at a time
     const batch = unsynced.slice(0, SYNC_BATCH_SIZE);
@@ -698,7 +698,22 @@ async function authenticatedApiFetch(endpoint, body, timeoutMs) {
       }
 
       const STATUS_ERRORS = { 401: "session_expired", 403: "upgrade_required", 429: "rate_limited" };
-      return { error: STATUS_ERRORS[response.status] || "api_error" };
+      const errorCode = STATUS_ERRORS[response.status] || "api_error";
+
+      // On 401, attempt token refresh. If refresh fails, clear auth and notify user.
+      if (response.status === 401) {
+        const newToken = await refreshAuthToken();
+        if (!newToken) {
+          await chrome.storage.local.remove([AUTH_TOKEN_KEY, AUTH_REFRESH_TOKEN_KEY, AUTH_EMAIL_KEY]);
+          try {
+            chrome.action.setBadgeText({ text: "!" });
+            chrome.action.setBadgeBackgroundColor({ color: "#EF4444" });
+          } catch (_) { /* badge API may not be available */ }
+          if (DEBUG) console.log(TAG, "Auth expired — cleared tokens, badge set.");
+        }
+      }
+
+      return { error: errorCode };
     } catch (fetchErr) {
       clearTimeout(timer);
       return { error: fetchErr.name === "AbortError" ? "timeout" : "api_error" };
@@ -734,12 +749,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         sendResponse({ success: true });
 
-        // Auto-trigger LLM scoring in the background if opted in and authenticated
-        // Result is sent back to the originating tab via AI_SCORE_RESULT
+        // Auto-trigger LLM scoring in the background for authenticated users
+        // The server-side /api/ai/score route handles tier-based rate limiting
+        // (10/day free, unlimited Pro). Result is sent back via AI_SCORE_RESULT.
         if (payload.rawPrompt && sender && sender.tab && sender.tab.id) {
           try {
-            const { auth_token, llmScoringEnabled } = await getFromStorage([AUTH_TOKEN_KEY, "llmScoringEnabled"]);
-            if (auth_token && (llmScoringEnabled ?? false)) {
+            const { auth_token } = await getFromStorage([AUTH_TOKEN_KEY]);
+            if (auth_token) {
               const result = await authenticatedApiFetch("api/ai/score", {
                 prompt: payload.rawPrompt,
               });
@@ -832,6 +848,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           data[AUTH_REFRESH_TOKEN_KEY] = message.refreshToken;
         }
         await setToStorage(data);
+        // Clear any auth-expired badge
+        try { chrome.action.setBadgeText({ text: "" }); } catch (_) {}
         // Fetch and cache subscription tier on login
         await fetchSubscriptionTier(message.token);
         sendResponse({ success: true });
@@ -1172,20 +1190,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return true;
     }
 
+    // LLM scoring toggle removed — auto-enabled for all authenticated users
+    // Legacy message handlers kept for backward compatibility with older popup versions
     case "SET_LLM_SCORING": {
-      (async () => {
-        await setToStorage({ llmScoringEnabled: message.payload?.enabled ?? false });
-        sendResponse({ success: true });
-      })();
-      return true;
+      sendResponse({ success: true });
+      return false;
     }
 
     case "GET_LLM_SCORING": {
-      (async () => {
-        const stored = await getFromStorage(["llmScoringEnabled"]);
-        sendResponse({ enabled: stored.llmScoringEnabled ?? false });
-      })();
-      return true;
+      sendResponse({ enabled: true });
+      return false;
     }
 
     case "OPEN_DASHBOARD": {
