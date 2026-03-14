@@ -4,7 +4,6 @@ import { useState, useEffect, useCallback } from "react";
 import {
   PlusCircle,
   Copy,
-  Trash2,
   CheckCircle,
   Search,
   BookOpen,
@@ -17,7 +16,6 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
-import { ToolBadge } from "@/components/tool-badge";
 import ScoreBadge from "@/components/ui/score-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FadeIn } from "@/components/ui/fade-in";
@@ -412,14 +410,12 @@ function TemplateCard({
   onFork,
   copiedId,
   forkedId,
-  accessToken,
 }: {
   template: Template;
   onCopy: (id: string, text: string) => void;
   onFork: (id: string) => void;
   copiedId: string | null;
   forkedId: string | null;
-  accessToken: string | null;
 }) {
   const isCopied = copiedId === template.id;
   const isForked = forkedId === template.id;
@@ -888,7 +884,6 @@ export default function TemplatesPage() {
                   onFork={handleFork}
                   copiedId={copiedId}
                   forkedId={forkedId}
-                  accessToken={accessToken}
                 />
               </FadeIn>
             ))}

@@ -368,6 +368,7 @@ function InteractionsTable({
                   <p className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] mb-2 font-semibold">
                     Dimension Scores
                   </p>
+                  {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
                   <DimensionBars scores={dimensionScores as any} compact />
                 </div>
                 <div>
@@ -393,6 +394,7 @@ export default function DashboardOverview() {
   const { todayMetrics, trendData, dimensionScores, recentInteractions, weeklyInsight } = data;
   const reducedMotion = useReducedMotion();
 
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const { streak, level } = useMemo(() => {
     const metrics = isDemo
       ? mockDailyMetrics

@@ -159,6 +159,7 @@ export async function POST(request: NextRequest) {
 
     if (rawPrompt && rawPrompt.length >= 10) {
       // Check if user is Pro/Team
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data: userProfile } = await (supabase.from('users') as any)
         .select('subscription_tier')
         .eq('id', user.id)
@@ -167,6 +168,7 @@ export async function POST(request: NextRequest) {
       const tier = (userProfile?.subscription_tier as string) ?? 'free';
       if (tier !== 'free') {
         // Check daily LLM limit
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { count: llmCount } = await (supabase.from('interactions') as any)
           .select('id', { count: 'exact', head: true })
           .eq('user_id', user.id)
