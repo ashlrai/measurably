@@ -760,7 +760,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           try {
             const { auth_token } = await getFromStorage([AUTH_TOKEN_KEY]);
             // Reset suspension on new day (free limits reset daily)
-            const todayKey = getDateKey();
+            const todayKey = getDateKey(Date.now());
             if (_llmScoringSuspended && _llmSuspendedDate !== todayKey) {
               _llmScoringSuspended = false;
               _llmSuspendedDate = "";
@@ -871,6 +871,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // Clear any auth-expired badge and reset LLM scoring suspension
         try { chrome.action.setBadgeText({ text: "" }); } catch (_) {}
         _llmScoringSuspended = false;
+        _llmSuspendedDate = "";
         // Fetch and cache subscription tier on login
         await fetchSubscriptionTier(message.token);
         sendResponse({ success: true });
@@ -882,6 +883,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       (async () => {
         await chrome.storage.local.remove([AUTH_TOKEN_KEY, AUTH_REFRESH_TOKEN_KEY, AUTH_EMAIL_KEY, SUBSCRIPTION_TIER_KEY]);
         _llmScoringSuspended = false;
+        _llmSuspendedDate = "";
         sendResponse({ success: true });
       })();
       return true;

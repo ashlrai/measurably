@@ -391,38 +391,32 @@
 
       const allExhausted = enhanceRemaining <= 0 && scoreRemaining <= 0;
 
+      function createUpgradeLink() {
+        const a = document.createElement("a");
+        a.href = "https://measurably.dev/dashboard/settings?upgrade=pro";
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = "Upgrade to Pro";
+        return a;
+      }
+
       if (allExhausted) {
         // Both budgets exhausted — show compelling upgrade banner
         el.upgradeBanner.classList.remove("hidden");
-        const link = document.createElement("a");
-        link.href = "https://measurably.dev/dashboard/settings?upgrade=pro";
-        link.target = "_blank";
-        link.rel = "noopener";
-        link.textContent = "Upgrade to Pro";
         el.upgradeText.textContent = "Daily AI uses reached \u2014 ";
-        el.upgradeText.appendChild(link);
+        el.upgradeText.appendChild(createUpgradeLink());
         el.upgradeText.append(" for unlimited AI scoring & enhances");
       } else if (enhanceRemaining <= 0) {
         // Enhances exhausted but scoring still available
         el.upgradeBanner.classList.remove("hidden");
-        const link = document.createElement("a");
-        link.href = "https://measurably.dev/dashboard/settings?upgrade=pro";
-        link.target = "_blank";
-        link.rel = "noopener";
-        link.textContent = "Upgrade to Pro";
         el.upgradeText.textContent = "Free enhances used up \u2014 ";
-        el.upgradeText.appendChild(link);
+        el.upgradeText.appendChild(createUpgradeLink());
         el.upgradeText.append(` for unlimited (${scoreRemaining} AI scores left today)`);
       } else if (scoreRemaining <= 0) {
         // Scoring exhausted but enhances still available
         el.upgradeBanner.classList.remove("hidden");
-        const link = document.createElement("a");
-        link.href = "https://measurably.dev/dashboard/settings?upgrade=pro";
-        link.target = "_blank";
-        link.rel = "noopener";
-        link.textContent = "Upgrade to Pro";
         el.upgradeText.textContent = "Free AI scores used up \u2014 ";
-        el.upgradeText.appendChild(link);
+        el.upgradeText.appendChild(createUpgradeLink());
         el.upgradeText.append(` for unlimited (${enhanceRemaining} enhances left today)`);
       } else {
         // Show remaining uses (DOM construction to avoid innerHTML)
