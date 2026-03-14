@@ -1584,7 +1584,7 @@
     var textEl = _panelEl.querySelector(".measurably-pill-typing-text");
     clearInterval(_typewriterTimer);
     _typewriterTimer = setInterval(function () {
-      if (!textEl || !_panelEl) { clearInterval(_typewriterTimer); _typewriterTimer = null; return; }
+      if (!_panelEl || !_panelEl.contains(textEl)) { clearInterval(_typewriterTimer); _typewriterTimer = null; return; }
       _typewriterIndex++;
       textEl.textContent = _typewriterPhrase.slice(0, _typewriterIndex);
       if (_typewriterIndex >= _typewriterPhrase.length) {
@@ -2079,6 +2079,11 @@
       case STATE.IDLE:
         // If typewriter is active or just finished, leave the typing pill alone
         if (_typewriterTimer !== null || _typewriterPhrase) return;
+        // After reset/SPA nav, don't show idle pill unless user was already viewing it
+        if (!_hasBeenShown) {
+          _panelEl.style.display = "none";
+          return;
+        }
         createIdlePill();
         return; // createIdlePill handles display, position, and actions
     }
@@ -3042,14 +3047,13 @@
   // ---------------------------------------------------------------------------
 
   /**
-   * showTyping — show the typing pill with typewriter animation (pre-score only)
+   * Show the typing pill with typewriter animation while waiting for score.
    */
   function showTyping(containerEl, inputEl) {
     // Don't show typing pill if already showing a score
     if (_state === STATE.PILL || _state === STATE.EXPANDED || _state === STATE.IMPROVE_RESULT) return;
-    // Already showing typing pill — don't restart
-    if (_state === STATE.IDLE && _typewriterTimer !== null) return;
-    if (_state === STATE.IDLE && _typewriterPhrase) return; // Finished typing, still showing
+    // Already showing typing pill (animating or finished) — don't restart
+    if (_state === STATE.IDLE && (_typewriterTimer !== null || _typewriterPhrase)) return;
 
     _inputEl = inputEl || _inputEl;
     _containerEl = containerEl || _containerEl;
