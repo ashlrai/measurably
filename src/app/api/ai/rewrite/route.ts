@@ -87,6 +87,7 @@ export async function POST(request: NextRequest) {
 
     const rewritten = extractContent(rewriteResponse);
     if (!rewritten) {
+      if (auth.isFreeUse) await rollbackFreeAiUse(auth.accessToken, auth.userId, "enhance").catch(() => {});
       return NextResponse.json(
         { error: "api_error", message: "Empty rewrite response" },
         { status: 502 }

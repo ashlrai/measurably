@@ -64,6 +64,7 @@ export async function POST(request: NextRequest) {
     try {
       aiScore = JSON.parse(scoreText);
     } catch {
+      if (auth.isFreeUse) await rollbackFreeAiUse(auth.accessToken, auth.userId, "score").catch(() => {});
       return NextResponse.json(
         { error: "api_error", message: "Failed to parse scoring response" },
         { status: 502 }
@@ -74,6 +75,7 @@ export async function POST(request: NextRequest) {
     const DIMS = ["specificity", "contextEngineering", "taskDecomposition", "iterationQuality", "tokenEfficiency", "outputSpecification"] as const;
     const dimsValid = DIMS.every(d => typeof aiScore[d] === "number" && (aiScore[d] as number) >= 0 && (aiScore[d] as number) <= 100);
     if (typeof aiScore.overall !== "number" || (aiScore.overall as number) < 0 || (aiScore.overall as number) > 100 || !dimsValid) {
+      if (auth.isFreeUse) await rollbackFreeAiUse(auth.accessToken, auth.userId, "score").catch(() => {});
       return NextResponse.json(
         { error: "api_error", message: "Invalid score structure from AI" },
         { status: 502 }
