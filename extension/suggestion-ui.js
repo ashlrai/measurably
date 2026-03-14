@@ -2855,6 +2855,8 @@
         return;
       }
       if (message && message.type === "AI_SCORE_RESULT" && message.aiScore) {
+        // Ignore stale LLM scores if we've already transitioned away
+        if (_state === STATE.IDLE || _state === STATE.HIDDEN) return;
         var ai = message.aiScore;
         // Replace the current score with the LLM score
         _scoringMethod = "llm";
@@ -2911,6 +2913,7 @@
           _lastScore = 0;
           _lastDimensions = null;
           _previousScore = 0;
+          _animatedScore = 0;
           _pillCreated = false;
           render();
         }, 3000);
