@@ -19,6 +19,7 @@ const SYNC_MIN_INTERVAL = 5; // minutes
 const SYNC_MAX_INTERVAL = 30; // minutes (max backoff)
 var _syncBackoffMinutes = SYNC_MIN_INTERVAL; // current sync interval (dynamic)
 var _llmScoringSuspended = false; // set true when free limit hit; resets on new day/login
+var _llmSuspendedDate = ""; // date key when suspension was set; auto-resets on new day
 
 // API base URL for sync (Vercel deployment)
 const API_BASE_URL = "https://measurably.dev";
@@ -758,6 +759,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         if (payload.rawPrompt && sender && sender.tab && sender.tab.id) {
           try {
             const { auth_token } = await getFromStorage([AUTH_TOKEN_KEY]);
+            // Reset suspension on new day (free limits reset daily)
+            const todayKey = getDateKey();
+            if (_llmScoringSuspended && _llmSuspendedDate !== todayKey) {
+              _llmScoringSuspended = false;
+              _llmSuspendedDate = "";
+            }
             if (auth_token && !_llmScoringSuspended) {
               const result = await authenticatedApiFetch("api/ai/score", {
                 prompt: payload.rawPrompt,
@@ -770,8 +777,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   scoringMethod: "llm",
                 });
               } else if (result.error === "upgrade_required" || result.error === "rate_limited") {
-                // Free-tier limit reached — stop attempting LLM scoring this session
+                // Free-tier limit reached — stop attempting LLM scoring until next day
                 _llmScoringSuspended = true;
+                _llmSuspendedDate = todayKey;
                 if (DEBUG) console.log(TAG, "LLM scoring limit reached, suspended for session.");
                 // Notify the content script so it can show upgrade CTA
                 chrome.tabs.sendMessage(sender.tab.id, {
@@ -873,6 +881,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     case "LOGOUT": {
       (async () => {
         await chrome.storage.local.remove([AUTH_TOKEN_KEY, AUTH_REFRESH_TOKEN_KEY, AUTH_EMAIL_KEY, SUBSCRIPTION_TIER_KEY]);
+        _llmScoringSuspended = false;
         sendResponse({ success: true });
       })();
       return true;

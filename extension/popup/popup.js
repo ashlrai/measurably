@@ -402,6 +402,17 @@
         el.upgradeText.textContent = "Daily AI uses reached \u2014 ";
         el.upgradeText.appendChild(link);
         el.upgradeText.append(" for unlimited AI scoring & enhances");
+      } else if (enhanceRemaining <= 0 && scoreRemaining <= 0) {
+        // Both individual budgets exhausted (shouldn't reach here after allExhausted, but guard)
+        el.upgradeBanner.classList.remove("hidden");
+        const link = document.createElement("a");
+        link.href = "https://measurably.dev/dashboard/settings?upgrade=pro";
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = "Upgrade to Pro";
+        el.upgradeText.textContent = "Daily AI uses reached \u2014 ";
+        el.upgradeText.appendChild(link);
+        el.upgradeText.append(" for unlimited AI scoring & enhances");
       } else if (enhanceRemaining <= 0) {
         // Enhances exhausted but scoring still available
         el.upgradeBanner.classList.remove("hidden");
@@ -412,16 +423,34 @@
         link.textContent = "Upgrade to Pro";
         el.upgradeText.textContent = "Free enhances used up \u2014 ";
         el.upgradeText.appendChild(link);
-        el.upgradeText.append(" for unlimited");
+        el.upgradeText.append(` for unlimited (${scoreRemaining} AI scores left today)`);
+      } else if (scoreRemaining <= 0) {
+        // Scoring exhausted but enhances still available
+        el.upgradeBanner.classList.remove("hidden");
+        const link = document.createElement("a");
+        link.href = "https://measurably.dev/dashboard/settings?upgrade=pro";
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = "Upgrade to Pro";
+        el.upgradeText.textContent = "Free AI scores used up \u2014 ";
+        el.upgradeText.appendChild(link);
+        el.upgradeText.append(` for unlimited (${enhanceRemaining} enhances left today)`);
       } else {
-        // Show remaining uses
+        // Show remaining uses (DOM construction to avoid innerHTML)
         el.aiUsesBanner.classList.remove("hidden");
-        let usesText = `Enhances: <strong>${enhanceRemaining}/${enhanceTotal}</strong>`;
+        el.aiUsesText.textContent = "";
+        const enhanceLabel = document.createTextNode("Enhances: ");
+        const enhanceStrong = document.createElement("strong");
+        enhanceStrong.textContent = `${enhanceRemaining}/${enhanceTotal}`;
+        el.aiUsesText.appendChild(enhanceLabel);
+        el.aiUsesText.appendChild(enhanceStrong);
         if (scoreRemaining < scoreTotal) {
-          usesText += ` \u00B7 AI Scores: <strong>${scoreRemaining}/${scoreTotal}</strong>`;
+          el.aiUsesText.append(" \u00B7 AI Scores: ");
+          const scoreStrong = document.createElement("strong");
+          scoreStrong.textContent = `${scoreRemaining}/${scoreTotal}`;
+          el.aiUsesText.appendChild(scoreStrong);
         }
-        usesText += " free today";
-        el.aiUsesText.innerHTML = usesText;
+        el.aiUsesText.append(" free today");
       }
     } catch (err) {
       // Fallback to generic upgrade banner
