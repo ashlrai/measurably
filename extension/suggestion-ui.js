@@ -2697,7 +2697,7 @@
     clearTimeout(_hideFadeTimer);
     _hideFadeTimer = null;
 
-    if (_state === STATE.HIDDEN) {
+    if (_state === STATE.HIDDEN || _state === STATE.IDLE) {
       _state = STATE.PILL;
     }
     _panelEl.style.display = "";

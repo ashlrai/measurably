@@ -254,6 +254,9 @@
   // ---------------------------------------------------------------------------
 
   var lastCapturedText = "";
+  var _suggestTimerU = null;
+  var _lastUrlU = location.href;
+  var _urlPollIntervalU = null;
 
   function onSubmit() {
     try {
@@ -296,10 +299,15 @@
 
       // Live suggestion panel
       if (input && !input.dataset.measurablySuggestBound) {
-        var _suggestTimer = null;
         var onInputChange = function () {
-          clearTimeout(_suggestTimer);
-          _suggestTimer = setTimeout(function () {
+          clearTimeout(_suggestTimerU);
+          var text = extractPromptText(input);
+          // Hide pill when input is empty or too short
+          if (!text || text.length < 10) {
+            if (self.SuggestionPanel) self.SuggestionPanel.hide(true);
+            return;
+          }
+          _suggestTimerU = setTimeout(function () {
             var text = extractPromptText(input);
             if (text && text.length >= 10 && self.PromptScorer && self.SuggestionPanel) {
               var liveScore = self.PromptScorer.scorePrompt(text);
@@ -309,10 +317,8 @@
                 self.SuggestionPanel.setContainerFinder(Selectors.inputContainer);
                 self.SuggestionPanel.update(liveScore, text);
               }
-            } else if (self.SuggestionPanel) {
-              self.SuggestionPanel.hide();
             }
-          }, 400);
+          }, 1500);
         };
         input.addEventListener("input", onInputChange);
         input.addEventListener("keyup", onInputChange);
@@ -377,6 +383,27 @@
     if (DEBUG) console.log(TAG, "Initializing for tool:", _toolName);
     attachListeners();
     startObserver();
+
+    // URL change detection for SPA navigation resets
+    _urlPollIntervalU = setInterval(function () {
+      if (location.href !== _lastUrlU) {
+        _lastUrlU = location.href;
+        lastCapturedText = "";
+        clearTimeout(_suggestTimerU);
+        _turnCount = 0;
+        if (self.SuggestionPanel) self.SuggestionPanel.reset();
+      }
+    }, 1000);
+    window.addEventListener("popstate", function () {
+      if (location.href !== _lastUrlU) {
+        _lastUrlU = location.href;
+        lastCapturedText = "";
+        clearTimeout(_suggestTimerU);
+        _turnCount = 0;
+        if (self.SuggestionPanel) self.SuggestionPanel.reset();
+      }
+    });
+
     if (DEBUG) console.log(TAG, "Ready.");
   }
 
@@ -388,6 +415,8 @@
 
   window.addEventListener("pagehide", function () {
     clearTimeout(_observerTimer); _observerTimer = null;
+    clearTimeout(_suggestTimerU);
+    clearInterval(_urlPollIntervalU);
     if (_observer) { _observer.disconnect(); _observer = null; }
   });
 })();

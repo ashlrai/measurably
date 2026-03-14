@@ -235,9 +235,9 @@ var MeasurablyBase = (function () {
           var onInputChange = function () {
             clearTimeout(_suggestTimer);
             var text = extractPromptText(input);
-            // Reset to idle when input is empty or too short
+            // Hide pill when input is empty or too short
             if (!text || text.length < 10) {
-              if (self.SuggestionPanel) self.SuggestionPanel.reset();
+              if (self.SuggestionPanel) self.SuggestionPanel.hide(true);
               return;
             }
             _suggestTimer = setTimeout(function () {
