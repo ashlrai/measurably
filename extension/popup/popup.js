@@ -402,17 +402,6 @@
         el.upgradeText.textContent = "Daily AI uses reached \u2014 ";
         el.upgradeText.appendChild(link);
         el.upgradeText.append(" for unlimited AI scoring & enhances");
-      } else if (enhanceRemaining <= 0 && scoreRemaining <= 0) {
-        // Both individual budgets exhausted (shouldn't reach here after allExhausted, but guard)
-        el.upgradeBanner.classList.remove("hidden");
-        const link = document.createElement("a");
-        link.href = "https://measurably.dev/dashboard/settings?upgrade=pro";
-        link.target = "_blank";
-        link.rel = "noopener";
-        link.textContent = "Upgrade to Pro";
-        el.upgradeText.textContent = "Daily AI uses reached \u2014 ";
-        el.upgradeText.appendChild(link);
-        el.upgradeText.append(" for unlimited AI scoring & enhances");
       } else if (enhanceRemaining <= 0) {
         // Enhances exhausted but scoring still available
         el.upgradeBanner.classList.remove("hidden");
