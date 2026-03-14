@@ -593,7 +593,6 @@ async function injectIntoMatchingTabs(tool) {
           files: [
             "scoring-engine.js",
             "suggestion-engine.js",
-            "prompt-improver.js",
             "suggestion-ui.js",
             "content-scripts/_base.js",
             "content-scripts/universal.js",
