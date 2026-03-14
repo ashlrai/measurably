@@ -75,6 +75,8 @@ export interface Database {
           token_count: number;
           dimensions_json: DimensionsJson;
           metadata: Record<string, unknown> | null;
+          raw_prompt: string | null;
+          scoring_method: string | null;
         };
         Insert: {
           session_id: string;
@@ -84,6 +86,8 @@ export interface Database {
           token_count?: number;
           dimensions_json: DimensionsJson;
           metadata?: Record<string, unknown> | null;
+          raw_prompt?: string | null;
+          scoring_method?: string | null;
         };
         Update: {
           tool?: string;

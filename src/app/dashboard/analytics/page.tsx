@@ -13,7 +13,7 @@ import { UpgradeGate } from "@/components/upgrade-gate";
 import { ToolIconTile, TOOL_META } from "@/components/tool-badge";
 import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
-import { getCommunityAggregates } from "@/lib/supabase/queries";
+import { getCommunityAggregates, getSuggestionStats } from "@/lib/supabase/queries";
 import { DIMENSION_COLORS } from "@/lib/dimension-colors";
 import { TabNav } from "@/components/ui/tab-nav";
 import { PatternsContent } from "./patterns-content";
@@ -288,6 +288,15 @@ function OverviewContent() {
   const { user } = useAuth();
   const reducedMotion = useReducedMotion();
 
+  // Fetch suggestion stats
+  type SuggestionStats = { totalShown: number; totalAccepted: number; acceptanceRate: number; avgScoreLift: number | null; topDimension: string | null };
+  const [suggStats, setSuggStats] = useState<SuggestionStats | null>(null);
+  useEffect(() => {
+    if (!user) return;
+    const supabase = createBrowserClient();
+    getSuggestionStats(supabase, user.id, 30).then(setSuggStats).catch(() => {});
+  }, [user]);
+
   // Fetch community aggregates for comparison bars
   const [communityDims, setCommunityDims] = useState<Record<string, number>>({});
   const fetchCommunity = useCallback(async () => {
@@ -387,6 +396,53 @@ function OverviewContent() {
           </div>
         )}
       </div>
+
+      {/* Suggestion Effectiveness */}
+      {suggStats && suggStats.totalShown > 0 && (
+        <div>
+          <div className="flex items-center gap-2 mb-3">
+            <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
+            <SectionLabel>Suggestion Effectiveness</SectionLabel>
+          </div>
+          <motion.div
+            className="glass-card gradient-border-card rounded-xl overflow-hidden glow-effect"
+            initial={reducedMotion ? false : { opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.25 }}
+          >
+            <div className="h-1" style={{ background: "linear-gradient(90deg, #0d9488, #06b6d4, transparent)" }} />
+            <div className="p-6">
+              <h2 className="text-sm font-semibold text-[var(--foreground)] mb-4">
+                Suggestion Effectiveness — Last 30 Days
+              </h2>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                <div className="rounded-lg bg-[var(--secondary)]/40 p-3">
+                  <p className="readout text-[10px] uppercase tracking-[0.1em] text-[var(--muted-foreground)] mb-1">Shown</p>
+                  <p className="text-xl font-bold text-[var(--foreground)]">{suggStats.totalShown}</p>
+                </div>
+                <div className="rounded-lg bg-emerald-500/5 p-3 ring-1 ring-emerald-500/10">
+                  <p className="readout text-[10px] uppercase tracking-[0.1em] text-emerald-400/70 mb-1">Accepted</p>
+                  <p className="text-xl font-bold text-emerald-400">{suggStats.totalAccepted}</p>
+                  <p className="text-[10px] text-emerald-400/70">{suggStats.acceptanceRate}% rate</p>
+                </div>
+                {suggStats.avgScoreLift !== null && (
+                  <div className="rounded-lg bg-teal-500/5 p-3 ring-1 ring-teal-500/10">
+                    <p className="readout text-[10px] uppercase tracking-[0.1em] text-teal-400/70 mb-1">Avg Lift</p>
+                    <p className="text-xl font-bold text-teal-400">+{suggStats.avgScoreLift}</p>
+                    <p className="text-[10px] text-teal-400/70">pts when accepted</p>
+                  </div>
+                )}
+                {suggStats.topDimension && (
+                  <div className="rounded-lg bg-amber-500/5 p-3 ring-1 ring-amber-500/10">
+                    <p className="readout text-[10px] uppercase tracking-[0.1em] text-amber-400/70 mb-1">Top Dimension</p>
+                    <p className="text-xs font-semibold text-amber-400 capitalize">{suggStats.topDimension.replace(/([A-Z])/g, " $1")}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      )}
 
       {/* Token usage */}
       <div>

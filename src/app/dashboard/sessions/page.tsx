@@ -229,24 +229,40 @@ export default function SessionsPage() {
                           Individual Interactions
                         </p>
                         {session.interactions.map((interaction) => (
-                          <div
+                          <details
                             key={interaction.id}
-                            className="interaction-row flex items-center gap-3 py-2.5 px-3 text-sm"
+                            className="group"
                           >
-                            <span className="readout text-[11px] text-[var(--muted-foreground)] w-12 shrink-0">
-                              {interaction.time}
-                            </span>
-                            <ScoreBadge
-                              score={interaction.pesScore}
-                              size="sm"
-                            />
-                            <span className="text-xs font-medium text-[var(--foreground)] truncate flex-1">
-                              {interaction.topDimension}
-                            </span>
-                            <span className="text-[10px] text-[var(--muted-foreground)] hidden md:inline truncate max-w-[240px]">
-                              {interaction.tip}
-                            </span>
-                          </div>
+                            <summary className="interaction-row flex items-center gap-3 py-2.5 px-3 text-sm cursor-pointer list-none hover:bg-[var(--primary)]/[0.03] transition-colors">
+                              <span className="readout text-[11px] text-[var(--muted-foreground)] w-12 shrink-0">
+                                {interaction.time}
+                              </span>
+                              <ScoreBadge
+                                score={interaction.pesScore}
+                                size="sm"
+                              />
+                              {interaction.scoringMethod === "llm" && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-teal-500/10 text-teal-400 ring-1 ring-teal-500/20 shrink-0">
+                                  AI
+                                </span>
+                              )}
+                              <span className="text-xs font-medium text-[var(--foreground)] truncate flex-1">
+                                {interaction.rawPrompt
+                                  ? interaction.rawPrompt.slice(0, 80) + (interaction.rawPrompt.length > 80 ? "…" : "")
+                                  : interaction.topDimension}
+                              </span>
+                              {interaction.rawPrompt && (
+                                <ChevronRight className="h-3 w-3 text-[var(--muted-foreground)] shrink-0 transition-transform group-open:rotate-90" />
+                              )}
+                            </summary>
+                            {interaction.rawPrompt && (
+                              <div className="px-3 pb-3 pt-1">
+                                <p className="text-xs text-[var(--foreground)] font-mono bg-[var(--secondary)]/30 rounded-lg p-3 border border-[var(--border)]/40 whitespace-pre-wrap break-words leading-relaxed">
+                                  {interaction.rawPrompt}
+                                </p>
+                              </div>
+                            )}
+                          </details>
                         ))}
                       </div>
                     </div>

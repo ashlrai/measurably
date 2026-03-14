@@ -221,15 +221,9 @@ export async function POST(request: NextRequest) {
       prompt_score: finalPromptScore,
       token_count: tokenCount ?? 0,
       dimensions_json: finalDimensionsJson,
+      raw_prompt: rawPrompt ?? null,
+      scoring_method: scoringMethod,
     });
-
-    // Set scoring method
-    if (scoringMethod === 'llm') {
-      const { error: smErr } = await (supabase.from('interactions') as any)
-        .update({ scoring_method: 'llm' })
-        .eq('id', interaction.id);
-      if (smErr) console.error("[Sync] Failed to set scoring_method:", smErr);
-    }
 
     // Write suggestion telemetry columns if provided
     if (suggestionShown !== undefined) {

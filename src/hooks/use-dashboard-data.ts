@@ -174,6 +174,7 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
             ? Object.entries(dimJson).sort(([, a], [, b]) => b - a)[0]?.[0] ?? "Specificity"
             : "Specificity";
 
+          const intAny = int as Record<string, unknown>;
           return {
             id: int.id,
             time: ts.toLocaleTimeString("en-US", {
@@ -186,6 +187,8 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
             tip: generateTip(topDim),
             prompt: `Interaction ${i + 1}`,
             tokenCount: int.token_count,
+            rawPrompt: typeof intAny.raw_prompt === "string" ? intAny.raw_prompt : null,
+            scoringMethod: intAny.scoring_method === "llm" ? "llm" as const : "heuristic" as const,
           };
         }
       );
@@ -453,6 +456,7 @@ export function useSessions(): HookResult<SessionsData> {
             ? Object.entries(dimJson).sort(([, a], [, b]) => b - a)[0]?.[0] ?? "Specificity"
             : "Specificity";
 
+          const intAny2 = int as Record<string, unknown>;
           return {
             id: int.id,
             time: ts.toLocaleTimeString("en-US", {
@@ -465,6 +469,8 @@ export function useSessions(): HookResult<SessionsData> {
             tip: generateTip(topDim),
             prompt: `Prompt ${i + 1} in session`,
             tokenCount: int.token_count,
+            rawPrompt: typeof intAny2.raw_prompt === "string" ? intAny2.raw_prompt : null,
+            scoringMethod: intAny2.scoring_method === "llm" ? "llm" as const : "heuristic" as const,
           };
         });
 
@@ -625,6 +631,9 @@ const KNOWN_TOOLS: Record<string, ToolType> = {
   grok: "grok",
   deepseek: "deepseek",
   perplexity: "perplexity",
+  "github-copilot": "github-copilot",
+  "microsoft-copilot": "microsoft-copilot",
+  "openai-codex": "openai-codex",
 };
 
 /**
@@ -637,15 +646,18 @@ function normalizeToolName(raw: string | null | undefined): ToolType {
   if (!raw) return "claude";
   const lower = raw.trim().toLowerCase();
   if (KNOWN_TOOLS[lower]) return KNOWN_TOOLS[lower];
-  // Pass through hyphenated/underscored variants (e.g. "claude-code", "github-copilot")
-  // as their closest known match, or return the raw lowercase value cast to ToolType
-  if (lower.startsWith("chatgpt") || lower.startsWith("openai")) return "chatgpt";
+  // Pass through hyphenated/underscored variants as their closest known match
+  if (lower.startsWith("chatgpt")) return "chatgpt";
+  if (lower === "openai-codex" || lower.startsWith("codex")) return "openai-codex";
+  if (lower.startsWith("openai")) return "chatgpt";
   if (lower.startsWith("claude")) return "claude";
   if (lower.startsWith("gemini") || lower.startsWith("google")) return "gemini";
   if (lower.startsWith("grok")) return "grok";
   if (lower.startsWith("deepseek")) return "deepseek";
   if (lower.startsWith("perplexity")) return "perplexity";
-  // Return as-is for unknown tools (custom tools, copilot, codex, cursor, etc.)
+  if (lower === "github-copilot" || lower.startsWith("copilot")) return "github-copilot";
+  if (lower === "microsoft-copilot" || lower.startsWith("microsoft")) return "microsoft-copilot";
+  // Return as-is for custom/unknown tools
   return lower as ToolType;
 }
 

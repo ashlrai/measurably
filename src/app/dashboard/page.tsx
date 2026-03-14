@@ -225,7 +225,7 @@ function InteractionsTable({
   interactions,
   dimensionScores,
 }: {
-  interactions: { id: string; time: string; tool: string; pesScore: number; topDimension: string; tip: string }[];
+  interactions: { id: string; time: string; tool: string; pesScore: number; topDimension: string; tip: string; rawPrompt?: string | null; scoringMethod?: "heuristic" | "llm" }[];
   dimensionScores: Record<string, number>;
 }) {
   const [sortKey, setSortKey] = useState<SortKey>("time");
@@ -344,20 +344,40 @@ function InteractionsTable({
             transition={{ duration: 0.25 }}
             className="border-t border-[var(--border)]/30 px-4 py-4 bg-[var(--secondary)]/10"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <p className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] mb-2 font-semibold">
-                  Dimension Scores
-                </p>
-                <DimensionBars scores={dimensionScores as any} compact />
-              </div>
-              <div>
-                <p className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] mb-2 font-semibold">
-                  Coaching Tip
-                </p>
-                <p className="text-xs text-[var(--foreground)] leading-relaxed">
-                  {interaction.tip}
-                </p>
+            <div className="space-y-4">
+              {/* Raw prompt preview */}
+              {interaction.rawPrompt && (
+                <div>
+                  <div className="flex items-center gap-2 mb-1.5">
+                    <p className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold">
+                      Prompt
+                    </p>
+                    {interaction.scoringMethod === "llm" && (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-teal-500/10 text-teal-400 ring-1 ring-teal-500/20">
+                        AI scored
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[var(--foreground)] leading-relaxed font-mono bg-[var(--secondary)]/30 rounded-lg p-3 border border-[var(--border)]/40 whitespace-pre-wrap break-words">
+                    {interaction.rawPrompt}
+                  </p>
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] mb-2 font-semibold">
+                    Dimension Scores
+                  </p>
+                  <DimensionBars scores={dimensionScores as any} compact />
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] mb-2 font-semibold">
+                    Coaching Tip
+                  </p>
+                  <p className="text-xs text-[var(--foreground)] leading-relaxed">
+                    {interaction.tip}
+                  </p>
+                </div>
               </div>
             </div>
           </motion.div>

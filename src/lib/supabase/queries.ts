@@ -394,6 +394,8 @@ export async function insertInteraction(
       outputSpecification: number;
     };
     metadata?: Record<string, unknown>;
+    raw_prompt?: string | null;
+    scoring_method?: string;
   }
 ): Promise<InteractionRow> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -693,6 +695,62 @@ export async function getMonthlyImprovement(
   const communityImprovement = Math.round(comRecentAvg - comPriorAvg);
 
   return { userImprovement, communityImprovement };
+}
+
+/** Get suggestion effectiveness stats for a user over the last N days */
+export async function getSuggestionStats(
+  client: Client,
+  userId: string,
+  days: number = 7
+) {
+  const since = daysAgoISO(days);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (client.from('interactions') as any)
+    .select('suggestion_shown, suggestion_accepted, suggestion_dimension, score_before_suggestion, score_after_suggestion')
+    .eq('user_id', userId)
+    .eq('suggestion_shown', true)
+    .gte('timestamp', `${since}T00:00:00.000Z`);
+
+  if (error) throw error;
+
+  const rows = (data ?? []) as {
+    suggestion_shown: boolean;
+    suggestion_accepted: boolean;
+    suggestion_dimension: string | null;
+    score_before_suggestion: number | null;
+    score_after_suggestion: number | null;
+  }[];
+
+  const totalShown = rows.length;
+  const totalAccepted = rows.filter((r) => r.suggestion_accepted).length;
+  const acceptanceRate = totalShown > 0 ? Math.round((totalAccepted / totalShown) * 100) : 0;
+
+  const acceptedWithScores = rows.filter(
+    (r) => r.suggestion_accepted && r.score_before_suggestion != null && r.score_after_suggestion != null
+  );
+  const avgScoreLift = acceptedWithScores.length > 0
+    ? Math.round(
+        acceptedWithScores.reduce(
+          (s, r) => s + ((r.score_after_suggestion ?? 0) - (r.score_before_suggestion ?? 0)),
+          0
+        ) / acceptedWithScores.length
+      )
+    : null;
+
+  // Best dimension by acceptance count
+  const dimCounts: Record<string, { shown: number; accepted: number }> = {};
+  for (const r of rows) {
+    const dim = r.suggestion_dimension ?? 'unknown';
+    if (!dimCounts[dim]) dimCounts[dim] = { shown: 0, accepted: 0 };
+    dimCounts[dim].shown++;
+    if (r.suggestion_accepted) dimCounts[dim].accepted++;
+  }
+
+  const topDimension = Object.entries(dimCounts)
+    .filter(([d]) => d !== 'unknown')
+    .sort(([, a], [, b]) => b.accepted - a.accepted)[0]?.[0] ?? null;
+
+  return { totalShown, totalAccepted, acceptanceRate, avgScoreLift, topDimension };
 }
 
 // ---------------------------------------------------------------------------

@@ -9,7 +9,17 @@ export type DailyMetric = {
   costEstimate: number;
 };
 
-export type ToolType = "chatgpt" | "claude" | "gemini" | "grok" | "deepseek" | "perplexity";
+export type ToolType =
+  | "chatgpt"
+  | "claude"
+  | "gemini"
+  | "grok"
+  | "deepseek"
+  | "perplexity"
+  | "github-copilot"
+  | "microsoft-copilot"
+  | "openai-codex"
+  | "custom";
 
 export type Interaction = {
   id: string;
@@ -20,6 +30,8 @@ export type Interaction = {
   tip: string;
   prompt: string;
   tokenCount: number;
+  rawPrompt?: string | null;
+  scoringMethod?: "heuristic" | "llm";
 };
 
 export type Session = {

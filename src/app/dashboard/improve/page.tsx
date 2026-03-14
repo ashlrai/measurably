@@ -302,7 +302,7 @@ export default function ImprovePage() {
 
   // Free AI uses
   const [freeUsesRemaining, setFreeUsesRemaining] = useState<number | null>(null);
-  const [freeUsesTotal, setFreeUsesTotal] = useState(3);
+  const [freeUsesTotal, setFreeUsesTotal] = useState(5);
   const [freeUsesResetsAt, setFreeUsesResetsAt] = useState<string | null>(null);
   const canUseAI = isPro || (freeUsesRemaining !== null && freeUsesRemaining > 0);
 
