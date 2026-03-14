@@ -140,6 +140,7 @@ export async function POST(request: NextRequest) {
     let finalPromptScore = promptScore;
     let finalDimensionsJson = dimensionsJson;
     let scoringMethod: 'heuristic' | 'llm' = 'heuristic';
+    const todayStr = new Date().toISOString().split("T")[0];
 
     /** Clamp a score to 0-100, falling back to the heuristic value */
     function clampDim(llmVal: unknown, fallback: number): number {
@@ -166,7 +167,6 @@ export async function POST(request: NextRequest) {
       const tier = (userProfile?.subscription_tier as string) ?? 'free';
       if (tier !== 'free') {
         // Check daily LLM limit
-        const todayStr = new Date().toISOString().split("T")[0];
         const { count: llmCount } = await (supabase.from('interactions') as any)
           .select('id', { count: 'exact', head: true })
           .eq('user_id', user.id)
@@ -277,8 +277,6 @@ export async function POST(request: NextRequest) {
     if (sessionRpcErr) console.error("[Sync] increment_session_stats RPC failed:", sessionRpcErr);
 
     // ---------- Upsert daily_metrics for today (atomic RPC) ----------
-    const todayStr = new Date().toISOString().split("T")[0];
-
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { error: dailyRpcErr } = await (supabase.rpc as any)("increment_daily_metrics", {
       p_user_id: user.id,
