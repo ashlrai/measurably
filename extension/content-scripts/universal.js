@@ -307,6 +307,11 @@
             if (self.SuggestionPanel) self.SuggestionPanel.hide(true);
             return;
           }
+          // Show typing pill immediately (before debounce)
+          var container = Selectors.inputContainer();
+          if (self.SuggestionPanel && container) {
+            self.SuggestionPanel.showTyping(container, input);
+          }
           _suggestTimerU = setTimeout(function () {
             var text = extractPromptText(input);
             if (text && text.length >= 10 && self.PromptScorer && self.SuggestionPanel) {

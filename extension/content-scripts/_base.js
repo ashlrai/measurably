@@ -240,6 +240,13 @@ var MeasurablyBase = (function () {
               if (self.SuggestionPanel) self.SuggestionPanel.hide(true);
               return;
             }
+            // Show typing pill immediately (before debounce)
+            var container = Selectors.inputContainer();
+            if (self.SuggestionPanel && container) {
+              _mutationFromSelf = true;
+              self.SuggestionPanel.showTyping(container, input);
+              Promise.resolve().then(function () { _mutationFromSelf = false; });
+            }
             _suggestTimer = setTimeout(function () {
               var text = extractPromptText(input);
               if (text && text.length >= 10 && self.PromptScorer && self.SuggestionPanel && (!self.PromptScorer.isPrompt || self.PromptScorer.isPrompt(text))) {

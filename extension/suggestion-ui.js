@@ -127,6 +127,11 @@
   // Hide fade timer (cancel on show to prevent stale timeout)
   var _hideFadeTimer = null;
 
+  // Typewriter state
+  var _typewriterTimer = null;
+  var _typewriterIndex = 0;
+  var _typewriterPhrase = "";
+
   // Pill persistence — once shown, stays visible
   var _hasBeenShown = false;
 
@@ -164,6 +169,44 @@
     var div = document.createElement("div");
     div.textContent = str;
     return div.innerHTML;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Idle Typing Phrases
+  // ---------------------------------------------------------------------------
+
+  var IDLE_PHRASES = [
+    "Analyzing...",
+    "Reading this...",
+    "Scoring...",
+    "Processing...",
+    "Evaluating...",
+    "Scanning...",
+    "Let me cook...",
+    "Hmm, interesting...",
+    "One sec...",
+    "Almost there...",
+    "Not bad so far...",
+    "Keep going...",
+    "I see you...",
+    "Hold that thought...",
+    "Go on...",
+    "Getting warmer...",
+    "Show me more...",
+    "Good start...",
+    "Intriguing...",
+    "Tell me more...",
+  ];
+
+  function randomPhrase() {
+    return IDLE_PHRASES[Math.floor(Math.random() * IDLE_PHRASES.length)];
+  }
+
+  function stopTypewriter() {
+    clearInterval(_typewriterTimer);
+    _typewriterTimer = null;
+    _typewriterIndex = 0;
+    _typewriterPhrase = "";
   }
 
   function showToast(msg, type) {
@@ -1302,6 +1345,32 @@
       }\
 \
       /* ─── Light mode ─── */\
+      /* ─── Typing Pill ─── */\
+      .measurably-pill-typing {\
+        display: flex;\
+        align-items: center;\
+        gap: 0;\
+        overflow: hidden;\
+        max-width: 160px;\
+      }\
+      .measurably-pill-typing-text {\
+        font-size: 12px;\
+        font-weight: 500;\
+        color: rgba(255,255,255,0.6);\
+        white-space: nowrap;\
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;\
+      }\
+      .measurably-pill-cursor {\
+        font-size: 12px;\
+        font-weight: 300;\
+        color: rgba(13,148,136,0.8);\
+        animation: measurably-cursor-blink 0.8s step-end infinite;\
+      }\
+      @keyframes measurably-cursor-blink {\
+        0%, 100% { opacity: 1; }\
+        50% { opacity: 0; }\
+      }\
+\
       @media (prefers-color-scheme: light) {\
         .measurably-pill {\
           background: rgba(255, 255, 255, 0.94);\
@@ -1312,6 +1381,8 @@
           box-shadow: 0 16px 40px rgba(0,0,0,0.12), 0 0 0 1px rgba(0,0,0,0.04);\
         }\
         .measurably-pill-divider { background: rgba(0,0,0,0.06); }\
+        .measurably-pill-typing-text { color: rgba(0,0,0,0.5); }\
+        .measurably-pill-cursor { color: rgba(13,148,136,0.6); }\
         @keyframes measurably-pill-flash-anim {\
           0% { transform: scale(1); box-shadow: 0 12px 32px rgba(0,0,0,0.08); }\
           40% { transform: scale(1.08); box-shadow: 0 12px 32px rgba(0,0,0,0.08), 0 0 20px rgba(13,148,136,0.3); }\
@@ -1487,6 +1558,40 @@
     _panelEl.style.display = "";
     _panelEl.style.opacity = "1";
     positionNearInput();
+  }
+
+  /**
+   * Create the typing pill — logo + typewriter text with blinking cursor.
+   */
+  function createTypingPill() {
+    _typewriterPhrase = randomPhrase();
+    _typewriterIndex = 0;
+
+    _panelEl.innerHTML = '<div class="measurably-pill measurably-pill-enter" data-action="expand">' +
+      '<span class="measurably-pill-logo">' + mLogo(20) + '</span>' +
+      '<span class="measurably-pill-typing">' +
+        '<span class="measurably-pill-typing-text"></span>' +
+        '<span class="measurably-pill-cursor">|</span>' +
+      '</span>' +
+    '</div>';
+
+    _pillCreated = false;
+    bindActions();
+    _panelEl.style.display = "";
+    _panelEl.style.opacity = "1";
+    positionNearInput();
+
+    var textEl = _panelEl.querySelector(".measurably-pill-typing-text");
+    clearInterval(_typewriterTimer);
+    _typewriterTimer = setInterval(function () {
+      if (!textEl || !_panelEl) { clearInterval(_typewriterTimer); _typewriterTimer = null; return; }
+      _typewriterIndex++;
+      textEl.textContent = _typewriterPhrase.slice(0, _typewriterIndex);
+      if (_typewriterIndex >= _typewriterPhrase.length) {
+        clearInterval(_typewriterTimer);
+        _typewriterTimer = null;
+      }
+    }, 40);
   }
 
   /**
@@ -1972,6 +2077,8 @@
         break;
 
       case STATE.IDLE:
+        // If typewriter is active or just finished, leave the typing pill alone
+        if (_typewriterTimer !== null || _typewriterPhrase) return;
         createIdlePill();
         return; // createIdlePill handles display, position, and actions
     }
@@ -2639,6 +2746,7 @@
   }
 
   function updateScore(score, dimensions) {
+    stopTypewriter();
     _previousScore = _lastScore;
     _lastScore = score;
     _lastDimensions = dimensions;
@@ -2697,6 +2805,8 @@
     clearTimeout(_hideFadeTimer);
     _hideFadeTimer = null;
 
+    stopTypewriter();
+
     if (_state === STATE.HIDDEN || _state === STATE.IDLE) {
       _state = STATE.PILL;
     }
@@ -2709,6 +2819,7 @@
   function hide(force) {
     // Once shown, the pill persists — only hide on page navigation or explicit force
     if (_hasBeenShown && !force) return;
+    stopTypewriter();
     clearTimeout(_postSubmitTimer);
     if (_panelEl) {
       _panelEl.style.opacity = "0";
@@ -2728,6 +2839,7 @@
     _inputEl = inputEl || _inputEl;
     _containerEl = containerEl || _containerEl;
 
+    stopTypewriter();
     ensurePanel();
     observeContainer();
 
@@ -2797,6 +2909,7 @@
   }
 
   function reset() {
+    stopTypewriter();
     clearTimeout(_postSubmitTimer);
     _state = STATE.IDLE;
     _hasBeenShown = false;
@@ -2815,6 +2928,7 @@
   }
 
   function cleanup() {
+    stopTypewriter();
     clearTimeout(_submitFlashTimer);
     clearTimeout(_hideFadeTimer);
     clearTimeout(_postSubmitTimer);
@@ -2927,6 +3041,26 @@
   // Export
   // ---------------------------------------------------------------------------
 
+  /**
+   * showTyping — show the typing pill with typewriter animation (pre-score only)
+   */
+  function showTyping(containerEl, inputEl) {
+    // Don't show typing pill if already showing a score
+    if (_state === STATE.PILL || _state === STATE.EXPANDED || _state === STATE.IMPROVE_RESULT) return;
+    // Already showing typing pill — don't restart
+    if (_state === STATE.IDLE && _typewriterTimer !== null) return;
+    if (_state === STATE.IDLE && _typewriterPhrase) return; // Finished typing, still showing
+
+    _inputEl = inputEl || _inputEl;
+    _containerEl = containerEl || _containerEl;
+
+    ensurePanel();
+    observeContainer();
+
+    _state = STATE.IDLE;
+    createTypingPill();
+  }
+
   var SuggestionPanel = {
     updateScore: updateScore,
     setPromptText: setPromptText,
@@ -2941,6 +3075,7 @@
     cleanup: cleanup,
     onSubmit: onSubmitHandler,
     reset: reset,
+    showTyping: showTyping,
     setContainerFinder: setContainerFinderFn,
     // Backward compat for _base.js (init/update)
     init: function (containerEl, inputEl) { show(inputEl, containerEl); },
