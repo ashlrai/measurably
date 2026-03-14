@@ -695,7 +695,7 @@ async function authenticatedApiFetch(endpoint, body, timeoutMs) {
         return { data };
       }
 
-      const STATUS_ERRORS = { 401: "session_expired", 403: "upgrade_required", 429: "rate_limited" };
+      const STATUS_ERRORS = { 401: "session_expired", 403: "upgrade_required", 429: "rate_limited", 503: "service_unavailable" };
       const errorCode = STATUS_ERRORS[response.status] || "api_error";
 
       // On 401, attempt token refresh. If refresh truly failed (not a

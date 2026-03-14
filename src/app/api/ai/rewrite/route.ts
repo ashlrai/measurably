@@ -36,6 +36,11 @@ export async function POST(request: NextRequest) {
   );
   if (!auth.ok) return auth.response;
 
+  if (!process.env.XAI_API_KEY) {
+    console.error("[AI Rewrite] XAI_API_KEY not configured");
+    return NextResponse.json({ error: "service_unavailable" }, { status: 503 });
+  }
+
   try {
 
     // Validate body
@@ -135,7 +140,7 @@ export async function POST(request: NextRequest) {
     if (err instanceof Error && err.name === "AbortError") {
       return NextResponse.json({ error: "timeout" }, { status: 504 });
     }
-    console.error("[AI Rewrite] Error:", err);
+    console.error("[AI Rewrite] Error:", err instanceof Error ? err.message : err);
     return NextResponse.json(
       { error: "api_error", message: "Internal server error" },
       { status: 500 }

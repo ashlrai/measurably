@@ -82,6 +82,7 @@
   var _improvedScore = null;
   var _improvedDimensions = null;
   var _enhanceLoading = false;
+  var _enhanceError = null; // inline error shown inside the enhance panel
   var _authenticated = false;
   var _subscriptionTier = "free";
   var _userDragged = false;
@@ -1823,6 +1824,14 @@
           '<button class="measurably-enhance-btn" disabled>' +
           '<div class="measurably-spinner"></div>' +
           '</button></div>';
+      } else if (_enhanceError) {
+        enhanceHtml = '<div class="measurably-enhance-wrap">' +
+          '<div style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);border-radius:10px;padding:10px 12px;font-size:12px;color:#fca5a5;line-height:1.4;">' +
+          _enhanceError +
+          '</div>' +
+          '<button class="measurably-enhance-btn" data-action="enhance" style="margin-top:8px;opacity:0.85;">' +
+          '<span style="display:inline-flex">' + SVG_ICONS.wand + '</span> Try Again' + usesLabel +
+          '</button></div>';
       } else {
         enhanceHtml = '<div class="measurably-enhance-wrap">' +
           '<button class="measurably-enhance-btn" data-action="enhance">' +
@@ -2405,6 +2414,7 @@
     // Only set original text on first enhance, not re-enhances
     if (!_originalText) _originalText = extractInputText();
     _enhanceLoading = true;
+    _enhanceError = null;
     render();
 
     function rollbackOnFailure() {
@@ -2433,23 +2443,34 @@
         if (errCode === "upgrade_required") {
           // Free uses exhausted — force UI update and show upgrade toast
           _freeUsesRemaining = 0;
+          _enhanceError = null;
           showToast("Free enhances used up \u2014 upgrade to Pro for unlimited", "error");
         } else {
-          var ERROR_MESSAGES = {
+          // Show inline error for transient failures; toast for auth/config issues
+          var INLINE_ERRORS = {
+            api_error: "Enhancement failed. Please try again.",
+            server_error: "Enhancement failed. Please try again.",
+            service_unavailable: "AI service is unavailable. Contact support.",
+            timeout: "Request timed out. Try a shorter prompt.",
+          };
+          var TOAST_ERRORS = {
             not_authenticated: "Sign in to use AI Enhance",
             session_expired: "Session expired \u2014 please sign in again",
             rate_limited: "AI Enhance limit reached. Resets daily.",
-            timeout: "AI Enhance timed out \u2014 please try again",
-            api_error: "AI Enhance is temporarily unavailable",
-            server_error: "AI Enhance is temporarily unavailable",
           };
-          showToast(ERROR_MESSAGES[errCode] || "AI Enhance failed \u2014 please try again", "error");
+          if (INLINE_ERRORS[errCode]) {
+            _enhanceError = INLINE_ERRORS[errCode];
+          } else {
+            _enhanceError = null;
+            showToast(TOAST_ERRORS[errCode] || "AI Enhance failed \u2014 please try again", "error");
+          }
         }
         render();
         return;
       }
 
       if (resp.rewritten) {
+        _enhanceError = null;
         _rewrittenText = resp.rewritten;
         _isLocalImprovement = false;
         _improved = true;
@@ -2519,6 +2540,7 @@
     _rewrittenText = null;
     _isLocalImprovement = false;
     _enhanceCount = 0;
+    _enhanceError = null;
     _originalText = null;
     _preEnhanceScore = null;
     _preEnhanceDimensions = null;
@@ -2539,6 +2561,7 @@
     _rewrittenText = null;
     _isLocalImprovement = false;
     _enhanceCount = 0;
+    _enhanceError = null;
     _originalText = null;
     // Restore pre-enhance baseline scores if re-enhance had overwritten them
     if (_preEnhanceScore != null) {
