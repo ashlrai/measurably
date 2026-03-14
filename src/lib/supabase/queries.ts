@@ -697,12 +697,20 @@ export async function getMonthlyImprovement(
   return { userImprovement, communityImprovement };
 }
 
+export type SuggestionStats = {
+  totalShown: number;
+  totalAccepted: number;
+  acceptanceRate: number;
+  avgScoreLift: number | null;
+  topDimension: string | null;
+};
+
 /** Get suggestion effectiveness stats for a user over the last N days */
 export async function getSuggestionStats(
   client: Client,
   userId: string,
   days: number = 7
-) {
+): Promise<SuggestionStats> {
   const since = daysAgoISO(days);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (client.from('interactions') as any)

@@ -9,7 +9,17 @@ export type DimensionsJson = {
 
 export type ToolBreakdown = Record<string, { count: number; avg_pes: number }>;
 export type DimensionAverages = Record<string, number>;
-export type ToolType = 'chatgpt' | 'claude' | 'copilot' | 'cursor' | 'gemini' | 'grok' | 'deepseek' | 'perplexity' | 'other';
+export type ToolType =
+  | 'chatgpt'
+  | 'claude'
+  | 'gemini'
+  | 'grok'
+  | 'deepseek'
+  | 'perplexity'
+  | 'github-copilot'
+  | 'microsoft-copilot'
+  | 'openai-codex'
+  | 'other';
 export type SubscriptionTier = 'free' | 'pro' | 'team' | 'enterprise';
 
 export interface Database {

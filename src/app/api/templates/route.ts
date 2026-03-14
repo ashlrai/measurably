@@ -124,11 +124,10 @@ const VALID_DIMENSIONS = [
   "outputSpecification",
 ];
 
-const VALID_SORTS = ["popular", "newest", "highest_score"];
-
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function ensureSeedData(supabase: any) {
   // Check if any templates exist
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { count } = await (supabase.from("prompt_templates") as any)
     .select("id", { count: "exact", head: true });
 
@@ -146,6 +145,7 @@ async function ensureSeedData(supabase: any) {
     };
   });
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await (supabase.from("prompt_templates") as any).insert(rows);
 }
 
@@ -181,6 +181,7 @@ export async function GET(request: NextRequest) {
     );
 
     // Build query
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let query = (supabase.from("prompt_templates") as any).select(
       "id, title, description, template_text, category, dimension_focus, tags, avg_aes, times_used, times_forked, created_at",
       { count: "exact" }
@@ -274,6 +275,7 @@ export async function POST(request: NextRequest) {
             setAll(cookiesToSet: { name: string; value: string; options?: Record<string, unknown> }[]) {
               try {
                 cookiesToSet.forEach(({ name, value, options }) =>
+                  // eslint-disable-next-line @typescript-eslint/no-explicit-any
                   cookieStore.set(name, value, options as any)
                 );
               } catch {}
@@ -355,6 +357,12 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+    if (tags && tags.some((t: unknown) => typeof t !== "string" || t.length > 50)) {
+      return NextResponse.json(
+        { error: "Each tag must be a string of at most 50 characters" },
+        { status: 400 }
+      );
+    }
 
     // Score the template
     const score = scorePrompt(template_text);
@@ -365,6 +373,7 @@ export async function POST(request: NextRequest) {
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
 
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await (supabase.from("prompt_templates") as any)
       .insert({
         title,

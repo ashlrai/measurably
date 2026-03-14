@@ -174,7 +174,6 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
             ? Object.entries(dimJson).sort(([, a], [, b]) => b - a)[0]?.[0] ?? "Specificity"
             : "Specificity";
 
-          const intAny = int as Record<string, unknown>;
           return {
             id: int.id,
             time: ts.toLocaleTimeString("en-US", {
@@ -187,8 +186,8 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
             tip: generateTip(topDim),
             prompt: `Interaction ${i + 1}`,
             tokenCount: int.token_count,
-            rawPrompt: typeof intAny.raw_prompt === "string" ? intAny.raw_prompt : null,
-            scoringMethod: intAny.scoring_method === "llm" ? "llm" as const : "heuristic" as const,
+            rawPrompt: int.raw_prompt ?? null,
+            scoringMethod: int.scoring_method === "llm" ? "llm" as const : "heuristic" as const,
           };
         }
       );
@@ -456,7 +455,6 @@ export function useSessions(): HookResult<SessionsData> {
             ? Object.entries(dimJson).sort(([, a], [, b]) => b - a)[0]?.[0] ?? "Specificity"
             : "Specificity";
 
-          const intAny2 = int as Record<string, unknown>;
           return {
             id: int.id,
             time: ts.toLocaleTimeString("en-US", {
@@ -469,8 +467,8 @@ export function useSessions(): HookResult<SessionsData> {
             tip: generateTip(topDim),
             prompt: `Prompt ${i + 1} in session`,
             tokenCount: int.token_count,
-            rawPrompt: typeof intAny2.raw_prompt === "string" ? intAny2.raw_prompt : null,
-            scoringMethod: intAny2.scoring_method === "llm" ? "llm" as const : "heuristic" as const,
+            rawPrompt: int.raw_prompt ?? null,
+            scoringMethod: int.scoring_method === "llm" ? "llm" as const : "heuristic" as const,
           };
         });
 

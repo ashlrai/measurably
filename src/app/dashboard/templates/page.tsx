@@ -678,10 +678,12 @@ export default function TemplatesPage() {
       }).catch(() => {});
     }
 
-    // Optimistically increment local counter
-    setTemplates((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, times_used: t.times_used + 1 } : t))
-    );
+    // Optimistically increment only when auth'd (server also increments)
+    if (accessToken) {
+      setTemplates((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, times_used: t.times_used + 1 } : t))
+      );
+    }
   }
 
   // Fork template
@@ -697,7 +699,7 @@ export default function TemplatesPage() {
     setForkedId(id);
     setTimeout(() => setForkedId((prev) => (prev === id ? null : prev)), 2000);
 
-    // Increment fork count (best-effort)
+    // Increment fork count (best-effort, only when auth'd)
     if (accessToken) {
       fetch(`/api/templates/${id}`, {
         method: "POST",
@@ -707,12 +709,10 @@ export default function TemplatesPage() {
         },
         body: JSON.stringify({ action: "fork" }),
       }).catch(() => {});
+      setTemplates((prev) =>
+        prev.map((t) => (t.id === id ? { ...t, times_forked: t.times_forked + 1 } : t))
+      );
     }
-
-    // Optimistically increment local counter
-    setTemplates((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, times_forked: t.times_forked + 1 } : t))
-    );
   }
 
   // Handle new template created

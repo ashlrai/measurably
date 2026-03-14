@@ -13,7 +13,7 @@ import { UpgradeGate } from "@/components/upgrade-gate";
 import { ToolIconTile, TOOL_META } from "@/components/tool-badge";
 import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
-import { getCommunityAggregates, getSuggestionStats } from "@/lib/supabase/queries";
+import { getCommunityAggregates, getSuggestionStats, type SuggestionStats } from "@/lib/supabase/queries";
 import { DIMENSION_COLORS } from "@/lib/dimension-colors";
 import { TabNav } from "@/components/ui/tab-nav";
 import { PatternsContent } from "./patterns-content";
@@ -289,7 +289,6 @@ function OverviewContent() {
   const reducedMotion = useReducedMotion();
 
   // Fetch suggestion stats
-  type SuggestionStats = { totalShown: number; totalAccepted: number; acceptanceRate: number; avgScoreLift: number | null; topDimension: string | null };
   const [suggStats, setSuggStats] = useState<SuggestionStats | null>(null);
   useEffect(() => {
     if (!user) return;
@@ -429,7 +428,9 @@ function OverviewContent() {
                 {suggStats.avgScoreLift !== null && (
                   <div className="rounded-lg bg-teal-500/5 p-3 ring-1 ring-teal-500/10">
                     <p className="readout text-[10px] uppercase tracking-[0.1em] text-teal-400/70 mb-1">Avg Lift</p>
-                    <p className="text-xl font-bold text-teal-400">+{suggStats.avgScoreLift}</p>
+                    <p className={`text-xl font-bold ${suggStats.avgScoreLift >= 0 ? "text-teal-400" : "text-red-400"}`}>
+                      {suggStats.avgScoreLift >= 0 ? "+" : ""}{suggStats.avgScoreLift}
+                    </p>
                     <p className="text-[10px] text-teal-400/70">pts when accepted</p>
                   </div>
                 )}
