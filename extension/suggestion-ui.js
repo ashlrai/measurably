@@ -2709,6 +2709,7 @@
   function hide(force) {
     // Once shown, the pill persists — only hide on page navigation or explicit force
     if (_hasBeenShown && !force) return;
+    clearTimeout(_postSubmitTimer);
     if (_panelEl) {
       _panelEl.style.opacity = "0";
       clearTimeout(_hideFadeTimer);
@@ -2770,6 +2771,7 @@
       _lastScore = 0;
       _lastDimensions = null;
       _previousScore = 0;
+      _animatedScore = 0;
       _pillCreated = false;
       render();
     }, 3000);

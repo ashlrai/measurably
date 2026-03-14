@@ -418,5 +418,8 @@
     clearTimeout(_suggestTimerU);
     clearInterval(_urlPollIntervalU);
     if (_observer) { _observer.disconnect(); _observer = null; }
+    if (self.SuggestionPanel) {
+      try { self.SuggestionPanel.hide(true); } catch (e) { /* ignore */ }
+    }
   });
 })();
