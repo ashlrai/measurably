@@ -348,7 +348,6 @@
     el.tierBadge.classList.remove("tier-pro", "tier-team");
     el.upgradeBanner.classList.add("hidden");
     el.aiUsesBanner.classList.add("hidden");
-    el.llmScoringToggle.classList.add("hidden");
 
     if (!isAuthenticated) return;
 
@@ -384,15 +383,27 @@
 
       // Use new enhance-specific fields if available, fall back to legacy
       const enhance = response.enhance || response;
-      const remaining = enhance.remaining ?? 0;
-      const total = enhance.total ?? 5;
+      const score = response.score || {};
+      const enhanceRemaining = enhance.remaining ?? 0;
+      const enhanceTotal = enhance.total ?? 5;
+      const scoreRemaining = score.remaining ?? 0;
+      const scoreTotal = score.total ?? 10;
 
-      if (remaining > 0) {
-        // Show enhance uses counter
-        el.aiUsesBanner.classList.remove("hidden");
-        el.aiUsesText.innerHTML = `Enhances: <strong>${remaining}/${total}</strong> free today`;
-      } else {
-        // Exhausted — show upgrade banner with compelling copy
+      const allExhausted = enhanceRemaining <= 0 && scoreRemaining <= 0;
+
+      if (allExhausted) {
+        // Both budgets exhausted — show compelling upgrade banner
+        el.upgradeBanner.classList.remove("hidden");
+        const link = document.createElement("a");
+        link.href = "https://measurably.dev/dashboard/settings?upgrade=pro";
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = "Upgrade to Pro";
+        el.upgradeText.textContent = "Daily AI uses reached \u2014 ";
+        el.upgradeText.appendChild(link);
+        el.upgradeText.append(" for unlimited AI scoring & enhances");
+      } else if (enhanceRemaining <= 0) {
+        // Enhances exhausted but scoring still available
         el.upgradeBanner.classList.remove("hidden");
         const link = document.createElement("a");
         link.href = "https://measurably.dev/dashboard/settings?upgrade=pro";
@@ -402,6 +413,15 @@
         el.upgradeText.textContent = "Free enhances used up \u2014 ";
         el.upgradeText.appendChild(link);
         el.upgradeText.append(" for unlimited");
+      } else {
+        // Show remaining uses
+        el.aiUsesBanner.classList.remove("hidden");
+        let usesText = `Enhances: <strong>${enhanceRemaining}/${enhanceTotal}</strong>`;
+        if (scoreRemaining < scoreTotal) {
+          usesText += ` \u00B7 AI Scores: <strong>${scoreRemaining}/${scoreTotal}</strong>`;
+        }
+        usesText += " free today";
+        el.aiUsesText.innerHTML = usesText;
       }
     } catch (err) {
       // Fallback to generic upgrade banner

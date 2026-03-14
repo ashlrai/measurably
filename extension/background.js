@@ -18,6 +18,7 @@ const SYNC_BATCH_SIZE = 25; // Max interactions to sync per batch
 const SYNC_MIN_INTERVAL = 5; // minutes
 const SYNC_MAX_INTERVAL = 30; // minutes (max backoff)
 var _syncBackoffMinutes = SYNC_MIN_INTERVAL; // current sync interval (dynamic)
+var _llmScoringSuspended = false; // set true when free limit hit; resets on new day/login
 
 // API base URL for sync (Vercel deployment)
 const API_BASE_URL = "https://measurably.dev";
@@ -750,13 +751,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         sendResponse({ success: true });
 
-        // Auto-trigger LLM scoring in the background for authenticated users
-        // The server-side /api/ai/score route handles tier-based rate limiting
+        // Auto-trigger LLM scoring in the background for authenticated users.
+        // The server-side /api/ai/score handles tier-based rate limiting
         // (10/day free, unlimited Pro). Result is sent back via AI_SCORE_RESULT.
+        // Once the limit is hit, we suspend further attempts to avoid noisy 403s.
         if (payload.rawPrompt && sender && sender.tab && sender.tab.id) {
           try {
             const { auth_token } = await getFromStorage([AUTH_TOKEN_KEY]);
-            if (auth_token) {
+            if (auth_token && !_llmScoringSuspended) {
               const result = await authenticatedApiFetch("api/ai/score", {
                 prompt: payload.rawPrompt,
               });
@@ -766,6 +768,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
                   aiScore: result.data,
                   timestamp: payload.timestamp,
                   scoringMethod: "llm",
+                });
+              } else if (result.error === "upgrade_required" || result.error === "rate_limited") {
+                // Free-tier limit reached — stop attempting LLM scoring this session
+                _llmScoringSuspended = true;
+                if (DEBUG) console.log(TAG, "LLM scoring limit reached, suspended for session.");
+                // Notify the content script so it can show upgrade CTA
+                chrome.tabs.sendMessage(sender.tab.id, {
+                  type: "AI_SCORE_LIMIT",
+                  reason: result.error,
                 });
               }
             }
@@ -849,8 +860,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           data[AUTH_REFRESH_TOKEN_KEY] = message.refreshToken;
         }
         await setToStorage(data);
-        // Clear any auth-expired badge
+        // Clear any auth-expired badge and reset LLM scoring suspension
         try { chrome.action.setBadgeText({ text: "" }); } catch (_) {}
+        _llmScoringSuspended = false;
         // Fetch and cache subscription tier on login
         await fetchSubscriptionTier(message.token);
         sendResponse({ success: true });

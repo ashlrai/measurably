@@ -1605,9 +1605,17 @@
     var glowFilter = 'filter:drop-shadow(0 0 6px ' + color + '15)';
 
     // Scoring method badge
-    var methodBadge = _scoringMethod === "llm"
-      ? '<div style="font-size:9px;color:#0d9488;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;font-weight:600">AI Scored</div>'
-      : '<div style="font-size:9px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">Quick Score</div>';
+    var methodBadge;
+    if (_scoringMethod === "llm") {
+      methodBadge = '<div style="font-size:9px;color:#0d9488;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;font-weight:600">AI Scored</div>';
+    } else if (_llmScoreLimitHit && _subscriptionTier === "free") {
+      methodBadge = '<div style="font-size:9px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">Quick Score</div>' +
+        '<a href="https://measurably.dev/dashboard/settings?upgrade=pro" target="_blank" rel="noopener" ' +
+        'style="font-size:10px;color:#0d9488;text-decoration:none;display:block;margin-bottom:4px">' +
+        SVG_ICONS.lock + ' Upgrade for AI scoring</a>';
+    } else {
+      methodBadge = '<div style="font-size:9px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">Quick Score</div>';
+    }
 
     // Coaching content (right column) — use LLM feedback if available
     var coachHtml = methodBadge;
@@ -1680,9 +1688,12 @@
     // Enhance button
     var enhanceHtml = "";
     if (_subscriptionTier !== "free" || _freeUsesRemaining > 0) {
-      var usesLabel = _subscriptionTier === "free"
-        ? '<span class="measurably-uses-badge">' + _freeUsesRemaining + '/' + _freeUsesTotal + '</span>'
-        : '';
+      var usesLabel = "";
+      if (_subscriptionTier === "free") {
+        var usesColor = _freeUsesRemaining <= 1 ? "#f59e0b" : "rgba(255,255,255,0.5)";
+        usesLabel = '<span class="measurably-uses-badge" style="color:' + usesColor + '">' +
+          _freeUsesRemaining + ' left</span>';
+      }
       if (_enhanceLoading) {
         enhanceHtml = '<div class="measurably-enhance-wrap">' +
           '<button class="measurably-enhance-btn" disabled>' +
@@ -1695,9 +1706,11 @@
           '</button></div>';
       }
     } else {
-      enhanceHtml = '<a class="measurably-upgrade-link" href="https://measurably.dev/dashboard/settings?upgrade=pro" target="_blank" rel="noopener">' +
-        '<span style="display:inline-flex">' + SVG_ICONS.lock + '</span> Upgrade for unlimited' +
-        '</a>';
+      enhanceHtml = '<div class="measurably-enhance-wrap">' +
+        '<a class="measurably-upgrade-link" href="https://measurably.dev/dashboard/settings?upgrade=pro" target="_blank" rel="noopener">' +
+        SVG_ICONS.lock + ' Free enhances used up \u2014 <strong>Upgrade to Pro</strong>' +
+        '</a>' +
+        '</div>';
     }
 
     // Footer stats with hover tooltips
@@ -2282,17 +2295,21 @@
       if (!resp || resp.error) {
         rollbackOnFailure();
         var errCode = resp && resp.error;
-        var ERROR_MESSAGES = {
-          not_authenticated: "Sign in to use AI Enhance",
-          session_expired: "Session expired — please sign in again",
-          upgrade_required: "Upgrade to Pro for AI Enhance",
-          rate_limited: "AI Enhance limit reached. Resets daily.",
-          timeout: "AI Enhance timed out — please try again",
-          api_error: "AI Enhance is temporarily unavailable",
-          server_error: "AI Enhance is temporarily unavailable",
-        };
-        var msg = ERROR_MESSAGES[errCode] || "AI Enhance failed — please try again";
-        showToast(msg, "error");
+        if (errCode === "upgrade_required") {
+          // Free uses exhausted — force UI update and show upgrade toast
+          _freeUsesRemaining = 0;
+          showToast("Free enhances used up \u2014 upgrade to Pro for unlimited", "error");
+        } else {
+          var ERROR_MESSAGES = {
+            not_authenticated: "Sign in to use AI Enhance",
+            session_expired: "Session expired \u2014 please sign in again",
+            rate_limited: "AI Enhance limit reached. Resets daily.",
+            timeout: "AI Enhance timed out \u2014 please try again",
+            api_error: "AI Enhance is temporarily unavailable",
+            server_error: "AI Enhance is temporarily unavailable",
+          };
+          showToast(ERROR_MESSAGES[errCode] || "AI Enhance failed \u2014 please try again", "error");
+        }
         render();
         return;
       }
@@ -2769,10 +2786,16 @@
 
   var _scoringMethod = "heuristic"; // "heuristic" | "llm"
   var _llmFeedback = null; // feedback text from LLM scorer
+  var _llmScoreLimitHit = false; // true when free LLM scoring limit reached
 
   // Listen for AI_SCORE_RESULT messages from background.js
   try {
     chrome.runtime && chrome.runtime.onMessage && chrome.runtime.onMessage.addListener(function (message) {
+      if (message && message.type === "AI_SCORE_LIMIT") {
+        _llmScoreLimitHit = true;
+        render();
+        return;
+      }
       if (message && message.type === "AI_SCORE_RESULT" && message.aiScore) {
         var ai = message.aiScore;
         // Replace the current score with the LLM score
