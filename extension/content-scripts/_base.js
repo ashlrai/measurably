@@ -155,7 +155,6 @@ var MeasurablyBase = (function () {
       if (DEBUG) console.log(TAG, "Prompt captured (" + text.length + " chars). Scoring locally...");
 
       try {
-
         _turnCount++;
         var scoreResult = self.PromptScorer.scorePrompt(text, { turnNumber: _turnCount });
         if (DEBUG) console.log(TAG, "Score:", scoreResult.overall, scoreResult);
@@ -306,13 +305,12 @@ var MeasurablyBase = (function () {
       attachListeners();
       startObserver();
 
-      // Check if PromptScorer loaded after us — process any queued prompts
+      // Poll briefly for PromptScorer if it hasn't loaded yet (injected as separate script)
       if (self.PromptScorer && !_scoringReady) {
         _scoringReady = true;
         if (DEBUG) console.log(TAG, "Scoring engine now available.");
-      }
-      // Poll briefly for PromptScorer if it hasn't loaded yet (injected as separate script)
-      if (!_scoringReady) {
+        processPendingPrompts();
+      } else if (!_scoringReady) {
         var readyCheck = setInterval(function () {
           if (self.PromptScorer) {
             _scoringReady = true;

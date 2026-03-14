@@ -293,7 +293,7 @@ export async function POST(request: NextRequest) {
     // Read back daily metrics for the response
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: rawDailyRow } = await (supabase.from("daily_metrics") as any)
-      .select("total_prompts, avg_pes, total_tokens")
+      .select("total_prompts, avg_pes")
       .eq("user_id", user.id)
       .eq("date", todayStr)
       .maybeSingle();

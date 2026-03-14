@@ -368,7 +368,6 @@
         // Free tier — load AI uses and show appropriate banner
         await loadFreeAiUses();
       }
-
     } catch (err) {
       console.error(TAG, "Error loading tier status:", err);
     }
@@ -410,7 +409,6 @@
       if (DEBUG) console.error(TAG, "Error loading free AI uses:", err);
     }
   }
-
 
   // ---------------------------------------------------------------------------
   // Motivational Message

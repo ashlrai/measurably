@@ -42,27 +42,25 @@ DECLARE
   v_dim_val NUMERIC;
   v_old_dim_val NUMERIC;
 BEGIN
-  -- Try to get existing row with row-level lock
+  -- Ensure the row exists (race-safe: concurrent inserts won't conflict)
+  INSERT INTO daily_metrics (user_id, date, total_prompts, avg_pes, total_tokens, tool_breakdown, dimension_averages)
+  VALUES (
+    p_user_id,
+    p_date,
+    0,  -- will be incremented below
+    0,
+    0,
+    '{}'::JSONB,
+    '{}'::JSONB
+  )
+  ON CONFLICT (user_id, date) DO NOTHING;
+
+  -- Now lock and read the row (guaranteed to exist)
   SELECT total_prompts, avg_pes, total_tokens, tool_breakdown, dimension_averages
   INTO v_old_prompts, v_old_avg, v_old_tokens, v_old_tool_breakdown, v_old_dim_avgs
   FROM daily_metrics
   WHERE user_id = p_user_id AND date = p_date
   FOR UPDATE;
-
-  IF NOT FOUND THEN
-    -- First entry for this day
-    INSERT INTO daily_metrics (user_id, date, total_prompts, avg_pes, total_tokens, tool_breakdown, dimension_averages)
-    VALUES (
-      p_user_id,
-      p_date,
-      1,
-      p_score,
-      p_tokens,
-      jsonb_build_object(p_tool, jsonb_build_object('count', 1, 'avg_pes', p_score)),
-      p_dimensions
-    );
-    RETURN;
-  END IF;
 
   v_new_prompts := v_old_prompts + 1;
 

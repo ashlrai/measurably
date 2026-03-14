@@ -195,7 +195,7 @@ async function updateSession(interaction) {
 
 function getDateKey(timestamp) {
   const d = new Date(timestamp);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 }
 
 async function updateDailyMetrics(interaction) {
@@ -350,10 +350,6 @@ async function syncToBackend() {
     const stored = await getFromStorage([API_BASE_URL_KEY]);
     const apiBaseUrl = stored[API_BASE_URL_KEY] || API_BASE_URL;
 
-    // LLM scoring is auto-enabled for all authenticated users
-    // (server-side /api/ai/score handles tier-based rate limiting)
-    const llmEnabled = true;
-
     // Batch: take up to SYNC_BATCH_SIZE at a time
     const batch = unsynced.slice(0, SYNC_BATCH_SIZE);
     if (DEBUG) console.log(TAG, `Syncing batch of ${batch.length}/${unsynced.length} interactions via /api/sync...`);
@@ -392,8 +388,8 @@ async function syncToBackend() {
             scoringMethod: interaction.scoringMethod || "heuristic",
           };
 
-          // Only send rawPrompt if LLM scoring is enabled and prompt exists
-          if (llmEnabled && interaction.rawPrompt) {
+          // Include rawPrompt for server-side LLM scoring (tier-based rate limiting)
+          if (interaction.rawPrompt) {
             syncBody.rawPrompt = interaction.rawPrompt;
           }
 
@@ -700,16 +696,21 @@ async function authenticatedApiFetch(endpoint, body, timeoutMs) {
       const STATUS_ERRORS = { 401: "session_expired", 403: "upgrade_required", 429: "rate_limited" };
       const errorCode = STATUS_ERRORS[response.status] || "api_error";
 
-      // On 401, attempt token refresh. If refresh fails, clear auth and notify user.
+      // On 401, attempt token refresh. If refresh truly failed (not a
+      // transient network error), refreshAuthToken already clears stored
+      // tokens. We only set the badge here to notify the user visually.
       if (response.status === 401) {
         const newToken = await refreshAuthToken();
         if (!newToken) {
-          await chrome.storage.local.remove([AUTH_TOKEN_KEY, AUTH_REFRESH_TOKEN_KEY, AUTH_EMAIL_KEY]);
-          try {
-            chrome.action.setBadgeText({ text: "!" });
-            chrome.action.setBadgeBackgroundColor({ color: "#EF4444" });
-          } catch (_) { /* badge API may not be available */ }
-          if (DEBUG) console.log(TAG, "Auth expired — cleared tokens, badge set.");
+          // Check if tokens were actually cleared (genuine expiry vs network error)
+          const { auth_token: remaining } = await getFromStorage([AUTH_TOKEN_KEY]);
+          if (!remaining) {
+            try {
+              chrome.action.setBadgeText({ text: "!" });
+              chrome.action.setBadgeBackgroundColor({ color: "#EF4444" });
+            } catch (_) { /* badge API may not be available */ }
+            if (DEBUG) console.log(TAG, "Auth expired — badge set.");
+          }
         }
       }
 
