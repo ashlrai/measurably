@@ -12,6 +12,9 @@ import {
   toolContext,
 } from "@/lib/ai/prompts";
 
+// Reasoning models need more time — two sequential LLM calls (rewrite + score)
+export const maxDuration = 60;
+
 /**
  * POST /api/ai/rewrite
  *

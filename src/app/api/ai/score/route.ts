@@ -5,6 +5,9 @@ import { rollbackFreeAiUse } from "@/lib/ai/free-uses";
 import { chatCompletion, extractContent } from "@/lib/ai/client";
 import { SCORER_SYSTEM_PROMPT, MODEL, SCORER_TEMPERATURE } from "@/lib/ai/prompts";
 
+// Reasoning models need more time for scoring
+export const maxDuration = 30;
+
 /**
  * POST /api/ai/score
  *

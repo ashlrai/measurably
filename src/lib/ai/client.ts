@@ -1,7 +1,7 @@
 /**
  * xAI (Grok) API client — OpenAI-compatible chat completions.
  *
- * Thin fetch wrapper with 8-second timeout via AbortController.
+ * Thin fetch wrapper with configurable timeout via AbortController.
  * Env var: XAI_API_KEY
  */
 
@@ -15,6 +15,8 @@ interface ChatCompletionOptions {
   messages: ChatMessage[];
   temperature?: number;
   max_tokens?: number;
+  /** Per-call timeout in ms. Default 30s (reasoning models need more time). */
+  timeoutMs?: number;
 }
 
 interface ChatCompletionResponse {
@@ -28,7 +30,7 @@ interface ChatCompletionResponse {
 }
 
 const XAI_BASE_URL = "https://api.x.ai/v1/chat/completions";
-const TIMEOUT_MS = 8_000;
+const DEFAULT_TIMEOUT_MS = 30_000;
 
 export async function chatCompletion(
   options: ChatCompletionOptions
@@ -39,7 +41,7 @@ export async function chatCompletion(
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 
   try {
     const response = await fetch(XAI_BASE_URL, {
