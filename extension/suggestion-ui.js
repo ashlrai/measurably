@@ -62,7 +62,7 @@
   // State Machine
   // ---------------------------------------------------------------------------
 
-  var STATE = { HIDDEN: 0, PILL: 1, EXPANDED: 2, IMPROVE_RESULT: 3 };
+  var STATE = { HIDDEN: 0, PILL: 1, EXPANDED: 2, IMPROVE_RESULT: 3, IDLE: 4 };
   var _state = STATE.HIDDEN;
 
   // ---------------------------------------------------------------------------
@@ -117,6 +117,9 @@
 
   // Submit flash
   var _submitFlashTimer = null;
+
+  // Post-submit auto-collapse timer
+  var _postSubmitTimer = null;
 
   // Pending celebration (deferred when in pill state)
   var _pendingCelebration = null; // null | "record" | "best"
@@ -1470,6 +1473,23 @@
   // ---------------------------------------------------------------------------
 
   /**
+   * Create the idle pill — logo-only, no score or gauge.
+   */
+  function createIdlePill() {
+    _panelEl.innerHTML = '<div class="measurably-pill" data-action="expand">' +
+      '<span class="measurably-pill-logo">' + mLogo(20) + '</span>' +
+      '</div>';
+    _pillCreated = false;
+    _pillScoreText = null;
+    _pillArcFg = null;
+    _pillDots = [];
+    bindActions();
+    _panelEl.style.display = "";
+    _panelEl.style.opacity = "1";
+    positionNearInput();
+  }
+
+  /**
    * Create the pill DOM once (first render). Stores references for incremental updates.
    */
   function createPill() {
@@ -1950,6 +1970,10 @@
           });
         });
         break;
+
+      case STATE.IDLE:
+        createIdlePill();
+        return; // createIdlePill handles display, position, and actions
     }
 
     _panelEl.style.display = "";
@@ -2581,8 +2605,9 @@
 
   function expand() {
     loadInterFont();
+    clearTimeout(_postSubmitTimer); // Cancel auto-collapse if user expands
     // Smooth expand: animate pill out, then swap to expanded
-    if (_panelEl && _state === STATE.PILL) {
+    if (_panelEl && (_state === STATE.PILL || _state === STATE.IDLE)) {
       var pill = _panelEl.querySelector(".measurably-pill");
       if (pill) {
         pill.classList.add("measurably-pill-collapsing");
@@ -2717,7 +2742,7 @@
     _scoringMethod = "heuristic"; // Reset — will be updated when LLM score arrives
     _llmFeedback = null;
 
-    if (_state === STATE.HIDDEN) {
+    if (_state === STATE.HIDDEN || _state === STATE.IDLE) {
       _state = STATE.PILL;
       _panelEl.style.display = "";
       _panelEl.style.opacity = "1";
@@ -2736,6 +2761,18 @@
     }
 
     checkNewRecord(scoreResult.overall);
+
+    // Auto-collapse to IDLE after 3 seconds
+    clearTimeout(_postSubmitTimer);
+    _postSubmitTimer = setTimeout(function () {
+      _state = STATE.IDLE;
+      _hasBeenShown = false;
+      _lastScore = 0;
+      _lastDimensions = null;
+      _previousScore = 0;
+      _pillCreated = false;
+      render();
+    }, 3000);
   }
 
   /**
@@ -2757,9 +2794,28 @@
     _authenticated = !!val;
   }
 
+  function reset() {
+    clearTimeout(_postSubmitTimer);
+    _state = STATE.IDLE;
+    _hasBeenShown = false;
+    _lastScore = 0;
+    _lastDimensions = null;
+    _previousScore = 0;
+    _animatedScore = 0;
+    _enhanceCount = 0;
+    _originalText = null;
+    _preEnhanceScore = null;
+    _scoringMethod = "heuristic";
+    _llmFeedback = null;
+    _llmScoreLimitHit = false;
+    _pillCreated = false;
+    render();
+  }
+
   function cleanup() {
     clearTimeout(_submitFlashTimer);
     clearTimeout(_hideFadeTimer);
+    clearTimeout(_postSubmitTimer);
     if (_scoreAnimFrame) cancelAnimationFrame(_scoreAnimFrame);
     _submitFlashTimer = null;
     _hideFadeTimer = null;
@@ -2844,6 +2900,18 @@
         if (_state === STATE.PILL) {
           triggerPillFlash();
         }
+
+        // Restart post-submit timer so user sees LLM score for 3s
+        clearTimeout(_postSubmitTimer);
+        _postSubmitTimer = setTimeout(function () {
+          _state = STATE.IDLE;
+          _hasBeenShown = false;
+          _lastScore = 0;
+          _lastDimensions = null;
+          _previousScore = 0;
+          _pillCreated = false;
+          render();
+        }, 3000);
       }
     });
   } catch (e) {
@@ -2867,6 +2935,7 @@
     setAuthenticated: setAuthenticated,
     cleanup: cleanup,
     onSubmit: onSubmitHandler,
+    reset: reset,
     setContainerFinder: setContainerFinderFn,
     // Backward compat for _base.js (init/update)
     init: function (containerEl, inputEl) { show(inputEl, containerEl); },

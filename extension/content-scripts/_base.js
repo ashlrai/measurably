@@ -37,6 +37,9 @@ var MeasurablyBase = (function () {
     var lastCapturedText = "";
     var _scoringReady = !!self.PromptScorer;
     var _pendingPrompts = [];
+    var _suggestTimer = null;
+    var _lastUrl = location.href;
+    var _urlPollInterval = null;
 
     // Selector validation with caching
     var _selectorFailCount = 0;
@@ -229,9 +232,14 @@ var MeasurablyBase = (function () {
 
         // Live suggestion panel
         if (input && !input.dataset.measurablySuggestBound) {
-          var _suggestTimer = null;
           var onInputChange = function () {
             clearTimeout(_suggestTimer);
+            var text = extractPromptText(input);
+            // Reset to idle when input is empty or too short
+            if (!text || text.length < 10) {
+              if (self.SuggestionPanel) self.SuggestionPanel.reset();
+              return;
+            }
             _suggestTimer = setTimeout(function () {
               var text = extractPromptText(input);
               if (text && text.length >= 10 && self.PromptScorer && self.SuggestionPanel && (!self.PromptScorer.isPrompt || self.PromptScorer.isPrompt(text))) {
@@ -245,7 +253,7 @@ var MeasurablyBase = (function () {
                   Promise.resolve().then(function () { _mutationFromSelf = false; });
                 }
               }
-            }, 400);
+            }, 1500);
           };
           input.addEventListener("input", onInputChange);
           input.addEventListener("keyup", onInputChange);
@@ -323,6 +331,26 @@ var MeasurablyBase = (function () {
         setTimeout(function () { clearInterval(readyCheck); }, 5000);
       }
 
+      // URL change detection for SPA navigation resets
+      _urlPollInterval = setInterval(function () {
+        if (location.href !== _lastUrl) {
+          _lastUrl = location.href;
+          lastCapturedText = "";
+          clearTimeout(_suggestTimer);
+          _turnCount = 0;
+          if (self.SuggestionPanel) self.SuggestionPanel.reset();
+        }
+      }, 1000);
+      window.addEventListener("popstate", function () {
+        if (location.href !== _lastUrl) {
+          _lastUrl = location.href;
+          lastCapturedText = "";
+          clearTimeout(_suggestTimer);
+          _turnCount = 0;
+          if (self.SuggestionPanel) self.SuggestionPanel.reset();
+        }
+      });
+
       if (DEBUG) console.log(TAG, "Ready.");
     }
 
@@ -334,6 +362,8 @@ var MeasurablyBase = (function () {
 
     window.addEventListener("pagehide", function () {
       clearTimeout(_observerTimer);
+      clearTimeout(_suggestTimer);
+      clearInterval(_urlPollInterval);
       _observerTimer = null;
       if (_observer) {
         _observer.disconnect();
