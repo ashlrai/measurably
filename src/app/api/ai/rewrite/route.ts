@@ -130,7 +130,7 @@ export async function POST(request: NextRequest) {
   } catch (err: unknown) {
     // Roll back the claimed free use on failure so the user isn't charged
     if (auth.isFreeUse) {
-      await rollbackFreeAiUse(auth.accessToken, auth.userId).catch(() => {});
+      await rollbackFreeAiUse(auth.accessToken, auth.userId, "enhance").catch(() => {});
     }
     if (err instanceof Error && err.name === "AbortError") {
       return NextResponse.json({ error: "timeout" }, { status: 504 });

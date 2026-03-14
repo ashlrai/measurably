@@ -1564,8 +1564,8 @@
    * Create the typing pill — logo + typewriter text with blinking cursor.
    */
   function createTypingPill() {
+    stopTypewriter();
     _typewriterPhrase = randomPhrase();
-    _typewriterIndex = 0;
 
     _panelEl.innerHTML = '<div class="measurably-pill measurably-pill-enter" data-action="expand">' +
       '<span class="measurably-pill-logo">' + mLogo(20) + '</span>' +
@@ -1582,7 +1582,6 @@
     positionNearInput();
 
     var textEl = _panelEl.querySelector(".measurably-pill-typing-text");
-    clearInterval(_typewriterTimer);
     _typewriterTimer = setInterval(function () {
       if (!_panelEl || !_panelEl.contains(textEl)) { clearInterval(_typewriterTimer); _typewriterTimer = null; return; }
       _typewriterIndex++;
@@ -2883,6 +2882,7 @@
     // Auto-collapse to IDLE after 3 seconds
     clearTimeout(_postSubmitTimer);
     _postSubmitTimer = setTimeout(function () {
+      stopTypewriter();
       _state = STATE.IDLE;
       _hasBeenShown = false;
       _lastScore = 0;
@@ -3027,6 +3027,7 @@
         // Restart post-submit timer so user sees LLM score for 3s
         clearTimeout(_postSubmitTimer);
         _postSubmitTimer = setTimeout(function () {
+          stopTypewriter();
           _state = STATE.IDLE;
           _hasBeenShown = false;
           _lastScore = 0;
