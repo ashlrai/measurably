@@ -13,8 +13,6 @@ const FREE_ENHANCE_USES_PER_DAY = 5;
 const FREE_LLM_SCORES_PER_DAY = 10;
 const RESET_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
-// Legacy alias
-const FREE_AI_USES_PER_DAY = FREE_ENHANCE_USES_PER_DAY;
 
 interface FreeUsesResult {
   allowed: boolean;
@@ -173,5 +171,5 @@ export async function rollbackFreeAiUse(
   }
 }
 
-export { FREE_AI_USES_PER_DAY, FREE_ENHANCE_USES_PER_DAY, FREE_LLM_SCORES_PER_DAY };
+export { FREE_ENHANCE_USES_PER_DAY, FREE_LLM_SCORES_PER_DAY };
 export type { UseBudget };

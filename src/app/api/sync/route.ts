@@ -194,15 +194,15 @@ export async function POST(request: NextRequest) {
               const jsonMatch = content.match(/\{[\s\S]*\}/);
               if (jsonMatch) {
                 const parsed = JSON.parse(jsonMatch[0]);
-                if (parsed.overall && typeof parsed.overall === 'number') {
+                if (typeof parsed.overall === 'number' && parsed.overall >= 0 && parsed.overall <= 100) {
                   finalPromptScore = Math.max(0, Math.min(100, Math.round(parsed.overall)));
                   scoringMethod = 'llm';
-                }
-                // LLM may return dimensions nested under .dimensions or at top level
-                const dimSource = parsed.dimensions ?? parsed;
-                const hasAnyDim = DIMENSION_KEYS.some(k => typeof dimSource[k] === 'number');
-                if (hasAnyDim) {
-                  finalDimensionsJson = buildClampedDimensions(dimSource, dimensionsJson!);
+                  // Only use LLM dimensions when overall is also valid (keep scores in sync)
+                  const dimSource = parsed.dimensions ?? parsed;
+                  const hasAnyDim = DIMENSION_KEYS.some(k => typeof dimSource[k] === 'number');
+                  if (hasAnyDim) {
+                    finalDimensionsJson = buildClampedDimensions(dimSource, dimensionsJson!);
+                  }
                 }
               }
             }

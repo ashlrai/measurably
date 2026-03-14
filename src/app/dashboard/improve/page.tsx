@@ -682,7 +682,7 @@ export default function ImprovePage() {
                       </p>
                       {!isPro && freeUsesRemaining !== null && (
                         <p className="text-xs text-[var(--primary)] font-medium mb-3">
-                          {freeUsesRemaining} of {freeUsesTotal} free AI enhances remaining this week
+                          {freeUsesRemaining} of {freeUsesTotal} free AI enhances remaining today
                         </p>
                       )}
                       <button
@@ -715,7 +715,7 @@ export default function ImprovePage() {
                         <Lock className="h-6 w-6 text-amber-400" />
                       </div>
                       <p className="text-sm font-medium text-[var(--foreground)] mb-1">
-                        Free AI enhances used up this week
+                        Free AI enhances used up today
                       </p>
                       <p className="text-xs text-[var(--muted-foreground)] mb-1">
                         {freeUsesResetsAt ? `Resets ${new Date(freeUsesResetsAt).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}` : "Resets weekly"}

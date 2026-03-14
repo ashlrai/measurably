@@ -630,7 +630,6 @@
     var repetitions = countRegex(text, REPETITIVE_PHRASES);
 
     // Anti-gaming: diminishing returns on penalty — cap each signal type
-    var cappedFiller = Math.min(5, fillerCount);
     var cappedPoliteness = Math.min(5, politenessCount);
     var cappedRedundant = Math.min(5, redundantCount);
 
