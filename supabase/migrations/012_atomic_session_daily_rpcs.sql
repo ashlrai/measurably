@@ -55,12 +55,16 @@ BEGIN
   )
   ON CONFLICT (user_id, date) DO NOTHING;
 
-  -- Now lock and read the row (guaranteed to exist)
+  -- Now lock and read the row (should exist after INSERT above)
   SELECT total_prompts, avg_pes, total_tokens, tool_breakdown, dimension_averages
   INTO v_old_prompts, v_old_avg, v_old_tokens, v_old_tool_breakdown, v_old_dim_avgs
   FROM daily_metrics
   WHERE user_id = p_user_id AND date = p_date
   FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'daily_metrics row not found for user_id=% date=%', p_user_id, p_date;
+  END IF;
 
   v_new_prompts := v_old_prompts + 1;
 
