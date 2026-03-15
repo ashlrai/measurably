@@ -57,7 +57,7 @@ export default function DailyChallengeCard({
 
   return (
     <div
-      className={`glass-card rounded-xl p-5 border shadow-xl transition-all duration-300 relative overflow-hidden ${
+      className={`daily-challenge-card glass-card rounded-xl p-5 border shadow-xl transition-all duration-300 relative overflow-hidden ${
         completed
           ? "border-emerald-500/40 ring-1 ring-emerald-500/20 shadow-emerald-500/10"
           : "border-teal-500/20 hover:border-teal-500/30 shadow-teal-500/5"
