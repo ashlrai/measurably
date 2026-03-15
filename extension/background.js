@@ -718,7 +718,7 @@ async function authenticatedApiFetch(endpoint, body, timeoutMs) {
             // Map retry error to correct code (not the original 401's "session_expired")
             const RETRY_ERRORS = { 403: "upgrade_required", 429: "rate_limited", 503: "service_unavailable" };
             return { error: RETRY_ERRORS[retryResp.status] || "api_error" };
-          } catch (_) { clearTimeout(retryTimer); }
+          } catch (_) { clearTimeout(retryTimer); return { error: "api_error" }; }
         } else {
           // Check if tokens were actually cleared (genuine expiry vs network error)
           const { auth_token: remaining } = await getFromStorage([AUTH_TOKEN_KEY]);

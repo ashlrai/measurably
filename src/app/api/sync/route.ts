@@ -140,7 +140,10 @@ export async function POST(request: NextRequest) {
     let finalPromptScore = promptScore;
     let finalDimensionsJson = dimensionsJson;
     const scoringMethodFromClient = typeof body.scoringMethod === 'string' ? body.scoringMethod : 'heuristic';
-    let scoringMethod: 'heuristic' | 'llm' = scoringMethodFromClient === 'ai' ? 'llm' : 'heuristic';
+    // Server controls scoring_method — never elevate to 'llm' based solely on a client claim.
+    // The client flag is only used to skip redundant server re-scoring when the client
+    // already received an AI score from /api/ai/rewrite.
+    let scoringMethod: 'heuristic' | 'llm' = 'heuristic';
     const todayStr = new Date().toISOString().split("T")[0];
 
     /** Clamp a score to 0-100, falling back to the heuristic value */
