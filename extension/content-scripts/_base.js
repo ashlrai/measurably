@@ -170,19 +170,24 @@ var MeasurablyBase = (function () {
         }
         Promise.resolve().then(function () { _mutationFromSelf = false; });
 
+        // Consume the AI-enhanced score stashed by applyImprovement (if any)
+        var aiOverride = self._measurablyAiEnhancedScore || null;
+        if (aiOverride) self._measurablyAiEnhancedScore = null;
+
         // Send scored data to background
         chrome.runtime && chrome.runtime.id && chrome.runtime.sendMessage({
           type: "PROMPT_SCORED",
           payload: {
             tool: config.toolName,
-            score: scoreResult.overall,
-            dimensions: Object.fromEntries(
+            score: aiOverride ? aiOverride.score : scoreResult.overall,
+            dimensions: aiOverride ? aiOverride.dimensions : Object.fromEntries(
               Object.entries(scoreResult.dimensions).map(function (entry) { return [entry[0], entry[1].score]; })
             ),
             promptLength: scoreResult.promptLength,
             estimatedTokens: scoreResult.estimatedTokens,
             timestamp: scoreResult.timestamp,
             rawPrompt: text,
+            scoringMethod: aiOverride ? "ai" : "heuristic",
           },
         });
       } catch (err) {

@@ -197,6 +197,20 @@
     "Good start...",
     "Intriguing...",
     "Tell me more...",
+    "Ooh, spicy...",
+    "Chef's kiss incoming...",
+    "Big brain energy...",
+    "Still here...",
+    "Watching you think...",
+    "Galaxy brain mode...",
+    "Brewing something...",
+    "Don't mind me...",
+    "Patience, young padawan...",
+    "Thinking thoughts...",
+    "Loading genius...",
+    "Slay, continue...",
+    "This is giving...",
+    "Immaculate vibes...",
   ];
 
   function randomPhrase() {
@@ -204,8 +218,11 @@
   }
 
   function stopTypewriter() {
-    clearInterval(_typewriterTimer);
-    _typewriterTimer = null;
+    if (_typewriterTimer !== null) {
+      clearInterval(_typewriterTimer);
+      clearTimeout(_typewriterTimer);
+      _typewriterTimer = null;
+    }
     _typewriterIndex = 0;
     _typewriterPhrase = "";
   }
@@ -1587,15 +1604,24 @@
     positionNearInput();
 
     var textEl = _panelEl.querySelector(".measurably-pill-typing-text");
-    _typewriterTimer = setInterval(function () {
-      if (!_panelEl || !_panelEl.contains(textEl)) { clearInterval(_typewriterTimer); _typewriterTimer = null; return; }
+    function tick() {
+      if (!_panelEl || !_panelEl.contains(textEl)) {
+        clearInterval(_typewriterTimer); _typewriterTimer = null; return;
+      }
       _typewriterIndex++;
       textEl.textContent = _typewriterPhrase.slice(0, _typewriterIndex);
       if (_typewriterIndex >= _typewriterPhrase.length) {
         clearInterval(_typewriterTimer);
-        _typewriterTimer = null;
+        // Pause, then pick a new phrase and cycle
+        _typewriterTimer = setTimeout(function () {
+          if (!_panelEl || !_panelEl.contains(textEl)) return;
+          _typewriterIndex = 0;
+          _typewriterPhrase = randomPhrase();
+          _typewriterTimer = setInterval(tick, 40);
+        }, 1800);
       }
-    }, 40);
+    }
+    _typewriterTimer = setInterval(tick, 40);
   }
 
   /**
@@ -2067,7 +2093,7 @@
         _pillArcFg = null;
         _pillDots = [];
         _panelEl.innerHTML = buildImproveResult();
-        // Animate dimension bars after paint
+        // Animate dimension bars after paint, then reposition once panel is at full size
         requestAnimationFrame(function () {
           if (!_panelEl) return;
           requestAnimationFrame(function () {
@@ -2077,6 +2103,8 @@
               var target = bar.getAttribute("data-target-width");
               if (target) bar.style.width = target;
             });
+            // Reposition now that panel has reached its final expanded dimensions
+            positionNearInput();
           });
         });
         break;
@@ -2540,6 +2568,15 @@
     if (!_inputEl || !_improved || !_rewrittenText) return;
 
     var appliedText = _rewrittenText;
+
+    // Stash the AI-generated score so handlePromptSubmission can propagate it
+    // instead of re-scoring via heuristic (which would show a different number).
+    if (_improvedScore != null) {
+      self._measurablyAiEnhancedScore = {
+        score: _improvedScore,
+        dimensions: Object.assign({}, _improvedDimensions),
+      };
+    }
     setInputText(appliedText);
 
     // Promote improved score to baseline so the expanded panel shows the right number

@@ -118,7 +118,7 @@ async function storeInteraction(payload) {
       timestamp: payload.timestamp,
       synced: false,
       rawPrompt: payload.rawPrompt || undefined,
-      scoringMethod: "heuristic",
+      scoringMethod: payload.scoringMethod || "heuristic",
     };
 
     interactions.push(interaction);
@@ -698,12 +698,25 @@ async function authenticatedApiFetch(endpoint, body, timeoutMs) {
       const STATUS_ERRORS = { 401: "session_expired", 403: "upgrade_required", 429: "rate_limited", 503: "service_unavailable" };
       const errorCode = STATUS_ERRORS[response.status] || "api_error";
 
-      // On 401, attempt token refresh. If refresh truly failed (not a
-      // transient network error), refreshAuthToken already clears stored
-      // tokens. We only set the badge here to notify the user visually.
+      // On 401, attempt token refresh. If refresh succeeds, retry the
+      // original request once with the new token before giving up.
       if (response.status === 401) {
         const newToken = await refreshAuthToken();
-        if (!newToken) {
+        if (newToken) {
+          // Retry with fresh token
+          const retryController = new AbortController();
+          const retryTimer = setTimeout(() => retryController.abort(), timeoutMs || 8000);
+          try {
+            const retryResp = await fetch(`${apiBaseUrl}/${endpoint}`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${newToken}` },
+              body: JSON.stringify(body),
+              signal: retryController.signal,
+            });
+            clearTimeout(retryTimer);
+            if (retryResp.ok) return { data: await retryResp.json() };
+          } catch (_) { clearTimeout(retryTimer); }
+        } else {
           // Check if tokens were actually cleared (genuine expiry vs network error)
           const { auth_token: remaining } = await getFromStorage([AUTH_TOKEN_KEY]);
           if (!remaining) {
@@ -756,7 +769,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // The server-side /api/ai/score handles tier-based rate limiting
         // (10/day free, unlimited Pro). Result is sent back via AI_SCORE_RESULT.
         // Once the limit is hit, we suspend further attempts to avoid noisy 403s.
-        if (payload.rawPrompt && sender && sender.tab && sender.tab.id) {
+        if (payload.rawPrompt && payload.scoringMethod !== "ai" && sender && sender.tab && sender.tab.id) {
           try {
             const { auth_token } = await getFromStorage([AUTH_TOKEN_KEY]);
             // Reset suspension on new day (free limits reset daily)

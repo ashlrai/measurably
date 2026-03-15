@@ -139,7 +139,8 @@ export async function POST(request: NextRequest) {
     // ---------- LLM Scoring (Pro/Team users with rawPrompt) ----------
     let finalPromptScore = promptScore;
     let finalDimensionsJson = dimensionsJson;
-    let scoringMethod: 'heuristic' | 'llm' = 'heuristic';
+    const scoringMethodFromClient = typeof body.scoringMethod === 'string' ? body.scoringMethod : 'heuristic';
+    let scoringMethod: 'heuristic' | 'llm' = scoringMethodFromClient === 'ai' ? 'llm' : 'heuristic';
     const todayStr = new Date().toISOString().split("T")[0];
 
     /** Clamp a score to 0-100, falling back to the heuristic value */
@@ -157,7 +158,7 @@ export async function POST(request: NextRequest) {
       ) as NonNullable<typeof dimensionsJson>;
     }
 
-    if (rawPrompt && rawPrompt.length >= 10) {
+    if (rawPrompt && rawPrompt.length >= 10 && scoringMethodFromClient !== 'ai') {
       // Check if user is Pro/Team
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data: userProfile } = await (supabase.from('users') as any)
