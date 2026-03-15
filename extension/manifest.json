@@ -6,6 +6,7 @@
   "permissions": ["storage", "alarms", "scripting", "identity", "notifications"],
   "optional_host_permissions": ["https://*/*"],
   "host_permissions": [
+    "https://measurably.dev/*",
     "https://chat.openai.com/*",
     "https://chatgpt.com/*",
     "https://claude.ai/*",
