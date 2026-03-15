@@ -419,6 +419,7 @@
     if (constraintMatches === 0 && words > 15) {
       tips.push("State constraints explicitly: \"Must be backward-compatible\" or \"Do not use any external dependencies\".");
     }
+    TECHNICAL_TERMS.lastIndex = 0;
     if (codeBlockCount === 0 && inlineCodeCount === 0 && words > 20 && TECHNICAL_TERMS.test(text)) {
       tips.push("Include relevant code snippets or file contents for grounding.");
     }
