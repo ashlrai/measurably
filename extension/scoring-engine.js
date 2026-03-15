@@ -115,7 +115,7 @@
   var QUANTIFIERS = /\b(\d+[\d,.]*%?|\d+(?:st|nd|rd|th)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|million)\b/gi;
   var TECHNICAL_TERMS = /\b(api|sdk|css|html|json|xml|yaml|sql|http|https|rest|graphql|oauth|jwt|uuid|regex|async|await|promise|callback|middleware|endpoint|schema|migration|docker|kubernetes|webpack|vite|typescript|javascript|python|rust|golang|react|vue|angular|svelte|nextjs|express|django|flask|postgres|mysql|redis|mongodb|elasticsearch|aws|gcp|azure|ci\/cd|git|npm|yarn|pnpm)\b/gi;
   var NAMED_ENTITIES = /\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b/g;
-  var CONCRETE_VERBS = /\b(create|build|implement|generate|parse|validate|transform|convert|fetch|render|serialize|deserialize|authenticate|authorize|encrypt|decrypt|compress|decompress|deploy|migrate|refactor|optimize|cache|index|sort|filter|map|reduce|merge|split|format|sanitize|normalize|extract|inject|emit|subscribe|publish|route|redirect|proxy|stream|batch|queue|poll|retry|throttle|debounce)\b/gi;
+  var CONCRETE_VERBS = /\b(create|build|implement|generate|parse|validate|transform|convert|fetch|render|serialize|deserialize|authenticate|authorize|encrypt|decrypt|compress|decompress|deploy|migrate|refactor|optimize|cache|index|sort|filter|map|reduce|merge|split|format|sanitize|normalize|extract|inject|emit|subscribe|publish|route|redirect|proxy|stream|batch|queue|poll|retry|throttle|debounce|provide|explain|describe|analyze|assess|evaluate|outline|discuss|examine|compare|summarize|identify|clarify|demonstrate|illustrate|investigate|explore)\b/gi;
   var FILE_REFERENCES = /\b[\w-]+\.(ts|tsx|js|jsx|py|rs|go|java|rb|css|scss|html|json|yaml|yml|toml|sql|md|txt|csv|env|config|lock)\b/gi;
 
   // Context Engineering
@@ -128,6 +128,7 @@
     /\b(i\s+need|we\s+need|the\s+goal\s+is|the\s+problem\s+is)/i,
     /\b(for\s+a\s+\w+\s+(app|application|website|project|system|service|api|tool))/i,
     /\b(that\s+(uses|handles|processes|manages|connects|integrates))\b/i,
+    /\b(specializing\s+in|expert\s+in|with\s+expertise\s+in|specialist\s+in)\b/i,
   ];
   var ROLE_ASSIGNMENT = /\b(you\s+are\s+a|act\s+as\s+a|as\s+a\s+senior|as\s+an?\s+expert|your\s+role\s+is|imagine\s+you'?re)\b/i;
   var CONSTRAINT_PATTERNS = [
@@ -198,6 +199,8 @@
     /\b(xml\s+format|as\s+xml)\b/i,
     /\b(return\s+as|respond\s+with|give\s+me\s+a|generate\s+a|produce\s+a)\b/i,
     /\b(\.tsx|\.ts|\.py|\.js|\.sql|\.json|\.yaml|\.csv)\s+file\b/i,
+    /\b(with\s+bullet\s+points|in\s+bullet\s+points|as\s+bullet\s+points|using\s+bullet\s+points)\b/i,
+    /\b(with\s+a\s+brief\s+|brief\s+overview\s+of\s+each)\b/i,
   ];
   var LENGTH_CONSTRAINTS = [
     /\b(in\s+\d+\s+(sentences?|words?|lines?|paragraphs?|bullet\s+points?))\b/i,
@@ -211,6 +214,8 @@
     /\b(schema|interface|type\s+definition|data\s+model)\b/i,
     /\b(sections?:\s|include\s+(a\s+)?section|organized\s+(into|by))\b/i,
     /\b(header|footer|title|subtitle|heading)\b/i,
+    /\b(covering:|including:)\s*[\n\r]/i,
+    /\b(key\s+facts|key\s+features|key\s+aspects|key\s+points)\b/i,
   ];
   var EXAMPLE_OUTPUT = [
     /\b(example\s+output|expected\s+output|should\s+look\s+like|output\s+example|sample\s+output)\b/i,
@@ -229,6 +234,7 @@
   var TONE_STYLE = [
     /\b(formal|informal|casual|professional|technical|beginner[\s-]friendly|eli5|explain\s+like)\b/i,
     /\b(tone|voice|style|audience|written\s+for)\b/i,
+    /\b(comprehensive\s+(overview|guide|summary|analysis)|in[\s-]depth\s+(analysis|overview|guide)|detailed\s+(breakdown|overview|analysis))\b/i,
   ];
 
   // ---------------------------------------------------------------------------
@@ -307,7 +313,10 @@
     var verbBonus = Math.min(15, cappedVerbs * 3);
     var fileBonus = Math.min(10, fileRefCount * 5);
 
-    var raw = baseScore + quantifierBonus + technicalBonus + entityBonus + verbBonus + fileBonus - vaguePenalty - stuffingPenalty - coherencePenalty;
+    // Role assignment implies a specific domain scope — treat as a specificity signal
+    var roleSpecificityBonus = ROLE_ASSIGNMENT.test(text) ? 10 : 0;
+
+    var raw = baseScore + quantifierBonus + technicalBonus + entityBonus + verbBonus + fileBonus + roleSpecificityBonus - vaguePenalty - stuffingPenalty - coherencePenalty;
 
     // Cap at 50 for prompts under 10 words regardless of keyword density
     if (words < 10) raw = Math.min(50, raw);
@@ -326,13 +335,13 @@
       tips.push("Add specific numbers or quantities (e.g., \"3 endpoints\", \"under 200ms\").");
     }
     if (technicalCount === 0 && words > 10) {
-      tips.push("Include relevant technical terms to narrow the scope.");
+      tips.push("Mention the specific domain, subject area, or technology relevant to your request.");
     }
     if (fileRefCount === 0 && words > 15) {
       tips.push("Reference specific files or paths when applicable.");
     }
     if (concreteVerbCount === 0) {
-      tips.push("Use precise action verbs like \"implement\", \"parse\", \"validate\" instead of generic ones.");
+      tips.push("Use precise action verbs (\"analyze\", \"implement\", \"compare\", \"validate\") to direct the model.");
     }
 
     if (score >= 70) feedbackParts.push("Prompt is specific and well-defined.");
@@ -353,14 +362,14 @@
     }
 
     var signals = 0;
-    var maxSignals = 8;
+    var maxSignals = 6;
 
     // Background info (up to 2 signals)
     var bgMatches = countPatterns(text, BACKGROUND_PATTERNS);
     signals += Math.min(2, bgMatches);
 
     // Role assignment
-    if (ROLE_ASSIGNMENT.test(text)) signals += 1;
+    if (ROLE_ASSIGNMENT.test(text)) signals += 2; // role+domain is strong context
 
     // Constraints
     var constraintMatches = countPatterns(text, CONSTRAINT_PATTERNS);
@@ -402,7 +411,7 @@
     var feedbackParts = [];
 
     if (bgMatches === 0 && words > 15) {
-      tips.push("Add background context: \"I'm working on a Next.js app that...\" or \"The codebase uses...\".");
+      tips.push("Add relevant background: what domain or subject this is for, the purpose, or key constraints.");
     }
     if (!ROLE_ASSIGNMENT.test(text) && words > 10) {
       tips.push("Assign a role: \"You are a senior backend engineer\" to frame the response perspective.");
@@ -410,7 +419,7 @@
     if (constraintMatches === 0 && words > 15) {
       tips.push("State constraints explicitly: \"Must be backward-compatible\" or \"Do not use any external dependencies\".");
     }
-    if (codeBlockCount === 0 && inlineCodeCount === 0 && words > 20) {
+    if (codeBlockCount === 0 && inlineCodeCount === 0 && words > 20 && TECHNICAL_TERMS.test(text)) {
       tips.push("Include relevant code snippets or file contents for grounding.");
     }
     if (exampleMatches === 0 && words > 20) {

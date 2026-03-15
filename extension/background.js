@@ -197,7 +197,7 @@ async function updateSession(interaction) {
 
 function getDateKey(timestamp) {
   const d = new Date(timestamp);
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 async function updateDailyMetrics(interaction) {

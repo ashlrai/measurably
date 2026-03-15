@@ -2087,6 +2087,12 @@
             });
           });
         }
+        // Reposition after browser has laid out the full expanded panel height
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            if (_panelEl) positionNearInput();
+          });
+        });
         break;
 
       case STATE.IMPROVE_RESULT:
