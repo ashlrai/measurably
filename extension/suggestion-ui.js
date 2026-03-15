@@ -1606,7 +1606,9 @@
     var textEl = _panelEl.querySelector(".measurably-pill-typing-text");
     function tick() {
       if (!_panelEl || !_panelEl.contains(textEl)) {
-        clearInterval(_typewriterTimer); _typewriterTimer = null; return;
+        clearInterval(_typewriterTimer);
+        clearTimeout(_typewriterTimer);
+        _typewriterTimer = null; return;
       }
       _typewriterIndex++;
       textEl.textContent = _typewriterPhrase.slice(0, _typewriterIndex);
@@ -1614,7 +1616,7 @@
         clearInterval(_typewriterTimer);
         // Pause, then pick a new phrase and cycle
         _typewriterTimer = setTimeout(function () {
-          if (!_panelEl || !_panelEl.contains(textEl)) return;
+          if (!_panelEl || !_panelEl.contains(textEl)) { _typewriterTimer = null; return; }
           _typewriterIndex = 0;
           _typewriterPhrase = randomPhrase();
           _typewriterTimer = setInterval(tick, 40);
@@ -2572,9 +2574,12 @@
     // Stash the AI-generated score so handlePromptSubmission can propagate it
     // instead of re-scoring via heuristic (which would show a different number).
     if (_improvedScore != null) {
+      // Bind to the exact text so _base.js only consumes this override for the
+      // correct prompt (prevents cross-prompt contamination on rapid submission).
       self._measurablyAiEnhancedScore = {
         score: _improvedScore,
         dimensions: Object.assign({}, _improvedDimensions),
+        forText: appliedText,
       };
     }
     setInputText(appliedText);

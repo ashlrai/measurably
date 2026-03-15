@@ -170,9 +170,11 @@ var MeasurablyBase = (function () {
         }
         Promise.resolve().then(function () { _mutationFromSelf = false; });
 
-        // Consume the AI-enhanced score stashed by applyImprovement (if any)
-        var aiOverride = self._measurablyAiEnhancedScore || null;
-        if (aiOverride) self._measurablyAiEnhancedScore = null;
+        // Consume the AI-enhanced score stashed by applyImprovement (if any).
+        // Only use it when it was stashed for this exact prompt text.
+        var _stashed = self._measurablyAiEnhancedScore || null;
+        var aiOverride = (_stashed && _stashed.forText === text) ? _stashed : null;
+        if (_stashed) self._measurablyAiEnhancedScore = null; // always consume stash
 
         // Send scored data to background
         chrome.runtime && chrome.runtime.id && chrome.runtime.sendMessage({

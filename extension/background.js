@@ -715,6 +715,9 @@ async function authenticatedApiFetch(endpoint, body, timeoutMs) {
             });
             clearTimeout(retryTimer);
             if (retryResp.ok) return { data: await retryResp.json() };
+            // Map retry error to correct code (not the original 401's "session_expired")
+            const RETRY_ERRORS = { 403: "upgrade_required", 429: "rate_limited", 503: "service_unavailable" };
+            return { error: RETRY_ERRORS[retryResp.status] || "api_error" };
           } catch (_) { clearTimeout(retryTimer); }
         } else {
           // Check if tokens were actually cleared (genuine expiry vs network error)
