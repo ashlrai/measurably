@@ -136,7 +136,7 @@ export default function NotificationsDropdown({
       {open && (
         <div className="absolute right-0 top-full mt-2 w-[380px] max-h-[480px] rounded-xl glass-card shadow-2xl shadow-black/40 overflow-hidden animate-fade-in z-50 flex flex-col">
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.06]">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
             <h3 className="text-sm font-semibold text-[var(--foreground)]">
               Notifications
             </h3>
@@ -152,7 +152,7 @@ export default function NotificationsDropdown({
               )}
               <button
                 onClick={() => setOpen(false)}
-                className="p-1 rounded-md hover:bg-white/[0.06] transition-colors"
+                className="p-1 rounded-md hover:bg-[var(--secondary)] transition-colors"
               >
                 <X className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
               </button>
@@ -182,7 +182,7 @@ export default function NotificationsDropdown({
                     <button
                       key={notification.id}
                       onClick={() => markOneRead(notification.id)}
-                      className={`w-full text-left flex items-start gap-3 px-4 py-3 transition-colors duration-150 hover:bg-white/[0.03] ${
+                      className={`w-full text-left flex items-start gap-3 px-4 py-3 transition-colors duration-150 hover:bg-[var(--secondary)]/40 ${
                         !notification.read
                           ? "bg-[var(--primary)]/[0.03]"
                           : ""
@@ -227,7 +227,7 @@ export default function NotificationsDropdown({
 
           {/* Footer */}
           {notifications.length > 0 && (
-            <div className="border-t border-white/[0.06] px-4 py-2.5">
+            <div className="border-t border-[var(--border)] px-4 py-2.5">
               <p className="text-[11px] text-center text-[var(--muted-foreground)]">
                 {unreadCount > 0
                   ? `${unreadCount} unread notification${unreadCount !== 1 ? "s" : ""}`
