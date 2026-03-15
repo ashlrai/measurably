@@ -1004,9 +1004,9 @@
 \
       /* ─── Improve Result Dimension Bars ─── */\
       .measurably-ir-dims {\
-        display: flex;\
-        flex-direction: column;\
-        gap: 6px;\
+        display: grid;\
+        grid-template-columns: 1fr 1fr;\
+        gap: 8px 14px;\
       }\
       .measurably-ir-dim-row {\
         display: flex;\
@@ -1071,7 +1071,7 @@
 \
       /* ─── Wide panel for diff view ─── */\
       .measurably-expanded-wide {\
-        width: min(520px, calc(100vw - 40px));\
+        width: min(600px, calc(100vw - 40px));\
         transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);\
       }\
       .measurably-ir-header {\
@@ -1081,49 +1081,49 @@
         cursor: grab;\
       }\
       .measurably-ir-header:active { cursor: grabbing; }\
-      .measurably-diff-container {\
-        display: flex;\
-        gap: 1px;\
+      .measurably-er-wrap {\
         margin: 0 16px 10px;\
-        border-radius: 10px;\
-        overflow: hidden;\
-        border: 1px solid rgba(255,255,255,0.06);\
-        max-height: 180px;\
       }\
-      .measurably-diff-col {\
-        flex: 1;\
-        min-width: 0;\
-        padding: 10px 12px;\
-        background: rgba(255,255,255,0.02);\
+      .measurably-er-header {\
+        display: flex;\
+        align-items: center;\
+        justify-content: space-between;\
+        margin-bottom: 6px;\
       }\
-      .measurably-diff-col:first-child {\
-        border-right: 1px solid rgba(255,255,255,0.06);\
-      }\
-      .measurably-diff-divider {\
-        display: none;\
-      }\
-      .measurably-diff-label {\
+      .measurably-er-label {\
         font-size: 10px;\
+        font-weight: 600;\
         text-transform: uppercase;\
         letter-spacing: 0.5px;\
-        color: rgba(255,255,255,0.4);\
-        margin-bottom: 6px;\
-        font-weight: 600;\
+        color: #0d9488;\
       }\
-      .measurably-diff-text {\
+      .measurably-er-copy {\
+        font-size: 11px;\
+        font-weight: 500;\
+        color: rgba(255,255,255,0.45);\
+        background: none;\
+        border: 1px solid rgba(255,255,255,0.1);\
+        border-radius: 6px;\
+        padding: 2px 8px;\
+        cursor: pointer;\
+        transition: all 0.15s;\
+      }\
+      .measurably-er-copy:hover {\
+        color: rgba(255,255,255,0.8);\
+        border-color: rgba(255,255,255,0.25);\
+      }\
+      .measurably-er-text {\
         font-size: 12px;\
-        line-height: 1.5;\
-        color: rgba(255,255,255,0.7);\
+        line-height: 1.55;\
+        color: rgba(255,255,255,0.85);\
+        background: rgba(255,255,255,0.04);\
+        border: 1px solid rgba(255,255,255,0.08);\
+        border-radius: 10px;\
+        padding: 10px 12px;\
+        max-height: 130px;\
+        overflow-y: auto;\
         white-space: pre-wrap;\
         word-break: break-word;\
-        overflow-y: auto;\
-        max-height: 140px;\
-      }\
-      .measurably-diff-original {\
-        color: rgba(255,255,255,0.35);\
-      }\
-      .measurably-diff-enhanced {\
-        color: rgba(255,255,255,0.85);\
       }\
 \
       /* ─── Loading skeleton ─── */\
@@ -1433,6 +1433,9 @@
         .measurably-ir-dim-bar-old { background: rgba(0,0,0,0.08); }\
         .measurably-action-btn-reenhance { background: rgba(13,148,136,0.06); color: #0d9488; }\
         .measurably-action-btn-reenhance:hover { background: rgba(13,148,136,0.12); }\
+        .measurably-er-copy { color: rgba(0,0,0,0.4); border-color: rgba(0,0,0,0.1); }\
+        .measurably-er-copy:hover { color: rgba(0,0,0,0.7); border-color: rgba(0,0,0,0.2); }\
+        .measurably-er-text { color: rgba(0,0,0,0.82); background: rgba(0,0,0,0.03); border-color: rgba(0,0,0,0.08); }\
       }\
     ';
     document.head.appendChild(style);
@@ -1964,21 +1967,14 @@
         '</button>';
     }
 
-    // Side-by-side diff view
-    var originalText = _originalText || "";
-    var enhancedText = _rewrittenText || "";
-
-    var diffHtml = '<div class="measurably-diff-container">' +
-      '<div class="measurably-diff-col">' +
-        '<div class="measurably-diff-label">Original</div>' +
-        '<div class="measurably-diff-text measurably-diff-original">' + escapeHtml(originalText) + '</div>' +
+    // Enhanced result
+    var enhancedResultHtml = '<div class="measurably-er-wrap">' +
+      '<div class="measurably-er-header">' +
+        '<span class="measurably-er-label">Enhanced prompt</span>' +
+        '<button class="measurably-er-copy" data-action="copy-enhanced">Copy</button>' +
       '</div>' +
-      '<div class="measurably-diff-divider"></div>' +
-      '<div class="measurably-diff-col">' +
-        '<div class="measurably-diff-label" style="color:#0d9488">Enhanced</div>' +
-        '<div class="measurably-diff-text measurably-diff-enhanced">' + escapeHtml(enhancedText) + '</div>' +
-      '</div>' +
-    '</div>';
+      '<div class="measurably-er-text">' + escapeHtml(_rewrittenText || "") + '</div>' +
+      '</div>';
 
     return '<div class="measurably-expanded measurably-expanded-wide">' +
       headerBarHtml() +
@@ -2005,8 +2001,8 @@
           '</div>' +
         '</div>' +
       '</div>' +
-      // Side-by-side diff
-      diffHtml +
+      // Enhanced result
+      enhancedResultHtml +
       // Dimension bars
       '<div class="measurably-ir-dims" style="padding:0 16px 8px">' + dimBarsHtml + '</div>' +
       '<div class="measurably-action-btns" style="padding:0 16px 12px">' +
@@ -2134,6 +2130,20 @@
     });
     _panelEl.querySelectorAll("[data-action=undo]").forEach(function (el) {
       el.addEventListener("click", function (e) { e.stopPropagation(); undoImprovement(); });
+    });
+
+    // Copy enhanced
+    _panelEl.querySelectorAll("[data-action=copy-enhanced]").forEach(function (el) {
+      el.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (_rewrittenText) {
+          navigator.clipboard.writeText(_rewrittenText).then(function () {
+            showToast("Copied to clipboard", "success");
+          }).catch(function () {
+            showToast("Copy failed \u2014 select text manually", "error");
+          });
+        }
+      });
     });
 
     // Re-enhance
