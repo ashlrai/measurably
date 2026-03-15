@@ -43,7 +43,7 @@ export default function GoalCard({ goal }: GoalCardProps) {
 
   return (
     <div
-      className={`glass-card rounded-xl p-5 border shadow-xl shadow-teal-500/5 transition-all duration-300 relative overflow-hidden ${
+      className={`goal-card glass-card rounded-xl p-5 border shadow-xl shadow-teal-500/5 transition-all duration-300 relative overflow-hidden ${
         completed
           ? "border-emerald-500/40 ring-1 ring-emerald-500/20"
           : `border-white/10 hover:border-white/20`
