@@ -1433,6 +1433,7 @@
         .measurably-ir-dim-bar-old { background: rgba(0,0,0,0.08); }\
         .measurably-action-btn-reenhance { background: rgba(13,148,136,0.06); color: #0d9488; }\
         .measurably-action-btn-reenhance:hover { background: rgba(13,148,136,0.12); }\
+        .measurably-er-label { color: #0a7a70; }\
         .measurably-er-copy { color: rgba(0,0,0,0.4); border-color: rgba(0,0,0,0.1); }\
         .measurably-er-copy:hover { color: rgba(0,0,0,0.7); border-color: rgba(0,0,0,0.2); }\
         .measurably-er-text { color: rgba(0,0,0,0.82); background: rgba(0,0,0,0.03); border-color: rgba(0,0,0,0.08); }\
@@ -2137,11 +2138,15 @@
       el.addEventListener("click", function (e) {
         e.stopPropagation();
         if (_rewrittenText) {
-          navigator.clipboard.writeText(_rewrittenText).then(function () {
-            showToast("Copied to clipboard", "success");
-          }).catch(function () {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(_rewrittenText).then(function () {
+              showToast("Copied to clipboard", "success");
+            }).catch(function () {
+              showToast("Copy failed \u2014 select text manually", "error");
+            });
+          } else {
             showToast("Copy failed \u2014 select text manually", "error");
-          });
+          }
         }
       });
     });
