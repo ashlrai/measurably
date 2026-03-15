@@ -1391,7 +1391,6 @@ h1, h2, h3 {
 [data-theme="light"] .goal-card .text-white\/40 {
   color: rgba(100, 116, 139, 0.85);
 }
-[data-theme="light"] .goal-card .text-white\/15,
 [data-theme="light"] .goal-card .border-white\/10,
 [data-theme="light"] .goal-card .hover\:border-white\/20:hover {
   border-color: var(--border);
@@ -1401,6 +1400,35 @@ h1, h2, h3 {
 }
 [data-theme="light"] .goal-card .text-amber-400\/80 {
   color: #b45309;
+}
+
+/* Streak Display: same white-only color pattern */
+[data-theme="light"] .streak-display .text-white,
+[data-theme="light"] .streak-display .text-white\/70 {
+  color: var(--foreground);
+}
+[data-theme="light"] .streak-display .text-white\/50,
+[data-theme="light"] .streak-display .text-white\/40 {
+  color: var(--muted-foreground);
+}
+[data-theme="light"] .streak-display .text-white\/35,
+[data-theme="light"] .streak-display .text-white\/30 {
+  color: rgba(100, 116, 139, 0.7);
+}
+[data-theme="light"] .streak-display .text-white\/20 {
+  color: rgba(100, 116, 139, 0.45);
+}
+[data-theme="light"] .streak-display .border-white\/10,
+[data-theme="light"] .streak-display .border-white\/6 {
+  border-color: var(--border);
+}
+[data-theme="light"] .streak-display .bg-white\/5,
+[data-theme="light"] .streak-display .bg-white\/4,
+[data-theme="light"] .streak-display .bg-white\/8 {
+  background-color: rgba(0, 0, 0, 0.04);
+}
+[data-theme="light"] .streak-display .hover\:border-orange-500\/20:hover {
+  border-color: rgba(249, 115, 22, 0.25);
 }
 
 /* ===== LIVE PROMPT SCORER ===== */

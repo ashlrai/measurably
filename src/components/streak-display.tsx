@@ -46,7 +46,7 @@ export default function StreakDisplay({ streak }: StreakDisplayProps) {
   const isActive = streak.currentStreak > 0;
 
   return (
-    <div className="glass-card rounded-xl p-5 border border-white/10 shadow-xl shadow-orange-500/5 transition-all duration-300 hover:border-orange-500/20 relative overflow-hidden">
+    <div className="streak-display glass-card rounded-xl p-5 border border-white/10 shadow-xl shadow-orange-500/5 transition-all duration-300 hover:border-orange-500/20 relative overflow-hidden">
       {/* Warm gradient background */}
       <div className="absolute inset-0 pointer-events-none">
         <div
