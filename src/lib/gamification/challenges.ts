@@ -164,7 +164,7 @@ const DAILY_CHALLENGES: DailyChallenge[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Legacy weekly challenge support (kept for backward compatibility)
+// Weekly challenge types and data (used by achievements page)
 // ---------------------------------------------------------------------------
 
 export interface Challenge {
@@ -219,7 +219,7 @@ const WEEKLY_CHALLENGE_POOL: ChallengeDef[] = [
       target: 50,
       current: Math.min(50, Math.round(s.totalPrompts * 0.08)),
     }),
-    reward: "+25 Bonus XP",
+    reward: "Volume Badge",
   },
   {
     id: "weekly_improve_specificity",
@@ -263,7 +263,7 @@ const WEEKLY_CHALLENGE_POOL: ChallengeDef[] = [
       target: 10,
       current: s.currentPes >= 70 ? Math.min(10, Math.round(s.totalPrompts * 0.15)) : 0,
     }),
-    reward: "+50 Bonus XP",
+    reward: "High Standards Badge",
   },
   {
     id: "weekly_all_dims_above_50",

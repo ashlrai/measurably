@@ -429,7 +429,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Mobile bottom nav — 4 items, no More menu needed */}
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[var(--card)]/95 backdrop-blur-xl border-t border-[var(--border)] flex items-center justify-around px-1 py-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
-        {[navItems[0], navItems[1], navItems[3], navItems[5]].map((item) => {
+        {navItems
+          .filter(item => ["/dashboard", "/dashboard/analytics", "/dashboard/improve", "/dashboard/community"].includes(item.href))
+          .map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);
           return (

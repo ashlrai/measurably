@@ -188,7 +188,7 @@ export default function SessionsPage() {
 
                       {/* Sparkline (desktop) */}
                       <div className="hidden sm:flex items-center gap-3">
-                        <Sparkline data={Object.keys(dimensionLabels).map(k => session.dimensions[k as keyof DimensionScores])} />
+                        <Sparkline data={Object.keys(dimensionLabels).map(k => session.dimensions?.[k as keyof DimensionScores] ?? 0)} />
                       </div>
 
                       {/* Score badge */}
@@ -208,14 +208,14 @@ export default function SessionsPage() {
                                 {dimensionLabels[key]}
                               </p>
                               <p className="readout text-xs font-bold text-[var(--foreground)]">
-                                {session.dimensions[key]}
+                                {session.dimensions?.[key] ?? 0}
                               </p>
                             </div>
                             <div className="dim-score-bar">
                               <div
                                 className={`dim-score-bar-fill ${dimFillClass[key]}`}
                                 style={{
-                                  width: `${session.dimensions[key]}%`,
+                                  width: `${session.dimensions?.[key] ?? 0}%`,
                                 }}
                               />
                             </div>

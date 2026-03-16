@@ -91,7 +91,7 @@ function PercentileBar({ percentile }: { percentile: number }) {
     <div className="w-full h-2.5 rounded-full bg-[var(--secondary)] overflow-hidden">
       <div
         className="h-full rounded-full transition-all duration-1000"
-        style={{ width: `${percentile}%`, background: barColor }}
+        style={{ width: `${Math.round(percentile)}%`, background: barColor }}
       />
     </div>
   );

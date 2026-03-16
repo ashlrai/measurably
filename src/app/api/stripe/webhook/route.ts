@@ -44,6 +44,19 @@ export async function POST(request: NextRequest) {
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
 
+  // Idempotency check — prevent duplicate email sending for the same event
+  const { data: existingLog } = await (supabase
+    .from("email_logs") as any)
+    .select("id")
+    .eq("template", `stripe_event_${event.type}`)
+    .filter("metadata->>'stripe_event_id'", "eq", event.id)
+    .maybeSingle();
+
+  if (existingLog) {
+    console.log(`[Stripe Webhook] Already processed event ${event.id} — skipping`);
+    return NextResponse.json({ received: true });
+  }
+
   try {
     switch (event.type) {
       case "checkout.session.completed": {
@@ -124,6 +137,12 @@ export async function POST(request: NextRequest) {
             const emailResult = await sendSubscriptionDowngradedEmail(user.id);
             if (emailResult.success) {
               console.log(`[Stripe Webhook] Downgrade email sent to user ${user.id}`);
+              await (supabase.from("email_logs") as any).insert({
+                user_id: user.id,
+                template: `stripe_event_${event.type}`,
+                status: "sent",
+                metadata: { stripe_event_id: event.id },
+              });
             } else {
               console.warn(`[Stripe Webhook] Downgrade email failed for user ${user.id}:`, emailResult.error);
             }

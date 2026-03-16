@@ -81,6 +81,19 @@ export function calculateStreak(
   let tempStreak = 0;
   const sortedDates = [...qualifyingDates].sort();
 
+  if (!sortedDates || sortedDates.length === 0) {
+    return {
+      currentStreak: 0,
+      longestStreak: 0,
+      lastActiveDate: "",
+      isAtRisk: true,
+      streakFreezes: 0,
+      streakFreezesUsed,
+      streakFreezesAvailable: 0,
+      streakHistory: [],
+    };
+  }
+
   for (let i = 0; i < sortedDates.length; i++) {
     if (i === 0) {
       tempStreak = 1;

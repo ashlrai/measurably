@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { checkFreeAiUses } from "@/lib/ai/free-uses";
+import { rateLimitDb } from "@/lib/rate-limit-db";
 
 /**
  * GET /api/ai/usage
@@ -8,6 +9,9 @@ import { checkFreeAiUses } from "@/lib/ai/free-uses";
  */
 export async function GET(request: NextRequest) {
   try {
+    const { success } = await rateLimitDb(request, { window: 60, max: 30 });
+    if (!success) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+
     const authHeader = request.headers.get("authorization");
     if (!authHeader?.startsWith("Bearer ")) {
       return NextResponse.json({ error: "not_authenticated" }, { status: 401 });

@@ -186,9 +186,9 @@ Provide brief, actionable feedback (1-2 sentences) highlighting the biggest impr
 Return ONLY valid JSON with no markdown formatting:
 {"specificity":N,"contextEngineering":N,"taskDecomposition":N,"iterationQuality":N,"tokenEfficiency":N,"outputSpecification":N,"overall":N,"feedback":"..."}`;
 
-export const MODEL = "grok-4-1-fast-reasoning";
-export const SCORER_TEMPERATURE = 0.2;
-export const REWRITER_TEMPERATURE = 0.7;
+export const MODEL = process.env.AI_MODEL ?? "grok-4-1-fast-reasoning";
+export const SCORER_TEMPERATURE = Number(process.env.SCORER_TEMPERATURE ?? "0.2");
+export const REWRITER_TEMPERATURE = Number(process.env.REWRITER_TEMPERATURE ?? "0.7");
 
 /**
  * Tool-aware context hints prepended to the user message for the rewriter.

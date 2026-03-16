@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { randomBytes, createHash } from "crypto";
+import { rateLimitDb } from "@/lib/rate-limit-db";
 
 /**
  * POST /api/cli-token — Generate a CLI auth token
@@ -10,6 +11,9 @@ import { randomBytes, createHash } from "crypto";
  */
 export async function POST(request: NextRequest) {
   try {
+    const { success } = await rateLimitDb(request, { window: 60, max: 5 });
+    if (!success) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+
     const authHeader = request.headers.get("authorization");
     if (!authHeader?.startsWith("Bearer ")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -56,6 +60,9 @@ export async function POST(request: NextRequest) {
  */
 export async function DELETE(request: NextRequest) {
   try {
+    const { success } = await rateLimitDb(request, { window: 60, max: 5 });
+    if (!success) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+
     const authHeader = request.headers.get("authorization");
     if (!authHeader?.startsWith("Bearer ")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

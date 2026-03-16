@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import {
   Sparkles,
   ArrowRight,
@@ -13,6 +13,7 @@ import {
   Trash2,
   ChevronDown,
   FlaskConical,
+  Lightbulb,
 } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
 import { useAuth } from "@/components/auth-provider";
@@ -23,6 +24,8 @@ import { scorePrompt } from "@/lib/scoring/engine";
 import { createBrowserClient } from "@/lib/supabase/client";
 import type { PromptScore, DimensionKey } from "@/lib/scoring/types";
 import { FadeIn } from "@/components/ui/fade-in";
+import { getTopCoachingTips } from "@/lib/coaching/tips";
+import type { CoachingTip } from "@/lib/coaching/types";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -508,6 +511,12 @@ export default function ImprovePage() {
     }
   }, []);
 
+  // Coaching tips derived from the local score (top 3 weakest dimensions)
+  const coachingTips = useMemo((): CoachingTip[] => {
+    if (!localScore) return [];
+    return getTopCoachingTips(localScore, 3);
+  }, [localScore]);
+
   // Dimension keys for iteration
   const dimKeys = Object.keys(DIMENSION_LABELS) as DimensionKey[];
 
@@ -769,6 +778,38 @@ export default function ImprovePage() {
               )}
             </div>
           </div>
+
+          {/* Coaching tips panel */}
+          {coachingTips.length > 0 && (
+            <div className="glass-card rounded-xl p-5">
+              <div className="flex items-center gap-2 mb-4">
+                <Lightbulb className="h-4 w-4 text-[var(--primary)]" />
+                <h3 className="text-sm font-semibold text-[var(--foreground)]">
+                  Coaching Tips
+                </h3>
+                <span className="text-[10px] text-[var(--muted-foreground)] ml-auto">
+                  Based on your weakest dimensions
+                </span>
+              </div>
+              <div className="space-y-3">
+                {coachingTips.map((tip, i) => (
+                  <div key={i} className="flex gap-3">
+                    <div className="flex-shrink-0 w-5 h-5 rounded-full bg-[var(--primary)]/10 flex items-center justify-center mt-0.5">
+                      <span className="text-[10px] font-bold text-[var(--primary)]">{i + 1}</span>
+                    </div>
+                    <div>
+                      <p className="text-xs font-medium text-[var(--foreground)] mb-0.5">
+                        {tip.dimension}
+                      </p>
+                      <p className="text-xs text-[var(--muted-foreground)] leading-relaxed">
+                        {tip.tip}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Dimension-by-dimension comparison */}
           {improvedScore && (

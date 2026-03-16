@@ -664,10 +664,22 @@ export default function DashboardOverview() {
                 <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
                 Recent Interactions
               </h3>
-              <InteractionsTable
-                interactions={recentInteractions}
-                dimensionScores={dimensionScores as Record<string, number>}
-              />
+              {recentInteractions.length === 0 && !isDemo ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <div className="w-12 h-12 rounded-xl bg-[var(--secondary)] flex items-center justify-center mb-3">
+                    <MessageSquare className="h-5 w-5 text-[var(--muted-foreground)]" />
+                  </div>
+                  <p className="text-sm font-medium text-[var(--foreground)] mb-1">No sessions yet</p>
+                  <p className="text-xs text-[var(--muted-foreground)]">
+                    Start using AI tools with the extension to see your prompt scores here
+                  </p>
+                </div>
+              ) : (
+                <InteractionsTable
+                  interactions={recentInteractions}
+                  dimensionScores={dimensionScores as Record<string, number>}
+                />
+              )}
             </motion.div>
 
             {/* Weekly Insight - 1/3 */}
@@ -729,7 +741,7 @@ export default function DashboardOverview() {
                             {opp.area}:
                           </span>{" "}
                           <span className="text-[var(--muted-foreground)]">
-                            {opp.tip.split(".")[0]}.
+                            {opp?.tip ? opp.tip.split(".")[0] + "." : "Improve this dimension"}
                           </span>
                         </span>
                       </li>

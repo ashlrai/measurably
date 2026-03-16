@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { rateLimitDb } from "@/lib/rate-limit-db";
 
 export async function POST(request: NextRequest) {
   try {
+    const { success } = await rateLimitDb(request, { window: 300, max: 3 });
+    if (!success) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+
     const authHeader = request.headers.get("authorization");
     if (!authHeader?.startsWith("Bearer ")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

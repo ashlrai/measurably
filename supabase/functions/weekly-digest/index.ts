@@ -27,7 +27,7 @@ interface DailyRow {
   avg_pes: number;
   total_prompts: number;
   total_tokens: number;
-  tool_breakdown: Record<string, number>;
+  tool_breakdown: Record<string, { count: number; avg_pes: number }>;
   dimension_averages: Record<string, number>;
   dim_specificity: number;
   dim_context_engineering: number;
@@ -409,11 +409,13 @@ function getToolBreakdownSummary(
 
   for (const day of thisWeek) {
     const breakdown = day.tool_breakdown || {};
-    for (const [tool, count] of Object.entries(breakdown)) {
+    for (const [tool, entry] of Object.entries(breakdown)) {
       if (!toolData[tool]) {
         toolData[tool] = { totalPrompts: 0, pesSum: 0, days: 0 };
       }
-      toolData[tool].totalPrompts += count as number;
+      // tool_breakdown stores { count: N, avg_pes: M } per tool (written by increment_daily_metrics RPC)
+      const count = typeof entry === "object" && entry !== null ? entry.count : (entry as unknown as number);
+      toolData[tool].totalPrompts += count || 0;
       toolData[tool].pesSum += day.avg_pes;
       toolData[tool].days += 1;
     }

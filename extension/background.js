@@ -238,6 +238,13 @@ async function updateDailyMetrics(interaction) {
       }
     }
 
+    // Track per-tool prompt counts for local display
+    var toolCounts = day.toolCounts || {};
+    if (interaction.tool) {
+      toolCounts[interaction.tool] = (toolCounts[interaction.tool] || 0) + 1;
+    }
+    day.toolCounts = toolCounts;
+
     // Prune metrics older than 90 days
     const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
     for (const key of Object.keys(dailyMetrics)) {
