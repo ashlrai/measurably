@@ -147,6 +147,7 @@ export function useDashboardOverview(timeframeDays = 30): HookResult<DashboardOv
   const [isDemo, setIsDemo] = useState(true);
   const [justActivated, setJustActivated] = useState(false);
   const wasDemoRef = useRef(true);
+  const justActivatedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refetch = useCallback(async () => {
     if (!user) return;
@@ -256,8 +257,9 @@ export function useDashboardOverview(timeframeDays = 30): HookResult<DashboardOv
       if (wasDemoRef.current) {
         setJustActivated(true);
         wasDemoRef.current = false;
-        // Auto-clear the celebration after 8 seconds
-        setTimeout(() => setJustActivated(false), 8000);
+        // Auto-clear the celebration after 8 seconds; cancel any pending timer first
+        if (justActivatedTimerRef.current) clearTimeout(justActivatedTimerRef.current);
+        justActivatedTimerRef.current = setTimeout(() => setJustActivated(false), 8000);
       }
       setIsDemo(false);
     } catch (err) {
@@ -269,7 +271,7 @@ export function useDashboardOverview(timeframeDays = 30): HookResult<DashboardOv
     }
   }, [user, timeframeDays]);
 
-  // Fetch on mount and whenever timeframeDays changes
+  // Fetch on mount and whenever timeframeDays changes; cancel celebration timer on unmount
   useEffect(() => {
     if (!user) {
       setLoading(false);
@@ -277,6 +279,9 @@ export function useDashboardOverview(timeframeDays = 30): HookResult<DashboardOv
     }
     setLoading(true);
     refetch();
+    return () => {
+      if (justActivatedTimerRef.current) clearTimeout(justActivatedTimerRef.current);
+    };
   }, [user, refetch]);
 
   // Poll every 30s while tab is visible
