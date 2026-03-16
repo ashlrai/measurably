@@ -19,9 +19,18 @@ const VALID_DIMENSIONS = [
 
 function generateInviteCode(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-  const bytes = new Uint8Array(8);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => chars[b % chars.length]).join("");
+  // Rejection sampling to avoid modulo bias (256 % 56 = 32, first 32 chars would be ~33% more likely)
+  const limit = Math.floor(256 / chars.length) * chars.length;
+  const result: string[] = [];
+  while (result.length < 8) {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    for (const b of bytes) {
+      if (b < limit) result.push(chars[b % chars.length]);
+      if (result.length === 8) break;
+    }
+  }
+  return result.join("");
 }
 
 function authenticatedClient(accessToken: string) {

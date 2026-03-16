@@ -179,17 +179,18 @@ function getWeeklyDeadline(): string {
 // Public API
 // ---------------------------------------------------------------------------
 
-/**
- * Return currently active goals for a user. Filters out goals the user
- * has already surpassed and attaches deadline + current progress.
- */
-export function getActiveGoals(userData: UserStats): Goal[] {
-  return ALL_GOALS.filter((def) => def.isActive(userData)).map((def) => {
+/** Build Goal objects from definitions, optionally filtering by isActive. */
+function buildGoals(userData: UserStats, activeOnly: boolean): Goal[] {
+  const defs = activeOnly
+    ? ALL_GOALS.filter((def) => def.isActive(userData))
+    : ALL_GOALS;
+
+  return defs.map((def) => {
     const current = def.computeCurrent(userData);
-    let deadline: string | undefined;
-    if (def.type === "daily") deadline = getDailyDeadline();
-    if (def.type === "weekly") deadline = getWeeklyDeadline();
-    // Milestones have no deadline
+    const deadline =
+      def.type === "daily" ? getDailyDeadline() :
+      def.type === "weekly" ? getWeeklyDeadline() :
+      undefined;
 
     return {
       id: def.id,
@@ -203,6 +204,14 @@ export function getActiveGoals(userData: UserStats): Goal[] {
       reward: def.reward,
     };
   });
+}
+
+/**
+ * Return currently active goals for a user. Filters out goals the user
+ * has already surpassed and attaches deadline + current progress.
+ */
+export function getActiveGoals(userData: UserStats): Goal[] {
+  return buildGoals(userData, true);
 }
 
 /**
@@ -216,22 +225,5 @@ export function checkGoalCompletion(goal: Goal): boolean {
  * Return every defined goal with progress filled in (for display/mock use).
  */
 export function getAllGoals(userData: UserStats): Goal[] {
-  return ALL_GOALS.map((def) => {
-    const current = def.computeCurrent(userData);
-    let deadline: string | undefined;
-    if (def.type === "daily") deadline = getDailyDeadline();
-    if (def.type === "weekly") deadline = getWeeklyDeadline();
-
-    return {
-      id: def.id,
-      type: def.type,
-      title: def.title,
-      description: def.description,
-      target: def.target,
-      current: Math.min(current, def.target),
-      unit: def.unit,
-      deadline,
-      reward: def.reward,
-    };
-  });
+  return buildGoals(userData, false);
 }

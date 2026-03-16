@@ -24,8 +24,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid token" }, { status: 401 });
     }
 
+    // Service-role client for all admin writes (bypasses RLS)
+    const adminSupabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
+    );
+
     // Cancel Stripe subscription if exists
-    const { data: profile } = await (supabase.from('users') as any)
+    const { data: profile } = await (adminSupabase.from('users') as any)
       .select('stripe_customer_id, stripe_subscription_id')
       .eq('id', user.id)
       .maybeSingle();
@@ -39,20 +45,17 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Delete user data from all tables (RLS cascades handle most)
+    // Delete user data from all tables using service role (avoids silent RLS failures)
     const tables = ['personal_records', 'leaderboard_boosts', 'interactions', 'sessions', 'daily_metrics', 'improvement_trends', 'email_logs', 'notification_preferences', 'achievements'];
     for (const table of tables) {
-      await (supabase.from(table) as any).delete().eq('user_id', user.id);
+      const { error: delErr } = await (adminSupabase.from(table) as any).delete().eq('user_id', user.id);
+      if (delErr) console.error(`Delete failed for ${table}:`, delErr);
     }
 
     // Delete from users table
-    await (supabase.from('users') as any).delete().eq('id', user.id);
+    await (adminSupabase.from('users') as any).delete().eq('id', user.id);
 
-    // Delete the auth user using admin client
-    const adminSupabase = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    );
+    // Delete the auth user
     await adminSupabase.auth.admin.deleteUser(user.id);
 
     return NextResponse.json({ success: true });

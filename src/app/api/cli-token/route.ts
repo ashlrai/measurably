@@ -41,9 +41,14 @@ export async function POST(request: NextRequest) {
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
 
-    await (adminSupabase.from("users") as any)
+    const { error: updateErr } = await (adminSupabase.from("users") as any)
       .update({ cli_token_hash: hashedToken })
       .eq("id", user.id);
+
+    if (updateErr) {
+      console.error("CLI token store error:", updateErr);
+      return NextResponse.json({ error: "Failed to store token" }, { status: 500 });
+    }
 
     return NextResponse.json({
       token: rawToken,
@@ -85,9 +90,14 @@ export async function DELETE(request: NextRequest) {
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
 
-    await (adminSupabase.from("users") as any)
+    const { error: revokeErr } = await (adminSupabase.from("users") as any)
       .update({ cli_token_hash: null })
       .eq("id", user.id);
+
+    if (revokeErr) {
+      console.error("CLI token revoke error:", revokeErr);
+      return NextResponse.json({ error: "Failed to revoke token" }, { status: 500 });
+    }
 
     return NextResponse.json({ success: true });
   } catch (err) {

@@ -81,7 +81,7 @@ export function calculateStreak(
   let tempStreak = 0;
   const sortedDates = [...qualifyingDates].sort();
 
-  if (!sortedDates || sortedDates.length === 0) {
+  if (sortedDates.length === 0) {
     return {
       currentStreak: 0,
       longestStreak: 0,

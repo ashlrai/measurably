@@ -249,6 +249,7 @@ function buildDigestEmailHtml(data: DigestEmailData): string {
 async function sendDigestEmail(
   supabase: ReturnType<typeof createClient>,
   userId: string,
+  userEmail: string,
   digestEmailData: DigestEmailData
 ): Promise<{ success: boolean; error?: string }> {
   const apiKey = Deno.env.get("SENDGRID_API_KEY");
@@ -258,14 +259,6 @@ async function sendDigestEmail(
   }
 
   const fromEmail = Deno.env.get("SENDGRID_FROM_EMAIL") || "support@ashlr.ai";
-
-  // Resolve user email from auth
-  const { data: authData } = await supabase.auth.admin.getUserById(userId);
-  const userEmail = authData?.user?.email;
-  if (!userEmail) {
-    console.warn(`[Measurably][WeeklyDigest] No email for user ${userId}`);
-    return { success: false, error: "User email not found" };
-  }
 
   // Check notification preferences (default to enabled)
   const { data: prefs } = await supabase
@@ -405,19 +398,19 @@ function getDimensionDeltas(
 function getToolBreakdownSummary(
   thisWeek: DailyRow[]
 ): Record<string, { count: number; avgPes: number }> {
-  const toolData: Record<string, { totalPrompts: number; pesSum: number; days: number }> = {};
+  const toolData: Record<string, { totalPrompts: number; weightedPesSum: number }> = {};
 
   for (const day of thisWeek) {
     const breakdown = day.tool_breakdown || {};
     for (const [tool, entry] of Object.entries(breakdown)) {
       if (!toolData[tool]) {
-        toolData[tool] = { totalPrompts: 0, pesSum: 0, days: 0 };
+        toolData[tool] = { totalPrompts: 0, weightedPesSum: 0 };
       }
       // tool_breakdown stores { count: N, avg_pes: M } per tool (written by increment_daily_metrics RPC)
       const count = typeof entry === "object" && entry !== null ? entry.count : (entry as unknown as number);
+      const avgPes = typeof entry === "object" && entry !== null ? (entry.avg_pes ?? 0) : 0;
       toolData[tool].totalPrompts += count || 0;
-      toolData[tool].pesSum += day.avg_pes;
-      toolData[tool].days += 1;
+      toolData[tool].weightedPesSum += (count || 0) * avgPes;
     }
   }
 
@@ -425,7 +418,7 @@ function getToolBreakdownSummary(
   for (const [tool, data] of Object.entries(toolData)) {
     result[tool] = {
       count: data.totalPrompts,
-      avgPes: data.days > 0 ? Math.round(data.pesSum / data.days) : 0,
+      avgPes: data.totalPrompts > 0 ? Math.round(data.weightedPesSum / data.totalPrompts) : 0,
     };
   }
   return result;
@@ -790,16 +783,23 @@ serve(async (req) => {
         // 10. Send weekly digest email via SendGrid
         // ---------------------------------------------------------------
         const { data: authUser } = await supabase.auth.admin.getUserById(userId);
+        const userEmail = authUser?.user?.email;
         const userName =
           authUser?.user?.user_metadata?.name ||
           authUser?.user?.user_metadata?.full_name ||
-          authUser?.user?.email?.split("@")[0] ||
+          userEmail?.split("@")[0] ||
           "there";
+
+        if (!userEmail) {
+          console.warn(`[Measurably][WeeklyDigest] No email for user ${userId}, skipping`);
+          results.push({ user_id: userId, status: "skipped_no_email" });
+          continue;
+        }
 
         const weekEnd = new Date().toISOString().slice(0, 10);
         const weekRange = `${sevenDaysAgo} — ${weekEnd}`;
 
-        const emailResult = await sendDigestEmail(supabase, userId, {
+        const emailResult = await sendDigestEmail(supabase, userId, userEmail, {
           userName,
           weekRange,
           currentAes: Math.round(thisWeekAvgPes),

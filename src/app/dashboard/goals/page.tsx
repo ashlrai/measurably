@@ -21,13 +21,13 @@ import {
 /** Compute first-7 vs last-7 average delta from an array of scores */
 function computeImprovement(values: number[]): number {
   if (values.length === 0) return 0;
-  const safeLen = Math.max(values.length, 1);
-  const first7 = values.length >= 7
+  const len = values.length;
+  const first7 = len >= 7
     ? values.slice(0, 7).reduce((a, b) => a + b, 0) / 7
-    : values.reduce((a, b) => a + b, 0) / safeLen;
-  const last7 = values.length >= 7
+    : values.reduce((a, b) => a + b, 0) / len;
+  const last7 = len >= 7
     ? values.slice(-7).reduce((a, b) => a + b, 0) / 7
-    : values.reduce((a, b) => a + b, 0) / safeLen;
+    : values.reduce((a, b) => a + b, 0) / len;
   return Math.round(last7 - first7);
 }
 
@@ -332,6 +332,7 @@ interface DailyMetricsRow {
   date: string;
   total_prompts: number;
   avg_pes: number;
+  tool_breakdown: Record<string, { count: number; avg_pes: number }> | null;
 }
 
 // Shape of a raw personal_records row from Supabase
@@ -363,7 +364,7 @@ export default function GoalsPage() {
 
     // Fetch daily metrics for today + past 7 days
     (supabase.from("daily_metrics") as any)
-      .select("date, total_prompts, avg_pes")
+      .select("date, total_prompts, avg_pes, tool_breakdown")
       .eq("user_id", user.id)
       .gte("date", weekAgoStr)
       .lte("date", todayStr)
@@ -445,7 +446,9 @@ export default function GoalsPage() {
       dimensionScores: dims,
       pesImprovement30d: improvement,
       pesImprovementTotal: improvement,
-      toolsUsed: ["chatgpt", "claude"],
+      toolsUsed: isDemo
+        ? ["chatgpt", "claude"]
+        : Array.from(new Set(dailyRows.flatMap((r) => Object.keys(r.tool_breakdown ?? {})))),
       hasPerfect100: pesValues.some((v) => v >= 100),
       personalRecords,
       suggestionAcceptanceRate: 0,
@@ -463,6 +466,10 @@ export default function GoalsPage() {
   const dailyGoals = allGoals.filter((g) => g.type === "daily");
   const weeklyGoals = allGoals.filter((g) => g.type === "weekly");
   const milestoneGoals = allGoals.filter((g) => g.type === "milestone");
+
+  const dailyCompleted = dailyGoals.filter(checkGoalCompletion).length;
+  const weeklyCompleted = weeklyGoals.filter(checkGoalCompletion).length;
+  const milestoneCompleted = milestoneGoals.filter(checkGoalCompletion).length;
 
   if (loading) {
     return (
@@ -524,7 +531,7 @@ export default function GoalsPage() {
           label="Daily"
           accent="text-sky-400"
           goals={dailyGoals}
-          completedCount={dailyGoals.filter((g) => checkGoalCompletion(g)).length}
+          completedCount={dailyCompleted}
         />
       </FadeIn>
 
@@ -535,7 +542,7 @@ export default function GoalsPage() {
           label="Weekly"
           accent="text-teal-400"
           goals={weeklyGoals}
-          completedCount={weeklyGoals.filter((g) => checkGoalCompletion(g)).length}
+          completedCount={weeklyCompleted}
         />
       </FadeIn>
 
@@ -546,7 +553,7 @@ export default function GoalsPage() {
           label="Milestone"
           accent="text-amber-400"
           goals={milestoneGoals}
-          completedCount={milestoneGoals.filter((g) => checkGoalCompletion(g)).length}
+          completedCount={milestoneCompleted}
         />
       </FadeIn>
     </div>

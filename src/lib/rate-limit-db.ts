@@ -1,11 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
-
 /**
  * Supabase-backed rate limiter (works across serverless instances).
  * Same interface as the in-memory rateLimit().
@@ -18,6 +13,12 @@ export async function rateLimitDb(
 
   const ip = getClientIP(request);
   const key = `${ip}:${window}:${max}`;
+
+  // Create client per-call per project convention (avoids stale singleton on cold start)
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  );
 
   try {
     const { data, error } = await supabase.rpc("check_rate_limit", {

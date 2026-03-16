@@ -44,11 +44,10 @@ export async function POST(request: NextRequest) {
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
 
-  // Idempotency check — prevent duplicate email sending for the same event
+  // Idempotency check — prevent duplicate processing for any event type
   const { data: existingLog } = await (supabase
     .from("email_logs") as any)
     .select("id")
-    .eq("template", `stripe_event_${event.type}`)
     .filter("metadata->>'stripe_event_id'", "eq", event.id)
     .maybeSingle();
 
@@ -183,6 +182,13 @@ export async function POST(request: NextRequest) {
     console.error("Webhook handler error:", err);
     return NextResponse.json({ error: "Webhook handler failed" }, { status: 500 });
   }
+
+  // Record processed event for idempotency (all event types)
+  await (supabase.from("email_logs") as any).insert({
+    template: `stripe_event_${event.type}`,
+    status: "processed",
+    metadata: { stripe_event_id: event.id },
+  });
 
   return NextResponse.json({ received: true });
 }

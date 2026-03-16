@@ -517,6 +517,26 @@ export default function ImprovePage() {
     return getTopCoachingTips(localScore, 3);
   }, [localScore]);
 
+  // Upgrade button used in multiple places
+  function UpgradeButton() {
+    return (
+      <button
+        onClick={handleUpgrade}
+        disabled={upgrading}
+        className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white text-sm font-semibold hover:brightness-110 transition-all disabled:opacity-60"
+      >
+        {upgrading ? (
+          "Redirecting..."
+        ) : (
+          <>
+            <Zap className="h-4 w-4" />
+            Upgrade to Pro — $9/mo
+          </>
+        )}
+      </button>
+    );
+  }
+
   // Dimension keys for iteration
   const dimKeys = Object.keys(DIMENSION_LABELS) as DimensionKey[];
 
@@ -732,20 +752,7 @@ export default function ImprovePage() {
                       <p className="text-xs text-[var(--muted-foreground)] mb-4">
                         Upgrade for unlimited AI-powered rewrites
                       </p>
-                      <button
-                        onClick={handleUpgrade}
-                        disabled={upgrading}
-                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white text-sm font-semibold hover:brightness-110 transition-all disabled:opacity-60"
-                      >
-                        {upgrading ? (
-                          "Redirecting..."
-                        ) : (
-                          <>
-                            <Zap className="h-4 w-4" />
-                            Upgrade to Pro — $9/mo
-                          </>
-                        )}
-                      </button>
+                      <UpgradeButton />
                     </>
                   ) : (
                     <>
@@ -758,20 +765,7 @@ export default function ImprovePage() {
                       <p className="text-xs text-[var(--muted-foreground)] mb-4">
                         Upgrade to get AI-powered prompt rewrites
                       </p>
-                      <button
-                        onClick={handleUpgrade}
-                        disabled={upgrading}
-                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white text-sm font-semibold hover:brightness-110 transition-all disabled:opacity-60"
-                      >
-                        {upgrading ? (
-                          "Redirecting..."
-                        ) : (
-                          <>
-                            <Zap className="h-4 w-4" />
-                            Upgrade to Pro — $9/mo
-                          </>
-                        )}
-                      </button>
+                      <UpgradeButton />
                     </>
                   )}
                 </div>
