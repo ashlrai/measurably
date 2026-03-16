@@ -88,6 +88,22 @@ type HookResult<T> = {
   justActivated: boolean;
 };
 
+const EMPTY_DIMENSIONS: DimensionScores = {
+  specificity: 0,
+  contextEngineering: 0,
+  taskDecomposition: 0,
+  iterationQuality: 0,
+  tokenEfficiency: 0,
+  outputSpecification: 0,
+};
+
+const EMPTY_WEEKLY_INSIGHT: WeeklyInsight = {
+  summary: "",
+  topPatterns: [],
+  growthOpportunities: [],
+  comparisons: [],
+};
+
 // ---------------------------------------------------------------------------
 // useDashboardOverview
 // ---------------------------------------------------------------------------
@@ -115,9 +131,9 @@ export function useDashboardOverview(timeframeDays = 30): HookResult<DashboardOv
   const [data, setData] = useState<DashboardOverviewData>({
     todayMetrics: { pesScore: 0, totalPrompts: 0, periodTotalPrompts: 0, tokenEfficiency: 0, weekOverWeekChange: 0, halfPeriodChange: 0 },
     trendData: [],
-    dimensionScores: { specificity: 0, contextEngineering: 0, taskDecomposition: 0, iterationQuality: 0, tokenEfficiency: 0, outputSpecification: 0 },
+    dimensionScores: EMPTY_DIMENSIONS,
     recentInteractions: [],
-    weeklyInsight: { summary: "", topPatterns: [], growthOpportunities: [], comparisons: [] },
+    weeklyInsight: EMPTY_WEEKLY_INSIGHT,
     timeframeDays,
   });
   const [loading, setLoading] = useState(true);
@@ -167,33 +183,11 @@ export function useDashboardOverview(timeframeDays = 30): HookResult<DashboardOv
             tokenEfficiency: Math.round(dims.tokenEfficiency ?? 0),
             outputSpecification: Math.round(dims.outputSpecification ?? 0),
           }
-        : { specificity: 0, contextEngineering: 0, taskDecomposition: 0, iterationQuality: 0, tokenEfficiency: 0, outputSpecification: 0 };
+        : EMPTY_DIMENSIONS;
 
       // Map interactions to the display format
       const mappedInteractions: Interaction[] = (interactions ?? []).map(
-        (int, i) => {
-          const ts = new Date(int.timestamp);
-          const dimJson = int.dimensions_json as Record<string, number> | null;
-          const topDim = dimJson
-            ? Object.entries(dimJson).sort(([, a], [, b]) => b - a)[0]?.[0] ?? "Specificity"
-            : "Specificity";
-
-          return {
-            id: int.id,
-            time: ts.toLocaleTimeString("en-US", {
-              hour: "numeric",
-              minute: "2-digit",
-            }),
-            tool: normalizeToolName(int.tool),
-            pesScore: int.prompt_score,
-            topDimension: formatDimensionName(topDim),
-            tip: generateTip(topDim),
-            prompt: `Interaction ${i + 1}`,
-            tokenCount: int.token_count,
-            rawPrompt: int.raw_prompt ?? null,
-            scoringMethod: int.scoring_method === "llm" ? "llm" as const : "heuristic" as const,
-          };
-        }
+        (int, i) => mapInteraction(int, i, "Interaction")
       );
 
       // Period total prompts (sum across all days in the selected timeframe)
@@ -252,7 +246,7 @@ export function useDashboardOverview(timeframeDays = 30): HookResult<DashboardOv
             growthOpportunities: computeGrowthOpportunities(dims),
             comparisons: [],
           }
-        : { summary: "", topPatterns: [], growthOpportunities: [], comparisons: [] };
+        : EMPTY_WEEKLY_INSIGHT;
 
       setData({
         todayMetrics,
@@ -448,49 +442,15 @@ export function useSessions(): HookResult<SessionsData> {
         const endDate = s.ended_at ? new Date(s.ended_at) : startDate;
 
         // Build dimension averages from interactions
-        const dimSums: Record<string, number> = {};
-        const dimCounts: Record<string, number> = {};
-        for (const int of sInts) {
-          const dims = int.dimensions_json as Record<string, number> | null;
-          if (!dims) continue;
-          for (const [k, v] of Object.entries(dims)) {
-            dimSums[k] = (dimSums[k] ?? 0) + v;
-            dimCounts[k] = (dimCounts[k] ?? 0) + 1;
-          }
-        }
-
+        const avgDims = averageDimensions(sInts);
         const dimensions: DimensionScores = {
-          specificity: Math.round((dimSums["specificity"] ?? 0) / (dimCounts["specificity"] ?? 1)),
-          contextEngineering: Math.round((dimSums["contextEngineering"] ?? 0) / (dimCounts["contextEngineering"] ?? 1)),
-          taskDecomposition: Math.round((dimSums["taskDecomposition"] ?? 0) / (dimCounts["taskDecomposition"] ?? 1)),
-          iterationQuality: Math.round((dimSums["iterationQuality"] ?? 0) / (dimCounts["iterationQuality"] ?? 1)),
-          tokenEfficiency: Math.round((dimSums["tokenEfficiency"] ?? 0) / (dimCounts["tokenEfficiency"] ?? 1)),
-          outputSpecification: Math.round((dimSums["outputSpecification"] ?? 0) / (dimCounts["outputSpecification"] ?? 1)),
-        };
+          ...EMPTY_DIMENSIONS,
+          ...avgDims,
+        } as DimensionScores;
 
-        const mappedInts: Interaction[] = sInts.map((int, i) => {
-          const ts = new Date(int.timestamp);
-          const dimJson = int.dimensions_json as Record<string, number> | null;
-          const topDim = dimJson
-            ? Object.entries(dimJson).sort(([, a], [, b]) => b - a)[0]?.[0] ?? "Specificity"
-            : "Specificity";
-
-          return {
-            id: int.id,
-            time: ts.toLocaleTimeString("en-US", {
-              hour: "numeric",
-              minute: "2-digit",
-            }),
-            tool: normalizeToolName(int.tool),
-            pesScore: int.prompt_score,
-            topDimension: formatDimensionName(topDim),
-            tip: generateTip(topDim),
-            prompt: `Prompt ${i + 1} in session`,
-            tokenCount: int.token_count,
-            rawPrompt: int.raw_prompt ?? null,
-            scoringMethod: int.scoring_method === "llm" ? "llm" as const : "heuristic" as const,
-          };
-        });
+        const mappedInts: Interaction[] = sInts.map((int, i) =>
+          mapInteraction(int, i, "Prompt")
+        );
 
         return {
           id: s.id,
@@ -547,7 +507,7 @@ type InsightsData = {
 export function useInsights(): HookResult<InsightsData> {
   const { user } = useAuth();
   const [data, setData] = useState<InsightsData>({
-    weeklyInsight: { summary: "", topPatterns: [], growthOpportunities: [], comparisons: [] },
+    weeklyInsight: EMPTY_WEEKLY_INSIGHT,
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -572,43 +532,25 @@ export function useInsights(): HookResult<InsightsData> {
 
       const latestTrend = trends[trends.length - 1];
 
-      // Compute dimension comparisons from metrics
-      const dimSums: Record<string, number> = {};
-      const dimCounts: Record<string, number> = {};
-      for (const m of metrics ?? []) {
-        const dims = m.dimension_averages as Record<string, number> | null;
-        if (!dims) continue;
-        for (const [k, v] of Object.entries(dims)) {
-          dimSums[k] = (dimSums[k] ?? 0) + v;
-          dimCounts[k] = (dimCounts[k] ?? 0) + 1;
-        }
-      }
+      // Compute averaged dimension scores from metrics
+      const avgDims = averageDimensions(metrics ?? [], "dimension_averages");
+      const hasDims = Object.keys(avgDims).length > 0;
 
-      const comparisons: WeeklyInsight["comparisons"] = Object.entries(dimSums).map(
-        ([key, sum]) => {
-          const avg = Math.round(sum / (dimCounts[key] ?? 1));
-          return {
-            dimension: formatDimensionName(key),
-            percentile: avg,
-            trend: (latestTrend.pes_delta > 0
-              ? "up"
-              : latestTrend.pes_delta < 0
-              ? "down"
-              : "stable") as "up" | "down" | "stable",
-          };
-        }
+      const trendDirection: "up" | "down" | "stable" =
+        latestTrend.pes_delta > 0 ? "up" : latestTrend.pes_delta < 0 ? "down" : "stable";
+
+      const comparisons: WeeklyInsight["comparisons"] = Object.entries(avgDims).map(
+        ([key, avg]) => ({
+          dimension: formatDimensionName(key),
+          percentile: avg,
+          trend: trendDirection,
+        })
       );
-
-      // Build averaged dimension scores for pattern/opportunity computation
-      const avgDims: Record<string, number> = {};
-      for (const [k, sum] of Object.entries(dimSums)) {
-        avgDims[k] = Math.round(sum / (dimCounts[k] ?? 1));
-      }
 
       const weeklyInsight: WeeklyInsight = {
         summary: latestTrend.insight_text,
-        topPatterns: computeTopPatterns(Object.keys(avgDims).length > 0 ? avgDims : undefined),
-        growthOpportunities: computeGrowthOpportunities(Object.keys(avgDims).length > 0 ? avgDims : undefined),
+        topPatterns: computeTopPatterns(hasDims ? avgDims : undefined),
+        growthOpportunities: computeGrowthOpportunities(hasDims ? avgDims : undefined),
         comparisons,
       };
 
@@ -638,8 +580,62 @@ export function useInsights(): HookResult<InsightsData> {
 }
 
 // ---------------------------------------------------------------------------
+// Shared interaction mapper (used by useDashboardOverview + useSessions)
+// ---------------------------------------------------------------------------
+
+function mapInteraction(
+  int: { id: string; timestamp: string; tool: string; prompt_score: number; dimensions_json: unknown; token_count: number; raw_prompt?: string | null; scoring_method?: string | null },
+  index: number,
+  labelPrefix: string,
+): Interaction {
+  const ts = new Date(int.timestamp);
+  const dimJson = int.dimensions_json as Record<string, number> | null;
+  const topDim = dimJson
+    ? Object.entries(dimJson).sort(([, a], [, b]) => b - a)[0]?.[0] ?? "Specificity"
+    : "Specificity";
+
+  return {
+    id: int.id,
+    time: ts.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+    }),
+    tool: normalizeToolName(int.tool),
+    pesScore: int.prompt_score,
+    topDimension: formatDimensionName(topDim),
+    tip: generateTip(topDim),
+    prompt: `${labelPrefix} ${index + 1}`,
+    tokenCount: int.token_count,
+    rawPrompt: int.raw_prompt ?? null,
+    scoringMethod: int.scoring_method === "llm" ? "llm" as const : "heuristic" as const,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/** Accumulate dimension sums/counts from an array of records, then average. */
+function averageDimensions(
+  records: { dimensions_json?: unknown; dimension_averages?: unknown }[],
+  field: "dimensions_json" | "dimension_averages" = "dimensions_json",
+): Record<string, number> {
+  const sums: Record<string, number> = {};
+  const counts: Record<string, number> = {};
+  for (const rec of records) {
+    const dims = rec[field] as Record<string, number> | null;
+    if (!dims) continue;
+    for (const [k, v] of Object.entries(dims)) {
+      sums[k] = (sums[k] ?? 0) + v;
+      counts[k] = (counts[k] ?? 0) + 1;
+    }
+  }
+  const result: Record<string, number> = {};
+  for (const [k, sum] of Object.entries(sums)) {
+    result[k] = Math.round(sum / (counts[k] ?? 1));
+  }
+  return result;
+}
 
 /** Known tool names that map to ToolType. Anything else passes through as-is. */
 const KNOWN_TOOLS: Record<string, ToolType> = {
@@ -666,15 +662,15 @@ function normalizeToolName(raw: string | null | undefined): ToolType {
   if (KNOWN_TOOLS[lower]) return KNOWN_TOOLS[lower];
   // Pass through hyphenated/underscored variants as their closest known match
   if (lower.startsWith("chatgpt")) return "chatgpt";
-  if (lower === "openai-codex" || lower.startsWith("codex")) return "openai-codex";
+  if (lower.startsWith("codex")) return "openai-codex";
   if (lower.startsWith("openai")) return "chatgpt";
   if (lower.startsWith("claude")) return "claude";
   if (lower.startsWith("gemini") || lower.startsWith("google")) return "gemini";
   if (lower.startsWith("grok")) return "grok";
   if (lower.startsWith("deepseek")) return "deepseek";
   if (lower.startsWith("perplexity")) return "perplexity";
-  if (lower === "github-copilot" || lower.startsWith("copilot")) return "github-copilot";
-  if (lower === "microsoft-copilot" || lower.startsWith("microsoft")) return "microsoft-copilot";
+  if (lower.startsWith("copilot")) return "github-copilot";
+  if (lower.startsWith("microsoft")) return "microsoft-copilot";
   // Return as-is for custom/unknown tools
   return lower as ToolType;
 }

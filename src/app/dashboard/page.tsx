@@ -49,13 +49,12 @@ import {
 /** Compute first-7 and last-7 averages from an array of scores */
 function computeImprovementDelta(values: number[]): number {
   if (values.length === 0) return 0;
-  const safeLen = Math.max(values.length, 1);
   const first7 = values.length >= 7
     ? values.slice(0, 7).reduce((a, b) => a + b, 0) / 7
-    : values.reduce((a, b) => a + b, 0) / safeLen;
+    : values.reduce((a, b) => a + b, 0) / values.length;
   const last7 = values.length >= 7
     ? values.slice(-7).reduce((a, b) => a + b, 0) / 7
-    : values.reduce((a, b) => a + b, 0) / safeLen;
+    : values.reduce((a, b) => a + b, 0) / values.length;
   return Math.round(last7 - first7);
 }
 
@@ -414,15 +413,7 @@ export default function DashboardOverview() {
           costEstimate: 0,
         }));
 
-    const streak = calculateStreak(
-      metrics.map((m) => ({
-        date: m.date,
-        avgPes: m.avgPes,
-        promptCount: m.promptCount,
-        tokenUsage: 0,
-        costEstimate: 0,
-      }))
-    );
+    const streak = calculateStreak(metrics);
 
     const totalXp = estimateTotalXp(
       metrics.map((m) => ({ avgPes: m.avgPes, promptCount: m.promptCount })),

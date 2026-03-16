@@ -160,7 +160,11 @@ function DimensionDetailCard({
   const [isOpen, setIsOpen] = useState(false);
   const reducedMotion = useReducedMotion();
   const latestValue = trendData[trendData.length - 1]?.value ?? 0;
-  const previousValue = trendData[trendData.length - 8]?.value ?? latestValue;
+  // Use 7-day-ago value for week-over-week delta; fall back to oldest
+  // available entry so new users don't always see a misleading "0 pts"
+  const previousValue = trendData.length >= 8
+    ? trendData[trendData.length - 8].value
+    : trendData[0]?.value ?? latestValue;
   const change = latestValue - previousValue;
   const dimKey = DISPLAY_TO_KEY[dimension];
   const dimColor = dimKey ? DIMENSION_COLORS[dimKey] : "#14b8a6";
@@ -306,13 +310,10 @@ function OverviewContent() {
       if (agg?.dimensionAverages) {
         // Map camelCase keys to display names for matching dimensionTrends keys
         const mapped: Record<string, number> = {};
-        for (const [key, val] of Object.entries(agg.dimensionAverages)) {
-          // Reverse lookup: find display name for this camelCase key
-          for (const [displayName, camelKey] of Object.entries(DISPLAY_TO_KEY)) {
-            if (camelKey === key) {
-              mapped[displayName] = Math.round(val);
-              break;
-            }
+        for (const [displayName, camelKey] of Object.entries(DISPLAY_TO_KEY)) {
+          const val = agg.dimensionAverages[camelKey as string];
+          if (val !== undefined) {
+            mapped[displayName] = Math.round(val);
           }
         }
         setCommunityDims(mapped);

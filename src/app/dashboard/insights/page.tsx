@@ -517,9 +517,9 @@ function LearningPathSection({
           <div className="absolute left-[22px] top-8 bottom-24 w-0.5 bg-gradient-to-b from-[var(--primary)]/40 via-[var(--primary)]/20 to-transparent hidden sm:block" />
 
           {steps.map((step, idx) => {
-            const progress = Math.round(
-              (step.currentScore / step.targetScore) * 100,
-            );
+            const progress = step.targetScore > 0
+              ? Math.round((step.currentScore / step.targetScore) * 100)
+              : 0;
             return (
               <div
                 key={step.dimensionKey}
