@@ -97,6 +97,12 @@ const EMPTY_DIMENSIONS: DimensionScores = {
   outputSpecification: 0,
 };
 
+/** Average of an array of numbers; returns `fallback` for empty arrays. */
+function avg(values: { avg_pes: number }[], fallback = 0): number {
+  if (values.length === 0) return fallback;
+  return values.reduce((s, m) => s + m.avg_pes, 0) / values.length;
+}
+
 const EMPTY_WEEKLY_INSIGHT: WeeklyInsight = {
   summary: "",
   topPatterns: [],
@@ -169,9 +175,8 @@ export function useDashboardOverview(timeframeDays = 30): HookResult<DashboardOv
       }));
 
       // Average dimension scores from the most recent day that has them
-      const latestWithDims = [...metrics]
-        .reverse()
-        .find((m) => m.dimension_averages && Object.keys(m.dimension_averages).length > 0);
+      const latestWithDims = metrics
+        .findLast((m) => m.dimension_averages && Object.keys(m.dimension_averages).length > 0);
 
       const dims = latestWithDims?.dimension_averages as Record<string, number> | undefined;
       const dimensionScores: DimensionScores = dims
@@ -195,15 +200,8 @@ export function useDashboardOverview(timeframeDays = 30): HookResult<DashboardOv
 
       // Week-over-week change (last 7 days vs prior 7 days, for the trend badge)
       const lastWeek = metrics.slice(-7);
-      const prevWeek = metrics.slice(-14, -7);
-      const lastWeekAvg =
-        lastWeek.length > 0
-          ? lastWeek.reduce((s, m) => s + m.avg_pes, 0) / lastWeek.length
-          : 0;
-      const prevWeekAvg =
-        prevWeek.length > 0
-          ? prevWeek.reduce((s, m) => s + m.avg_pes, 0) / prevWeek.length
-          : lastWeekAvg;
+      const lastWeekAvg = avg(lastWeek);
+      const prevWeekAvg = avg(metrics.slice(-14, -7), lastWeekAvg);
       const weekChange =
         prevWeekAvg > 0
           ? Math.round(((lastWeekAvg - prevWeekAvg) / prevWeekAvg) * 100)
@@ -211,10 +209,8 @@ export function useDashboardOverview(timeframeDays = 30): HookResult<DashboardOv
 
       // Half-period comparison: first half of selected period vs second half
       const midpoint = Math.floor(metrics.length / 2);
-      const firstHalf = metrics.slice(0, midpoint);
-      const secondHalf = metrics.slice(midpoint);
-      const firstHalfAvg = firstHalf.length > 0 ? firstHalf.reduce((s, m) => s + m.avg_pes, 0) / firstHalf.length : 0;
-      const secondHalfAvg = secondHalf.length > 0 ? secondHalf.reduce((s, m) => s + m.avg_pes, 0) / secondHalf.length : 0;
+      const firstHalfAvg = avg(metrics.slice(0, midpoint));
+      const secondHalfAvg = avg(metrics.slice(midpoint));
       const halfPeriodChange = firstHalfAvg > 0
         ? Math.round(((secondHalfAvg - firstHalfAvg) / firstHalfAvg) * 100)
         : 0;

@@ -58,26 +58,30 @@ function computeImprovementDelta(values: number[]): number {
   return Math.round(last7 - first7);
 }
 
-const iconColors: Record<string, { bg: string; text: string; glow: string }> = {
+const iconColors: Record<string, { bg: string; text: string; glow: string; hex: string }> = {
   zap: {
     bg: "bg-teal-500/15",
     text: "text-teal-400",
     glow: "shadow-[0_0_20px_rgba(13,148,136,0.15)]",
+    hex: "#14b8a6",
   },
   message: {
     bg: "bg-sky-500/15",
     text: "text-sky-400",
     glow: "shadow-[0_0_20px_rgba(56,189,248,0.15)]",
+    hex: "#38bdf8",
   },
   gauge: {
     bg: "bg-emerald-500/15",
     text: "text-emerald-400",
     glow: "shadow-[0_0_20px_rgba(16,185,129,0.15)]",
+    hex: "#10b981",
   },
   arrow: {
     bg: "bg-cyan-500/15",
     text: "text-cyan-400",
     glow: "shadow-[0_0_20px_rgba(6,182,212,0.15)]",
+    hex: "#06b6d4",
   },
 };
 
@@ -151,7 +155,7 @@ function MetricCard({
           )}
         </div>
         {sparklineData && sparklineData.length >= 2 && (
-          <Sparkline data={sparklineData} color={colors.text.includes("teal") ? "#14b8a6" : colors.text.includes("sky") ? "#38bdf8" : colors.text.includes("emerald") ? "#10b981" : "#06b6d4"} />
+          <Sparkline data={sparklineData} color={colors.hex} />
         )}
       </div>
     </motion.div>
@@ -882,7 +886,7 @@ function ActiveGoalsWidget({
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {dailyGoals.map((goal) => {
           const completed = checkGoalCompletion(goal);
-          const progress = Math.round((goal.current / goal.target) * 100);
+          const progress = goal.target > 0 ? Math.round((goal.current / goal.target) * 100) : 0;
           return (
             <div
               key={goal.id}

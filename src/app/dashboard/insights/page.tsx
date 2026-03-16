@@ -76,10 +76,6 @@ function buildPromptScoreFromDimensions(
 }
 
 // ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // Dynamic Featured Insight
 // ---------------------------------------------------------------------------
 
@@ -120,12 +116,14 @@ function buildFeaturedInsight(dims: Record<string, number>): { title: string; bo
 }
 
 function PercentileBar({ percentile }: { percentile: number }) {
-  const barColor =
-    percentile >= 70
-      ? "linear-gradient(90deg, #34d399, #10b981, #059669)"
-      : percentile >= 50
-      ? "linear-gradient(90deg, #14b8a6, #0d9488, #0f766e)"
-      : "linear-gradient(90deg, #fbbf24, #f59e0b, #d97706)";
+  let barColor: string;
+  if (percentile >= 70) {
+    barColor = "linear-gradient(90deg, #34d399, #10b981, #059669)";
+  } else if (percentile >= 50) {
+    barColor = "linear-gradient(90deg, #14b8a6, #0d9488, #0f766e)";
+  } else {
+    barColor = "linear-gradient(90deg, #fbbf24, #f59e0b, #d97706)";
+  }
 
   return (
     <div className="w-full h-2.5 rounded-full bg-[var(--secondary)] overflow-hidden">
@@ -228,37 +226,52 @@ const DAY_OF_YEAR = Math.floor(
   (Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000
 );
 
+/** Format the current ISO week as "Week of Month Day, Year - Month Day, Year" */
+function formatCurrentWeekRange(): string {
+  const now = new Date();
+  const day = now.getDay();
+  const start = new Date(now);
+  start.setDate(now.getDate() - (day === 0 ? 6 : day - 1));
+  const end = new Date(start);
+  end.setDate(start.getDate() + 6);
+  const fmt = (d: Date) =>
+    d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  return `Week of ${fmt(start)} - ${fmt(end)}`;
+}
+
 // ---------------------------------------------------------------------------
 // Coaching section
 // ---------------------------------------------------------------------------
 
+const PRIORITY_CONFIG = {
+  high: {
+    Icon: AlertTriangle,
+    bg: "bg-red-500/10",
+    border: "border-red-500/20",
+    text: "text-red-400",
+    label: "High Priority",
+    dot: "bg-red-400",
+  },
+  medium: {
+    Icon: Circle,
+    bg: "bg-amber-500/10",
+    border: "border-amber-500/20",
+    text: "text-amber-400",
+    label: "Medium Priority",
+    dot: "bg-amber-400",
+  },
+  low: {
+    Icon: CheckCircle2,
+    bg: "bg-cyan-500/10",
+    border: "border-cyan-500/20",
+    text: "text-cyan-400",
+    label: "Quick Win",
+    dot: "bg-cyan-400",
+  },
+} as const;
+
 function PriorityBadge({ priority }: { priority: "high" | "medium" | "low" }) {
-  const config = {
-    high: {
-      icon: AlertTriangle,
-      bg: "bg-red-500/10",
-      border: "border-red-500/20",
-      text: "text-red-400",
-      label: "High Priority",
-      dot: "bg-red-400",
-    },
-    medium: {
-      icon: Circle,
-      bg: "bg-amber-500/10",
-      border: "border-amber-500/20",
-      text: "text-amber-400",
-      label: "Medium Priority",
-      dot: "bg-amber-400",
-    },
-    low: {
-      icon: CheckCircle2,
-      bg: "bg-cyan-500/10",
-      border: "border-cyan-500/20",
-      text: "text-cyan-400",
-      label: "Quick Win",
-      dot: "bg-cyan-400",
-    },
-  }[priority];
+  const config = PRIORITY_CONFIG[priority];
 
   return (
     <span
@@ -333,23 +346,14 @@ function CoachingSection({
           >
             <div className="flex items-start gap-4">
               {/* Priority icon area */}
-              <div
-                className={`shrink-0 h-9 w-9 rounded-lg flex items-center justify-center ${
-                  tip.priority === "high"
-                    ? "bg-red-500/10"
-                    : tip.priority === "medium"
-                    ? "bg-amber-500/10"
-                    : "bg-cyan-500/10"
-                }`}
-              >
-                {tip.priority === "high" ? (
-                  <AlertTriangle className="h-4.5 w-4.5 text-red-400" />
-                ) : tip.priority === "medium" ? (
-                  <Circle className="h-4.5 w-4.5 text-amber-400" />
-                ) : (
-                  <CheckCircle2 className="h-4.5 w-4.5 text-cyan-400" />
-                )}
-              </div>
+              {(() => {
+                const pc = PRIORITY_CONFIG[tip.priority];
+                return (
+                  <div className={`shrink-0 h-9 w-9 rounded-lg flex items-center justify-center ${pc.bg}`}>
+                    <pc.Icon className={`h-4.5 w-4.5 ${pc.text}`} />
+                  </div>
+                );
+              })()}
 
               <div className="flex-1 min-w-0">
                 {/* Title row */}
@@ -699,16 +703,7 @@ function CoachingTipsContent() {
               Weekly AI Effectiveness Report
             </h2>
             <p className="text-xs text-[var(--muted-foreground)]">
-              {(() => {
-                const now = new Date();
-                const day = now.getDay();
-                const start = new Date(now);
-                start.setDate(now.getDate() - (day === 0 ? 6 : day - 1));
-                const end = new Date(start);
-                end.setDate(start.getDate() + 6);
-                const fmt = (d: Date) => d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
-                return `Week of ${fmt(start)} - ${fmt(end)}`;
-              })()}
+              {formatCurrentWeekRange()}
             </p>
           </div>
         </div>

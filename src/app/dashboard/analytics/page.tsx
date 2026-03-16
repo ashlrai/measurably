@@ -283,6 +283,16 @@ function DimensionSkeleton() {
 }
 
 // ---------------------------------------------------------------------------
+// AES Momentum styling
+// ---------------------------------------------------------------------------
+
+const MOMENTUM_CONFIG = {
+  improving: { classes: "bg-emerald-500/10 text-emerald-400 ring-emerald-500/20", Icon: TrendingUp, label: "Improving" },
+  declining: { classes: "bg-red-500/10 text-red-400 ring-red-500/20", Icon: TrendingDown, label: "Declining" },
+  stable: { classes: "bg-[var(--secondary)] text-[var(--muted-foreground)] ring-[var(--border)]", Icon: Minus, label: "Stable" },
+} as const;
+
+// ---------------------------------------------------------------------------
 // Overview Tab Content (original analytics page content)
 // ---------------------------------------------------------------------------
 
@@ -302,13 +312,12 @@ function OverviewContent() {
 
   // Fetch community aggregates for comparison bars
   const [communityDims, setCommunityDims] = useState<Record<string, number>>({});
-  const fetchCommunity = useCallback(async () => {
+  useEffect(() => {
     if (!user) return;
-    try {
-      const supabase = createBrowserClient();
-      const agg = await getCommunityAggregates(supabase, user.id, 30);
-      if (agg?.dimensionAverages) {
-        // Map camelCase keys to display names for matching dimensionTrends keys
+    const supabase = createBrowserClient();
+    getCommunityAggregates(supabase, user.id, 30)
+      .then((agg) => {
+        if (!agg?.dimensionAverages) return;
         const mapped: Record<string, number> = {};
         for (const [displayName, camelKey] of Object.entries(DISPLAY_TO_KEY)) {
           const val = agg.dimensionAverages[camelKey as string];
@@ -317,16 +326,11 @@ function OverviewContent() {
           }
         }
         setCommunityDims(mapped);
-      }
-    } catch {
-      // Community data is optional — silently fail
-    }
+      })
+      .catch(() => {
+        // Community data is optional — silently fail
+      });
   }, [user]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchCommunity();
-  }, [fetchCommunity]);
 
   const tokenData = dailyMetrics.map((d) => ({
     date: d.date,
@@ -356,28 +360,17 @@ function OverviewContent() {
     <div className="space-y-8">
       {isDemo && !loading && <DemoBanner />}
       {/* AES Momentum badge */}
-      {!loading && !isDemo && aesMomentum && (
-        <div className="flex items-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold ring-1 ${
-              aesMomentum === "improving"
-                ? "bg-emerald-500/10 text-emerald-400 ring-emerald-500/20"
-                : aesMomentum === "declining"
-                ? "bg-red-500/10 text-red-400 ring-red-500/20"
-                : "bg-[var(--secondary)] text-[var(--muted-foreground)] ring-[var(--border)]"
-            }`}
-          >
-            {aesMomentum === "improving" ? (
-              <TrendingUp className="h-3.5 w-3.5" />
-            ) : aesMomentum === "declining" ? (
-              <TrendingDown className="h-3.5 w-3.5" />
-            ) : (
-              <Minus className="h-3.5 w-3.5" />
-            )}
-            {aesMomentum === "improving" ? "↗ Improving" : aesMomentum === "declining" ? "↘ Declining" : "→ Stable"} — last 14 days
-          </span>
-        </div>
-      )}
+      {!loading && !isDemo && aesMomentum && (() => {
+        const mc = MOMENTUM_CONFIG[aesMomentum];
+        return (
+          <div className="flex items-center gap-2">
+            <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold ring-1 ${mc.classes}`}>
+              <mc.Icon className="h-3.5 w-3.5" />
+              {mc.label} — last 14 days
+            </span>
+          </div>
+        );
+      })()}
 
       {/* Tool comparison */}
       <div>
