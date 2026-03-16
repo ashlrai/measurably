@@ -150,13 +150,17 @@ export async function POST(request: NextRequest) {
               console.warn(`[Stripe Webhook] Downgrade email failed for user ${user.id}:`, emailResult.error);
             }
             // Write idempotency log with user context; skip the generic insert below
-            await (supabase.from("email_logs") as any).insert({
+            const { error: logInsertErr } = await (supabase.from("email_logs") as any).insert({
               user_id: user.id,
               template: `stripe_event_${event.type}`,
               status: emailResult.success ? "sent" : "email_failed",
               metadata: { stripe_event_id: event.id },
             });
-            eventLogged = true;
+            if (logInsertErr) {
+              console.error("[Stripe Webhook] Failed to write idempotency log for sub.deleted:", logInsertErr);
+            } else {
+              eventLogged = true;
+            }
           } else {
             console.warn(`[Stripe Webhook] No user found for customer ${customerId}, skipping downgrade email`);
           }
@@ -196,11 +200,12 @@ export async function POST(request: NextRequest) {
 
   // Record processed event for idempotency (skipped if branch already wrote a specific log)
   if (!eventLogged) {
-    await (supabase.from("email_logs") as any).insert({
+    const { error: genericLogErr } = await (supabase.from("email_logs") as any).insert({
       template: `stripe_event_${event.type}`,
       status: "processed",
       metadata: { stripe_event_id: event.id },
     });
+    if (genericLogErr) console.error("[Stripe Webhook] Failed to write idempotency log:", genericLogErr);
   }
 
   return NextResponse.json({ received: true });
