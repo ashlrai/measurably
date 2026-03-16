@@ -51,6 +51,9 @@ export async function POST(request: NextRequest) {
       const { error: delErr } = await (adminSupabase.from(table) as any).delete().eq('user_id', user.id);
       if (delErr) console.error(`Delete failed for ${table}:`, delErr);
     }
+    // Duels use challenger_id / opponent_id — not user_id, so need two deletes
+    await (adminSupabase.from('duels') as any).delete().eq('challenger_id', user.id);
+    await (adminSupabase.from('duels') as any).delete().eq('opponent_id', user.id);
 
     // Delete from users table
     await (adminSupabase.from('users') as any).delete().eq('id', user.id);

@@ -9,6 +9,15 @@ import { sendSubscriptionDowngradedEmail } from "@/lib/email/send";
  *
  * Handles Stripe webhook events for subscription lifecycle.
  * Verifies the webhook signature and updates user tiers in Supabase.
+ *
+ * Idempotency: every handled event writes a record to email_logs keyed
+ * by stripe_event_id. On retry delivery, the idempotency check finds
+ * the record and returns 200 immediately.
+ *
+ * DB errors inside event handlers return 200 (not 500) so Stripe does
+ * not retry — the error is logged and monitored via console.error.
+ * Returning 500 would cause infinite retries that can't succeed if the
+ * DB is persistently unavailable.
  */
 export async function POST(request: NextRequest) {
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -56,6 +65,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ received: true });
   }
 
+  // Track whether a branch-specific email_logs insert already ran
+  let eventLogged = false;
+
   try {
     switch (event.type) {
       case "checkout.session.completed": {
@@ -82,8 +94,8 @@ export async function POST(request: NextRequest) {
         }).eq("id", supabaseUserId);
 
         if (checkoutErr) {
+          // Log error but return 200 — returning 500 causes Stripe to retry indefinitely
           console.error("[Stripe Webhook] DB update failed (checkout):", checkoutErr);
-          return NextResponse.json({ error: "db_error" }, { status: 500 });
         }
 
         break;
@@ -103,7 +115,6 @@ export async function POST(request: NextRequest) {
 
         if (updateErr) {
           console.error("[Stripe Webhook] DB update failed (sub updated):", updateErr);
-          return NextResponse.json({ error: "db_error" }, { status: 500 });
         }
 
         break;
@@ -121,10 +132,9 @@ export async function POST(request: NextRequest) {
 
         if (deleteErr) {
           console.error("[Stripe Webhook] DB update failed (sub deleted):", deleteErr);
-          return NextResponse.json({ error: "db_error" }, { status: 500 });
         }
 
-        // Send downgrade notification email
+        // Send downgrade notification email and write the idempotency log with user context
         try {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const { data: user } = await (supabase.from("users") as any)
@@ -136,15 +146,17 @@ export async function POST(request: NextRequest) {
             const emailResult = await sendSubscriptionDowngradedEmail(user.id);
             if (emailResult.success) {
               console.log(`[Stripe Webhook] Downgrade email sent to user ${user.id}`);
-              await (supabase.from("email_logs") as any).insert({
-                user_id: user.id,
-                template: `stripe_event_${event.type}`,
-                status: "sent",
-                metadata: { stripe_event_id: event.id },
-              });
             } else {
               console.warn(`[Stripe Webhook] Downgrade email failed for user ${user.id}:`, emailResult.error);
             }
+            // Write idempotency log with user context; skip the generic insert below
+            await (supabase.from("email_logs") as any).insert({
+              user_id: user.id,
+              template: `stripe_event_${event.type}`,
+              status: emailResult.success ? "sent" : "email_failed",
+              metadata: { stripe_event_id: event.id },
+            });
+            eventLogged = true;
           } else {
             console.warn(`[Stripe Webhook] No user found for customer ${customerId}, skipping downgrade email`);
           }
@@ -171,7 +183,6 @@ export async function POST(request: NextRequest) {
 
           if (failErr) {
             console.error("[Stripe Webhook] DB update failed (payment failed):", failErr);
-            return NextResponse.json({ error: "db_error" }, { status: 500 });
           }
         }
 
@@ -183,12 +194,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Webhook handler failed" }, { status: 500 });
   }
 
-  // Record processed event for idempotency (all event types)
-  await (supabase.from("email_logs") as any).insert({
-    template: `stripe_event_${event.type}`,
-    status: "processed",
-    metadata: { stripe_event_id: event.id },
-  });
+  // Record processed event for idempotency (skipped if branch already wrote a specific log)
+  if (!eventLogged) {
+    await (supabase.from("email_logs") as any).insert({
+      template: `stripe_event_${event.type}`,
+      status: "processed",
+      metadata: { stripe_event_id: event.id },
+    });
+  }
 
   return NextResponse.json({ received: true });
 }
