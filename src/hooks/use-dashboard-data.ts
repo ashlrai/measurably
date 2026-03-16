@@ -95,8 +95,10 @@ type HookResult<T> = {
 type TodayMetrics = {
   pesScore: number;
   totalPrompts: number;
+  periodTotalPrompts: number;
   tokenEfficiency: number;
   weekOverWeekChange: number;
+  halfPeriodChange: number;
 };
 
 type DashboardOverviewData = {
@@ -105,16 +107,18 @@ type DashboardOverviewData = {
   dimensionScores: DimensionScores;
   recentInteractions: Interaction[];
   weeklyInsight: WeeklyInsight;
+  timeframeDays: number;
 };
 
-export function useDashboardOverview(): HookResult<DashboardOverviewData> {
+export function useDashboardOverview(timeframeDays = 30): HookResult<DashboardOverviewData> {
   const { user } = useAuth();
   const [data, setData] = useState<DashboardOverviewData>({
-    todayMetrics: { pesScore: 0, totalPrompts: 0, tokenEfficiency: 0, weekOverWeekChange: 0 },
+    todayMetrics: { pesScore: 0, totalPrompts: 0, periodTotalPrompts: 0, tokenEfficiency: 0, weekOverWeekChange: 0, halfPeriodChange: 0 },
     trendData: [],
     dimensionScores: { specificity: 0, contextEngineering: 0, taskDecomposition: 0, iterationQuality: 0, tokenEfficiency: 0, outputSpecification: 0 },
     recentInteractions: [],
     weeklyInsight: { summary: "", topPatterns: [], growthOpportunities: [], comparisons: [] },
+    timeframeDays,
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -129,10 +133,10 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
 
     try {
       const [metrics, pes, interactions, trends] = await Promise.all([
-        getDailyMetrics(supabase, user.id, 30),
+        getDailyMetrics(supabase, user.id, timeframeDays),
         getCurrentAES(supabase, user.id),
         getRecentInteractions(supabase, user.id, 10),
-        getImprovementTrends(supabase, user.id, 4),
+        getImprovementTrends(supabase, user.id, Math.ceil(timeframeDays / 7)),
       ]);
 
       // If no real data, stay on mock/demo
@@ -192,7 +196,10 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
         }
       );
 
-      // Week-over-week change
+      // Period total prompts (sum across all days in the selected timeframe)
+      const periodTotalPrompts = metrics.reduce((sum, m) => sum + (m.total_prompts ?? 0), 0);
+
+      // Week-over-week change (last 7 days vs prior 7 days, for the trend badge)
       const lastWeek = metrics.slice(-7);
       const prevWeek = metrics.slice(-14, -7);
       const lastWeekAvg =
@@ -208,8 +215,17 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
           ? Math.round(((lastWeekAvg - prevWeekAvg) / prevWeekAvg) * 100)
           : 0;
 
-      // Compute token efficiency as the average of all 6 dimension scores,
-      // falling back to 82 only when no real dimension data exists.
+      // Half-period comparison: first half of selected period vs second half
+      const midpoint = Math.floor(metrics.length / 2);
+      const firstHalf = metrics.slice(0, midpoint);
+      const secondHalf = metrics.slice(midpoint);
+      const firstHalfAvg = firstHalf.length > 0 ? firstHalf.reduce((s, m) => s + m.avg_pes, 0) / firstHalf.length : 0;
+      const secondHalfAvg = secondHalf.length > 0 ? secondHalf.reduce((s, m) => s + m.avg_pes, 0) / secondHalf.length : 0;
+      const halfPeriodChange = firstHalfAvg > 0
+        ? Math.round(((secondHalfAvg - firstHalfAvg) / firstHalfAvg) * 100)
+        : 0;
+
+      // Compute token efficiency as the average of all 6 dimension scores
       const dimValues = dims
         ? Object.values(dims).filter((v) => typeof v === "number" && v > 0)
         : [];
@@ -221,8 +237,10 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
       const todayMetrics = {
         pesScore: pes.pesScore ?? lastWeek[lastWeek.length - 1]?.avg_pes ?? 0,
         totalPrompts: pes.totalPrompts,
+        periodTotalPrompts,
         tokenEfficiency,
         weekOverWeekChange: weekChange,
+        halfPeriodChange,
       };
 
       // Build a basic weekly insight from trends
@@ -242,6 +260,7 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
         dimensionScores,
         recentInteractions: mappedInteractions,
         weeklyInsight,
+        timeframeDays,
       });
       // Detect first transition from demo → real data
       if (wasDemoRef.current) {
@@ -258,14 +277,15 @@ export function useDashboardOverview(): HookResult<DashboardOverviewData> {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, timeframeDays]);
 
-  // Initial fetch
+  // Fetch on mount and whenever timeframeDays changes
   useEffect(() => {
     if (!user) {
       setLoading(false);
       return;
     }
+    setLoading(true);
     refetch();
   }, [user, refetch]);
 

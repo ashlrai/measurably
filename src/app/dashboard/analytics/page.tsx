@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, Suspense } from "react";
+import { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { TrendingUp, TrendingDown, Minus, ChevronDown, DollarSign, Coins, Users, BarChart3, Dna } from "lucide-react";
@@ -336,9 +336,47 @@ function OverviewContent() {
 
   const dimensionEntries = Object.entries(dimensionTrends);
 
+  // AES momentum: compare last 7 days vs prior 7 days (within last 14)
+  const aesMomentum = useMemo(() => {
+    const last14 = dailyMetrics.slice(-14);
+    if (last14.length < 2) return null;
+    const mid = Math.floor(last14.length / 2);
+    const first = last14.slice(0, mid);
+    const second = last14.slice(mid);
+    const firstAvg = first.reduce((s, d) => s + d.avgPes, 0) / first.length;
+    const secondAvg = second.reduce((s, d) => s + d.avgPes, 0) / second.length;
+    const delta = secondAvg - firstAvg;
+    if (delta > 2) return "improving";
+    if (delta < -2) return "declining";
+    return "stable";
+  }, [dailyMetrics]);
+
   return (
     <div className="space-y-8">
       {isDemo && !loading && <DemoBanner />}
+      {/* AES Momentum badge */}
+      {!loading && !isDemo && aesMomentum && (
+        <div className="flex items-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold ring-1 ${
+              aesMomentum === "improving"
+                ? "bg-emerald-500/10 text-emerald-400 ring-emerald-500/20"
+                : aesMomentum === "declining"
+                ? "bg-red-500/10 text-red-400 ring-red-500/20"
+                : "bg-[var(--secondary)] text-[var(--muted-foreground)] ring-[var(--border)]"
+            }`}
+          >
+            {aesMomentum === "improving" ? (
+              <TrendingUp className="h-3.5 w-3.5" />
+            ) : aesMomentum === "declining" ? (
+              <TrendingDown className="h-3.5 w-3.5" />
+            ) : (
+              <Minus className="h-3.5 w-3.5" />
+            )}
+            {aesMomentum === "improving" ? "↗ Improving" : aesMomentum === "declining" ? "↘ Declining" : "→ Stable"} — last 14 days
+          </span>
+        </div>
+      )}
 
       {/* Tool comparison */}
       <div>

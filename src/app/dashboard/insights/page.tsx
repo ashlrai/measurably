@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useMemo } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
   Lightbulb,
@@ -78,6 +78,46 @@ function buildPromptScoreFromDimensions(
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Dynamic Featured Insight
+// ---------------------------------------------------------------------------
+
+const FEATURED_INSIGHT_COPY: Record<string, { title: string; body: (score: number) => string }> = {
+  specificity: {
+    title: "Specificity is Your Superpower",
+    body: (score) => `Your Specificity score of ${score} puts you ahead of most users. To amplify this, pair it with clear Output Specification — defining exactly what format you want alongside your precise requests consistently produces the highest AES scores.`,
+  },
+  contextEngineering: {
+    title: "Context is Your Edge",
+    body: (score) => `You're excelling at Context Engineering (${score}). Build on this by adding Task Decomposition — breaking complex requests into numbered steps with your rich context background multiplies AI accuracy significantly.`,
+  },
+  taskDecomposition: {
+    title: "Structured Thinking Pays Off",
+    body: (score) => `Your Task Decomposition score of ${score} is a real strength. To take it further, focus on Output Specification — telling the AI exactly what format you want for each step unlocks even sharper, more usable responses.`,
+  },
+  iterationQuality: {
+    title: "Iteration Quality Drives Growth",
+    body: (score) => `Strong Iteration Quality (${score}) means your follow-up prompts are effective. Combine this with better Specificity in your opening prompt and you'll need fewer rounds to reach the answer you want.`,
+  },
+  tokenEfficiency: {
+    title: "Lean Prompts, Strong Results",
+    body: (score) => `Your Token Efficiency score of ${score} shows you write tight, focused prompts. Adding a bit more Context Engineering — one sentence of role or goal framing — often boosts output quality without ballooning length.`,
+  },
+  outputSpecification: {
+    title: "Output Clarity is a Real Advantage",
+    body: (score) => `Scoring ${score} on Output Specification means the AI knows exactly what to deliver. Pair this with stronger Task Decomposition — numbering or bullet-pointing your sub-goals — for consistently structured, actionable responses.`,
+  },
+};
+
+function buildFeaturedInsight(dims: Record<string, number>): { title: string; body: string; bestDim: string; bestScore: number } | null {
+  const entries = Object.entries(dims).filter(([, v]) => v > 0);
+  if (entries.length === 0) return null;
+  const [bestKey, bestScore] = entries.sort(([, a], [, b]) => b - a)[0];
+  const copy = FEATURED_INSIGHT_COPY[bestKey];
+  if (!copy) return null;
+  return { title: copy.title, body: copy.body(bestScore), bestDim: bestKey, bestScore };
+}
 
 function PercentileBar({ percentile }: { percentile: number }) {
   const barColor =
@@ -621,6 +661,10 @@ function CoachingTipsContent() {
   const { data: overviewData, isDemo: overviewIsDemo } =
     useDashboardOverview();
   const { weeklyInsight } = data;
+  const featuredInsight = useMemo(
+    () => buildFeaturedInsight(overviewIsDemo ? (mockDimensionScores as Record<string, number>) : (overviewData.dimensionScores as Record<string, number>)),
+    [overviewData.dimensionScores, overviewIsDemo]
+  );
 
   if (loading) return <InsightSkeleton />;
 
@@ -811,33 +855,26 @@ function CoachingTipsContent() {
       </FadeIn>
 
       {/* Featured Insight -- gradient border + pulse glow */}
-      <FadeIn delay={5} className="gradient-border-card animate-pulse-glow p-6">
-        <div className="flex items-start gap-4">
-          <div className="shrink-0 h-11 w-11 rounded-xl bg-amber-500/10 flex items-center justify-center">
-            <Lightbulb className="h-6 w-6 text-amber-400" />
+      {featuredInsight && (
+        <FadeIn delay={5} className="gradient-border-card animate-pulse-glow p-6">
+          <div className="flex items-start gap-4">
+            <div className="shrink-0 h-11 w-11 rounded-xl bg-amber-500/10 flex items-center justify-center">
+              <Lightbulb className="h-6 w-6 text-amber-400" />
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold mb-1">
+                Featured Insight
+              </p>
+              <h3 className="text-sm font-bold text-[var(--foreground)] mb-2">
+                {featuredInsight.title}
+              </h3>
+              <p className="text-sm text-[var(--foreground)]/80 leading-relaxed">
+                {featuredInsight.body}
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold mb-1">
-              Featured Insight
-            </p>
-            <h3 className="text-sm font-bold text-[var(--foreground)] mb-2">
-              Specificity + Examples = Power Combo
-            </h3>
-            <p className="text-sm text-[var(--foreground)]/80 leading-relaxed">
-              You&apos;re in the{" "}
-              <span className="font-bold text-[var(--primary)]">
-                top 30%
-              </span>{" "}
-              of Measurably users for Specificity. Users who also rank
-              highly in Examples see an average AES boost of{" "}
-              <span className="font-bold text-emerald-400">
-                +18 points
-              </span>
-              . Try including one concrete example in your next 5 prompts.
-            </p>
-          </div>
-        </div>
-      </FadeIn>
+        </FadeIn>
+      )}
     </>
   );
 }

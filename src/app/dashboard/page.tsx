@@ -388,9 +388,16 @@ function InteractionsTable({
   );
 }
 
+const TIMEFRAME_OPTIONS = [
+  { label: "7D", days: 7 },
+  { label: "30D", days: 30 },
+  { label: "90D", days: 90 },
+];
+
 export default function DashboardOverview() {
   const router = useRouter();
-  const { data, loading, isDemo, justActivated } = useDashboardOverview();
+  const [timeframeDays, setTimeframeDays] = useState(30);
+  const { data, loading, isDemo, justActivated } = useDashboardOverview(timeframeDays);
   const { todayMetrics, trendData, dimensionScores, recentInteractions, weeklyInsight } = data;
   const reducedMotion = useReducedMotion();
 
@@ -449,8 +456,25 @@ export default function DashboardOverview() {
             Your AI effectiveness at a glance
           </p>
         </div>
-        {!loading && (
-          <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
+          {/* Timeframe toggle */}
+          <div className="flex items-center rounded-lg border border-[var(--border)] bg-[var(--secondary)]/30 p-0.5">
+            {TIMEFRAME_OPTIONS.map(({ label, days }) => (
+              <button
+                key={days}
+                onClick={() => setTimeframeDays(days)}
+                className={`px-3 py-1 rounded-md text-xs font-semibold transition-all duration-200 ${
+                  timeframeDays === days
+                    ? "bg-[var(--primary)] text-white shadow-sm"
+                    : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {!loading && (
+            <div className="flex items-center gap-3">
             {/* Streak badge */}
             <div
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all duration-300 hover:scale-105 ${
@@ -470,7 +494,8 @@ export default function DashboardOverview() {
               Lv.{level.level} {level.title}
             </div>
           </div>
-        )}
+          )}
+        </div>
       </motion.div>
 
       {isDemo && !loading && <DemoBanner />}
@@ -514,18 +539,22 @@ export default function DashboardOverview() {
         ) : (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <MetricCard
-              label="Today's AES"
+              label="Current AES"
               value={<AesRing score={todayMetrics.pesScore} />}
               subtitle="AI Effectiveness Score"
               icon={Zap}
-              trend={{ value: 5, positive: true }}
+              trend={todayMetrics.weekOverWeekChange !== 0 ? {
+                value: Math.abs(todayMetrics.weekOverWeekChange),
+                positive: todayMetrics.weekOverWeekChange > 0,
+              } : undefined}
               colorKey="zap"
               index={0}
               sparklineData={sparklineValues}
             />
             <MetricCard
-              label="Total Prompts Today"
-              value={<AnimatedValue value={todayMetrics.totalPrompts} />}
+              label={`${timeframeDays}D Prompts`}
+              value={<AnimatedValue value={todayMetrics.periodTotalPrompts} />}
+              subtitle={`Total over last ${timeframeDays} days`}
               icon={MessageSquare}
               colorKey="message"
               index={1}
@@ -540,13 +569,20 @@ export default function DashboardOverview() {
             />
             <MetricCard
               label="Improvement"
-              value={<><span className="text-emerald-400">+</span><AnimatedValue value={todayMetrics.weekOverWeekChange} suffix="%" /></>}
-              subtitle="vs last week"
+              value={
+                <>
+                  <span className={todayMetrics.halfPeriodChange >= 0 ? "text-emerald-400" : "text-red-400"}>
+                    {todayMetrics.halfPeriodChange >= 0 ? "+" : ""}
+                  </span>
+                  <AnimatedValue value={Math.abs(todayMetrics.halfPeriodChange)} suffix="%" />
+                </>
+              }
+              subtitle="vs prior period"
               icon={ArrowUpRight}
-              trend={{
-                value: todayMetrics.weekOverWeekChange,
-                positive: todayMetrics.weekOverWeekChange > 0,
-              }}
+              trend={todayMetrics.halfPeriodChange !== 0 ? {
+                value: Math.abs(todayMetrics.halfPeriodChange),
+                positive: todayMetrics.halfPeriodChange > 0,
+              } : undefined}
               colorKey="arrow"
               index={3}
             />
@@ -606,7 +642,7 @@ export default function DashboardOverview() {
             >
               <h3 className="text-sm font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
                 <span className="h-1.5 w-1.5 rounded-full bg-[var(--primary)]" />
-                AES Trend — Last 30 Days
+                AES Trend — Last {timeframeDays} Days
               </h3>
               <TrendChart data={trendData} height={220} label="Daily Average AES" />
             </motion.div>
@@ -660,10 +696,19 @@ export default function DashboardOverview() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.25 }}
             >
-              <h3 className="text-sm font-semibold text-[var(--foreground)] mb-4 flex items-center gap-2">
-                <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
-                Recent Interactions
-              </h3>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-semibold text-[var(--foreground)] flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
+                  Recent Interactions
+                </h3>
+                <Link
+                  href="/dashboard/sessions"
+                  className="text-xs font-medium text-[var(--primary)] hover:text-[var(--primary)]/80 flex items-center gap-1 transition-colors"
+                >
+                  View all
+                  <ChevronRight className="h-3 w-3" />
+                </Link>
+              </div>
               {recentInteractions.length === 0 && !isDemo ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
                   <div className="w-12 h-12 rounded-xl bg-[var(--secondary)] flex items-center justify-center mb-3">
