@@ -71,6 +71,7 @@ function SettingsPageInner() {
   const [cliTokenCopied, setCliTokenCopied] = useState(false);
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteConfirmEmail, setDeleteConfirmEmail] = useState("");
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const upgradeCardRef = useRef<HTMLDivElement>(null);
   const searchParams = useSearchParams();
@@ -216,7 +217,12 @@ function SettingsPageInner() {
   }, [user, stripeCustomerId, toast]);
 
   const handleDeleteAccount = useCallback(async () => {
-    if (!user || deleteConfirmEmail !== user.email) return;
+    if (!user) return;
+    if (deleteConfirmEmail !== user.email) {
+      setDeleteError("Email doesn't match your account email.");
+      return;
+    }
+    setDeleteError(null);
     setDeleting(true);
     try {
       const supabase = createBrowserClient();
@@ -886,9 +892,12 @@ function SettingsPageInner() {
                 className="w-full px-4 py-3 rounded-xl border border-red-500/30 bg-[var(--secondary)]/50 text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-2 focus:ring-red-500/50 focus:border-transparent transition-all"
               />
             </div>
+            {deleteError && (
+              <p className="text-xs text-red-400 mb-3">{deleteError}</p>
+            )}
             <div className="flex gap-3">
               <button
-                onClick={() => { setDeleteModalOpen(false); setDeleteConfirmEmail(""); }}
+                onClick={() => { setDeleteModalOpen(false); setDeleteConfirmEmail(""); setDeleteError(null); }}
                 className="flex-1 px-4 py-3 rounded-xl border border-[var(--border)] text-sm font-medium text-[var(--foreground)] hover:bg-[var(--secondary)] transition-colors"
               >
                 Cancel

@@ -301,6 +301,10 @@ function ShareSection() {
         totalSuggestionsAccepted: 0,
         leaderboardRank: null,
         leaderboardPercentile: null,
+        dailyPromptCount: 0,
+        weeklyPromptCount: 0,
+        todayHighScore: 0,
+        weeklyAvgAes: 0,
       };
 
       const computed = checkAchievements(userStats);

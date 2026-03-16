@@ -28,8 +28,8 @@ export async function rateLimitDb(
 
     if (error) {
       console.error("Rate limit DB error:", error);
-      // Fail open on DB errors
-      return { success: true, remaining: max };
+      // Fail closed on DB errors
+      return { success: false, remaining: 0 };
     }
 
     const result = data?.[0] ?? { allowed: true, remaining: max };
@@ -39,8 +39,8 @@ export async function rateLimitDb(
     };
   } catch (err) {
     console.error("Rate limit error:", err);
-    // Fail open
-    return { success: true, remaining: max };
+    // Fail closed
+    return { success: false, remaining: 0 };
   }
 }
 

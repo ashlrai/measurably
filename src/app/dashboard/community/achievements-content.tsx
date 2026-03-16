@@ -834,6 +834,10 @@ export function AchievementsContent() {
         totalSuggestionsAccepted,
         leaderboardRank: leaderboardEntry?.rank ?? null,
         leaderboardPercentile: leaderboardEntry?.percentile ?? null,
+        dailyPromptCount: 0,
+        weeklyPromptCount: 0,
+        todayHighScore: 0,
+        weeklyAvgAes: 0,
       };
 
       const totalXp = estimateTotalXp(

@@ -1481,6 +1481,7 @@
         .measurably-er-copy { color: rgba(0,0,0,0.4); border-color: rgba(0,0,0,0.1); }\
         .measurably-er-copy:hover { color: rgba(0,0,0,0.7); border-color: rgba(0,0,0,0.2); }\
         .measurably-er-text { color: rgba(0,0,0,0.82); background: rgba(0,0,0,0.03); border-color: rgba(0,0,0,0.08); }\
+        .measurably-action-btn-primary { background: #0d9488 !important; color: #fff !important; border-color: #0d9488 !important; }\
       }\
     ';
     document.head.appendChild(style);
@@ -1886,7 +1887,7 @@
       } else if (_enhanceError) {
         enhanceHtml = '<div class="measurably-enhance-wrap">' +
           '<div style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);border-radius:10px;padding:10px 12px;font-size:12px;color:#fca5a5;line-height:1.4;">' +
-          _enhanceError +
+          escapeHtml(_enhanceError) +
           '</div>' +
           '<button class="measurably-enhance-btn" data-action="enhance" style="margin-top:8px;opacity:0.85;">' +
           '<span style="display:inline-flex">' + SVG_ICONS.wand + '</span> Try Again' + usesLabel +
@@ -2646,6 +2647,7 @@
     _originalText = null;
     _preEnhanceScore = null;
     _preEnhanceDimensions = null;
+    _dimsDetailVisible = false;
     render();
 
     for (var i = 0; i < _acceptCallbacks.length; i++) {
@@ -2666,6 +2668,7 @@
     _enhanceCount = 0;
     _enhanceError = null;
     _originalText = null;
+    _dimsDetailVisible = false;
     // Restore pre-enhance baseline scores if re-enhance had overwritten them
     if (_preEnhanceScore != null) {
       _lastScore = _preEnhanceScore;
@@ -2887,6 +2890,7 @@
     _originalText = null;
     _preEnhanceScore = null;
     _preEnhanceDimensions = null;
+    _dimsDetailVisible = false;
 
     if (_state === STATE.IMPROVE_RESULT) {
       _state = STATE.EXPANDED;
@@ -3056,6 +3060,7 @@
     _llmFeedback = null;
     _llmScoreLimitHit = false;
     _pillCreated = false;
+    _dimsDetailVisible = false;
     render();
   }
 

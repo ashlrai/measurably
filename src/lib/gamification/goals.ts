@@ -41,7 +41,7 @@ const DAILY_GOALS: GoalDef[] = [
     target: 3,
     unit: "prompts",
     reward: "+5 Bonus XP",
-    computeCurrent: (s) => Math.min(3, Math.round(s.totalPrompts * 0.02)),
+    computeCurrent: (s) => Math.min(3, s.dailyPromptCount),
     isActive: () => true,
   },
   {
@@ -52,7 +52,7 @@ const DAILY_GOALS: GoalDef[] = [
     target: 70,
     unit: "AES",
     reward: "Quality Star",
-    computeCurrent: (s) => Math.min(s.highestPes, 70),
+    computeCurrent: (s) => Math.min(s.todayHighScore, 70),
     isActive: (s) => s.highestPes < 80, // still challenging
   },
   {
@@ -77,7 +77,7 @@ const WEEKLY_GOALS: GoalDef[] = [
     target: 65,
     unit: "AES",
     reward: "Consistency Badge",
-    computeCurrent: (s) => Math.min(65, s.currentPes),
+    computeCurrent: (s) => Math.min(65, s.weeklyAvgAes),
     isActive: (s) => s.currentPes < 75,
   },
   {
@@ -88,7 +88,7 @@ const WEEKLY_GOALS: GoalDef[] = [
     target: 20,
     unit: "prompts",
     reward: "+15 Bonus XP",
-    computeCurrent: (s) => Math.min(20, Math.round(s.totalPrompts * 0.05)),
+    computeCurrent: (s) => Math.min(20, s.weeklyPromptCount),
     isActive: () => true,
   },
   {
@@ -143,11 +143,11 @@ const MILESTONE_GOALS: GoalDef[] = [
     type: "milestone",
     title: "Try all supported tools",
     description: "Score at least one prompt from every supported AI tool.",
-    target: 6,
+    target: 9,
     unit: "tools",
     reward: "Polyglot Badge",
-    computeCurrent: (s) => Math.min(6, s.toolsUsed.length),
-    isActive: (s) => s.toolsUsed.length < 6,
+    computeCurrent: (s) => Math.min(9, s.toolsUsed.length),
+    isActive: (s) => s.toolsUsed.length < 9,
   },
 ];
 

@@ -29,20 +29,27 @@ export async function GET(request: NextRequest) {
     // -----------------------------------------------------------------------
     // 1. Compute period boundaries: last Monday 00:00 UTC to last Sunday 23:59 UTC
     // -----------------------------------------------------------------------
+    // When cron runs Monday at 00:05 UTC, "last week" = Mon to Sun 7 days before today's Monday
     const now = new Date();
-    const dayOfWeek = now.getUTCDay(); // 0=Sun
-    // "Last Monday" — if today is Monday (1), go back 7 days to the previous Monday
-    const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-    const lastMonday = new Date(now);
-    lastMonday.setUTCDate(now.getUTCDate() + mondayOffset - 7);
-    lastMonday.setUTCHours(0, 0, 0, 0);
-
-    const lastSunday = new Date(lastMonday);
-    lastSunday.setUTCDate(lastMonday.getUTCDate() + 6);
-    lastSunday.setUTCHours(23, 59, 59, 999);
+    const dayOfWeek = now.getUTCDay(); // 0=Sun, 1=Mon, ..., 6=Sat
+    // Days since last Monday (0 if today IS Monday)
+    const daysSinceMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+    // Start of THIS week's Monday (00:00 UTC)
+    const thisMonday = new Date(now);
+    thisMonday.setUTCDate(now.getUTCDate() - daysSinceMonday);
+    thisMonday.setUTCHours(0, 0, 0, 0);
+    // Start of LAST week's Monday
+    const lastMonday = new Date(thisMonday);
+    lastMonday.setUTCDate(thisMonday.getUTCDate() - 7);
+    // End of last week = start of this Monday
+    const lastSunday = new Date(thisMonday);
 
     const periodStart = lastMonday.toISOString().split("T")[0];
-    const periodEnd = lastSunday.toISOString().split("T")[0];
+    // lastSunday points to thisMonday 00:00 UTC (exclusive upper bound).
+    // For the inclusive date string we subtract 1 day to get the actual Sunday.
+    const lastSundayDate = new Date(lastSunday);
+    lastSundayDate.setUTCDate(lastSunday.getUTCDate() - 1);
+    const periodEnd = lastSundayDate.toISOString().split("T")[0];
 
     // -----------------------------------------------------------------------
     // 2. Get all opted-in users

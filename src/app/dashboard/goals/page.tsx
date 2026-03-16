@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useEffect, useState } from "react";
 import { Target, CalendarDays, Trophy, Gift, CheckCircle2 } from "lucide-react";
 import { FadeIn } from "@/components/ui/fade-in";
 import { useDashboardOverview } from "@/hooks/use-dashboard-data";
@@ -10,6 +10,8 @@ import {
 import { getAllGoals, checkGoalCompletion } from "@/lib/gamification/goals";
 import type { Goal } from "@/lib/gamification/goals";
 import type { UserStats } from "@/lib/gamification";
+import { useAuth } from "@/components/auth-provider";
+import { createBrowserClient } from "@/lib/supabase/client";
 import {
   dailyMetrics as mockDailyMetrics,
   dimensionScores as mockDimensionScores,
@@ -163,10 +165,13 @@ function formatDeadline(iso: string): string {
   const deadline = new Date(iso);
   const now = new Date();
   const diffMs = deadline.getTime() - now.getTime();
-  const diffHours = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60)));
-  if (diffHours < 1) return "Due soon";
-  if (diffHours < 24) return `${diffHours}h left`;
-  const diffDays = Math.ceil(diffHours / 24);
+  if (diffMs < 0) return "Overdue";
+  if (diffMs < 60 * 60 * 1000) return "Due today";
+  if (diffMs < 24 * 60 * 60 * 1000) {
+    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+    return `${diffHours}h left`;
+  }
+  const diffDays = Math.ceil(diffMs / (24 * 60 * 60 * 1000));
   return `${diffDays}d left`;
 }
 
@@ -320,8 +325,63 @@ function GoalsSkeleton() {
 /*  Main Page                                                          */
 /* ------------------------------------------------------------------ */
 
+// Shape of a raw daily_metrics row from Supabase
+interface DailyMetricsRow {
+  date: string;
+  total_prompts: number;
+  avg_pes: number;
+}
+
+// Shape of a raw personal_records row from Supabase
+interface PersonalRecordRow {
+  dimension: string;
+  record_score: number;
+  set_at: string;
+}
+
 export default function GoalsPage() {
+  const { user } = useAuth();
   const { data, loading, isDemo } = useDashboardOverview();
+
+  // Fetch daily_metrics for today + past 7 days
+  const [dailyRows, setDailyRows] = useState<DailyMetricsRow[]>([]);
+  // Fetch personal records from DB
+  const [personalRecords, setPersonalRecords] = useState<UserStats["personalRecords"]>([]);
+
+  useEffect(() => {
+    if (!user || isDemo) return;
+
+    const today = new Date();
+    const todayStr = today.toISOString().split("T")[0];
+    const weekAgoDate = new Date(today);
+    weekAgoDate.setDate(today.getDate() - 7);
+    const weekAgoStr = weekAgoDate.toISOString().split("T")[0];
+
+    const supabase = createBrowserClient();
+
+    // Fetch daily metrics for today + past 7 days
+    (supabase.from("daily_metrics") as any)
+      .select("date, total_prompts, avg_pes")
+      .eq("user_id", user.id)
+      .gte("date", weekAgoStr)
+      .lte("date", todayStr)
+      .order("date", { ascending: false })
+      .then(({ data: rows }: { data: DailyMetricsRow[] | null }) => {
+        if (rows && rows.length > 0) setDailyRows(rows);
+      });
+
+    // Fetch personal records
+    (supabase.from("personal_records") as any)
+      .select("dimension, record_score, set_at")
+      .eq("user_id", user.id)
+      .then(({ data: prRows }: { data: PersonalRecordRow[] | null }) => {
+        if (prRows && prRows.length > 0) {
+          setPersonalRecords(
+            prRows.map((r) => ({ dimension: r.dimension, score: r.record_score, setAt: r.set_at }))
+          );
+        }
+      });
+  }, [user, isDemo]);
 
   // Build UserStats from dashboard data (same pattern as overview page)
   const stats: UserStats = useMemo(() => {
@@ -353,6 +413,27 @@ export default function GoalsPage() {
       ? mockDimensionScores as UserStats["dimensionScores"]
       : data.dimensionScores as UserStats["dimensionScores"];
 
+    // Compute time-scoped stats from daily_metrics rows
+    const todayStr = new Date().toISOString().split("T")[0];
+    const todayRow = isDemo ? null : dailyRows.find((r) => r.date === todayStr);
+    const dailyPromptCount = isDemo
+      ? mockDailyMetrics.find((m) => m.date === todayStr)?.promptCount ?? 0
+      : (todayRow?.total_prompts ?? 0);
+    const weeklyPromptCount = isDemo
+      ? mockDailyMetrics.reduce((sum, d) => sum + d.promptCount, 0)
+      : dailyRows.reduce((sum, r) => sum + (r.total_prompts ?? 0), 0);
+    const weeklyAvgAes = isDemo
+      ? (mockDailyMetrics.length > 0
+          ? Math.round(mockDailyMetrics.reduce((sum, d) => sum + d.avgPes, 0) / mockDailyMetrics.length)
+          : 0)
+      : (dailyRows.length > 0
+          ? Math.round(dailyRows.reduce((sum, r) => sum + (r.avg_pes ?? 0), 0) / dailyRows.length)
+          : 0);
+    // todayHighScore: use avg_pes for today's row as best available proxy
+    const todayHighScore = isDemo
+      ? (mockDailyMetrics.find((m) => m.date === todayStr)?.avgPes ?? 0)
+      : (todayRow?.avg_pes ?? 0);
+
     return {
       currentStreak: streak.currentStreak,
       longestStreak: streak.longestStreak,
@@ -364,13 +445,17 @@ export default function GoalsPage() {
       pesImprovementTotal: improvement,
       toolsUsed: ["chatgpt", "claude"],
       hasPerfect100: pesValues.some((v) => v >= 100),
-      personalRecords: [],
+      personalRecords,
       suggestionAcceptanceRate: 0,
       totalSuggestionsAccepted: 0,
       leaderboardRank: null,
       leaderboardPercentile: null,
+      dailyPromptCount,
+      weeklyPromptCount,
+      todayHighScore,
+      weeklyAvgAes,
     };
-  }, [data, isDemo]);
+  }, [data, isDemo, dailyRows, personalRecords]);
 
   const allGoals = useMemo(() => getAllGoals(stats), [stats]);
   const dailyGoals = allGoals.filter((g) => g.type === "daily");

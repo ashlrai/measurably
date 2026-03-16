@@ -46,6 +46,11 @@ export interface UserStats {
   totalSuggestionsAccepted: number;
   leaderboardRank: number | null;
   leaderboardPercentile: number | null;
+  // Time-scoped stats for goals
+  dailyPromptCount: number;   // prompts scored today
+  weeklyPromptCount: number;  // prompts scored this week
+  todayHighScore: number;     // highest individual prompt score today
+  weeklyAvgAes: number;       // average AES this week
 }
 
 const ACHIEVEMENTS: AchievementDef[] = [

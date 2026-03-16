@@ -360,6 +360,25 @@ function getDimensionDeltas(
   thisWeek: DailyRow[],
   lastWeek: DailyRow[]
 ): DimensionDelta[] {
+  // If there is no last-week data, return zeroed deltas so callers can detect
+  // first-week users and avoid displaying misleading percent-change values.
+  if (lastWeek.length === 0) {
+    return DIMENSION_KEYS.map((key) => {
+      const twValues = thisWeek.map(
+        (d) => (d as unknown as Record<string, number>)[key] || 0
+      );
+      const twAvg = avg(twValues);
+      return {
+        key,
+        label: DIMENSION_MAP[key],
+        thisWeek: Math.round(twAvg),
+        lastWeek: 0,
+        delta: 0,
+        percentChange: 0,
+      };
+    });
+  }
+
   return DIMENSION_KEYS.map((key) => {
     const twValues = thisWeek.map(
       (d) => (d as unknown as Record<string, number>)[key] || 0
@@ -458,7 +477,10 @@ function generateSmartInsight(
   const mostImproved = sorted[0];
   const weakest = sorted[sorted.length - 1];
 
-  if (mostImproved && mostImproved.delta > 0) {
+  if (lastWeek.length === 0) {
+    // First-week user — no prior data to compare against, skip percent-change copy
+    lines.push("First week tracked — keep scoring!");
+  } else if (mostImproved && mostImproved.delta > 0) {
     if (mostImproved.percentChange >= 15) {
       lines.push(
         `Your ${mostImproved.label} score jumped ${mostImproved.percentChange}% this week — you're leveling up in this area.`

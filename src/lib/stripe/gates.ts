@@ -22,7 +22,9 @@ type Feature =
 const featureAccess: Record<Feature, SubscriptionTier[]> = {
   analytics: ["pro", "team", "enterprise"],
   export: ["pro", "team", "enterprise"],
-  coaching: ["pro", "team", "enterprise"],
+  // Coaching tips and templates are free — users see value before upgrading.
+  // Advanced analytics (trends, tool breakdown) remain Pro.
+  coaching: ["free", "pro", "team", "enterprise"],
   weekly_digest: ["pro", "team", "enterprise"],
   unlimited_history: ["pro", "team", "enterprise"],
   compare: ["free", "pro", "team", "enterprise"],
