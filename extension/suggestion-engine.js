@@ -57,6 +57,15 @@
     { regex: /\b(css|style|tailwind|layout|responsive|design)\b/i, tech: "styling" },
   ];
 
+  var DOMAIN_PATTERNS = [
+    { regex: /\b(physics|chemistry|biology|astronomy|astrophysics|neuroscience|geology|ecology)\b/i, domain: "science" },
+    { regex: /\b(business|marketing|finance|investment|startup|revenue|strategy|market)\b/i, domain: "business" },
+    { regex: /\b(legal|law|contract|regulation|compliance|statute|litigation)\b/i, domain: "legal" },
+    { regex: /\b(write|essay|article|story|novel|blog|copywriting|content|narrative)\b/i, domain: "writing" },
+    { regex: /\b(medical|health|diagnosis|treatment|symptoms|clinical|patient|therapy)\b/i, domain: "medical" },
+    { regex: /\b(history|philosophy|economics|sociology|psychology|anthropology)\b/i, domain: "academia" },
+  ];
+
   var PROMPT_TYPES = {
     question: /^(how|what|why|when|where|can|could|would|should|is|are|do|does)\b/i,
     instruction: /^(create|build|write|make|implement|add|set up|generate|design)\b/i,
@@ -87,6 +96,15 @@
       var match = text.match(p.regex);
       if (match) {
         analysis.techs.push({ type: p.tech, name: match[0] });
+      }
+    }
+
+    // Detect non-tech domain
+    analysis.domain = null;
+    for (var j = 0; j < DOMAIN_PATTERNS.length; j++) {
+      if (DOMAIN_PATTERNS[j].regex.test(text)) {
+        analysis.domain = DOMAIN_PATTERNS[j].domain;
+        break;
       }
     }
 
@@ -136,6 +154,9 @@
     if (a.type === "instruction" && !a.hasConstraints) {
       return "Add specific requirements \u2014 scope, constraints, or acceptance criteria";
     }
+    if (a.domain && !a.hasConstraints) {
+      return "Add scope constraints \u2014 target audience, depth level, or specific sub-topic within " + a.domain;
+    }
     if (a.type === "question") {
       return "Narrow your question \u2014 what specific behavior or output do you need?";
     }
@@ -148,6 +169,9 @@
     }
     if (!a.hasRole) {
       return "Tell the AI who it should be \u2014 \u201cYou are a senior engineer working on...\u201d";
+    }
+    if (a.techs.length === 0 && a.domain) {
+      return "Add domain context \u2014 your specific sub-field, audience, and purpose within " + a.domain;
     }
     if (a.techs.length === 0) {
       return "Mention the tools, frameworks, or domain you\u2019re working in";

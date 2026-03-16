@@ -79,8 +79,12 @@ export async function POST(request: NextRequest) {
       ? `${toolHint}\n\n${prompt}`
       : prompt;
 
-    // Select prompt tier based on score
-    const rewriterPrompt = getRewriterPrompt(scoreBefore);
+    // Select prompt tier based on score, inject today's date so the model
+    // doesn't default to training-data time for time-sensitive prompts
+    const currentDate = new Date().toLocaleDateString("en-US", {
+      month: "long", day: "numeric", year: "numeric",
+    });
+    const rewriterPrompt = getRewriterPrompt(scoreBefore, currentDate);
 
     // Rewrite
     const rewriteResponse = await chatCompletion({
@@ -102,12 +106,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Score the rewritten prompt
+    // Score the rewritten prompt — pass original for diff-aware feedback
+    const scorerUserMessage = `Original prompt:\n${prompt}\n\nImproved prompt (score this):\n${rewritten}`;
     const scoreResponse = await chatCompletion({
       model: MODEL,
       messages: [
         { role: "system", content: SCORER_SYSTEM_PROMPT },
-        { role: "user", content: rewritten },
+        { role: "user", content: scorerUserMessage },
       ],
       temperature: SCORER_TEMPERATURE,
       max_tokens: 512,

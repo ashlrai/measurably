@@ -555,17 +555,48 @@
 
     var isRefinementPrompt = hasRefinement || hasPriorRef || hasTargetedEdit || hasWholesaleRewrite;
 
-    // If not a refinement prompt, give neutral score (don't penalize initial prompts)
+    // For initial (non-refinement) prompts, score "iteration-readiness" signals
+    // rather than hardcoding 50 — structured prompts score higher because they're
+    // easier to iterate on after the first response.
     if (!isRefinementPrompt) {
-      return {
-        name: "Iteration Quality",
-        score: 50,
-        feedback: "Appears to be an initial prompt rather than a refinement. Score is neutral.",
-        tips: [
-          "When iterating, reference specific parts of the previous output.",
-          "Use \"keep X but change Y\" patterns for targeted refinements.",
-        ],
-      };
+      var readinessScore = 35; // base for initial prompts
+
+      // Modular structure: numbered steps or phases that can be refined individually
+      var hasModularStructure = /\b(first\s*[,:].*then|phase\s+\d|step\s+\d|\d+[.)]\s+)/im.test(text) ||
+        countRegex(text, /^\s*\d+[.)]\s+/gm) >= 2;
+      if (hasModularStructure) readinessScore += 10;
+
+      // Explicit iteration hooks: language signalling intent to iterate
+      var hasIterationHooks = /\b(i'?ll\s+iterate|start\s+with|initial\s+version|draft|v1|first\s+pass|let\s+me\s+know\s+what\s+to\s+improve|we\s+can\s+refine|we'?ll\s+adjust)\b/i.test(text);
+      if (hasIterationHooks) readinessScore += 10;
+
+      // Testable criteria: makes output easy to evaluate and refine
+      var hasTestableCriteria = /\b(it\s+should\s+(pass|return|produce|output|handle)|verify\s+that|check\s+(if|that|whether)|assert\s+that|expect\s+it\s+to|must\s+(pass|return|produce|satisfy)|should\s+(fail|succeed|throw|log))\b/i.test(text);
+      if (hasTestableCriteria) readinessScore += 10;
+
+      // Decomposed sub-tasks: multiple distinct items that can be individually refined
+      var subTaskCount = countRegex(text, /^\s*[-*]\s+/gm) + countRegex(text, /^\s*\d+[.)]\s+/gm);
+      if (subTaskCount >= 3) readinessScore += 8;
+
+      // Change-friendly language: explicit modularity/extensibility requests
+      var hasChangeFriendly = /\b(easy\s+to\s+modify|keep\s+it\s+modular|structure\s+for\s+updates|extensible|pluggable|configurable|swappable|loosely\s+coupled|easy\s+to\s+change|easy\s+to\s+extend)\b/i.test(text);
+      if (hasChangeFriendly) readinessScore += 7;
+
+      // Cap initial prompts at 70 — refinement prompts can score higher
+      var readScore = clamp(readinessScore, 0, 70);
+
+      var readTips = [];
+      if (!hasModularStructure) readTips.push("Use numbered steps or phases so you can iterate on individual parts.");
+      if (!hasIterationHooks) readTips.push("Add language like \"start with a draft\" or \"v1\" to signal you plan to iterate.");
+      if (!hasTestableCriteria) readTips.push("Include testable criteria (\"it should pass X\", \"verify that Y\") to make refinement easier.");
+      if (!hasChangeFriendly) readTips.push("Ask for modular or extensible output so future changes are easier.");
+
+      var readFeedback;
+      if (readScore >= 55) readFeedback = "Well-structured for productive iteration.";
+      else if (readScore >= 42) readFeedback = "Good foundation — adding testable criteria would make refinement easier.";
+      else readFeedback = "Consider structuring your prompt for easy follow-up iteration.";
+
+      return { name: "Iteration Quality", score: readScore, feedback: readFeedback, tips: readTips };
     }
 
     var signalScore = 0;

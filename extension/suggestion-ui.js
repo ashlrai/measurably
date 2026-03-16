@@ -81,6 +81,7 @@
   var _improved = false;
   var _improvedScore = null;
   var _improvedDimensions = null;
+  var _improvedFeedback = "";
   var _enhanceLoading = false;
   var _enhanceError = null; // inline error shown inside the enhance panel
   var _authenticated = false;
@@ -1086,6 +1087,32 @@
         text-align: center;\
       }\
 \
+      /* ─── AI Feedback Block ─── */\
+      .measurably-ir-feedback {\
+        margin: 0 16px 10px;\
+        padding: 10px 12px;\
+        background: rgba(13,148,136,0.1);\
+        border-left: 2px solid #0d9488;\
+        border-radius: 6px;\
+      }\
+      .measurably-ir-feedback-label {\
+        display: flex;\
+        align-items: center;\
+        gap: 4px;\
+        font-size: 10px;\
+        font-weight: 600;\
+        color: #0d9488;\
+        letter-spacing: 0.05em;\
+        text-transform: uppercase;\
+        margin-bottom: 4px;\
+      }\
+      .measurably-ir-feedback-text {\
+        font-size: 12px;\
+        color: rgba(255,255,255,0.8);\
+        line-height: 1.5;\
+        margin: 0;\
+      }\
+\
       /* ─── Wide panel for diff view ─── */\
       .measurably-expanded-wide {\
         width: min(600px, calc(100vw - 40px));\
@@ -2005,6 +2032,14 @@
       '<div class="measurably-er-text">' + escapeHtml(_rewrittenText || "") + '</div>' +
       '</div>';
 
+    var feedbackHtml = "";
+    if (_improvedFeedback) {
+      feedbackHtml = '<div class="measurably-ir-feedback">' +
+        '<span class="measurably-ir-feedback-label">' + SVG_ICONS.wand + ' What improved</span>' +
+        '<p class="measurably-ir-feedback-text">' + escapeHtml(_improvedFeedback) + '</p>' +
+      '</div>';
+    }
+
     return '<div class="measurably-expanded measurably-expanded-wide">' +
       headerBarHtml() +
       '<div class="measurably-ir-header" data-action="drag">' +
@@ -2032,6 +2067,8 @@
       '</div>' +
       // Enhanced result
       enhancedResultHtml +
+      // AI feedback on what changed
+      feedbackHtml +
       // Dimension bars
       '<div class="measurably-ir-dims" style="padding:0 16px 8px">' + dimBarsHtml + '</div>' +
       '<div class="measurably-action-btns" style="padding:0 16px 12px">' +
@@ -2545,6 +2582,7 @@
             if (typeof resp.aiScore[dk] === "number") filteredDims[dk] = resp.aiScore[dk];
           }
           _improvedDimensions = Object.keys(filteredDims).length === 6 ? filteredDims : (resp.aiScore.dimensions || _improvedDimensions);
+          _improvedFeedback = (typeof resp.aiScore.feedback === "string") ? resp.aiScore.feedback : "";
         }
 
         if (_subscriptionTier === "free") {
@@ -2600,6 +2638,7 @@
     _improved = false;
     _improvedScore = null;
     _improvedDimensions = null;
+    _improvedFeedback = "";
     _rewrittenText = null;
     _isLocalImprovement = false;
     _enhanceCount = 0;
@@ -2621,6 +2660,7 @@
     _improved = false;
     _improvedScore = null;
     _improvedDimensions = null;
+    _improvedFeedback = "";
     _rewrittenText = null;
     _isLocalImprovement = false;
     _enhanceCount = 0;
@@ -2842,6 +2882,7 @@
     _lastDimensions = dimensions;
     _animatedScore = _previousScore || 0;
     _improved = false;
+    _improvedFeedback = "";
     _enhanceCount = 0;
     _originalText = null;
     _preEnhanceScore = null;

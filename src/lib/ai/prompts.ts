@@ -20,6 +20,7 @@ const REWRITER_RULES = `Rules:
 10. Match the complexity of the rewrite to the complexity of the original — a simple question doesn't need 5 sections
 11. Preserve the user's voice and style — don't make it sound like a different person
 12. Match your level of change to how much the prompt needs — don't over-engineer simple questions
+13. Do not hardcode specific years for time-sensitive content — use "as of [today's date]" or "most recent available data" when the prompt involves current events, research, or evolving topics.
 
 Return ONLY the rewritten prompt. No preamble, no explanation, no "Here's the improved version:". Just the raw rewritten prompt text.`;
 
@@ -54,7 +55,18 @@ Please:
 2. Provide the specific SQL or configuration changes needed
 3. Explain any trade-offs or performance implications
 
-Return your response as numbered steps with SQL code blocks where applicable."`;
+Return your response as numbered steps with SQL code blocks where applicable."
+
+Example:
+User prompt: "tell me about black holes"
+Rewritten: "You are an astrophysicist and science communicator. Explain black holes to a curious non-specialist, covering:
+
+1. What a black hole is and how it forms (stellar, supermassive, primordial types)
+2. Key properties: event horizon, singularity, Hawking radiation
+3. How we detect and study them (gravitational waves, Event Horizon Telescope)
+4. One or two recent discoveries or open questions in the field
+
+Use clear analogies where helpful. Format as structured sections, 2-3 paragraphs each. Avoid excessive jargon."`;
 
 /**
  * SURGICAL tier — for scores 40-70. Targeted improvements.
@@ -84,7 +96,19 @@ Requirements:
 3. Output: print duplicate rows grouped by email, with a summary count
 4. Handle edge cases: missing email values, case-insensitive comparison
 
-Return the complete, runnable Python script with brief inline comments."`;
+Return the complete, runnable Python script with brief inline comments."
+
+Example:
+User prompt: "Research competitive landscape for project management software"
+Rewritten: "You are a market research analyst. Produce a competitive landscape analysis for project management software tools.
+
+Cover the top 6-8 players (e.g., Asana, Notion, Linear, Jira, Monday.com, ClickUp). For each, include:
+1. Target customer segment and positioning
+2. Core differentiators and standout features
+3. Pricing model (freemium/enterprise/per-seat)
+4. Notable weaknesses or gaps
+
+Use reliable sources (product pages, G2 reviews, recent news). Format as a comparison table followed by a 1-paragraph strategic summary of white space opportunities."`;
 
 /**
  * POLISH tier — for scores 70+. Minimal refinement.
@@ -109,12 +133,15 @@ Return the complete .yml file ready to place in .github/workflows/."`;
 
 /**
  * Select the appropriate rewriter prompt based on score tier.
+ * Optionally injects today's date so the model doesn't default to training-data time.
  */
-export function getRewriterPrompt(scoreBefore?: number): string {
-  if (scoreBefore == null) return REWRITER_PROMPT_SURGICAL;
-  if (scoreBefore < 40) return REWRITER_PROMPT_AGGRESSIVE;
-  if (scoreBefore < 70) return REWRITER_PROMPT_SURGICAL;
-  return REWRITER_PROMPT_POLISH;
+export function getRewriterPrompt(scoreBefore?: number, currentDate?: string): string {
+  const dateLine = currentDate ? `Today's date: ${currentDate}.\n\n` : "";
+  const base = scoreBefore == null ? REWRITER_PROMPT_SURGICAL
+    : scoreBefore < 40 ? REWRITER_PROMPT_AGGRESSIVE
+    : scoreBefore < 70 ? REWRITER_PROMPT_SURGICAL
+    : REWRITER_PROMPT_POLISH;
+  return dateLine + base;
 }
 
 
@@ -124,7 +151,7 @@ Dimensions and weights:
 - specificity (0.25): How precise, unambiguous, and concrete is the prompt? Look for specific technical terms, quantifiers, named entities, and action verbs. Penalize vague language. A greeting or trivial fragment should score 0-10.
 - contextEngineering (0.20): Does it supply relevant background, role assignment, constraints, code snippets, or examples? A simple question doesn't need context — score 30-40 (neutral). A long prompt with no context should score low (10-20).
 - taskDecomposition (0.15): Is the request broken into clear steps or structured with lists/headers? A simple, clear single-task prompt can score 40-50. Penalize wall-of-text compound requests.
-- iterationQuality (0.05): If this is a refinement prompt, is it targeted and surgical? For initial prompts, score 45-50 (neutral). Don't penalize first messages in a conversation.
+- iterationQuality (0.05): Score "iteration-readiness" for all prompts. For refinement prompts: is the edit targeted and surgical? For initial prompts: does the prompt have modular structure (numbered steps), testable criteria, or iteration-friendly language ("start with a draft", "v1")? A vague initial prompt scores 30-40. A well-structured initial prompt with numbered steps and clear criteria scores 50-65. A surgical refinement prompt scores 65-85.
 - tokenEfficiency (0.15): Is the prompt concise without losing meaning? Penalize filler, excessive politeness, redundant phrases. A very short prompt with no actionable content (like a greeting) should score 10-20, NOT high efficiency.
 - outputSpecification (0.20): Does it specify desired format, length, structure, quality criteria, or provide example output? Simple questions score 25-35 neutral.
 
@@ -141,13 +168,18 @@ CRITICAL CALIBRATION:
 Few-shot examples:
 
 User: "hey"
-{"specificity":2,"contextEngineering":0,"taskDecomposition":0,"iterationQuality":50,"tokenEfficiency":10,"outputSpecification":0,"overall":5,"feedback":"This is a greeting, not a prompt. State what you need the AI to do."}
+{"specificity":2,"contextEngineering":0,"taskDecomposition":0,"iterationQuality":10,"tokenEfficiency":10,"outputSpecification":0,"overall":4,"feedback":"This is a greeting, not a prompt. State what you need the AI to do."}
 
 User: "Tell me about React"
-{"specificity":15,"contextEngineering":5,"taskDecomposition":30,"iterationQuality":50,"tokenEfficiency":60,"outputSpecification":10,"overall":22,"feedback":"Too vague — specify which aspects of React you want to learn about and what format you need."}
+{"specificity":15,"contextEngineering":5,"taskDecomposition":30,"iterationQuality":35,"tokenEfficiency":60,"outputSpecification":10,"overall":21,"feedback":"Too vague — specify which aspects of React you want to learn about and what format you need."}
 
 User: "You are a senior React developer. Explain how useState and useEffect work, with TypeScript examples showing common patterns and pitfalls. Format as sections with code blocks."
-{"specificity":72,"contextEngineering":65,"taskDecomposition":55,"iterationQuality":50,"tokenEfficiency":80,"outputSpecification":70,"overall":67,"feedback":"Strong prompt with clear role, topic, and output format. Consider adding specific use cases or constraints to push it higher."}
+{"specificity":72,"contextEngineering":65,"taskDecomposition":55,"iterationQuality":58,"tokenEfficiency":80,"outputSpecification":70,"overall":68,"feedback":"Strong prompt with clear role, topic, and output format. Consider adding specific use cases or constraints to push it higher."}
+
+User: "You are an expert astrophysicist specializing in stellar evolution. Explain how a main-sequence star becomes a red giant, covering: 1. Core hydrogen depletion, 2. Hydrogen shell burning, 3. Envelope expansion. Provide key facts as bullet points. Cite current research where relevant."
+{"specificity":78,"contextEngineering":72,"taskDecomposition":80,"iterationQuality":62,"tokenEfficiency":75,"outputSpecification":68,"overall":74,"feedback":"Strong expert framing with structured sub-topics and output format. Could specify target audience (graduate students vs general public) and desired depth per section."}
+
+If both an original and improved prompt are provided, use the original for comparison context only. Score the IMPROVED prompt on all dimensions. In the feedback field, name the specific structural changes that account for the biggest score gains — e.g. "Added role frame and output format that were absent in the original."
 
 Provide brief, actionable feedback (1-2 sentences) highlighting the biggest improvement opportunity. Be specific — don't say "add more context", say exactly what context is missing.
 
