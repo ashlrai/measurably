@@ -222,6 +222,12 @@ function InsightSkeleton() {
   );
 }
 
+// Computed once at module load — day-of-year used to rotate coaching tips
+// so returning users see fresh advice without a DB call.
+const DAY_OF_YEAR = Math.floor(
+  (Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) / 86400000
+);
+
 // ---------------------------------------------------------------------------
 // Coaching section
 // ---------------------------------------------------------------------------
@@ -283,18 +289,13 @@ function CoachingSection({
   const promptScore = buildPromptScoreFromDimensions(scores);
   const allTips = getTopCoachingTips(promptScore, 6);
 
-  // Rotate tips daily so returning users see fresh coaching advice.
-  // We use day-of-year as a rotation offset into the sorted tips array.
-  const dayOfYear = Math.floor(
-    (Date.now() - new Date(new Date().getFullYear(), 0, 0).getTime()) /
-      86400000,
+  // Rotate tips by day-of-year so returning users see fresh coaching advice.
+  const tips = useMemo(
+    () => allTips.length > 0
+      ? allTips.map((_, i, arr) => arr[(i + DAY_OF_YEAR) % arr.length])
+      : allTips,
+    [allTips]
   );
-  const tips =
-    allTips.length > 0
-      ? allTips.map(
-          (_, i, arr) => arr[(i + dayOfYear) % arr.length],
-        )
-      : allTips;
 
   if (tips.length === 0) {
     return (

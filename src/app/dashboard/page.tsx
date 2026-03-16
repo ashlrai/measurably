@@ -39,7 +39,6 @@ import { getAllGoals, checkGoalCompletion } from "@/lib/gamification/goals";
 import { getTodayChallenge } from "@/lib/gamification/challenges";
 import DailyChallengeCard from "@/components/daily-challenge-card";
 import type { UserStats } from "@/lib/gamification";
-import type { DimensionKey } from "@/lib/dimension-colors";
 
 import { ToolBadge } from "@/components/tool-badge";
 import {
@@ -401,7 +400,6 @@ export default function DashboardOverview() {
   const { todayMetrics, trendData, dimensionScores, recentInteractions, weeklyInsight } = data;
   const reducedMotion = useReducedMotion();
 
-  // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const { streak, level } = useMemo(() => {
     const metrics = isDemo
       ? mockDailyMetrics
@@ -433,7 +431,7 @@ export default function DashboardOverview() {
     const level = calculateLevel(totalXp);
 
     return { streak, level };
-  }, [trendData, isDemo]);
+  }, [trendData, isDemo, todayMetrics.totalPrompts]);
 
   // Extract sparkline data from trend data (last 7 points)
   const sparklineValues = useMemo(() => {
@@ -661,9 +659,7 @@ export default function DashboardOverview() {
               <DimensionRadar
                 scores={dimensionScores}
                 size={240}
-                onDimensionClick={(dim: DimensionKey) => {
-                  router.push("/dashboard/analytics");
-                }}
+                onDimensionClick={() => router.push("/dashboard/analytics")}
               />
             </motion.div>
           </div>
