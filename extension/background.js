@@ -21,6 +21,10 @@ var _syncBackoffMinutes = SYNC_MIN_INTERVAL; // current sync interval (dynamic)
 var _llmScoringSuspended = false; // set true when free limit hit; resets on new day/login
 var _llmSuspendedDate = ""; // date key when suspension was set; auto-resets on new day
 
+// Extension OAuth bridge state
+var _extensionAuthPollInterval = null;
+var _extensionAuthTabId = null;
+
 // API base URL for sync (Vercel deployment)
 const API_BASE_URL = "https://measurably.dev";
 
@@ -758,7 +762,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || !message.type) return;
 
   // Restrict sensitive messages to popup/extension pages only
-  const POPUP_ONLY = new Set(["SET_AUTH", "SET_SUPABASE_CONFIG", "LOGOUT", "ADD_CUSTOM_TOOL", "REMOVE_CUSTOM_TOOL", "TOGGLE_CUSTOM_TOOL"]);
+  const POPUP_ONLY = new Set(["SET_AUTH", "SET_SUPABASE_CONFIG", "LOGOUT", "ADD_CUSTOM_TOOL", "REMOVE_CUSTOM_TOOL", "TOGGLE_CUSTOM_TOOL", "INIT_EXTENSION_AUTH"]);
   if (POPUP_ONLY.has(message.type) && sender.tab) {
     sendResponse({ error: "unauthorized" });
     return true;
@@ -1370,6 +1374,70 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           sendResponse({ rewritten: last ? last.rewritten : null });
         }
       })();
+      return true;
+    }
+
+    case "INIT_EXTENSION_AUTH": {
+      // Cancel any in-progress auth
+      if (_extensionAuthPollInterval) {
+        clearInterval(_extensionAuthPollInterval);
+        _extensionAuthPollInterval = null;
+      }
+
+      const linkingToken = crypto.randomUUID();
+
+      // Open auth tab
+      chrome.tabs.create(
+        { url: `https://measurably.dev/auth/extension?token=${linkingToken}` },
+        (tab) => { _extensionAuthTabId = tab.id; }
+      );
+
+      // Poll /api/extension-auth every 2 seconds, timeout after 5 minutes
+      const startTime = Date.now();
+      const TIMEOUT_MS = 5 * 60 * 1000;
+      const POLL_URL = `https://measurably.dev/api/extension-auth?token=${linkingToken}`;
+
+      _extensionAuthPollInterval = setInterval(async () => {
+        if (Date.now() - startTime > TIMEOUT_MS) {
+          clearInterval(_extensionAuthPollInterval);
+          _extensionAuthPollInterval = null;
+          chrome.runtime.sendMessage({ type: "EXTENSION_AUTH_TIMEOUT" }).catch(() => {});
+          return;
+        }
+        try {
+          const resp = await fetch(POLL_URL);
+          if (resp.status === 202) return; // still pending
+          if (!resp.ok) return;
+          const data = await resp.json();
+          if (!data.access_token) return;
+
+          clearInterval(_extensionAuthPollInterval);
+          _extensionAuthPollInterval = null;
+
+          // Store tokens
+          await setToStorage({
+            [AUTH_TOKEN_KEY]: data.access_token,
+            [AUTH_REFRESH_TOKEN_KEY]: data.refresh_token || "",
+            [AUTH_EMAIL_KEY]: data.email || "",
+          });
+          // Clear any auth-expired badge and reset LLM scoring suspension
+          try { chrome.action.setBadgeText({ text: "" }); } catch (_) {}
+          _llmScoringSuspended = false;
+          _llmSuspendedDate = "";
+          await fetchSubscriptionTier(data.access_token);
+
+          // Close auth tab
+          if (_extensionAuthTabId) {
+            chrome.tabs.remove(_extensionAuthTabId).catch(() => {});
+            _extensionAuthTabId = null;
+          }
+
+          // Notify popup
+          chrome.runtime.sendMessage({ type: "EXTENSION_AUTH_COMPLETE", email: data.email }).catch(() => {});
+        } catch (_) { /* network error, retry next tick */ }
+      }, 2000);
+
+      sendResponse({ started: true, token: linkingToken });
       return true;
     }
 
