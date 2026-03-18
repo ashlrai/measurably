@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { rateLimitDb } from "@/lib/rate-limit-db";
 
 export async function GET(request: NextRequest) {
+  const { success } = await rateLimitDb(request, { window: 60, max: 10 });
+  if (!success) return NextResponse.json({ error: "rate_limited" }, { status: 429 });
+
   const token = request.nextUrl.searchParams.get("token");
   if (!token || token.length < 10) {
     return NextResponse.json({ error: "invalid_token" }, { status: 400 });

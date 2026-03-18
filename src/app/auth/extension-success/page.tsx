@@ -1,7 +1,7 @@
 export default async function ExtensionSuccessPage({
   searchParams,
 }: {
-  searchParams: Promise<{ email?: string; status?: string }>;
+  searchParams: Promise<{ status?: string }>;
 }) {
   const params = await searchParams;
   const isError = params.status === "error";
@@ -17,9 +17,6 @@ export default async function ExtensionSuccessPage({
         ) : (
           <>
             <h1 className="text-xl font-semibold mb-2">You&rsquo;re signed in!</h1>
-            {params.email && (
-              <p className="text-foreground/70 mb-2 text-sm">Signed in as {params.email}.</p>
-            )}
             <p className="text-foreground/70 text-sm">You can close this tab — the extension will update automatically.</p>
           </>
         )}

@@ -18,6 +18,12 @@ export async function middleware(request: NextRequest) {
 
   const response = await updateSession(request);
 
+  // Security headers for all responses
+  response.headers.set('X-Frame-Options', 'DENY');
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+
   // Attach CORS headers to all API responses
   if (request.nextUrl.pathname.startsWith('/api/')) {
     Object.entries(CORS_HEADERS).forEach(([k, v]) => response.headers.set(k, v));

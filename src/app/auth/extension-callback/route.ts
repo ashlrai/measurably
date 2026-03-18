@@ -60,7 +60,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${origin}/auth/extension-success?status=error`);
   }
 
-  return NextResponse.redirect(
-    `${origin}/auth/extension-success?email=${encodeURIComponent(userEmail ?? "")}`
-  );
+  return NextResponse.redirect(`${origin}/auth/extension-success`);
 }
