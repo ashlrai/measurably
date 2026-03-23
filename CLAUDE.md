@@ -89,3 +89,24 @@ Tables: users, sessions, interactions, daily_metrics, improvement_trends, email_
 ## GitHub
 Repo: https://github.com/ashlrai/prompt-trackr
 Org: ashlrai (AshlrAI)
+
+---
+
+## Central Documentation Vault
+
+Ashlr AI maintains a central documentation vault at `~/Desktop/documentation project/`.
+
+- **This product's vault path**: `01-products/measurably/`
+- **Agent briefing**: `~/Desktop/documentation project/01-products/measurably/agent-briefing.md`
+- **Sales context**: `~/Desktop/documentation project/01-products/measurably/sales-context.md`
+- **Full vault navigation**: `~/Desktop/documentation project/CLAUDE.md`
+
+### Update Triggers
+
+When working in this repo, update the vault when:
+- **Feature shipped** → update `changelog.md` + `agent-briefing.md` (Current Priorities, Current State)
+- **Architecture change** → update `architecture.md` + `agent-briefing.md` (Architecture section)
+- **Pricing change** → update `sales-context.md` + `agent-briefing.md` (Business Context)
+- **Priority shift** → update `roadmap.md` + `agent-briefing.md` (Current Priorities)
+
+Commit convention: `vault: update measurably/{file} — {reason}`
