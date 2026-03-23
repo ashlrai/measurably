@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Measurably",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Track and improve your AI prompting skills. Privacy-first: prompts never leave your device.",
-  "permissions": ["storage", "alarms", "scripting", "identity", "notifications", "clipboardWrite"],
+  "permissions": ["storage", "alarms", "scripting", "notifications", "clipboardWrite"],
   "optional_host_permissions": ["https://*/*"],
   "host_permissions": [
     "https://measurably.dev/*",

@@ -41,7 +41,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Redirect authenticated users from /auth/* to /dashboard
-  if (user && isAuthRoute && !pathname.startsWith('/auth/callback')) {
+  if (user && isAuthRoute && !pathname.startsWith('/auth/callback') && !pathname.startsWith('/auth/extension')) {
     const dashboardUrl = new URL('/dashboard', request.url);
     return NextResponse.redirect(dashboardUrl);
   }
