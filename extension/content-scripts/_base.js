@@ -60,7 +60,7 @@ var MeasurablyBase = (function () {
       if (_selectorFailCount >= 3 && chrome.runtime && chrome.runtime.id) {
         // Suppress warning on non-chat pages (settings, login, pricing, etc.)
         var path = location.pathname.toLowerCase();
-        var nonChatPaths = /\/(settings|login|signup|pricing|billing|account|admin|help|docs|api|manage)/;
+        var nonChatPaths = /\/(settings|login|signup|pricing|billing|account|admin|help|docs|api|manage|auth|projects|gpts|profile|teams)/;
         if (!nonChatPaths.test(path)) {
           try {
             chrome.runtime.sendMessage({
