@@ -27,7 +27,7 @@ export const metadata: Metadata = {
     template: "%s | Measurably",
   },
   description:
-    "Measurably scores every AI interaction across 6 research-backed dimensions — privately, on-device. Track your AI Effectiveness Score (AES), get coaching tips, and prove your improvement over time.",
+    "Measurably uses AI to score every prompt across 6 dimensions, rewrite weak prompts, and gamify your improvement. Track your AI Effectiveness Score (AES), earn achievements, and prove your fluency with data.",
   keywords: [
     "AI effectiveness score",
     "AI productivity tracking",
@@ -47,7 +47,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Measurably — Track & Improve Your AI Effectiveness",
     description:
-      "Stop guessing. Start measuring. Score every AI interaction across 6 dimensions, track your AES over time, and get personalized coaching.",
+      "AI that makes you measurably better. Score every prompt across 6 dimensions with AI-powered analysis, get intelligent rewrites, and level up with gamified tracking.",
     url: "https://measurably.dev",
     siteName: "Measurably",
     type: "website",
@@ -65,7 +65,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Measurably — Track & Improve Your AI Effectiveness",
     description:
-      "Score every AI interaction across 6 dimensions. Privacy-first, on-device analysis.",
+      "AI-powered prompt scoring across 6 dimensions. Intelligent rewriting. Gamified skill tracking.",
     images: ["/og-image.png"],
   },
   robots: {

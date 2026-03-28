@@ -9,8 +9,8 @@ import { Brain } from "lucide-react";
 
 const PHASE_LABELS = [
   { num: "01", title: "Type a Prompt", color: "#0d9488" },
-  { num: "02", title: "Get Scored Instantly", color: "#06b6d4" },
-  { num: "03", title: "See Improvement", color: "#10b981" },
+  { num: "02", title: "Get AI-Powered Feedback", color: "#06b6d4" },
+  { num: "03", title: "Improve & Level Up", color: "#10b981" },
 ];
 
 function PhaseIndicator({
@@ -172,14 +172,14 @@ function StaticFallback() {
     },
     {
       num: "02",
-      title: "Prompt as usual",
-      desc: "Every prompt is scored on-device across 6 research-backed dimensions. Nothing is sent to the cloud — ever.",
+      title: "Get AI-powered feedback",
+      desc: "Every prompt is scored across 6 dimensions — instantly on-device, or with deep AI analysis on Pro. Get rewrite suggestions that boost your score.",
       color: "#06b6d4",
     },
     {
       num: "03",
-      title: "Get measurably better",
-      desc: "Watch your AES climb over weeks. Get personalized coaching tips, weekly digests, and proof of your improvement.",
+      title: "Improve & level up",
+      desc: "Watch your AES climb. Earn achievements, compete on the leaderboard, challenge friends to duels, and prove your AI fluency with data.",
       color: "#10b981",
     },
   ];

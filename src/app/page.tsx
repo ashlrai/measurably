@@ -4,21 +4,21 @@ import {
   TrendingUp,
   BarChart3,
   ArrowRight,
-  Lock,
   ChevronRight,
   Activity,
   Layers,
   MessageSquare,
   Code2,
   Sparkles,
-  Eye,
-  EyeOff,
   ArrowUpRight,
   Terminal,
   Target,
   Wand2,
   Trophy,
-  Award,
+  Swords,
+  Brain,
+  RefreshCw,
+  Flame,
 } from "lucide-react";
 import Link from "next/link";
 import { PricingSection } from "@/components/pricing-section";
@@ -43,66 +43,66 @@ const dimensions = [
 
 const features = [
   {
-    icon: Activity,
-    title: "Real-Time Scoring",
-    desc: "Every prompt scored instantly across 6 dimensions. Your AES updates after each interaction — no delay, no cloud round-trip.",
+    icon: Brain,
+    title: "AI-Powered Scoring",
+    desc: "Go beyond heuristics. Pro users get deep AI analysis that scores every prompt across 6 dimensions with nuanced, context-aware feedback.",
     accent: "#0d9488",
   },
   {
-    icon: Lock,
-    title: "Privacy by Design",
-    desc: "Raw prompts never leave your device. Only numeric scores sync to the cloud. We literally cannot read your prompts.",
-    accent: "#10b981",
+    icon: RefreshCw,
+    title: "AI Prompt Rewriting",
+    desc: "Paste a weak prompt, get a strong one back. Three rewrite tiers — aggressive restructuring, surgical edits, or light polish — with before/after scores.",
+    accent: "#8b5cf6",
+  },
+  {
+    icon: BarChart3,
+    title: "6-Dimension Analysis",
+    desc: "Specificity, Context, Structure, Iteration, Efficiency, and Output Spec — see exactly where you excel and where you\u2019re leaving performance on the table.",
+    accent: "#06b6d4",
   },
   {
     icon: Layers,
     title: "9 AI Tools, One Dashboard",
     desc: "ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, GitHub Copilot, Microsoft Copilot, and Codex — all tracked in one place.",
-    accent: "#06b6d4",
-  },
-  {
-    icon: BarChart3,
-    title: "Dimension Deep-Dive",
-    desc: "See exactly which of the 6 skills you\u2019re strong at and where you\u2019re falling behind. Specificity? Context? Output spec?",
     accent: "#22d3ee",
-  },
-  {
-    icon: MessageSquare,
-    title: "Coaching After Every Prompt",
-    desc: "120 actionable tips across 5 skill tiers. Each tip targets your weakest dimension with specific, concrete advice.",
-    accent: "#f59e0b",
-  },
-  {
-    icon: Code2,
-    title: "CLI for Terminal Tools",
-    desc: "Track Claude Code, Cursor, and Codex sessions from your terminal with the Measurably CLI.",
-    accent: "#0f766e",
   },
   {
     icon: Wand2,
     title: "Smart Suggestions",
-    desc: "Get Grammarly-style improvement tips as you type. Accept suggestions to instantly boost your prompt score.",
-    accent: "#8b5cf6",
+    desc: "Get Grammarly-style improvement tips as you type. Accept suggestions inline to instantly boost your prompt before you send it.",
+    accent: "#f59e0b",
   },
   {
-    icon: Trophy,
-    title: "Anonymous Leaderboard",
-    desc: "Compete on weekly rankings with anonymous handles. Give boosts to top prompters. Win prizes.",
+    icon: Flame,
+    title: "Streaks, Levels & Achievements",
+    desc: "35+ achievements across 4 tiers, 10 XP levels, daily challenges, streak freezes, and personal records. Skill-building that feels like a game.",
+    accent: "#ec4899",
+  },
+  {
+    icon: Swords,
+    title: "Leaderboard & Duels",
+    desc: "Compete on anonymous weekly rankings, give boosts to top prompters, or challenge someone to a head-to-head dimension duel.",
     accent: "#eab308",
   },
   {
-    icon: Award,
-    title: "Personal Records",
-    desc: "Track your best scores across all 6 dimensions. Beat your PRs and earn achievement badges.",
-    accent: "#ec4899",
+    icon: MessageSquare,
+    title: "120 Coaching Tips",
+    desc: "Personalized advice across 5 skill tiers per dimension. Each tip targets your weakest area with specific, actionable guidance.",
+    accent: "#10b981",
+  },
+  {
+    icon: Code2,
+    title: "CLI for Terminal Tools",
+    desc: "Track Claude Code, Cursor, and Codex sessions from your terminal. Score prompts locally and sync to your dashboard.",
+    accent: "#0f766e",
   },
 ];
 
 const stats = [
   { value: "6", label: "Dimensions", color: "#0d9488" },
-  { value: "0ms", label: "Cloud Latency", color: "#06b6d4" },
+  { value: "AI", label: "Powered", color: "#8b5cf6" },
   { value: "9", label: "AI Tools", color: "#10b981" },
-  { value: "120", label: "Coaching Tips", color: "#f59e0b" },
+  { value: "35+", label: "Achievements", color: "#f59e0b" },
 ];
 
 /* ────────────────────────────────────────────
@@ -117,7 +117,7 @@ const jsonLd = {
       "@id": "https://measurably.dev/#application",
       name: "Measurably",
       url: "https://measurably.dev",
-      description: "AI effectiveness tracking tool that scores every AI interaction across 6 research-backed dimensions.",
+      description: "AI-powered prompt mastery platform. Scores every AI interaction across 6 dimensions with AI analysis, rewrites weak prompts, and gamifies your improvement.",
       applicationCategory: "ProductivityApplication",
       operatingSystem: "Web, Chrome",
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
@@ -136,9 +136,9 @@ const jsonLd = {
       "@id": "https://measurably.dev/#faq",
       mainEntity: [
         { "@type": "Question", name: "What is an AI Effectiveness Score (AES)?", acceptedAnswer: { "@type": "Answer", text: "The AES is a composite metric from 0-100 that measures how effectively you interact with AI tools across 6 research-backed dimensions: Specificity, Context Engineering, Task Decomposition, Iteration Quality, Token Efficiency, and Output Specification." } },
-        { "@type": "Question", name: "Is my prompt data private?", acceptedAnswer: { "@type": "Answer", text: "Yes. All prompt scoring happens entirely on your device via the Chrome extension. Raw prompts never leave your machine. Only numeric scores and anonymized metadata are synced to the cloud." } },
-        { "@type": "Question", name: "Which AI tools does Measurably support?", acceptedAnswer: { "@type": "Answer", text: "Measurably tracks interactions with ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, GitHub Copilot, Microsoft Copilot, and OpenAI Codex." } },
-        { "@type": "Question", name: "Is Measurably free?", acceptedAnswer: { "@type": "Answer", text: "Yes — the free tier includes real-time scoring, dimension breakdown, 7-day history, and the Chrome extension. Pro and Team plans unlock advanced analytics, coaching, and data export." } },
+        { "@type": "Question", name: "Is my prompt data private?", acceptedAnswer: { "@type": "Answer", text: "Free-tier scoring runs entirely on-device — your prompts never leave your machine. Pro AI features process prompts securely on our servers for deeper analysis but never store raw prompt text. Only numeric scores and anonymized metadata are persisted." } },
+        { "@type": "Question", name: "Which AI tools does Measurably support?", acceptedAnswer: { "@type": "Answer", text: "Measurably tracks interactions with ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, GitHub Copilot, Microsoft Copilot, and OpenAI Codex. The CLI also supports Claude Code and Cursor." } },
+        { "@type": "Question", name: "Is Measurably free?", acceptedAnswer: { "@type": "Answer", text: "Yes — the free tier includes real-time scoring, dimension breakdown, 7-day history, AI rewrites, and the Chrome extension. Pro plans unlock unlimited AI scoring, full coaching, data export, and more." } },
       ],
     },
   ],
@@ -248,30 +248,31 @@ export default function LandingPage() {
                 backdropFilter: "blur(8px)",
               }}
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#0d9488]" />
-              Free Chrome extension — scores prompts on-device
+              <Brain className="w-3.5 h-3.5 text-[#8b5cf6]" />
+              AI-powered Chrome extension — scores &amp; enhances every prompt
             </div>
 
             {/* Headline */}
             <h1 className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-extrabold tracking-tight leading-[1.05] mb-6">
-              <span className="animate-reveal-up inline-block" style={{ animationDelay: "100ms" }}>Get</span>
-              {" "}
+              <span className="animate-reveal-up inline-block" style={{ animationDelay: "100ms" }}>AI that makes</span>
+              <br />
+              <span className="animate-reveal-up inline-block" style={{ animationDelay: "150ms" }}>you{" "}</span>
               <span
                 className="animate-reveal-shimmer inline-block bg-clip-text text-transparent"
                 style={{
-                  animationDelay: "150ms",
-                  backgroundImage: "linear-gradient(90deg, #0d9488, #06b6d4, #0f766e, #06b6d4, #0d9488)",
+                  animationDelay: "200ms",
+                  backgroundImage: "linear-gradient(90deg, #0d9488, #06b6d4, #8b5cf6, #06b6d4, #0d9488)",
                 }}
               >
                 measurably
               </span>
-              <br />
-              <span className="animate-reveal-up inline-block" style={{ animationDelay: "200ms" }}>better at AI.</span>
+              {" "}
+              <span className="animate-reveal-up inline-block" style={{ animationDelay: "250ms" }}>better.</span>
             </h1>
 
             {/* Subhead */}
-            <p className="text-lg sm:text-xl text-[var(--muted-foreground)] leading-relaxed max-w-xl mb-10 animate-reveal-up" style={{ animationDelay: "350ms" }}>
-              Track your AI Effectiveness Score across 6 dimensions. Every prompt scored on-device. Zero data leaves your machine.
+            <p className="text-lg sm:text-xl text-[var(--muted-foreground)] leading-relaxed max-w-xl mb-10 animate-reveal-up" style={{ animationDelay: "400ms" }}>
+              AI-powered scoring across 6 dimensions. Intelligent prompt rewriting. Gamified skill tracking. Every prompt is a chance to level up.
             </p>
 
             {/* CTAs */}
@@ -396,7 +397,7 @@ export default function LandingPage() {
               </span>
             </h2>
             <p className="text-base text-[var(--muted-foreground)] max-w-lg mx-auto">
-              Type or paste any AI prompt below. Scoring runs locally in your browser — nothing leaves this page.
+              Type or paste any AI prompt below for a quick heuristic score. The full extension adds AI-powered analysis across all your tools.
             </p>
           </div>
           <LivePromptScorer />
@@ -509,13 +510,13 @@ export default function LandingPage() {
               Features
             </div>
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-4">
-              Everything you need to{" "}
-              <span className="bg-clip-text text-transparent" style={{ backgroundImage: "linear-gradient(135deg, #0d9488, #06b6d4)" }}>
-                master AI.
+              AI-powered tools to{" "}
+              <span className="bg-clip-text text-transparent" style={{ backgroundImage: "linear-gradient(135deg, #0d9488, #8b5cf6)" }}>
+                master prompting.
               </span>
             </h2>
             <p className="text-base text-[var(--muted-foreground)] max-w-lg mx-auto">
-              From real-time scoring to personalized coaching — built for people who take AI seriously.
+              From AI scoring and rewriting to gamified skill tracking — built for people who take AI seriously.
             </p>
           </div>
 
@@ -594,27 +595,37 @@ export default function LandingPage() {
 
               {/* Content */}
               <div className="flex-1">
-                <h3 className="text-xl font-bold mb-3">Privacy-first. Always.</h3>
+                <h3 className="text-xl font-bold mb-3">Privacy you can trust.</h3>
                 <p className="text-[var(--muted-foreground)] text-sm leading-relaxed mb-8 max-w-2xl">
-                  Your raw prompts are scored entirely on-device and never leave your machine. Only
-                  numeric scores and anonymized metadata reach the cloud. We cannot read your prompts.
+                  Free-tier scoring runs entirely on-device — your prompts never leave your machine.
+                  Pro AI features process prompts securely for deeper analysis, but raw text is never stored.
+                  Only numeric scores and anonymized metadata are persisted.
                 </p>
 
-                {/* Privacy flow diagram */}
-                <div className="flex flex-wrap items-center gap-3">
-                  {[
-                    { icon: Eye, label: "Your prompt" },
-                    { icon: Activity, label: "On-device scoring" },
-                    { icon: EyeOff, label: "Only scores sync" },
-                  ].map((step, i) => (
-                    <div key={step.label} className="contents">
-                      {i > 0 && <ArrowRight className="w-3.5 h-3.5 text-[var(--muted-foreground)] opacity-30 hidden sm:block" />}
-                      <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#10b981]/[0.06] border border-[#10b981]/10">
-                        <step.icon className="w-3.5 h-3.5 text-[#10b981]" />
-                        <span className="text-xs readout text-[var(--muted-foreground)]">{step.label}</span>
-                      </div>
+                {/* Privacy flow diagram — dual path */}
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#10b981]/[0.06] border border-[#10b981]/10">
+                      <Shield className="w-3.5 h-3.5 text-[#10b981]" />
+                      <span className="text-xs readout text-[var(--muted-foreground)]">Free: On-device scoring</span>
                     </div>
-                  ))}
+                    <ArrowRight className="w-3.5 h-3.5 text-[var(--muted-foreground)] opacity-30 hidden sm:block" />
+                    <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#10b981]/[0.06] border border-[#10b981]/10">
+                      <Activity className="w-3.5 h-3.5 text-[#10b981]" />
+                      <span className="text-xs readout text-[var(--muted-foreground)]">Only scores sync</span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#8b5cf6]/[0.06] border border-[#8b5cf6]/10">
+                      <Brain className="w-3.5 h-3.5 text-[#8b5cf6]" />
+                      <span className="text-xs readout text-[var(--muted-foreground)]">Pro: AI-powered analysis</span>
+                    </div>
+                    <ArrowRight className="w-3.5 h-3.5 text-[var(--muted-foreground)] opacity-30 hidden sm:block" />
+                    <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#8b5cf6]/[0.06] border border-[#8b5cf6]/10">
+                      <Activity className="w-3.5 h-3.5 text-[#8b5cf6]" />
+                      <span className="text-xs readout text-[var(--muted-foreground)]">Processed securely, never stored</span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -637,10 +648,10 @@ export default function LandingPage() {
           <div className="space-y-3 animate-reveal-up" style={{ animationDelay: "100ms" }}>
             {[
               { q: "What is an AI Effectiveness Score (AES)?", a: "The AES is a composite metric from 0\u2013100 that measures how effectively you interact with AI tools across 6 research-backed dimensions: Specificity, Context Engineering, Task Decomposition, Iteration Quality, Token Efficiency, and Output Specification." },
-              { q: "Is my prompt data private?", a: "Yes. All scoring happens on your device via the Chrome extension. Raw prompts never leave your machine. Only numeric scores and anonymized metadata sync to the cloud." },
-              { q: "Which AI tools does Measurably support?", a: "ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, GitHub Copilot, Microsoft Copilot, and OpenAI Codex. The CLI also supports Claude Code and Cursor." },
-              { q: "How is the score calculated?", a: "Each prompt is analyzed across 6 dimensions using heuristic pattern matching. The dimension scores are weighted and combined into a single AES. All scoring runs locally \u2014 you can see the exact methodology on our methodology page." },
-              { q: "Is Measurably free?", a: "Yes \u2014 the free tier includes real-time scoring, dimension breakdown, 7-day history, and the Chrome extension. Pro and Team plans unlock unlimited history, coaching tips, data export, and team dashboards." },
+              { q: "How does AI scoring work?", a: "Free-tier scoring uses fast on-device heuristics for instant feedback. Pro unlocks AI-powered scoring that deeply analyzes your prompt\u2019s context, structure, and intent \u2014 catching nuances that pattern matching can\u2019t. Pro also includes AI prompt rewriting that restructures weak prompts and shows you the score improvement." },
+              { q: "Is my prompt data private?", a: "Free-tier scoring runs entirely on-device \u2014 your prompts never leave your machine. Pro AI features securely process prompts on our servers for deeper analysis, but raw prompt text is never stored. Only numeric scores and anonymized metadata are persisted." },
+              { q: "Which AI tools does Measurably support?", a: "ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, GitHub Copilot, Microsoft Copilot, and OpenAI Codex via the Chrome extension. The CLI also supports Claude Code and Cursor." },
+              { q: "Is Measurably free?", a: "Yes \u2014 the free tier includes real-time scoring, dimension breakdown, 7-day history, AI rewrites, and the Chrome extension. Pro plans unlock unlimited AI scoring, full coaching, data export, goals, achievements, and more." },
             ].map((item, i) => (
               <details
                 key={i}
@@ -710,7 +721,7 @@ export default function LandingPage() {
               border: "1px solid var(--border)",
             }}
           >
-            <Zap className="w-3.5 h-3.5 text-[#f59e0b]" />
+            <Sparkles className="w-3.5 h-3.5 text-[#8b5cf6]" />
             Free to start — no credit card required
           </div>
           <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight mb-5">
@@ -720,7 +731,7 @@ export default function LandingPage() {
             </span>
           </h2>
           <p className="text-lg text-[var(--muted-foreground)] mb-10 max-w-xl mx-auto">
-            Get measurably better at AI — one prompt at a time.
+            AI-powered scoring, intelligent rewriting, and gamified tracking — one prompt at a time.
           </p>
           <div className="flex flex-wrap justify-center gap-4">
             <Link

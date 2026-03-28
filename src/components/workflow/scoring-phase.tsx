@@ -246,15 +246,15 @@ export function ScoringPhase({
           </motion.div>
         </div>
 
-        {/* Privacy badge + coaching tip */}
+        {/* AI badge + coaching tip */}
         <div className="px-6 pb-5 flex flex-col sm:flex-row items-start gap-3">
           <motion.div
             className="flex items-center gap-2 px-3 py-1.5 rounded-full text-[10px] font-mono"
             style={{
               opacity: badgeOpacity,
-              background: "rgba(16,185,129,0.06)",
-              border: "1px solid rgba(16,185,129,0.12)",
-              color: "#10b981",
+              background: "rgba(139,92,246,0.06)",
+              border: "1px solid rgba(139,92,246,0.12)",
+              color: "#8b5cf6",
             }}
           >
             <svg
@@ -267,10 +267,9 @@ export function ScoringPhase({
               strokeLinecap="round"
               strokeLinejoin="round"
             >
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-              <path d="M7 11V7a5 5 0 0110 0v4" />
+              <path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1.27A7 7 0 0 1 14 23h-4a7 7 0 0 1-6.73-4H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73c-.6-.34-1-.99-1-1.73a2 2 0 0 1 2-2z" />
             </svg>
-            Scored on-device
+            AI-powered analysis
           </motion.div>
           <motion.div
             className="flex-1 text-[11px] text-[var(--muted-foreground)] px-3 py-2 rounded-lg"

@@ -10,6 +10,8 @@ const achievements = [
   { label: "7-Day Streak", icon: "🔥" },
   { label: "AES 70+", icon: "⭐" },
   { label: "100 Prompts", icon: "💯" },
+  { label: "Context Master", icon: "🧠" },
+  { label: "Multi-Tool", icon: "🛠️" },
 ];
 
 const toolScores = [
