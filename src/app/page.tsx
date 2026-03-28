@@ -14,7 +14,6 @@ import {
   Terminal,
   Target,
   Wand2,
-  Trophy,
   Swords,
   Brain,
   RefreshCw,
@@ -31,15 +30,6 @@ import { WorkflowAnimation } from "@/components/workflow-animation";
 /* ────────────────────────────────────────────
    DATA
    ──────────────────────────────────────────── */
-
-const dimensions = [
-  { name: "Specificity", short: "SPEC", score: 82, color: "#0d9488" },
-  { name: "Context", short: "CNTX", score: 71, color: "#14b8a6" },
-  { name: "Structure", short: "DCMP", score: 68, color: "#06b6d4" },
-  { name: "Iteration", short: "ITER", score: 59, color: "#22d3ee" },
-  { name: "Efficiency", short: "TOKN", score: 88, color: "#10b981" },
-  { name: "Output Spec", short: "OUTP", score: 75, color: "#f59e0b" },
-];
 
 const features = [
   {
