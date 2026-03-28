@@ -128,7 +128,7 @@ const jsonLd = {
         { "@type": "Question", name: "What is an AI Effectiveness Score (AES)?", acceptedAnswer: { "@type": "Answer", text: "The AES is a composite metric from 0-100 that measures how effectively you interact with AI tools across 6 research-backed dimensions: Specificity, Context Engineering, Task Decomposition, Iteration Quality, Token Efficiency, and Output Specification." } },
         { "@type": "Question", name: "Is my prompt data private?", acceptedAnswer: { "@type": "Answer", text: "Free-tier scoring runs entirely on-device — your prompts never leave your machine. Pro AI features process prompts securely on our servers for deeper analysis but never store raw prompt text. Only numeric scores and anonymized metadata are persisted." } },
         { "@type": "Question", name: "Which AI tools does Measurably support?", acceptedAnswer: { "@type": "Answer", text: "Measurably tracks interactions with ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, GitHub Copilot, Microsoft Copilot, and OpenAI Codex. The CLI also supports Claude Code and Cursor." } },
-        { "@type": "Question", name: "Is Measurably free?", acceptedAnswer: { "@type": "Answer", text: "Yes — the free tier includes real-time scoring, dimension breakdown, 7-day history, AI rewrites, and the Chrome extension. Pro plans unlock unlimited AI scoring, full coaching, data export, and more." } },
+        { "@type": "Question", name: "Is Measurably free?", acceptedAnswer: { "@type": "Answer", text: "Yes — the free tier includes real-time scoring, dimension breakdown, 7-day history, limited AI rewrites, and the Chrome extension. Pro plans unlock unlimited AI scoring and rewriting, full coaching, data export, and more." } },
       ],
     },
   ],
@@ -356,6 +356,7 @@ export default function LandingPage() {
             muted
             loop
             playsInline
+            aria-hidden="true"
             poster="/og-image.png"
             className="w-full rounded-2xl shadow-2xl border border-[var(--border)]"
           >
@@ -641,7 +642,7 @@ export default function LandingPage() {
               { q: "How does AI scoring work?", a: "Free-tier scoring uses fast on-device heuristics for instant feedback. Pro unlocks AI-powered scoring that deeply analyzes your prompt\u2019s context, structure, and intent \u2014 catching nuances that pattern matching can\u2019t. Pro also includes AI prompt rewriting that restructures weak prompts and shows you the score improvement." },
               { q: "Is my prompt data private?", a: "Free-tier scoring runs entirely on-device \u2014 your prompts never leave your machine. Pro AI features securely process prompts on our servers for deeper analysis, but raw prompt text is never stored. Only numeric scores and anonymized metadata are persisted." },
               { q: "Which AI tools does Measurably support?", a: "ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, GitHub Copilot, Microsoft Copilot, and OpenAI Codex via the Chrome extension. The CLI also supports Claude Code and Cursor." },
-              { q: "Is Measurably free?", a: "Yes \u2014 the free tier includes real-time scoring, dimension breakdown, 7-day history, AI rewrites, and the Chrome extension. Pro plans unlock unlimited AI scoring, full coaching, data export, goals, achievements, and more." },
+              { q: "Is Measurably free?", a: "Yes \u2014 the free tier includes real-time scoring, dimension breakdown, 7-day history, limited AI rewrites, and the Chrome extension. Pro plans unlock unlimited AI scoring and rewriting, full coaching, data export, goals, achievements, and more." },
             ].map((item, i) => (
               <details
                 key={i}

@@ -58,14 +58,19 @@ var MeasurablyBase = (function () {
       }
       _selectorFailCount++;
       if (_selectorFailCount >= 3 && chrome.runtime && chrome.runtime.id) {
-        try {
-          chrome.runtime.sendMessage({
-            type: "SELECTOR_BROKEN",
-            payload: { tool: config.toolName },
-          });
-        } catch (e) { /* ignore */ }
+        // Suppress warning on non-chat pages (settings, login, pricing, etc.)
+        var path = location.pathname.toLowerCase();
+        var nonChatPaths = /\/(settings|login|signup|pricing|billing|account|admin|help|docs|api|manage)/;
+        if (!nonChatPaths.test(path)) {
+          try {
+            chrome.runtime.sendMessage({
+              type: "SELECTOR_BROKEN",
+              payload: { tool: config.toolName },
+            });
+          } catch (e) { /* ignore */ }
+          showSelectorWarning();
+        }
         _selectorFailCount = 0; // Reset after reporting
-        showSelectorWarning();
       }
       return null;
     }
