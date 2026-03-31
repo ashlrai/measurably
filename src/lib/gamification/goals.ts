@@ -40,7 +40,7 @@ const DAILY_GOALS: GoalDef[] = [
     description: "Submit and score at least 3 prompts in a single day.",
     target: 3,
     unit: "prompts",
-    reward: "",
+    reward: "+5 XP",
     computeCurrent: (s) => Math.min(3, s.dailyPromptCount),
     isActive: () => true,
   },
@@ -51,7 +51,7 @@ const DAILY_GOALS: GoalDef[] = [
     description: "Score at least one prompt with an AES of 70 or higher today.",
     target: 70,
     unit: "AES",
-    reward: "",
+    reward: "+5 XP",
     computeCurrent: (s) => Math.min(s.todayHighScore, 70),
     isActive: (s) => s.highestPes < 80, // still challenging
   },
@@ -62,7 +62,7 @@ const DAILY_GOALS: GoalDef[] = [
     description: "Score prompts from at least 2 different AI tools today.",
     target: 2,
     unit: "tools",
-    reward: "",
+    reward: "+5 XP",
     computeCurrent: (s) => Math.min(2, s.toolsUsed.length),
     isActive: () => true,
   },
@@ -76,7 +76,7 @@ const WEEKLY_GOALS: GoalDef[] = [
     description: "Maintain a weekly average AES score above 65 across all prompts.",
     target: 65,
     unit: "AES",
-    reward: "",
+    reward: "+15 XP",
     computeCurrent: (s) => Math.min(65, s.weeklyAvgAes),
     isActive: (s) => s.currentPes < 75,
   },
@@ -87,7 +87,7 @@ const WEEKLY_GOALS: GoalDef[] = [
     description: "Score 20 total prompts within the current week.",
     target: 20,
     unit: "prompts",
-    reward: "",
+    reward: "+15 XP",
     computeCurrent: (s) => Math.min(20, s.weeklyPromptCount),
     isActive: () => true,
   },
@@ -98,7 +98,7 @@ const WEEKLY_GOALS: GoalDef[] = [
     description: "Raise your lowest-scoring dimension by at least 5 points this week.",
     target: 5,
     unit: "points",
-    reward: "",
+    reward: "+15 XP",
     computeCurrent: (s) => Math.min(5, Math.max(0, Math.round(s.pesImprovement30d * 0.3))),
     isActive: () => true,
   },
@@ -112,7 +112,7 @@ const MILESTONE_GOALS: GoalDef[] = [
     description: "Achieve an AES score of 80 or higher on any single prompt.",
     target: 80,
     unit: "AES",
-    reward: "",
+    reward: "+10 XP",
     computeCurrent: (s) => Math.min(80, s.highestPes),
     isActive: (s) => s.highestPes < 80,
   },
@@ -123,7 +123,7 @@ const MILESTONE_GOALS: GoalDef[] = [
     description: "Maintain an active scoring streak for 7 consecutive days.",
     target: 7,
     unit: "days",
-    reward: "",
+    reward: "+20 XP",
     computeCurrent: (s) => Math.min(7, s.longestStreak),
     isActive: (s) => s.longestStreak < 7,
   },
@@ -134,7 +134,7 @@ const MILESTONE_GOALS: GoalDef[] = [
     description: "Reach a lifetime total of 100 scored prompts.",
     target: 100,
     unit: "prompts",
-    reward: "",
+    reward: "+10 XP",
     computeCurrent: (s) => Math.min(100, s.totalPrompts),
     isActive: (s) => s.totalPrompts < 100,
   },
@@ -145,7 +145,7 @@ const MILESTONE_GOALS: GoalDef[] = [
     description: "Score at least one prompt from every supported AI tool.",
     target: 9,
     unit: "tools",
-    reward: "",
+    reward: "+10 XP",
     computeCurrent: (s) => Math.min(9, s.toolsUsed.length),
     isActive: (s) => s.toolsUsed.length < 9,
   },
@@ -226,4 +226,26 @@ export function checkGoalCompletion(goal: Goal): boolean {
  */
 export function getAllGoals(userData: UserStats): Goal[] {
   return buildGoals(userData, false);
+}
+
+/**
+ * Parse an XP reward string like "+5 XP" into a numeric value.
+ */
+export function parseXpReward(reward: string): number {
+  const match = reward.match(/\+(\d+)\s*XP/i);
+  return match ? parseInt(match[1], 10) : 0;
+}
+
+/**
+ * Calculate total bonus XP earned from completed goals.
+ */
+export function calculateCompletedGoalXp(userData: UserStats): number {
+  const goals = buildGoals(userData, false);
+  let totalXp = 0;
+  for (const goal of goals) {
+    if (goal.current >= goal.target) {
+      totalXp += parseXpReward(goal.reward);
+    }
+  }
+  return totalXp;
 }

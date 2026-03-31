@@ -118,10 +118,14 @@ export default function GoalCard({ goal }: GoalCardProps) {
 
       {/* Footer: reward + deadline */}
       <div className="flex items-center justify-between relative z-10">
-        <span className="inline-flex items-center gap-1 text-xs text-amber-400/80">
-          <Gift className="w-3.5 h-3.5" />
-          {goal.reward}
-        </span>
+        {goal.reward && (
+          <span className={`inline-flex items-center gap-1 text-xs font-medium ${
+            completed ? "text-emerald-400" : "text-amber-400/80"
+          }`}>
+            <Gift className="w-3.5 h-3.5" />
+            {completed ? `${goal.reward} earned!` : goal.reward}
+          </span>
+        )}
 
         {goal.deadline && !completed && (
           <span className="text-[11px] text-white/40">

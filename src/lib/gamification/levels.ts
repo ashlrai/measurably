@@ -80,10 +80,12 @@ export function calculateLevel(totalXp: number): LevelData {
 /**
  * Estimate total XP from historical daily metrics.
  * Each prompt earns XP based on the day's average AES.
+ * Optionally includes bonus XP from completed goals.
  */
 export function estimateTotalXp(
   dailyMetrics: { avgPes: number; promptCount: number }[],
-  currentStreak: number = 0
+  currentStreak: number = 0,
+  completedGoalXp: number = 0
 ): number {
   let total = 0;
   for (const day of dailyMetrics) {
@@ -91,5 +93,5 @@ export function estimateTotalXp(
     const perPrompt = xpForScore(day.avgPes, currentStreak);
     total += perPrompt * day.promptCount;
   }
-  return total;
+  return total + completedGoalXp;
 }

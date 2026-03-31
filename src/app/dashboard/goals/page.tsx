@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useEffect, useState } from "react";
-import { Target, CalendarDays, Trophy, CheckCircle2 } from "lucide-react";
+import { Target, CalendarDays, Trophy, CheckCircle2, Gift } from "lucide-react";
 import { FadeIn } from "@/components/ui/fade-in";
 import { useDashboardOverview } from "@/hooks/use-dashboard-data";
 import {
@@ -147,8 +147,16 @@ function GoalCard({ goal }: { goal: Goal }) {
         </div>
       </div>
 
-      {/* Footer: deadline */}
-      <div className="flex items-center justify-end relative z-10">
+      {/* Footer: reward + deadline */}
+      <div className="flex items-center justify-between relative z-10">
+        {goal.reward && (
+          <span className={`inline-flex items-center gap-1 text-xs font-medium ${
+            completed ? "text-emerald-400" : "text-amber-400/80"
+          }`}>
+            <Gift className="w-3.5 h-3.5" />
+            {completed ? `${goal.reward} earned!` : goal.reward}
+          </span>
+        )}
         {goal.deadline && !completed && (
           <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
             isOverdue

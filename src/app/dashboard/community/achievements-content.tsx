@@ -36,6 +36,7 @@ import {
   getWeeklyChallenges,
   calculateLevel,
   estimateTotalXp,
+  calculateCompletedGoalXp,
   mergeWithDbRecords,
   findNewUnlocks,
   TIER_COLORS,
@@ -840,9 +841,11 @@ export function AchievementsContent() {
         weeklyAvgAes: 0,
       };
 
+      const goalXp = calculateCompletedGoalXp(stats);
       const totalXp = estimateTotalXp(
         metrics.map((m) => ({ avgPes: m.avgPes, promptCount: m.promptCount })),
-        streak.currentStreak
+        streak.currentStreak,
+        goalXp
       );
       const level = calculateLevel(totalXp);
       const computedAchievements = checkAchievements(stats);

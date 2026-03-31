@@ -20,7 +20,7 @@ export type { Challenge, DailyChallenge, ChallengeDifficulty, ChallengeDimension
 export { xpForScore, calculateLevel, estimateTotalXp } from "./levels";
 export type { LevelData } from "./levels";
 
-export { getActiveGoals, getAllGoals, checkGoalCompletion } from "./goals";
+export { getActiveGoals, getAllGoals, checkGoalCompletion, parseXpReward, calculateCompletedGoalXp } from "./goals";
 export type { Goal, GoalType } from "./goals";
 
 export { checkPersonalRecord, formatPRMessage, PR_DIMENSIONS } from "./personal-records";
