@@ -90,6 +90,108 @@ interface DigestEmailData {
   topImprovingDimension: string | null;
   topImprovingDelta: number | null;
   insightText: string;
+  toolBreakdown: Record<string, { count: number; avgPes: number }>;
+}
+
+const TOOL_DISPLAY_NAMES: Record<string, string> = {
+  chatgpt: "ChatGPT",
+  claude: "Claude",
+  gemini: "Gemini",
+  grok: "Grok",
+  deepseek: "DeepSeek",
+  perplexity: "Perplexity",
+  copilot: "GitHub Copilot",
+  mscopilot: "Microsoft Copilot",
+  codex: "OpenAI Codex",
+};
+
+const TOOL_COLORS: Record<string, string> = {
+  chatgpt: "#10a37f",
+  claude: "#d97706",
+  gemini: "#4285f4",
+  grok: "#1d9bf0",
+  deepseek: "#6366f1",
+  perplexity: "#22d3ee",
+  copilot: "#6e40c9",
+  mscopilot: "#0078d4",
+  codex: "#10a37f",
+};
+
+function buildToolBreakdownSection(
+  toolBreakdown: Record<string, { count: number; avgPes: number }>
+): string {
+  const tools = Object.entries(toolBreakdown).sort(
+    (a, b) => b[1].count - a[1].count
+  );
+
+  if (tools.length === 0) return "";
+
+  // Find the max count to calculate relative bar widths
+  const maxCount = Math.max(...tools.map(([, d]) => d.count));
+
+  const toolRows = tools
+    .map(([key, data]) => {
+      const displayName = TOOL_DISPLAY_NAMES[key] || key.charAt(0).toUpperCase() + key.slice(1);
+      const dotColor = TOOL_COLORS[key] || COLORS.primary;
+      const barWidth = maxCount > 0 ? Math.max(Math.round((data.count / maxCount) * 100), 8) : 8;
+      const scoreColor =
+        data.avgPes >= 70 ? COLORS.accent : data.avgPes >= 50 ? COLORS.warning : "#ef4444";
+
+      return `<tr>
+        <td style="padding:10px 16px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="vertical-align:middle;width:100%;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                  <tr>
+                    <td style="vertical-align:middle;">
+                      <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${dotColor};margin-right:8px;vertical-align:middle;"></span>
+                      <span style="font-size:14px;font-weight:600;color:${COLORS.white};vertical-align:middle;">${displayName}</span>
+                    </td>
+                    <td style="text-align:right;vertical-align:middle;white-space:nowrap;">
+                      <span style="font-size:13px;color:${COLORS.textMuted};margin-right:12px;">${data.count} prompt${data.count !== 1 ? "s" : ""}</span>
+                      <span style="font-size:14px;font-weight:700;color:${scoreColor};">${data.avgPes}</span>
+                      <span style="font-size:11px;color:${COLORS.textDim};"> avg</span>
+                    </td>
+                  </tr>
+                </table>
+                <!-- Usage bar -->
+                <div style="margin-top:6px;height:4px;background:rgba(255,255,255,0.06);border-radius:2px;">
+                  <div style="height:4px;width:${barWidth}%;background:${dotColor};border-radius:2px;"></div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>`;
+    })
+    .join("\n");
+
+  const multiToolNote =
+    tools.length === 1
+      ? `<tr>
+          <td style="padding:8px 16px 12px;font-size:12px;color:${COLORS.textDim};font-style:italic;">
+            Try more AI tools to compare your effectiveness across platforms
+          </td>
+        </tr>`
+      : "";
+
+  return `<!-- Tool Breakdown -->
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:24px;">
+      <tr>
+        <td style="padding:0;background:${COLORS.cardBg};border:1px solid ${COLORS.cardBorder};border-radius:10px;overflow:hidden;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+            <tr>
+              <td style="padding:14px 16px 6px;font-size:12px;color:${COLORS.primaryLight};text-transform:uppercase;letter-spacing:0.06em;border-bottom:1px solid rgba(255,255,255,0.04);">
+                Your AI Tools This Week
+              </td>
+            </tr>
+            ${toolRows}
+            ${multiToolNote}
+          </table>
+        </td>
+      </tr>
+    </table>`;
 }
 
 function buildDigestEmailHtml(data: DigestEmailData): string {
@@ -161,6 +263,8 @@ function buildDigestEmailHtml(data: DigestEmailData): string {
         </td>
       </tr>
     </table>
+
+    ${buildToolBreakdownSection(data.toolBreakdown)}
 
     <!-- Insight -->
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:8px;">
@@ -810,6 +914,7 @@ serve(async (req) => {
           topImprovingDimension: mostImproved?.delta > 0 ? mostImproved.label : null,
           topImprovingDelta: mostImproved?.delta > 0 ? mostImproved.delta : null,
           insightText,
+          toolBreakdown: toolSummary,
         });
 
         results.push({
