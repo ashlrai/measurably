@@ -17,6 +17,8 @@ import {
   ChevronDown,
   Target,
   Crown,
+  CheckCircle,
+  Calendar,
 } from "lucide-react";
 import Link from "next/link";
 import ScoreBadge from "@/components/ui/score-badge";
@@ -35,8 +37,8 @@ import {
   calculateLevel,
   estimateTotalXp,
 } from "@/lib/gamification";
-import { getAllGoals, checkGoalCompletion } from "@/lib/gamification/goals";
-import { getTodayChallenge } from "@/lib/gamification/challenges";
+import { getAllGoals, checkGoalCompletion, calculateCompletedGoalXp } from "@/lib/gamification/goals";
+import { getTodayChallenge, getWeeklyChallenges } from "@/lib/gamification/challenges";
 import DailyChallengeCard from "@/components/daily-challenge-card";
 import type { UserStats } from "@/lib/gamification";
 
@@ -419,14 +421,75 @@ export default function DashboardOverview() {
 
     const streak = calculateStreak(metrics);
 
+    // Build minimal stats for goal XP calculation
+    const pesValues = metrics.map((m) => m.avgPes);
+    const improvement = computeImprovementDelta(pesValues);
+    const goalStats: UserStats = {
+      currentStreak: streak.currentStreak,
+      longestStreak: streak.longestStreak,
+      totalPrompts: isDemo
+        ? mockDailyMetrics.reduce((sum, d) => sum + d.promptCount, 0)
+        : todayMetrics.totalPrompts,
+      currentPes: pesValues[pesValues.length - 1] ?? 0,
+      highestPes: pesValues.length > 0 ? Math.max(...pesValues) : 0,
+      dimensionScores: (isDemo ? mockDimensionScores : dimensionScores) as UserStats["dimensionScores"],
+      pesImprovement30d: improvement,
+      pesImprovementTotal: improvement,
+      toolsUsed: isDemo ? ["chatgpt", "claude"] : [],
+      hasPerfect100: pesValues.some((v) => v >= 100),
+      personalRecords: [],
+      suggestionAcceptanceRate: 0,
+      totalSuggestionsAccepted: 0,
+      leaderboardRank: null,
+      leaderboardPercentile: null,
+      dailyPromptCount: 0,
+      weeklyPromptCount: 0,
+      todayHighScore: 0,
+      weeklyAvgAes: 0,
+    };
+    const goalXp = calculateCompletedGoalXp(goalStats);
+
     const totalXp = estimateTotalXp(
       metrics.map((m) => ({ avgPes: m.avgPes, promptCount: m.promptCount })),
-      streak.currentStreak
+      streak.currentStreak,
+      goalXp
     );
     const level = calculateLevel(totalXp);
 
     return { streak, level };
-  }, [trendData, isDemo, todayMetrics.totalPrompts]);
+  }, [trendData, isDemo, todayMetrics.totalPrompts, dimensionScores]);
+
+  // Compute weekly challenges from user stats
+  const weeklyChallenges = useMemo(() => {
+    const pesValues = isDemo
+      ? mockDailyMetrics.map((d) => d.avgPes)
+      : trendData.map((t) => t.value);
+    const improvement = computeImprovementDelta(pesValues);
+
+    const stats: UserStats = {
+      currentStreak: streak.currentStreak,
+      longestStreak: streak.longestStreak,
+      totalPrompts: todayMetrics.totalPrompts,
+      currentPes: todayMetrics.pesScore,
+      highestPes: pesValues.length > 0 ? Math.max(...pesValues) : 0,
+      dimensionScores: (isDemo ? mockDimensionScores : dimensionScores) as UserStats["dimensionScores"],
+      pesImprovement30d: improvement,
+      pesImprovementTotal: improvement,
+      toolsUsed: ["chatgpt", "claude"],
+      hasPerfect100: pesValues.some((v) => v >= 100),
+      personalRecords: [],
+      suggestionAcceptanceRate: 0,
+      totalSuggestionsAccepted: 0,
+      leaderboardRank: null,
+      leaderboardPercentile: null,
+      dailyPromptCount: 0,
+      weeklyPromptCount: 0,
+      todayHighScore: 0,
+      weeklyAvgAes: 0,
+    };
+
+    return getWeeklyChallenges(stats);
+  }, [isDemo, trendData, todayMetrics, dimensionScores, streak]);
 
   // Extract sparkline data from trend data (last 7 points)
   const sparklineValues = useMemo(() => {
@@ -609,6 +672,99 @@ export default function DashboardOverview() {
           </motion.div>
         );
       })()}
+
+      {/* Weekly Challenges */}
+      {!loading && !isDemo && (
+        <motion.div
+          initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.38 }}
+        >
+          <SectionLabel>Weekly Challenges</SectionLabel>
+          <div className="glass-card gradient-border-card rounded-xl p-5">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-semibold text-[var(--foreground)] flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-[var(--primary)]" />
+                This Week&apos;s Challenges
+              </h3>
+              <Link
+                href="/dashboard/community?tab=achievements"
+                className="text-xs text-[var(--primary)] hover:underline flex items-center gap-1"
+              >
+                View all
+                <ChevronRight className="h-3 w-3" />
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {weeklyChallenges.map((challenge) => {
+                const progressPercent = Math.round(
+                  (challenge.current / challenge.target) * 100
+                );
+                const complete = challenge.current >= challenge.target;
+                const deadline = new Date(challenge.deadline);
+                const daysLeft = Math.max(
+                  0,
+                  Math.ceil(
+                    (deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+                  )
+                );
+                return (
+                  <div
+                    key={challenge.id}
+                    className={`rounded-lg p-4 border relative overflow-hidden transition-all duration-200 ${
+                      complete
+                        ? "border-emerald-500/30 bg-emerald-500/5"
+                        : "border-[var(--border)] bg-[var(--secondary)]/30"
+                    }`}
+                  >
+                    {complete && (
+                      <div className="absolute top-3 right-3">
+                        <CheckCircle
+                          className="h-4 w-4 text-emerald-400"
+                          style={{ filter: "drop-shadow(0 0 6px rgba(16,185,129,0.5))" }}
+                        />
+                      </div>
+                    )}
+                    <h4 className="text-sm font-semibold text-[var(--foreground)] mb-0.5">
+                      {challenge.name}
+                    </h4>
+                    <p className="text-xs text-[var(--muted-foreground)] mb-3">
+                      {challenge.description}
+                    </p>
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs text-[var(--muted-foreground)]">
+                        <span>
+                          {challenge.current} / {challenge.target}
+                        </span>
+                        <span className={complete ? "text-emerald-400" : ""}>
+                          {complete ? "Complete!" : `${daysLeft}d left`}
+                        </span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-[var(--secondary)] overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${Math.min(100, progressPercent)}%`,
+                            background: complete
+                              ? "linear-gradient(90deg, #10b981, #34d399)"
+                              : "linear-gradient(90deg, #0d9488, #14b8a6, #06b6d4)",
+                            boxShadow: complete
+                              ? "0 0 8px rgba(16,185,129,0.4)"
+                              : "0 0 8px rgba(13,148,136,0.3)",
+                          }}
+                        />
+                      </div>
+                      <p className="text-[10px] text-[var(--primary)] mt-1">
+                        {challenge.reward}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </motion.div>
+      )}
 
       {/* Row 2: Charts */}
       <div>
