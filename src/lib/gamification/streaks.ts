@@ -27,6 +27,22 @@ export interface StreakReward {
 /** Minimum scored prompts in a day to count toward a streak */
 const MIN_PROMPTS_FOR_STREAK = 1;
 
+/** Get a YYYY-MM-DD date string, offset by daysBack, in the given timezone */
+function getDateStr(daysBack: number, timezone?: string): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() - daysBack);
+  if (timezone) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', {
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        timeZone: timezone
+      }).format(d);
+    } catch { /* fall through */ }
+  }
+  d.setUTCHours(0, 0, 0, 0);
+  return d.toISOString().split("T")[0];
+}
+
 // ---------------------------------------------------------------------------
 // Streak Milestones
 // ---------------------------------------------------------------------------
@@ -50,7 +66,8 @@ const STREAK_MILESTONES: StreakMilestone[] = [
  */
 export function calculateStreak(
   dailyMetrics: DailyMetric[],
-  streakFreezesUsed: number = 0
+  streakFreezesUsed: number = 0,
+  userTimezone?: string
 ): StreakData {
   if (dailyMetrics.length === 0) {
     return {
@@ -108,26 +125,21 @@ export function calculateStreak(
     longestStreak = Math.max(longestStreak, tempStreak);
   }
 
-  // Calculate current streak (counting backward from today, UTC)
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const todayStr = today.toISOString().split("T")[0];
+  // Calculate current streak (counting backward from today, timezone-aware)
+  const todayStr = getDateStr(0, userTimezone);
 
   let currentStreak = 0;
-  const checkDate = new Date(today);
 
   // If today is not yet qualifying, check from yesterday but mark as "at risk"
   const isAtRisk = !qualifyingDates.has(todayStr);
 
-  if (isAtRisk) {
-    checkDate.setUTCDate(checkDate.getUTCDate() - 1);
-  }
+  let daysBack = isAtRisk ? 1 : 0;
 
   while (true) {
-    const dateStr = checkDate.toISOString().split("T")[0];
+    const dateStr = getDateStr(daysBack, userTimezone);
     if (qualifyingDates.has(dateStr)) {
       currentStreak++;
-      checkDate.setUTCDate(checkDate.getUTCDate() - 1);
+      daysBack++;
     } else {
       break;
     }
@@ -141,12 +153,10 @@ export function calculateStreak(
   const streakFreezes = Math.floor(longestStreak / 7);
   const streakFreezesAvailable = Math.max(0, streakFreezes - streakFreezesUsed);
 
-  // Build streak history from the last 30 days (UTC)
+  // Build streak history from the last 30 days (timezone-aware)
   const streakHistory: StreakData["streakHistory"] = [];
   for (let i = 29; i >= 0; i--) {
-    const d = new Date(today);
-    d.setUTCDate(d.getUTCDate() - i);
-    const dateStr = d.toISOString().split("T")[0];
+    const dateStr = getDateStr(i, userTimezone);
     const entry = historyMap.get(dateStr);
     streakHistory.push({
       date: dateStr,

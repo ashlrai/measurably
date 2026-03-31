@@ -196,12 +196,32 @@ async function updateSession(interaction) {
 }
 
 // ---------------------------------------------------------------------------
+// Timezone Helper
+// ---------------------------------------------------------------------------
+
+function getUserTimezone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch (e) {
+    return "UTC";
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Daily Metric Aggregation
 // ---------------------------------------------------------------------------
 
 function getDateKey(timestamp) {
   const d = new Date(timestamp);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      timeZone: getUserTimezone()
+    }).format(d);
+  } catch (e) {
+    // Fallback to local time if Intl fails
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
 }
 
 async function updateDailyMetrics(interaction) {
@@ -399,6 +419,7 @@ async function syncToBackend() {
             tokenCount: interaction.estimatedTokens || 0,
             dimensionsJson: interaction.dimensions,
             scoringMethod: interaction.scoringMethod || "heuristic",
+            userTimezone: getUserTimezone(),
           };
 
           // Include rawPrompt for server-side LLM scoring (tier-based rate limiting)

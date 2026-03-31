@@ -92,6 +92,7 @@ export async function POST(request: NextRequest) {
     const rawPrompt = typeof body.rawPrompt === "string" && body.rawPrompt.length <= 10_000
       ? body.rawPrompt
       : undefined;
+    const userTimezone = typeof body.userTimezone === "string" ? body.userTimezone : undefined;
 
     if (!sessionId || typeof promptScore !== "number" || !dimensionsJson) {
       return NextResponse.json(
@@ -144,7 +145,19 @@ export async function POST(request: NextRequest) {
     // The client flag is only used to skip redundant server re-scoring when the client
     // already received an AI score from /api/ai/rewrite.
     let scoringMethod: 'heuristic' | 'llm' = 'heuristic';
-    const todayStr = new Date().toISOString().split("T")[0];
+    let todayStr: string;
+    if (userTimezone) {
+      try {
+        todayStr = new Intl.DateTimeFormat('en-CA', {
+          year: 'numeric', month: '2-digit', day: '2-digit',
+          timeZone: userTimezone
+        }).format(new Date());
+      } catch {
+        todayStr = new Date().toISOString().split("T")[0];
+      }
+    } else {
+      todayStr = new Date().toISOString().split("T")[0];
+    }
 
     /** Clamp a score to 0-100, falling back to the heuristic value */
     function clampDim(llmVal: unknown, fallback: number): number {
