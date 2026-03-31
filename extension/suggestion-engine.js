@@ -64,9 +64,13 @@
     { regex: /\b(write|essay|article|story|novel|blog|copywriting|content|narrative)\b/i, domain: "writing" },
     { regex: /\b(medical|health|diagnosis|treatment|symptoms|clinical|patient|therapy)\b/i, domain: "medical" },
     { regex: /\b(history|philosophy|economics|sociology|psychology|anthropology)\b/i, domain: "academia" },
+    { regex: /\b(gaming|game|minecraft|roblox|fortnite|esports|multiplayer|rpg|mmo|steam|playstation|xbox|nintendo)\b/i, domain: "gaming" },
+    { regex: /\b(cooking|recipe|ingredient|cuisine|baking|meal|diet|nutrition)\b/i, domain: "food" },
+    { regex: /\b(travel|vacation|destination|tourism|flight|hotel|itinerary)\b/i, domain: "travel" },
   ];
 
   var PROMPT_TYPES = {
+    exploratory: /\b(learn|understand|explore|discover|tell me about|what is|overview|introduction|getting started|basics|fundamentals|deep dive|landscape|teach me|educate me|walk me through the)\b/i,
     question: /^(how|what|why|when|where|can|could|would|should|is|are|do|does)\b/i,
     instruction: /^(create|build|write|make|implement|add|set up|generate|design)\b/i,
     debugging: /\b(fix|debug|error|issue|broken|not working|fails|crash)\b/i,
@@ -145,6 +149,12 @@
   }
 
   function getSpecificitySuggestion(a) {
+    if (a.type === "exploratory") {
+      if (a.domain) {
+        return "Try narrowing to a specific aspect \u2014 e.g. a particular era, event, or sub-topic within " + a.domain;
+      }
+      return "Good start! Try narrowing to a specific aspect or time period for a more focused response";
+    }
     if (a.type === "debugging" && !a.hasVersions) {
       return "Include the error message and what you expected to happen";
     }
@@ -164,6 +174,9 @@
   }
 
   function getContextSuggestion(a) {
+    if (a.type === "exploratory") {
+      return "Tell the AI your knowledge level \u2014 \u201cI\u2019m a beginner\u201d vs \u201cI know the basics\u201d shapes the response depth";
+    }
     if (!a.hasRole && a.techs.length > 0) {
       return "Add project context \u2014 your " + a.techs[0].name + " version, project type, and constraints";
     }
@@ -180,6 +193,9 @@
   }
 
   function getDecompositionSuggestion(a) {
+    if (a.type === "exploratory") {
+      return "Ask for a structured overview \u2014 e.g. \u201cCover the key eras, major milestones, and impact\u201d";
+    }
     if (a.wordCount > 50 && !a.hasSteps) {
       return "This is a complex request \u2014 break it into numbered steps or sub-tasks";
     }
@@ -207,6 +223,9 @@
   }
 
   function getOutputSuggestion(a) {
+    if (a.type === "exploratory") {
+      return "Specify what format works best \u2014 \u201cGive me a timeline\u201d or \u201cSummarize in 5 key points\u201d";
+    }
     if (!a.hasOutputFormat && a.type === "instruction") {
       return "Tell the AI what format you want \u2014 JSON, markdown, code with comments?";
     }
@@ -259,7 +278,7 @@
       })
       .slice(0, 3);
 
-    return entries.map(function (entry) {
+    var suggestions = entries.map(function (entry) {
       var meta = DIMENSION_META[entry.key] || {};
       var suggestion = getContextualSuggestion(entry.key, entry.score, analysis);
 
@@ -273,6 +292,16 @@
         currentScore: entry.score,
       };
     });
+
+    // Affirming opener for low-scoring but valid exploratory/explain prompts
+    if (analysis && (analysis.type === "exploratory" || analysis.type === "explain") &&
+        scoreResult.overall < 45 && suggestions.length > 0) {
+      var s = suggestions[0].suggestion;
+      suggestions[0].suggestion = "Valid prompt! To get an even better response: " +
+        s.charAt(0).toLowerCase() + s.slice(1);
+    }
+
+    return suggestions;
   }
 
   // ---------------------------------------------------------------------------

@@ -762,7 +762,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || !message.type) return;
 
   // Restrict sensitive messages to popup/extension pages only
-  const POPUP_ONLY = new Set(["SET_AUTH", "SET_SUPABASE_CONFIG", "LOGOUT", "ADD_CUSTOM_TOOL", "REMOVE_CUSTOM_TOOL", "TOGGLE_CUSTOM_TOOL", "INIT_EXTENSION_AUTH"]);
+  const POPUP_ONLY = new Set(["SET_SUPABASE_CONFIG", "LOGOUT", "ADD_CUSTOM_TOOL", "REMOVE_CUSTOM_TOOL", "TOGGLE_CUSTOM_TOOL"]);
   if (POPUP_ONLY.has(message.type) && sender.tab) {
     sendResponse({ error: "unauthorized" });
     return true;

@@ -346,7 +346,7 @@
 
     if (score >= 70) feedbackParts.push("Prompt is specific and well-defined.");
     else if (score >= 45) feedbackParts.push("Moderately specific — could use more concrete details.");
-    else feedbackParts.push("Prompt is vague and lacks concrete details.");
+    else feedbackParts.push("Your prompt could use more concrete details to guide the AI.");
 
     return { name: "Specificity", score: score, feedback: feedbackParts.join(" "), tips: tips };
   }
@@ -429,7 +429,7 @@
 
     if (score >= 70) feedbackParts.push("Rich context provided.");
     else if (score >= 40) feedbackParts.push("Some context present but could be more thorough.");
-    else feedbackParts.push("Lacks meaningful context — the model has to guess too much.");
+    else feedbackParts.push("Adding context about your goal would help the AI give a better response.");
 
     return { name: "Context Engineering", score: score, feedback: feedbackParts.join(" "), tips: tips };
   }
@@ -784,7 +784,7 @@
 
     if (score >= 70) feedbackParts.push("Output is well-specified with clear format and quality expectations.");
     else if (score >= 40) feedbackParts.push("Some output specs present but the model may still guess at format/structure.");
-    else feedbackParts.push("No output specification — the model will choose its own format and length.");
+    else feedbackParts.push("Consider specifying the format you'd prefer \u2014 list, summary, detailed explanation, etc.");
 
     return { name: "Output Specification", score: score, feedback: feedbackParts.join(" "), tips: tips };
   }
@@ -842,6 +842,31 @@
       overall += dimensions[key].score * (WEIGHTS[key] || 0);
     }
     overall = Math.round(clamp(overall, 0, 100));
+
+    // Coherent Intent Floor: prevents discouraging scores for valid prompts
+    // with clear intent. Individual dimension scores remain unchanged for
+    // educational value — only the overall score gets lifted.
+    var INTENT_VERBS = /\b(help|explain|describe|write|list|tell|show|find|make|give|compare|summarize|analyze|design|plan|review|suggest|recommend|define|outline|clarify|learn|teach|create|build|explore|understand|discuss|investigate|examine|evaluate|assess|demonstrate|illustrate)\b/i;
+    var DOMAIN_KEYWORDS = /\b(physics|chemistry|biology|history|math|science|business|marketing|finance|legal|medical|music|art|cooking|gaming|sports|education|technology|programming|engineering|economics|philosophy|psychology|literature|architecture|politics|geography|astronomy|environment|climate|energy|health|nutrition|fitness|travel|culture|language|religion|sociology|anthropology)\b/i;
+    var wc = wordCount(text);
+    var hasIntentVerb = INTENT_VERBS.test(text);
+    var hasTopic = wc >= 4;
+
+    if (hasIntentVerb && hasTopic) {
+      var floor = 0;
+      if (wc >= 15) floor = 38;
+      else if (wc >= 8) floor = 35;
+      else floor = 32;
+
+      // Bonus for identifiable subject (named entity or domain keyword)
+      if (NAMED_ENTITIES.test(text) || DOMAIN_KEYWORDS.test(text)) {
+        floor += 4;
+      }
+
+      if (overall < floor) {
+        overall = floor;
+      }
+    }
 
     return {
       overall: overall,
