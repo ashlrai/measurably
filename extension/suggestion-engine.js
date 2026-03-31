@@ -293,9 +293,9 @@
       };
     });
 
-    // Affirming opener for low-scoring but valid exploratory/explain prompts
+    // Affirming opener for exploratory/explain prompts with low dimension scores
     if (analysis && (analysis.type === "exploratory" || analysis.type === "explain") &&
-        scoreResult.overall < 45 && suggestions.length > 0) {
+        scoreResult.overall < 55 && suggestions.length > 0) {
       var s = suggestions[0].suggestion;
       suggestions[0].suggestion = "Valid prompt! To get an even better response: " +
         s.charAt(0).toLowerCase() + s.slice(1);

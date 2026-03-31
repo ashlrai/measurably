@@ -118,6 +118,10 @@
   var CONCRETE_VERBS = /\b(create|build|implement|generate|parse|validate|transform|convert|fetch|render|serialize|deserialize|authenticate|authorize|encrypt|decrypt|compress|decompress|deploy|migrate|refactor|optimize|cache|index|sort|filter|map|reduce|merge|split|format|sanitize|normalize|extract|inject|emit|subscribe|publish|route|redirect|proxy|stream|batch|queue|poll|retry|throttle|debounce|provide|explain|describe|analyze|assess|evaluate|outline|discuss|examine|compare|summarize|identify|clarify|demonstrate|illustrate|investigate|explore)\b/gi;
   var FILE_REFERENCES = /\b[\w-]+\.(ts|tsx|js|jsx|py|rs|go|java|rb|css|scss|html|json|yaml|yml|toml|sql|md|txt|csv|env|config|lock)\b/gi;
 
+  // Coherent Intent Floor (used in scorePrompt to lift overall for valid prompts)
+  var INTENT_VERBS = /\b(help|explain|describe|write|list|tell|show|find|make|give|compare|summarize|analyze|design|plan|review|suggest|recommend|define|outline|clarify|learn|teach|create|build|explore|understand|discuss|investigate|examine|evaluate|assess|demonstrate|illustrate)\b/i;
+  var DOMAIN_KEYWORDS = /\b(physics|chemistry|biology|history|math|science|business|marketing|finance|legal|medical|music|art|cooking|gaming|sports|education|technology|programming|engineering|economics|philosophy|psychology|literature|architecture|politics|geography|astronomy|environment|climate|energy|health|nutrition|fitness|travel|culture|language|religion|sociology|anthropology)\b/i;
+
   // Context Engineering
   var BACKGROUND_PATTERNS = [
     /\b(i'?m\s+(working\s+on|building|developing|creating)|we'?re\s+(building|working\s+on|developing)|the\s+project\s+(is|uses)|the\s+codebase\s+(is|uses)|our\s+(app|application|system|service|platform)\s+(is|uses))/i,
@@ -846,8 +850,6 @@
     // Coherent Intent Floor: prevents discouraging scores for valid prompts
     // with clear intent. Individual dimension scores remain unchanged for
     // educational value — only the overall score gets lifted.
-    var INTENT_VERBS = /\b(help|explain|describe|write|list|tell|show|find|make|give|compare|summarize|analyze|design|plan|review|suggest|recommend|define|outline|clarify|learn|teach|create|build|explore|understand|discuss|investigate|examine|evaluate|assess|demonstrate|illustrate)\b/i;
-    var DOMAIN_KEYWORDS = /\b(physics|chemistry|biology|history|math|science|business|marketing|finance|legal|medical|music|art|cooking|gaming|sports|education|technology|programming|engineering|economics|philosophy|psychology|literature|architecture|politics|geography|astronomy|environment|climate|energy|health|nutrition|fitness|travel|culture|language|religion|sociology|anthropology)\b/i;
     var wc = wordCount(text);
     var hasIntentVerb = INTENT_VERBS.test(text);
     var hasTopic = wc >= 4;
@@ -858,8 +860,10 @@
       else if (wc >= 8) floor = 35;
       else floor = 32;
 
-      // Bonus for identifiable subject (named entity or domain keyword)
-      if (NAMED_ENTITIES.test(text) || DOMAIN_KEYWORDS.test(text)) {
+      // Bonus for identifiable subject (named entity or domain keyword).
+      // Note: NAMED_ENTITIES has the g flag, so use countRegex (match-based)
+      // instead of .test() to avoid lastIndex statefulness.
+      if (countRegex(text, NAMED_ENTITIES) > 0 || DOMAIN_KEYWORDS.test(text)) {
         floor += 4;
       }
 

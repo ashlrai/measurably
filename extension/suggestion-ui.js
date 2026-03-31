@@ -2765,6 +2765,12 @@
       })
       .then(function (data) {
         var token = data.access_token;
+        if (!token) {
+          _signInLoading = false;
+          _signInError = "Sign-in failed. Please try again.";
+          render();
+          return;
+        }
         var refreshToken = data.refresh_token;
         var userEmail = (data.user && data.user.email) ? data.user.email : email;
 
