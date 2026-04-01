@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useEffect, useState } from "react";
-import { Target, CalendarDays, Trophy, CheckCircle2, Gift } from "lucide-react";
+import { Target, CalendarDays, Trophy, CheckCircle2, Gift, AlertTriangle } from "lucide-react";
 import { FadeIn } from "@/components/ui/fade-in";
 import { useDashboardOverview } from "@/hooks/use-dashboard-data";
 import {
@@ -89,6 +89,11 @@ function GoalCard({ goal }: { goal: Goal }) {
           : "border-[var(--border)] hover:border-[var(--border)]/80"
       }`}
     >
+      {/* Overdue background tint */}
+      {isOverdue && (
+        <div className="absolute inset-0 bg-red-500/5 pointer-events-none" />
+      )}
+
       {/* Completion shimmer */}
       {completed && (
         <div className="absolute inset-0 pointer-events-none">
@@ -140,6 +145,8 @@ function GoalCard({ goal }: { goal: Goal }) {
             className={`h-full rounded-full transition-all duration-700 ${
               completed
                 ? "bg-gradient-to-r from-emerald-500 to-emerald-400"
+                : isOverdue
+                ? "bg-gradient-to-r from-red-500 to-amber-500 opacity-70"
                 : `bg-gradient-to-r ${config.barFrom} ${config.barTo}`
             }`}
             style={{ width: `${progress}%` }}
@@ -158,11 +165,12 @@ function GoalCard({ goal }: { goal: Goal }) {
           </span>
         )}
         {goal.deadline && !completed && (
-          <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${
+          <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium inline-flex items-center gap-1 ${
             isOverdue
               ? "text-red-400 bg-red-500/10"
               : "text-[var(--muted-foreground)] bg-[var(--secondary)]"
           }`}>
+            {isOverdue && <AlertTriangle className="w-3 h-3" />}
             {formatDeadline(goal.deadline)}
           </span>
         )}

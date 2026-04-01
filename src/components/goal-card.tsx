@@ -1,6 +1,6 @@
 "use client";
 
-import { Target, CalendarDays, Trophy, Gift, CheckCircle2 } from "lucide-react";
+import { Target, CalendarDays, Trophy, Gift, CheckCircle2, AlertTriangle } from "lucide-react";
 import type { Goal } from "@/lib/gamification/goals";
 import { checkGoalCompletion } from "@/lib/gamification/goals";
 
@@ -40,15 +40,23 @@ export default function GoalCard({ goal }: GoalCardProps) {
   const progress = Math.round((goal.current / goal.target) * 100);
   const config = TYPE_CONFIG[goal.type];
   const Icon = config.icon;
+  const isOverdue = !completed && goal.deadline && new Date(goal.deadline) < new Date();
 
   return (
     <div
       className={`goal-card glass-card rounded-xl p-5 border shadow-xl shadow-teal-500/5 transition-all duration-300 relative overflow-hidden ${
         completed
           ? "border-emerald-500/40 ring-1 ring-emerald-500/20"
+          : isOverdue
+          ? "border-red-500/40 ring-1 ring-red-500/20"
           : `border-white/10 hover:border-white/20`
       }`}
     >
+      {/* Overdue background tint */}
+      {isOverdue && (
+        <div className="absolute inset-0 bg-red-500/5 pointer-events-none" />
+      )}
+
       {/* Completion shimmer effect */}
       {completed && (
         <div className="absolute inset-0 pointer-events-none">
@@ -109,6 +117,8 @@ export default function GoalCard({ goal }: GoalCardProps) {
             className={`h-full rounded-full animate-bar-grow ${
               completed
                 ? "bg-gradient-to-r from-emerald-500 to-emerald-400"
+                : isOverdue
+                ? "bg-gradient-to-r from-red-500 to-amber-500 opacity-70"
                 : "bg-gradient-to-r from-teal-500 to-cyan-500"
             }`}
             style={{ width: `${progress}%` }}
@@ -128,7 +138,10 @@ export default function GoalCard({ goal }: GoalCardProps) {
         )}
 
         {goal.deadline && !completed && (
-          <span className="text-[11px] text-white/40">
+          <span className={`text-[11px] inline-flex items-center gap-1 ${
+            isOverdue ? "text-red-400 font-medium" : "text-white/40"
+          }`}>
+            {isOverdue && <AlertTriangle className="w-3 h-3" />}
             {formatDeadline(goal.deadline)}
           </span>
         )}
@@ -142,9 +155,10 @@ function formatDeadline(iso: string): string {
   const deadline = new Date(iso);
   const now = new Date();
   const diffMs = deadline.getTime() - now.getTime();
-  const diffHours = Math.max(0, Math.floor(diffMs / (1000 * 60 * 60)));
 
-  if (diffHours < 1) return "Due soon";
+  if (diffMs < 0) return "Overdue";
+  if (diffMs < 60 * 60 * 1000) return "Due soon";
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
   if (diffHours < 24) return `${diffHours}h left`;
   const diffDays = Math.ceil(diffHours / 24);
   return `${diffDays}d left`;
