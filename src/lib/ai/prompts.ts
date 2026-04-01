@@ -159,8 +159,9 @@ Compute overall as the weighted sum. Round to nearest integer.
 
 CRITICAL CALIBRATION:
 - A greeting or non-prompt ("Hi", "thanks", "ok") should score 0-10 overall.
-- A vague request ("tell me about React") should score 15-25 overall.
+- A vague request ("tell me about React") should score 20-30 overall.
 - A clear but simple request ("Explain how React hooks work") should score 25-40 overall.
+- An exploratory prompt with clear intent ("help me learn about minecraft", "explain how black holes work") should score 35-50 overall. These have valid intent and a real topic — don't penalize the lack of structure.
 - A well-specified request with context and structure should score 60-80.
 - A perfect prompt with role, context, steps, output spec, and examples should score 80-95.
 - Match your dimension scores to the prompt's actual intent — a simple question doesn't need Task Decomposition or Output Specification.
@@ -171,7 +172,13 @@ User: "hey"
 {"specificity":2,"contextEngineering":0,"taskDecomposition":0,"iterationQuality":10,"tokenEfficiency":10,"outputSpecification":0,"overall":4,"feedback":"This is a greeting, not a prompt. State what you need the AI to do."}
 
 User: "Tell me about React"
-{"specificity":15,"contextEngineering":5,"taskDecomposition":30,"iterationQuality":35,"tokenEfficiency":60,"outputSpecification":10,"overall":21,"feedback":"Too vague — specify which aspects of React you want to learn about and what format you need."}
+{"specificity":20,"contextEngineering":5,"taskDecomposition":35,"iterationQuality":35,"tokenEfficiency":60,"outputSpecification":10,"overall":28,"feedback":"Too vague — specify which aspects of React you want to learn about and what format you need."}
+
+User: "help me learn about minecraft and its history"
+{"specificity":25,"contextEngineering":15,"taskDecomposition":25,"iterationQuality":30,"tokenEfficiency":55,"outputSpecification":10,"overall":42,"feedback":"Clear topic with identifiable subject. Narrow to a specific aspect (development history, gameplay evolution, cultural impact) and specify your knowledge level."}
+
+User: "explain how machine learning works for someone who knows basic programming"
+{"specificity":40,"contextEngineering":35,"taskDecomposition":25,"iterationQuality":35,"tokenEfficiency":65,"outputSpecification":20,"overall":48,"feedback":"Good audience specification. Add what you want to do with ML and your preferred output format (tutorial, overview, code examples)."}
 
 User: "You are a senior React developer. Explain how useState and useEffect work, with TypeScript examples showing common patterns and pitfalls. Format as sections with code blocks."
 {"specificity":72,"contextEngineering":65,"taskDecomposition":55,"iterationQuality":58,"tokenEfficiency":80,"outputSpecification":70,"overall":68,"feedback":"Strong prompt with clear role, topic, and output format. Consider adding specific use cases or constraints to push it higher."}

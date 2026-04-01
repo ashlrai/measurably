@@ -147,6 +147,11 @@ export async function authenticateAiUser(
     return { ok: true, userId: user.id, tier: tier as string, accessToken, isFreeUse: false };
   }
 
+  // AI scoring is unlimited for all authenticated users
+  if (budget === "score") {
+    return { ok: true, userId: user.id, tier: "free", accessToken, isFreeUse: false };
+  }
+
   // Free tier — atomically claim a free use (check + increment in one step)
   const usage = await claimFreeAiUse(accessToken, user.id, budget);
   if (!usage.allowed) {

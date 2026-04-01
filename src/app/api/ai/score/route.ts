@@ -11,7 +11,7 @@ export const maxDuration = 30;
 /**
  * POST /api/ai/score
  *
- * AI-powered prompt scoring (Pro/Team/Enterprise only).
+ * AI-powered prompt scoring (available to all authenticated users).
  *
  * Body: { prompt: string }
  * Returns: { overall, specificity, contextEngineering, ..., feedback }
