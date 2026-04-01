@@ -18,8 +18,6 @@ const SYNC_BATCH_SIZE = 25; // Max interactions to sync per batch
 const SYNC_MIN_INTERVAL = 5; // minutes
 const SYNC_MAX_INTERVAL = 30; // minutes (max backoff)
 var _syncBackoffMinutes = SYNC_MIN_INTERVAL; // current sync interval (dynamic)
-var _llmScoringSuspended = false; // set true when free limit hit; resets on new day/login
-var _llmSuspendedDate = ""; // date key when suspension was set; auto-resets on new day
 
 // Extension OAuth bridge state
 var _extensionAuthPollInterval = null;
@@ -800,45 +798,32 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         sendResponse({ success: true });
 
-        // Auto-trigger LLM scoring in the background for authenticated users.
-        // The server-side /api/ai/score handles tier-based rate limiting
-        // (10/day free, unlimited Pro). Result is sent back via AI_SCORE_RESULT.
-        // Once the limit is hit, we suspend further attempts to avoid noisy 403s.
+        // Auto-trigger AI scoring in the background for authenticated users.
+        // The server-side /api/ai/score handles tier-based rate limiting.
+        // Result is sent back via AI_SCORE_RESULT.
         if (payload.rawPrompt && payload.scoringMethod !== "ai" && sender && sender.tab && sender.tab.id) {
-          try {
-            const { auth_token } = await getFromStorage([AUTH_TOKEN_KEY]);
-            // Reset suspension on new day (free limits reset daily)
-            const todayKey = getDateKey(Date.now());
-            if (_llmScoringSuspended && _llmSuspendedDate !== todayKey) {
-              _llmScoringSuspended = false;
-              _llmSuspendedDate = "";
-            }
-            if (auth_token && !_llmScoringSuspended) {
-              const result = await authenticatedApiFetch("api/ai/score", {
-                prompt: payload.rawPrompt,
-              });
-              if (result.data && !result.error) {
-                chrome.tabs.sendMessage(sender.tab.id, {
-                  type: "AI_SCORE_RESULT",
-                  aiScore: result.data,
-                  timestamp: payload.timestamp,
-                  scoringMethod: "llm",
+          const { auth_token } = await getFromStorage([AUTH_TOKEN_KEY]);
+          if (auth_token && payload.rawPrompt && payload.rawPrompt.length >= 10) {
+            (async () => {
+              try {
+                var result = await authenticatedApiFetch("api/ai/score", {
+                  prompt: payload.rawPrompt,
                 });
-              } else if (result.error === "upgrade_required" || result.error === "rate_limited") {
-                // Free-tier limit reached — stop attempting LLM scoring until next day
-                _llmScoringSuspended = true;
-                _llmSuspendedDate = todayKey;
-                if (DEBUG) console.log(TAG, "LLM scoring limit reached, suspended for session.");
-                // Notify the content script so it can show upgrade CTA
-                chrome.tabs.sendMessage(sender.tab.id, {
-                  type: "AI_SCORE_LIMIT",
-                  reason: result.error,
-                });
-              }
-            }
-          } catch (e) {
-            // LLM scoring failed silently — heuristic score remains
-            if (DEBUG) console.log(TAG, "Auto LLM score failed:", e.message);
+                // Single retry on transient failure
+                if (result && result.error && result.error !== "not_authenticated" && result.error !== "session_expired") {
+                  result = await authenticatedApiFetch("api/ai/score", {
+                    prompt: payload.rawPrompt,
+                  });
+                }
+                if (result && result.data && !result.error) {
+                  chrome.tabs.sendMessage(sender.tab.id, {
+                    type: "AI_SCORE_RESULT",
+                    aiScore: result.data,
+                    timestamp: payload.timestamp,
+                  });
+                }
+              } catch (e) { /* silent degradation */ }
+            })();
           }
         }
       })();
@@ -916,10 +901,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           data[AUTH_REFRESH_TOKEN_KEY] = message.refreshToken;
         }
         await setToStorage(data);
-        // Clear any auth-expired badge and reset LLM scoring suspension
+        // Clear any auth-expired badge
         try { chrome.action.setBadgeText({ text: "" }); } catch (_) {}
-        _llmScoringSuspended = false;
-        _llmSuspendedDate = "";
         // Fetch and cache subscription tier on login
         await fetchSubscriptionTier(message.token);
         sendResponse({ success: true });
@@ -930,8 +913,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     case "LOGOUT": {
       (async () => {
         await chrome.storage.local.remove([AUTH_TOKEN_KEY, AUTH_REFRESH_TOKEN_KEY, AUTH_EMAIL_KEY, SUBSCRIPTION_TIER_KEY]);
-        _llmScoringSuspended = false;
-        _llmSuspendedDate = "";
         sendResponse({ success: true });
       })();
       return true;
@@ -1441,10 +1422,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             [AUTH_REFRESH_TOKEN_KEY]: data.refresh_token || "",
             [AUTH_EMAIL_KEY]: data.email || "",
           });
-          // Clear any auth-expired badge and reset LLM scoring suspension
+          // Clear any auth-expired badge
           try { chrome.action.setBadgeText({ text: "" }); } catch (_) {}
-          _llmScoringSuspended = false;
-          _llmSuspendedDate = "";
           await fetchSubscriptionTier(data.access_token);
 
           // Close auth tab

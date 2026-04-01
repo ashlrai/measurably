@@ -465,6 +465,13 @@
         40% { transform: scale(1.08); box-shadow: 0 12px 32px rgba(0,0,0,0.25), 0 0 20px rgba(13,148,136,0.4); }\
         100% { transform: scale(1); box-shadow: 0 12px 32px rgba(0,0,0,0.25); }\
       }\
+      .measurably-pill-refining .measurably-pill-arc-fg {\
+        animation: measurably-refine-pulse 1.5s ease-in-out infinite;\
+      }\
+      @keyframes measurably-refine-pulse {\
+        0%, 100% { opacity: 1; }\
+        50% { opacity: 0.5; }\
+      }\
 \
       /* ─── Expanded Panel ─── */\
       .measurably-expanded {\
@@ -1868,6 +1875,11 @@
       _pillDots[i].style.opacity = dotOpacity(allDims[i].score);
       _pillDots[i].style.background = allDims[i].color;
     }
+    var pillEl = _panelEl && _panelEl.querySelector(".measurably-pill");
+    if (pillEl) {
+      if (_aiScorePending) pillEl.classList.add("measurably-pill-refining");
+      else pillEl.classList.remove("measurably-pill-refining");
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1932,13 +1944,11 @@
     var methodBadge;
     if (_scoringMethod === "llm") {
       methodBadge = '<div style="font-size:9px;color:#0d9488;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;font-weight:600">AI Scored</div>';
-    } else if (_llmScoreLimitHit && _subscriptionTier === "free") {
-      methodBadge = '<div style="font-size:9px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">Quick Score</div>' +
-        '<a href="https://measurably.dev/dashboard/settings?upgrade=pro" target="_blank" rel="noopener" ' +
-        'style="font-size:10px;color:#0d9488;text-decoration:none;display:block;margin-bottom:4px">' +
-        SVG_ICONS.lock + ' Upgrade for AI scoring</a>';
+    } else if (_aiScorePending) {
+      methodBadge = '<div style="font-size:9px;color:rgba(255,255,255,0.45);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;font-weight:500">' +
+        '<span style="display:inline-block;animation:measurably-refine-pulse 1.5s ease-in-out infinite">Refining\u2026</span></div>';
     } else {
-      methodBadge = '<div style="font-size:9px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">Quick Score</div>';
+      methodBadge = '<div style="font-size:9px;color:rgba(255,255,255,0.3);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">Estimated</div>';
     }
 
     // Coaching content (right column) — use LLM feedback if available
@@ -3331,6 +3341,7 @@
     _preEnhanceScore = null;
     _preEnhanceDimensions = null;
     _scoringMethod = "heuristic"; // Reset — will be updated when LLM score arrives
+    _aiScorePending = true;
     _llmFeedback = null;
 
     if (_state === STATE.HIDDEN || _state === STATE.IDLE) {
@@ -3357,6 +3368,7 @@
     clearTimeout(_postSubmitTimer);
     _postSubmitTimer = setTimeout(function () {
       stopTypewriter();
+      _aiScorePending = false;
       _state = STATE.IDLE;
       _hasBeenShown = false;
       _lastScore = 0;
@@ -3401,7 +3413,7 @@
     _preEnhanceScore = null;
     _scoringMethod = "heuristic";
     _llmFeedback = null;
-    _llmScoreLimitHit = false;
+    _aiScorePending = false;
     _pillCreated = false;
     _dimsDetailVisible = false;
     _showSignInForm = false;
@@ -3442,7 +3454,7 @@
 
   var _scoringMethod = "heuristic"; // "heuristic" | "llm"
   var _llmFeedback = null; // feedback text from LLM scorer
-  var _llmScoreLimitHit = false; // true when free LLM scoring limit reached
+  var _aiScorePending = false; // true while waiting for AI score refinement
 
   // Listen for AI_SCORE_RESULT messages from background.js
   try {
@@ -3459,16 +3471,12 @@
         render();
         return;
       }
-      if (message && message.type === "AI_SCORE_LIMIT") {
-        _llmScoreLimitHit = true;
-        render();
-        return;
-      }
       if (message && message.type === "AI_SCORE_RESULT" && message.aiScore) {
         // Ignore stale LLM scores if we've already transitioned away
         if (_state === STATE.IDLE || _state === STATE.HIDDEN) return;
         var ai = message.aiScore;
         // Replace the current score with the LLM score
+        _aiScorePending = false;
         _scoringMethod = "llm";
         _llmFeedback = ai.feedback || null;
         _lastScore = ai.overall;
@@ -3519,6 +3527,7 @@
         clearTimeout(_postSubmitTimer);
         _postSubmitTimer = setTimeout(function () {
           stopTypewriter();
+          _aiScorePending = false;
           _state = STATE.IDLE;
           _hasBeenShown = false;
           _lastScore = 0;
