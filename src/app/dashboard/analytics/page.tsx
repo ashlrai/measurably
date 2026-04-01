@@ -159,6 +159,10 @@ function DimensionDetailCard({
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const reducedMotion = useReducedMotion();
+
+  // Guard against missing or empty trend data
+  if (!trendData || trendData.length === 0) return null;
+
   const latestValue = trendData[trendData.length - 1]?.value ?? 0;
   // Use 7-day-ago value for week-over-week delta; fall back to oldest
   // available entry so new users don't always see a misleading "0 pts"
