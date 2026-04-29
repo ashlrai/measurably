@@ -9,7 +9,7 @@ import {
   ArrowRight,
   ArrowLeft,
   Check,
-  Chrome,
+  Globe as Chrome,
   Download,
   Sparkles,
   Target,

@@ -1,4 +1,4 @@
-import { Chrome, Lock, BarChart3 } from "lucide-react";
+import { Globe as Chrome, Lock, BarChart3 } from "lucide-react";
 import Link from "next/link";
 
 type Variant = "no-data" | "no-extension" | "feature-locked";

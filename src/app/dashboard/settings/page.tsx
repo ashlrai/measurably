@@ -10,7 +10,7 @@ import {
   Download,
   Trash2,
   Save,
-  Chrome,
+  Globe as Chrome,
   Check,
   Zap,
   BarChart3,

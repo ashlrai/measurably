@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Mail, Lock, ArrowRight, Chrome, CheckCircle2 } from "lucide-react";
+import { Mail, Lock, ArrowRight, Globe as Chrome, CheckCircle2 } from "lucide-react";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { signInWithGoogle } from "@/hooks/use-google-oauth";
 

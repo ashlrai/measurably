@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Chrome, ArrowRight, X, CheckCircle2, ExternalLink } from "lucide-react";
+import { Globe as Chrome, ArrowRight, X, CheckCircle2, ExternalLink } from "lucide-react";
 
 const CHROME_EXTENSION_URL = "https://chromewebstore.google.com/detail/measurably/egbmhgahgpdkbdmopfepnepjilifidhg";
 

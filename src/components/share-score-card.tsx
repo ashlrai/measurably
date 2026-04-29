@@ -2,7 +2,7 @@
 
 import { useRef, useState, useCallback } from "react";
 import html2canvas from "html2canvas-pro";
-import { Copy, Check, Twitter, Download, Link, Share2 } from "lucide-react";
+import { Copy, Check, X as Twitter, Download, Link, Share2 } from "lucide-react";
 
 /* ── Types ─────────────────────────────────────────────────── */
 
