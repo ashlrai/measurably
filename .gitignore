@@ -46,3 +46,6 @@ next-env.d.ts
 # remotion
 remotion/node_modules
 remotion/out
+
+# Release artifacts (publish via GitHub Releases instead)
+measurably-extension-*.zip
