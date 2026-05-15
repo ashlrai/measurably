@@ -1,7 +1,7 @@
 /**
  * System prompts for AI-powered prompt rewriting and scoring.
  *
- * Used with xAI Grok (grok-4-1-fast-reasoning) for Pro users.
+ * Used with xAI Grok (grok-4.3) for Pro users.
  */
 
 /**
@@ -193,7 +193,7 @@ Provide brief, actionable feedback (1-2 sentences) highlighting the biggest impr
 Return ONLY valid JSON with no markdown formatting:
 {"specificity":N,"contextEngineering":N,"taskDecomposition":N,"iterationQuality":N,"tokenEfficiency":N,"outputSpecification":N,"overall":N,"feedback":"..."}`;
 
-export const MODEL = process.env.AI_MODEL ?? "grok-4-1-fast-reasoning";
+export const MODEL = process.env.AI_MODEL ?? "grok-4.3";
 export const SCORER_TEMPERATURE = Number(process.env.SCORER_TEMPERATURE ?? "0.2");
 export const REWRITER_TEMPERATURE = Number(process.env.REWRITER_TEMPERATURE ?? "0.7");
 
