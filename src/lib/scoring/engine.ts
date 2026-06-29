@@ -7,6 +7,10 @@ import {
   analyzeTokenEfficiency,
   analyzeOutputSpecification,
 } from './analyzers';
+import {
+  applyCalibrationsToAllDimensions,
+  type DimensionCalibrationVector,
+} from './calibration-engine';
 
 const DEFAULT_WEIGHTS: Record<DimensionKey, number> = {
   specificity: 0.25,
@@ -28,7 +32,10 @@ function estimateTokens(text: string): number {
  * Score a prompt across all 6 dimensions and produce an AI Effectiveness Score (AES).
  *
  * @param prompt - The raw prompt text to analyze
- * @param config - Optional partial config to override default weights
+ * @param config - Optional partial config to override default weights and supply
+ *                 per-dimension calibration vectors. When calibration vectors are
+ *                 provided and marked `isConfident`, the stored offset is applied
+ *                 to the raw heuristic score before computing the weighted AES.
  * @returns A full PromptScore with overall AES and per-dimension breakdowns
  */
 export function scorePrompt(prompt: string, config?: Partial<ScoringConfig>): PromptScore {
@@ -41,7 +48,7 @@ export function scorePrompt(prompt: string, config?: Partial<ScoringConfig>): Pr
     normalizedWeights[key] = weights[key] / weightSum;
   }
 
-  // Run all dimension analyzers
+  // Run all dimension analyzers (raw heuristic scores)
   const dimensions = {
     specificity: analyzeSpecificity(prompt),
     contextEngineering: analyzeContextEngineering(prompt),
@@ -50,6 +57,30 @@ export function scorePrompt(prompt: string, config?: Partial<ScoringConfig>): Pr
     tokenEfficiency: analyzeTokenEfficiency(prompt),
     outputSpecification: analyzeOutputSpecification(prompt),
   };
+
+  // Apply calibration offsets when provided
+  if (config?.calibrations) {
+    const rawScores: Record<DimensionKey, number> = {
+      specificity: dimensions.specificity.score,
+      contextEngineering: dimensions.contextEngineering.score,
+      taskDecomposition: dimensions.taskDecomposition.score,
+      iterationQuality: dimensions.iterationQuality.score,
+      tokenEfficiency: dimensions.tokenEfficiency.score,
+      outputSpecification: dimensions.outputSpecification.score,
+    };
+
+    const calibrated = applyCalibrationsToAllDimensions(rawScores, config.calibrations);
+
+    for (const key of Object.keys(dimensions) as DimensionKey[]) {
+      const result = calibrated[key];
+      if (result.wasCalibrated) {
+        dimensions[key] = {
+          ...dimensions[key],
+          score: result.calibratedScore,
+        };
+      }
+    }
+  }
 
   // Compute weighted overall score
   let overall = 0;

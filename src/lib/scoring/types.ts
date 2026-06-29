@@ -46,6 +46,15 @@ export interface CoachingLesson {
 
 export interface ScoringConfig {
   weights: Record<DimensionKey, number>;
+  /**
+   * Optional per-dimension calibration vectors. When provided and a vector
+   * is marked `isConfident`, `scorePrompt` will apply the stored offset to
+   * the raw heuristic score before computing the weighted AES.
+   *
+   * Pass `null` for a dimension to skip calibration for that dimension only.
+   * Omit the field entirely to skip all calibration (default behavior).
+   */
+  calibrations?: Partial<Record<DimensionKey, import('./calibration-engine').DimensionCalibrationVector | null>>;
 }
 
 // ---------------------------------------------------------------------------
