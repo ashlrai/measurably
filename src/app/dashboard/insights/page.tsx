@@ -35,6 +35,7 @@ import { dimensionScores as mockDimensionScores } from "@/lib/mock-data";
 import type { DimensionScores } from "@/lib/mock-data";
 import { TabNav } from "@/components/ui/tab-nav";
 import { TemplatesContent } from "./templates-content";
+import { ImportContent } from "./import-content";
 
 // ---------------------------------------------------------------------------
 // Convert flat DimensionScores → PromptScore shape for coaching API
@@ -882,6 +883,7 @@ function CoachingTipsContent() {
 const INSIGHTS_TABS = [
   { key: "coaching", label: "Coaching Tips", icon: GraduationCap },
   { key: "templates", label: "Templates", icon: BookTemplate },
+  { key: "import", label: "Import", icon: ArrowUp },
 ];
 
 // ---------------------------------------------------------------------------
@@ -920,6 +922,10 @@ function InsightsPageInner() {
         {/* Tab content */}
         {activeTab === "coaching" ? (
           <CoachingTipsContent />
+        ) : activeTab === "import" ? (
+          <div className="glass-card rounded-xl p-6">
+            <ImportContent />
+          </div>
         ) : (
           <TemplatesContent />
         )}
