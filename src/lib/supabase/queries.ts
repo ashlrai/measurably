@@ -915,6 +915,173 @@ export async function getCurrentPercentile(
 }
 
 // ---------------------------------------------------------------------------
+// PEER PERCENTILE queries
+// ---------------------------------------------------------------------------
+
+export interface PeerPercentileRaw {
+  score: number;
+  percentile: number;
+  cohortSize: number;
+  trend: "improving" | "stable" | "declining";
+  roleRank?: {
+    rank: number;
+    cohortSize: number;
+    role: string;
+  };
+}
+
+/**
+ * Compute a user's peer percentile for a given dimension and period.
+ *
+ * Algorithm:
+ *   1. Fetch all users' daily_metrics for the current period.
+ *   2. Compute per-user averages for the requested dimension (or overall avg_pes).
+ *   3. Rank: percentile = count(users with lower score) / totalUsers * 100.
+ *   4. Compare current score vs prior period score to derive trend.
+ *   5. If role provided, filter to users matching that role and compute role rank.
+ *
+ * New users with no data return score=0, percentile=0, cohortSize=1, trend="stable".
+ * Tied scores all receive the same percentile (count-below formula).
+ */
+export async function getPeerPercentileData(
+  client: Client,
+  userId: string,
+  dimension: string,
+  period: "7d" | "30d" | "alltime",
+  role: string | null
+): Promise<PeerPercentileRaw> {
+  const periodDays = period === "7d" ? 7 : period === "30d" ? 30 : 365 * 10;
+  const since = daysAgoISO(periodDays);
+  const priorSince = daysAgoISO(periodDays * 2);
+
+  // --- Fetch current period metrics for ALL users ---
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: currentData, error: currentErr } = await (client.from("daily_metrics") as any)
+    .select("user_id, avg_pes, dimension_averages")
+    .gte("date", since);
+
+  if (currentErr) throw currentErr;
+
+  // --- Fetch prior period metrics for trend comparison ---
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: priorData, error: priorErr } = await (client.from("daily_metrics") as any)
+    .select("user_id, avg_pes, dimension_averages")
+    .gte("date", priorSince)
+    .lt("date", since);
+
+  if (priorErr) throw priorErr;
+
+  type MetricsRow = {
+    user_id: string;
+    avg_pes: number;
+    dimension_averages: Record<string, number> | null;
+  };
+
+  const currentRows = (currentData ?? []) as MetricsRow[];
+  const priorRows = (priorData ?? []) as MetricsRow[];
+
+  // --- Helper: compute per-user average for the requested dimension ---
+  function extractScore(rows: MetricsRow[], uid: string): number | null {
+    const userRows = rows.filter((r) => r.user_id === uid);
+    if (userRows.length === 0) return null;
+
+    if (dimension === "overall") {
+      const sum = userRows.reduce((s, r) => s + (r.avg_pes ?? 0), 0);
+      return sum / userRows.length;
+    }
+
+    // Dimension-specific: average across days that have this dimension
+    const vals: number[] = [];
+    for (const r of userRows) {
+      const v = r.dimension_averages?.[dimension];
+      if (typeof v === "number") vals.push(v);
+    }
+    return vals.length > 0 ? vals.reduce((s, v) => s + v, 0) / vals.length : null;
+  }
+
+  // --- Build global cohort scores ---
+  function buildCohortScores(rows: MetricsRow[]): Map<string, number> {
+    const userIds = [...new Set(rows.map((r) => r.user_id))];
+    const map = new Map<string, number>();
+    for (const uid of userIds) {
+      const s = extractScore(rows, uid);
+      if (s !== null) map.set(uid, Math.round(s));
+    }
+    return map;
+  }
+
+  const currentScores = buildCohortScores(currentRows);
+  const priorScores = buildCohortScores(priorRows);
+
+  const userCurrentScore = currentScores.get(userId) ?? 0;
+
+  // Ensure the user is counted in the cohort even if they have no data
+  const cohortScores = Array.from(currentScores.values());
+  if (!currentScores.has(userId)) cohortScores.push(0);
+
+  const cohortSize = cohortScores.length;
+  const belowCount = cohortScores.filter((s) => s < userCurrentScore).length;
+  const percentile =
+    cohortSize > 1 ? Math.round((belowCount / (cohortSize - 1)) * 100) : 0;
+
+  // --- Trend: compare current vs prior period score ---
+  const userPriorScore = priorScores.get(userId) ?? null;
+  let trend: "improving" | "stable" | "declining" = "stable";
+  if (userPriorScore !== null) {
+    const delta = userCurrentScore - userPriorScore;
+    if (delta >= 2) trend = "improving";
+    else if (delta <= -2) trend = "declining";
+    else trend = "stable";
+  }
+
+  // --- Role rank (optional) ---
+  let roleRank: PeerPercentileRaw["roleRank"] | undefined;
+  if (role) {
+    // Fetch users with this role from users table
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: roleUsers, error: roleErr } = await (client.from("users") as any)
+      .select("id")
+      .eq("role", role);
+
+    if (!roleErr && roleUsers) {
+      const roleUserIds = new Set(
+        (roleUsers as { id: string }[]).map((u) => u.id)
+      );
+      // Include current user regardless
+      roleUserIds.add(userId);
+
+      const roleScores: number[] = [];
+      for (const [uid, score] of currentScores) {
+        if (roleUserIds.has(uid)) roleScores.push(score);
+      }
+      if (!currentScores.has(userId)) roleScores.push(0);
+
+      if (roleScores.length >= 2) {
+        const roleBelowCount = roleScores.filter((s) => s < userCurrentScore).length;
+        const roleSortedDesc = [...roleScores].sort((a, b) => b - a);
+        // rank = position in descending order (1-based)
+        const roleRankPos = roleSortedDesc.findIndex((s) => s <= userCurrentScore) + 1;
+
+        roleRank = {
+          rank: roleRankPos,
+          cohortSize: roleScores.length,
+          role,
+        };
+        void roleBelowCount; // computed but we use rank-based position above
+      }
+    }
+  }
+
+  return {
+    score: userCurrentScore,
+    percentile: Math.max(0, Math.min(100, percentile)),
+    cohortSize,
+    trend,
+    roleRank,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
