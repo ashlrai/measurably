@@ -23,7 +23,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
 import ScoreBadge from "@/components/ui/score-badge";
 import { useLeaderboard } from "@/hooks/use-leaderboard";
-import type { LeaderboardEntry } from "@/hooks/use-leaderboard";
+import type { LeaderboardEntry, LeaderboardDimensionFilter, LeaderboardPeriodFilter } from "@/hooks/use-leaderboard";
 import { usePersonalRecords } from "@/hooks/use-personal-records";
 import type { PersonalRecord } from "@/hooks/use-personal-records";
 
@@ -84,29 +84,117 @@ function relativeDate(iso: string): string {
 // Period Toggle
 // ---------------------------------------------------------------------------
 
+const PERIOD_LABELS: Record<LeaderboardPeriodFilter, string> = {
+  "1d":      "Today",
+  "7d":      "7 Days",
+  "30d":     "30 Days",
+  alltime:   "All Time",
+  current:   "This Week",
+  prev:      "Last Week",
+};
+
 function PeriodToggle({
   value,
   onChange,
 }: {
-  value: "current" | "prev";
-  onChange: (v: "current" | "prev") => void;
+  value: LeaderboardPeriodFilter;
+  onChange: (v: LeaderboardPeriodFilter) => void;
 }) {
+  const periods: LeaderboardPeriodFilter[] = ["1d", "7d", "30d", "alltime", "current", "prev"];
   return (
-    <div className="flex items-center gap-1 p-1 rounded-lg bg-[var(--secondary)]">
-      {(["current", "prev"] as const).map((p) => (
+    <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[var(--secondary)]">
+      {periods.map((p) => (
         <button
           key={p}
           onClick={() => onChange(p)}
-          className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all duration-200 ${
+          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 ${
             value === p
               ? "bg-[var(--primary)] text-white shadow-sm"
               : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
           }`}
         >
-          {p === "current" ? "This Week" : "Last Week"}
+          {PERIOD_LABELS[p]}
         </button>
       ))}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Dimension Filter Tabs
+// ---------------------------------------------------------------------------
+
+const DIMENSION_LABELS: Record<LeaderboardDimensionFilter, string> = {
+  overall:              "Overall",
+  specificity:          "Specificity",
+  contextEngineering:   "Context",
+  taskDecomposition:    "Decomposition",
+  iterationQuality:     "Iteration",
+  tokenEfficiency:      "Efficiency",
+  outputSpecification:  "Output",
+};
+
+const DIMENSION_FILTER_LIST: LeaderboardDimensionFilter[] = [
+  "overall",
+  "specificity",
+  "contextEngineering",
+  "taskDecomposition",
+  "iterationQuality",
+  "tokenEfficiency",
+  "outputSpecification",
+];
+
+function DimensionFilterTabs({
+  value,
+  onChange,
+}: {
+  value: LeaderboardDimensionFilter;
+  onChange: (v: LeaderboardDimensionFilter) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {DIMENSION_FILTER_LIST.map((dim) => {
+        const Icon = DIMENSION_ICONS[DIMENSION_LABELS[dim]] ?? Trophy;
+        const active = value === dim;
+        return (
+          <button
+            key={dim}
+            onClick={() => onChange(dim)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 border ${
+              active
+                ? "bg-[var(--primary)] text-white border-[var(--primary)] shadow-sm"
+                : "bg-[var(--secondary)] text-[var(--muted-foreground)] border-transparent hover:border-[var(--primary)]/30 hover:text-[var(--foreground)]"
+            }`}
+          >
+            <Icon className="h-3 w-3" />
+            {DIMENSION_LABELS[dim]}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Momentum Badge
+// ---------------------------------------------------------------------------
+
+function MomentumBadge({ score }: { score: number | undefined }) {
+  if (!score || score <= 0) return null;
+  // "Hot" threshold: momentum score in top tier (arbitrary display threshold)
+  const isHot = score >= 200;
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+        isHot
+          ? "text-orange-400 bg-orange-400/10"
+          : "text-amber-400 bg-amber-400/10"
+      }`}
+      title={`Momentum score: ${score.toFixed(1)}`}
+    >
+      <Flame className="h-2.5 w-2.5" />
+      {isHot ? "Hot" : "Rising"}
+    </span>
   );
 }
 
@@ -226,6 +314,11 @@ function PodiumCard({
           <ChevronUp className="h-3 w-3" />
           {entry.boostCount}
         </span>
+      </div>
+
+      {/* Momentum badge */}
+      <div className="mt-1">
+        <MomentumBadge score={entry.momentumScore} />
       </div>
 
       {/* Boost button */}
@@ -386,18 +479,21 @@ function LeaderboardRow({
       {/* Handle */}
       <td className="py-3 px-4">
         <div className="flex items-center gap-2 relative">
-          <span
-            className={`text-sm font-medium ${
-              entry.isCurrentUser ? "text-[var(--primary)] font-semibold" : "text-[var(--foreground)]"
-            }`}
-          >
-            {entry.handle}
-            {entry.isCurrentUser && (
-              <span className="ml-1.5 text-[10px] font-semibold text-[var(--primary)] bg-[var(--primary)]/10 px-1.5 py-0.5 rounded-full">
-                You
-              </span>
-            )}
-          </span>
+          <div className="flex flex-col gap-0.5">
+            <span
+              className={`text-sm font-medium ${
+                entry.isCurrentUser ? "text-[var(--primary)] font-semibold" : "text-[var(--foreground)]"
+              }`}
+            >
+              {entry.handle}
+              {entry.isCurrentUser && (
+                <span className="ml-1.5 text-[10px] font-semibold text-[var(--primary)] bg-[var(--primary)]/10 px-1.5 py-0.5 rounded-full">
+                  You
+                </span>
+              )}
+            </span>
+            <MomentumBadge score={entry.momentumScore} />
+          </div>
           {/* Dimension tooltip */}
           {showDims && Object.keys(entry.dimensionSnapshot).length > 0 && (
             <DimensionTooltip dims={entry.dimensionSnapshot} />
@@ -703,7 +799,8 @@ function PersonalRecordsSection({ records }: { records: PersonalRecord[] }) {
 // ---------------------------------------------------------------------------
 
 export function LeaderboardContent() {
-  const [period, setPeriod] = useState<"current" | "prev">("current");
+  const [period, setPeriod] = useState<LeaderboardPeriodFilter>("current");
+  const [dimension, setDimension] = useState<LeaderboardDimensionFilter>("overall");
   const {
     entries,
     userEntry,
@@ -711,7 +808,7 @@ export function LeaderboardContent() {
     isDemo,
     boostEntry,
     boostedIds,
-  } = useLeaderboard(period);
+  } = useLeaderboard({ period, dimension });
   const { records, isLoading: prLoading } = usePersonalRecords();
 
   if (isLoading || prLoading) {
@@ -738,9 +835,10 @@ export function LeaderboardContent() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-8">
-      {/* Period toggle */}
+      {/* Controls: dimension filter + period toggle */}
       <FadeIn>
-        <div className="flex justify-end">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <DimensionFilterTabs value={dimension} onChange={setDimension} />
           <PeriodToggle value={period} onChange={setPeriod} />
         </div>
       </FadeIn>
@@ -797,7 +895,11 @@ export function LeaderboardContent() {
         </span>
         <span className="flex items-center gap-1.5">
           <span className="lumi-dot" />
-          Period: <strong className="text-[var(--foreground)]">{period === "current" ? "This Week" : "Last Week"}</strong>
+          Period: <strong className="text-[var(--foreground)]">{PERIOD_LABELS[period]}</strong>
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="lumi-dot" />
+          Dimension: <strong className="text-[var(--foreground)]">{DIMENSION_LABELS[dimension]}</strong>
         </span>
       </FadeIn>
     </div>

@@ -1,5 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { Database } from "./types";
+import type { LeaderboardPeriod } from "@/lib/leaderboard";
 
 type Client = SupabaseClient<Database>;
 
@@ -435,31 +436,119 @@ function getWeekBounds(period: "current" | "prev"): { start: string; end: string
   };
 }
 
+/**
+ * Resolve a LeaderboardPeriod to a `date >=` lower bound ISO string.
+ * Returns null for "current" / "prev" (handled by getWeekBounds separately).
+ */
+function periodToDateBound(period: LeaderboardPeriod): string | null {
+  const now = new Date();
+  switch (period) {
+    case "1d": {
+      const d = new Date(now);
+      d.setUTCDate(d.getUTCDate() - 1);
+      return d.toISOString().split("T")[0];
+    }
+    case "7d": {
+      const d = new Date(now);
+      d.setUTCDate(d.getUTCDate() - 7);
+      return d.toISOString().split("T")[0];
+    }
+    case "30d": {
+      const d = new Date(now);
+      d.setUTCDate(d.getUTCDate() - 30);
+      return d.toISOString().split("T")[0];
+    }
+    case "alltime":
+      return "1970-01-01";
+    default:
+      return null; // "current" | "prev" — caller uses getWeekBounds
+  }
+}
+
+export interface LeaderboardFilters {
+  /** Filter by a specific scoring dimension. "overall" = no dimension filter. */
+  dimension?: LeaderboardPeriod | string;
+  /** Minimum avg_aes (0-100). Entries below this are excluded. */
+  scoreMinimum?: number;
+}
+
 /** Get top leaderboard entries for a period */
 export async function getLeaderboardData(
   client: Client,
-  period: "current" | "prev",
-  limit: number = 100
+  period: LeaderboardPeriod | "current" | "prev",
+  limit: number = 100,
+  filters: LeaderboardFilters = {}
 ) {
-  const { start } = getWeekBounds(period);
+  const normalised = period as LeaderboardPeriod;
+  const dateBound = periodToDateBound(normalised);
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, error } = await (client.from("leaderboard_weeks") as any)
+  let query = (client.from("leaderboard_weeks") as any)
     .select("*")
-    .eq("period_start", start)
     .order("rank", { ascending: true })
     .limit(limit);
 
+  if (dateBound !== null) {
+    // New periods: filter by period_start >= lower bound
+    query = query.gte("period_start", dateBound);
+  } else {
+    // Legacy week-based periods
+    const { start } = getWeekBounds(period as "current" | "prev");
+    query = query.eq("period_start", start);
+  }
+
+  if (typeof filters.scoreMinimum === "number" && filters.scoreMinimum > 0) {
+    query = query.gte("avg_aes", filters.scoreMinimum);
+  }
+
+  const { data, error } = await query;
   if (error) throw error;
-  return (data ?? []) as Record<string, unknown>[];
+
+  let rows = (data ?? []) as Record<string, unknown>[];
+
+  // Dimension filter: if a specific dimension is requested (not "overall"),
+  // re-sort entries by that dimension's snapshot value so callers can re-rank.
+  const { dimension } = filters;
+  if (dimension && dimension !== "overall") {
+    rows = rows
+      .map((row) => {
+        const snap = (row.dimension_snapshot ?? row.dimension_averages ?? {}) as Record<string, number>;
+        const dimScore = snap[dimension] ?? 0;
+        return { ...row, _dimensionScore: dimScore };
+      })
+      .sort((a, b) => {
+        const da = (a as Record<string, unknown>)._dimensionScore as number;
+        const db = (b as Record<string, unknown>)._dimensionScore as number;
+        return db - da;
+      })
+      // Re-assign rank within the filtered set
+      .map((row, idx) => ({ ...row, rank: idx + 1 }));
+  }
+
+  return rows;
+}
+
+/**
+ * Resolve any LeaderboardPeriod to a week-start ISO date string for
+ * getUserLeaderboardEntry / getNearbyEntries lookups.
+ * Extended periods (1d, 7d, 30d, alltime) fall back to the current week
+ * so the user's personal entry can still be located.
+ */
+function resolveWeekStart(period: LeaderboardPeriod | "current" | "prev"): string {
+  if (period === "current" || period === "prev") {
+    return getWeekBounds(period).start;
+  }
+  // For non-week periods fall back to current week for user-specific lookups
+  return getWeekBounds("current").start;
 }
 
 /** Get the current user's leaderboard entry */
 export async function getUserLeaderboardEntry(
   client: Client,
   userId: string,
-  period: "current" | "prev"
+  period: LeaderboardPeriod | "current" | "prev"
 ) {
-  const { start } = getWeekBounds(period);
+  const start = resolveWeekStart(period);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (client.from("leaderboard_weeks") as any)
     .select("*")
@@ -475,14 +564,14 @@ export async function getUserLeaderboardEntry(
 export async function getNearbyEntries(
   client: Client,
   userId: string,
-  period: "current" | "prev",
+  period: LeaderboardPeriod | "current" | "prev",
   range: number = 3
 ) {
   const userEntry = await getUserLeaderboardEntry(client, userId, period);
   if (!userEntry || typeof userEntry.rank !== "number") return [];
 
   const rank = userEntry.rank as number;
-  const { start } = getWeekBounds(period);
+  const start = resolveWeekStart(period);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (client.from("leaderboard_weeks") as any)

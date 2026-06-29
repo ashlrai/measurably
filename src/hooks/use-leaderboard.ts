@@ -15,6 +15,7 @@ export interface LeaderboardEntry {
   avgAes: number;
   promptCount: number;
   weightedScore: number;
+  momentumScore?: number;
   percentile: number;
   boostCount: number;
   toolBreakdown: Record<string, { count: number; avg_pes: number }>;
@@ -161,9 +162,36 @@ function useVisibleInterval(callback: () => void, intervalMs: number) {
 // Hook
 // ---------------------------------------------------------------------------
 
+export type LeaderboardDimensionFilter =
+  | "overall"
+  | "specificity"
+  | "contextEngineering"
+  | "taskDecomposition"
+  | "iterationQuality"
+  | "tokenEfficiency"
+  | "outputSpecification";
+
+export type LeaderboardPeriodFilter = "current" | "prev" | "1d" | "7d" | "30d" | "alltime";
+
+export interface UseLeaderboardOptions {
+  period?: LeaderboardPeriodFilter;
+  dimension?: LeaderboardDimensionFilter;
+  scoreMinimum?: number;
+}
+
 export function useLeaderboard(
-  period: "current" | "prev" = "current"
+  periodOrOptions: LeaderboardPeriodFilter | UseLeaderboardOptions = "current"
 ): UseLeaderboardResult {
+  // Support both legacy string arg and new options object
+  const options: UseLeaderboardOptions =
+    typeof periodOrOptions === "string"
+      ? { period: periodOrOptions }
+      : periodOrOptions;
+
+  const period = options.period ?? "current";
+  const dimension = options.dimension ?? "overall";
+  const scoreMinimum = options.scoreMinimum ?? 0;
+
   const { user } = useAuth();
   const [entries, setEntries] = useState<LeaderboardEntry[]>(MOCK_ENTRIES);
   const [isLoading, setIsLoading] = useState(true);
@@ -186,8 +214,15 @@ export function useLeaderboard(
         return;
       }
 
+      const params = new URLSearchParams({
+        period,
+        limit: "100",
+        ...(dimension !== "overall" ? { dimension } : {}),
+        ...(scoreMinimum > 0 ? { scoreMinimum: String(scoreMinimum) } : {}),
+      });
+
       const res = await fetch(
-        `/api/leaderboard?period=${period}&limit=100`,
+        `/api/leaderboard?${params.toString()}`,
         {
           headers: {
             Authorization: `Bearer ${session.access_token}`,
@@ -219,7 +254,7 @@ export function useLeaderboard(
     } finally {
       setIsLoading(false);
     }
-  }, [user, period]);
+  }, [user, period, dimension, scoreMinimum]);
 
   // Initial fetch
   useEffect(() => {
