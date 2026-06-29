@@ -16,6 +16,25 @@ import {
 } from "@/lib/leaderboard";
 
 /**
+ * Valid values for the streakFilter query param.
+ * "none"    — no filter (default)
+ * "7plus"   — only users with current_streak_days >= 7
+ * "14plus"  — only users with current_streak_days >= 14
+ * "30plus"  — only users with current_streak_days >= 30
+ */
+const STREAK_FILTERS = ["none", "7plus", "14plus", "30plus"] as const;
+type StreakFilter = typeof STREAK_FILTERS[number];
+
+function streakFilterMinDays(f: StreakFilter): number {
+  switch (f) {
+    case "7plus":  return 7;
+    case "14plus": return 14;
+    case "30plus": return 30;
+    default:       return 0;
+  }
+}
+
+/**
  * GET /api/leaderboard
  *
  * Returns the anonymous leaderboard for the requested period.
@@ -91,6 +110,12 @@ export async function GET(request: NextRequest) {
       500
     );
 
+    // streakFilter — filter to users with streak >= threshold
+    const rawStreakFilter = url.searchParams.get("streakFilter") ?? "none";
+    const streakFilter: StreakFilter = (STREAK_FILTERS as readonly string[]).includes(rawStreakFilter)
+      ? (rawStreakFilter as StreakFilter)
+      : "none";
+
     // ---------- Fetch data ----------
     const [entries, userEntry, nearby] = await Promise.all([
       getLeaderboardData(supabase, period, limit, {
@@ -101,14 +126,24 @@ export async function GET(request: NextRequest) {
       getNearbyEntries(supabase, user.id, period),
     ]);
 
-    // ---------- Annotate momentum score ----------
-    const entriesWithMomentum = entries.map((entry) => {
-      const avgAes = (entry.avg_aes ?? entry.avgAes ?? 0) as number;
-      const promptCount = (entry.prompt_count ?? entry.promptCount ?? 0) as number;
-      const lastActivity = (entry.period_end ?? entry.updated_at ?? null) as string | null;
-      const ms = momentumScore(avgAes, promptCount, lastActivity);
-      return { ...entry, momentum_score: Math.round(ms * 100) / 100 };
-    });
+    // ---------- Annotate momentum score (with streak multiplier) ----------
+    const streakMinDays = streakFilterMinDays(streakFilter);
+
+    const entriesWithMomentum = entries
+      .map((entry) => {
+        const avgAes = (entry.avg_aes ?? entry.avgAes ?? 0) as number;
+        const promptCount = (entry.prompt_count ?? entry.promptCount ?? 0) as number;
+        const lastActivity = (entry.period_end ?? entry.updated_at ?? null) as string | null;
+        const streakDays = (entry.current_streak_days ?? 0) as number;
+        const ms = momentumScore(avgAes, promptCount, lastActivity, streakDays);
+        return { ...entry, momentum_score: Math.round(ms * 100) / 100 } as Record<string, unknown>;
+      })
+      // Apply streak variant filter: only include entries meeting the min streak threshold
+      .filter((entry: Record<string, unknown>) => {
+        if (streakMinDays === 0) return true;
+        const streakDays = (entry["current_streak_days"] ?? 0) as number;
+        return streakDays >= streakMinDays;
+      });
 
     // ---------- Strip user_id (and internal fields) from all entries ----------
     const stripSensitive = (entry: Record<string, unknown>) => {
@@ -126,6 +161,7 @@ export async function GET(request: NextRequest) {
         dimension,
         scoreMinimum,
         limit,
+        streakFilter,
       },
     });
   } catch (err) {
