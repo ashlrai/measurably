@@ -15,6 +15,7 @@ import {
   momentumScore,
   type LeaderboardPeriod,
 } from "@/lib/leaderboard";
+import { computeSkillLevelWeight } from "@/lib/gamification/skill-progression";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -143,7 +144,7 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // --- Annotate momentum ---
+    // --- Annotate momentum + skill level authority weight ---
     const enriched = rows.map((row) => {
       const ms = momentumScore(
         row.avg_aes ?? 0,
@@ -151,10 +152,16 @@ export async function POST(request: NextRequest) {
         row.period_end,
         row.current_streak_days ?? 0
       );
+      // Apply an additive skill-level weight (0–25) derived from the user's
+      // per-dimension levels. This lifts skilled prompters within a division
+      // band so that division + skill = rank authority.
+      const dimensionSnapshot = (row.dimension_snapshot ?? {}) as Record<string, number>;
+      const skillWeight = computeSkillLevelWeight(dimensionSnapshot);
+      const baseScore = row.weighted_score ?? 0;
       return {
         user_id: row.user_id,
         handle: row.handle ?? "Anonymous",
-        raw_score: Math.round((row.weighted_score ?? 0) * 1000) / 1000,
+        raw_score: Math.round((baseScore + skillWeight) * 1000) / 1000,
         avg_aes: row.avg_aes ?? 0,
         prompt_count: row.prompt_count ?? 0,
         momentum_score: Math.round(ms * 100) / 100,

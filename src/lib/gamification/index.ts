@@ -25,3 +25,24 @@ export type { Goal, GoalType } from "./goals";
 
 export { checkPersonalRecord, formatPRMessage, PR_DIMENSIONS } from "./personal-records";
 export type { PRDimension, PRCheckResult } from "./personal-records";
+
+export {
+  computeSkillState,
+  computeAllSkillStates,
+  detectLevelUps,
+  computeSkillLevelWeight,
+  getDimensionLevels,
+  getSkillLevelForScore,
+  SKILL_DIMENSIONS,
+  DIMENSION_LEVEL_DEFS,
+} from "./skill-progression";
+export type {
+  SkillLevel,
+  SkillRarity,
+  SkillDimension,
+  BadgeMetadata,
+  SkillLevelDef,
+  DimensionProgression,
+  UserSkillState,
+  LevelUpEvent,
+} from "./skill-progression";
