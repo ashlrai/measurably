@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import {
   ArrowUp,
@@ -15,12 +15,19 @@ import {
   Star,
   Activity,
   Gauge,
+  GitCompare,
+  Plus,
+  Trash2,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
 } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
 import { getCommunityAggregates, getCurrentAES, getToolBreakdown, getMonthlyImprovement } from "@/lib/supabase/queries";
 import { ToolBadge } from "@/components/tool-badge";
 import { FadeIn } from "@/components/ui/fade-in";
+import type { DimensionComparison, DimensionComparisonRow } from "@/lib/scoring/types";
 
 // ── Dimension config ────────────────────────────────────────────────────────
 const dimensionConfig = [
@@ -422,6 +429,373 @@ function WeeklyBenchmark({
   );
 }
 
+// ── Dimension labels ─────────────────────────────────────────────────────────
+const DIM_LABELS: Record<string, string> = {
+  specificity: "Specificity",
+  contextEngineering: "Context Engineering",
+  taskDecomposition: "Task Decomposition",
+  iterationQuality: "Iteration Quality",
+  tokenEfficiency: "Token Efficiency",
+  outputSpecification: "Output Specification",
+};
+
+// Colour palette for prompt slots (up to 10)
+const SLOT_COLORS = [
+  "#14b8a6", // teal
+  "#6366f1", // indigo
+  "#f59e0b", // amber
+  "#ec4899", // pink
+  "#10b981", // emerald
+  "#8b5cf6", // violet
+  "#ef4444", // red
+  "#06b6d4", // cyan
+  "#84cc16", // lime
+  "#f97316", // orange
+];
+
+// ── Radar-style score display for a single dimension row ─────────────────────
+function DimCompareRow({
+  row,
+  promptCount,
+}: {
+  row: DimensionComparisonRow;
+  promptCount: number;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold text-[var(--foreground)]">
+          {DIM_LABELS[row.dimension] ?? row.dimension}
+        </span>
+        <span className="text-[10px] text-[var(--muted-foreground)]">
+          spread {row.spread}
+        </span>
+      </div>
+      <div className="flex flex-col gap-1">
+        {row.scores.map((score, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <span
+              className="text-[10px] font-bold w-4 shrink-0"
+              style={{ color: SLOT_COLORS[i % SLOT_COLORS.length] }}
+            >
+              {String.fromCharCode(65 + i)}
+            </span>
+            <div className="flex-1 h-2 rounded-full bg-[var(--secondary)] overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{
+                  width: `${Math.max(2, score)}%`,
+                  background: SLOT_COLORS[i % SLOT_COLORS.length],
+                  opacity: i === row.best ? 1 : 0.65,
+                }}
+              />
+            </div>
+            <span className="text-xs font-bold text-[var(--foreground)] w-7 text-right">
+              {score}
+            </span>
+            <span
+              className={`text-[10px] font-semibold w-8 text-right ${
+                row.deltas[i] > 0
+                  ? "text-emerald-400"
+                  : row.deltas[i] < 0
+                  ? "text-red-400"
+                  : "text-[var(--muted-foreground)]"
+              }`}
+            >
+              {i === 0 ? "base" : row.deltas[i] > 0 ? `+${row.deltas[i]}` : row.deltas[i]}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Multi-Prompt Diff Engine ──────────────────────────────────────────────────
+function PromptDiffEngine() {
+  const [slots, setSlots] = useState<string[]>(["", ""]);
+  const [result, setResult] = useState<DimensionComparison | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const addSlot = useCallback(() => {
+    if (slots.length < 10) setSlots((s) => [...s, ""]);
+  }, [slots.length]);
+
+  const removeSlot = useCallback((idx: number) => {
+    setSlots((s) => s.filter((_, i) => i !== idx));
+    setResult(null);
+    setError(null);
+  }, []);
+
+  const updateSlot = useCallback((idx: number, value: string) => {
+    setSlots((s) => s.map((v, i) => (i === idx ? value : v)));
+    setResult(null);
+    setError(null);
+  }, []);
+
+  const runComparison = useCallback(async () => {
+    const filled = slots.filter((s) => s.trim().length > 0);
+    if (filled.length < 2) {
+      setError("Enter at least 2 non-empty prompts to compare.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    setResult(null);
+    try {
+      const res = await fetch("/api/analytics/compare-dimensions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prompts: filled }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? "Comparison failed.");
+      } else {
+        setResult(json as DimensionComparison);
+      }
+    } catch {
+      setError("Network error — please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, [slots]);
+
+  const filledCount = slots.filter((s) => s.trim().length > 0).length;
+
+  return (
+    <FadeIn delay={11} className="space-y-4">
+      <div>
+        <div className="flex items-center gap-2.5 mb-1">
+          <div className="w-8 h-8 rounded-lg bg-indigo-500/10 flex items-center justify-center">
+            <GitCompare className="h-4 w-4 text-indigo-400" />
+          </div>
+          <h2 className="text-xl font-bold text-[var(--foreground)]">
+            Multi-Prompt Diff Engine
+          </h2>
+        </div>
+        <p className="text-sm text-[var(--muted-foreground)] ml-10">
+          Compare 2–10 prompts side-by-side across all six scoring dimensions.
+          Useful for tracking prompt evolution between agent iterations.
+        </p>
+      </div>
+
+      {/* Prompt input slots */}
+      <div className="glass-card glow-effect rounded-2xl p-6 space-y-3">
+        {slots.map((value, i) => (
+          <div key={i} className="flex items-start gap-2">
+            {/* Slot label */}
+            <span
+              className="mt-2.5 text-xs font-bold w-5 text-center shrink-0"
+              style={{ color: SLOT_COLORS[i % SLOT_COLORS.length] }}
+            >
+              {String.fromCharCode(65 + i)}
+            </span>
+            <textarea
+              className="flex-1 rounded-xl bg-[var(--secondary)]/40 border border-[var(--border)] text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] px-3 py-2 resize-none focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/60 transition-colors"
+              rows={3}
+              placeholder={`Prompt ${String.fromCharCode(65 + i)}…`}
+              value={value}
+              onChange={(e) => updateSlot(i, e.target.value)}
+              maxLength={10000}
+            />
+            {slots.length > 2 && (
+              <button
+                onClick={() => removeSlot(i)}
+                className="mt-2.5 p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-red-400 hover:bg-red-400/10 transition-colors"
+                title="Remove prompt"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        ))}
+
+        <div className="flex items-center justify-between pt-2">
+          {slots.length < 10 ? (
+            <button
+              onClick={addSlot}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add prompt ({slots.length}/10)
+            </button>
+          ) : (
+            <span className="text-xs text-[var(--muted-foreground)]">Maximum 10 prompts</span>
+          )}
+
+          <button
+            onClick={runComparison}
+            disabled={loading || filledCount < 2}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          >
+            {loading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Comparing…
+              </>
+            ) : (
+              <>
+                <GitCompare className="h-4 w-4" />
+                Compare
+              </>
+            )}
+          </button>
+        </div>
+
+        {error && (
+          <div className="flex items-center gap-2 text-sm text-red-400 bg-red-400/5 border border-red-400/20 rounded-lg px-3 py-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {error}
+          </div>
+        )}
+      </div>
+
+      {/* Results */}
+      {result && (
+        <div className="space-y-4">
+          {/* De-dup notice */}
+          {result.duplicatesRemoved > 0 && (
+            <div className="flex items-center gap-2 text-xs text-amber-400 bg-amber-400/5 border border-amber-400/20 rounded-lg px-3 py-2">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              {result.duplicatesRemoved} duplicate prompt{result.duplicatesRemoved > 1 ? "s" : ""} removed before scoring.
+            </div>
+          )}
+
+          {/* Overall scores header */}
+          <div className="glass-card glow-effect rounded-2xl p-6">
+            <div className="flex items-center gap-2.5 mb-5">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <h3 className="text-sm font-bold text-[var(--foreground)]">Overall AES</h3>
+              <span className="text-xs text-[var(--muted-foreground)]">
+                — Prompt {String.fromCharCode(65 + result.bestOverallIndex)} wins
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              {result.overallScores.map((score, i) => (
+                <div
+                  key={i}
+                  className={`rounded-xl p-4 text-center border ${
+                    i === result.bestOverallIndex
+                      ? "bg-indigo-500/10 border-indigo-500/30"
+                      : "bg-[var(--secondary)]/30 border-[var(--border)]/50"
+                  }`}
+                >
+                  <p
+                    className="text-2xl font-bold readout leading-none"
+                    style={{ color: SLOT_COLORS[i % SLOT_COLORS.length] }}
+                  >
+                    {score}
+                  </p>
+                  <p className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wider mt-1.5">
+                    Prompt {String.fromCharCode(65 + i)}
+                    {i === result.bestOverallIndex && (
+                      <span className="ml-1 text-indigo-400">★</span>
+                    )}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Per-dimension matrix */}
+          <div className="glass-card glow-effect rounded-2xl p-6">
+            <div className="flex items-center gap-2.5 mb-5">
+              <BarChart3 className="h-4 w-4 text-teal-400" />
+              <h3 className="text-sm font-bold text-[var(--foreground)]">Dimension Matrix</h3>
+              <span className="text-xs text-[var(--muted-foreground)]">
+                Prompt A is baseline (delta = 0)
+              </span>
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {result.dimensionMatrix.map((row) => (
+                <DimCompareRow key={row.dimension} row={row} promptCount={result.prompts.length} />
+              ))}
+            </div>
+          </div>
+
+          {/* Keyword diff highlights */}
+          {result.keywordDiffs.some((d) => d.uniqueSignals.length > 0) && (
+            <div className="glass-card glow-effect rounded-2xl p-6">
+              <div className="flex items-center gap-2.5 mb-4">
+                <Zap className="h-4 w-4 text-amber-400" />
+                <h3 className="text-sm font-bold text-[var(--foreground)]">
+                  Unique Specificity Signals
+                </h3>
+              </div>
+              <p className="text-xs text-[var(--muted-foreground)] mb-4">
+                Keywords or technical terms present in one prompt but not the others.
+              </p>
+              <div className="space-y-3">
+                {result.keywordDiffs.map((diff) =>
+                  diff.uniqueSignals.length > 0 ? (
+                    <div key={diff.promptIndex} className="flex items-start gap-3">
+                      <span
+                        className="text-xs font-bold mt-0.5 shrink-0"
+                        style={{ color: SLOT_COLORS[diff.promptIndex % SLOT_COLORS.length] }}
+                      >
+                        {String.fromCharCode(65 + diff.promptIndex)}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {diff.uniqueSignals.slice(0, 12).map((sig) => (
+                          <span
+                            key={sig}
+                            className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20"
+                          >
+                            {sig}
+                          </span>
+                        ))}
+                        {diff.uniqueSignals.length > 12 && (
+                          <span className="text-[10px] text-[var(--muted-foreground)]">
+                            +{diff.uniqueSignals.length - 12} more
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ) : null
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Pattern heuristics */}
+          {result.patternHeuristics.length > 0 && (
+            <div className="glass-card glow-effect rounded-2xl p-6">
+              <div className="flex items-center gap-2.5 mb-4">
+                <Target className="h-4 w-4 text-emerald-400" />
+                <h3 className="text-sm font-bold text-[var(--foreground)]">
+                  Pattern Heuristics
+                </h3>
+              </div>
+              <p className="text-xs text-[var(--muted-foreground)] mb-4">
+                Structural patterns detected in each prompt that influence scoring.
+              </p>
+              <div className="space-y-2">
+                {result.patternHeuristics.map((h, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center gap-3 text-xs rounded-lg bg-[var(--secondary)]/20 border border-[var(--border)]/40 px-3 py-2"
+                  >
+                    <span
+                      className="font-bold shrink-0"
+                      style={{ color: SLOT_COLORS[h.promptIndex % SLOT_COLORS.length] }}
+                    >
+                      {String.fromCharCode(65 + h.promptIndex)}
+                    </span>
+                    <code className="text-teal-300 shrink-0">{h.pattern}</code>
+                    <span className="text-[var(--muted-foreground)] truncate">{h.description}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </FadeIn>
+  );
+}
+
 // ── Exported Content Component ──────────────────────────────────────────────
 export function CompareContent() {
   const { user } = useAuth();
@@ -780,6 +1154,9 @@ export function CompareContent() {
           })}
         </div>
       </FadeIn>
+
+      {/* MULTI-PROMPT DIFF ENGINE */}
+      <PromptDiffEngine />
 
       {/* CTA */}
       <FadeIn delay={10}>
