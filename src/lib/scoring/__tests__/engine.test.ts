@@ -173,7 +173,7 @@ Build a user authentication system:
       },
     });
     // Custom result should be equal to specificity score
-    expect(customResult.overall).toBe(customResult.dimensions.specificity.score);
+    expect(customResult.overall).toBe(Math.round(customResult.dimensions.specificity.score));
     expect(customResult.overall).not.toBe(defaultResult.overall);
   });
 });
