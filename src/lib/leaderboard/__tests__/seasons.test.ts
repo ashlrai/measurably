@@ -410,11 +410,6 @@ describe("distributeSeasonRewards()", () => {
     const ranksChain = makeMockChain(null);
     ranksChain.eq.mockReturnValue(ranksChain);
     ranksChain.select.mockReturnValue(ranksChain);
-    // ranks all have rewards_distributed = true
-    ranksChain.eq.mockImplementation(() => {
-      ranksChain._resolveNextEq = true;
-      return ranksChain;
-    });
 
     // Simpler approach: direct mock
     const tierRewardChain = makeMockChain(null);

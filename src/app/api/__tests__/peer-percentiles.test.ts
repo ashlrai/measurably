@@ -65,6 +65,7 @@ vi.mock("@/lib/supabase/queries", () => ({
 import { POST } from "../analytics/peer-percentiles/route";
 import { rateLimitDb } from "@/lib/rate-limit-db";
 import { getPeerPercentileData } from "@/lib/supabase/queries";
+import type { PeerPercentileRaw } from "@/lib/supabase/queries";
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -73,11 +74,11 @@ import { getPeerPercentileData } from "@/lib/supabase/queries";
 const PRO_USER = { id: "user-pro-1" };
 const FREE_USER = { id: "user-free-1" };
 
-const DEFAULT_RESULT = {
+const DEFAULT_RESULT: PeerPercentileRaw = {
   score: 77,
   percentile: 78,
   cohortSize: 250,
-  trend: "improving" as const,
+  trend: "improving",
   roleRank: undefined,
 };
 
