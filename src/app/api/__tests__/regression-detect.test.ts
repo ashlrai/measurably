@@ -46,6 +46,7 @@ import {
   type DimensionBaseline,
   type DimensionKey,
 } from "@/lib/insights/regression-engine";
+import type { CoachingLesson } from "@/lib/scoring/types";
 
 // ---------------------------------------------------------------------------
 // Mocks for route tests

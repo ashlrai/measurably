@@ -87,7 +87,7 @@ function resetSupabaseMock(overrides?: { getUserResult?: object; insertError?: E
   vi.mocked(createServerClient).mockReturnValue({
     auth: { getUser: getUserFn },
     from: fromFn,
-  } as ReturnType<typeof createServerClient>);
+  } as unknown as ReturnType<typeof createServerClient>);
   return { insertFn, upsertFn, fromFn, getUserFn };
 }
 
@@ -95,7 +95,7 @@ describe('POST /api/analytics/calibrate-dimensions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetSupabaseMock();
-    vi.mocked(rateLimitDb).mockResolvedValue({ success: true });
+    vi.mocked(rateLimitDb).mockResolvedValue({ success: true, remaining: 29 });
   });
 
   afterEach(() => {
@@ -320,7 +320,7 @@ describe('POST /api/analytics/calibrate-dimensions', () => {
   // --- rate limiting ---
 
   it('returns 429 when rate limited', async () => {
-    vi.mocked(rateLimitDb).mockResolvedValueOnce({ success: false });
+    vi.mocked(rateLimitDb).mockResolvedValueOnce({ success: false, remaining: 0 });
 
     const res = await POST(makeRequest({ samples: [MINIMAL_SAMPLE] }));
     expect(res.status).toBe(429);

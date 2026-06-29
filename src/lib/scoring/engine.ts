@@ -39,23 +39,46 @@ function estimateTokens(text: string): number {
  * @returns A full PromptScore with overall AES and per-dimension breakdowns
  */
 export function scorePrompt(prompt: string, config?: Partial<ScoringConfig>): PromptScore {
-  const weights = { ...DEFAULT_WEIGHTS, ...config?.weights };
+  // Defend against non-string / nullish input. scorePrompt is reached from public
+  // API routes that forward user JSON, so the static `string` type is not a guarantee.
+  const safePrompt = typeof prompt === 'string' ? prompt : '';
 
-  // Normalize weights so they sum to 1.0
+  // Merge weights, ignoring any non-finite or negative caller-supplied values
+  // (user-defined scoring profiles can contain garbage). Fall back to defaults.
+  const weights: Record<DimensionKey, number> = { ...DEFAULT_WEIGHTS };
+  if (config?.weights) {
+    for (const key of Object.keys(DEFAULT_WEIGHTS) as DimensionKey[]) {
+      const w = (config.weights as Partial<Record<DimensionKey, number>>)[key];
+      if (typeof w === 'number' && Number.isFinite(w) && w >= 0) {
+        weights[key] = w;
+      }
+    }
+  }
+
+  // Normalize weights so they sum to 1.0. Guard against a zero/invalid sum
+  // (e.g. a profile with all-zero weights) which would otherwise yield NaN scores.
   const weightSum = Object.values(weights).reduce((a, b) => a + b, 0);
   const normalizedWeights: Record<DimensionKey, number> = {} as Record<DimensionKey, number>;
-  for (const key of Object.keys(weights) as DimensionKey[]) {
-    normalizedWeights[key] = weights[key] / weightSum;
+  if (weightSum > 0) {
+    for (const key of Object.keys(weights) as DimensionKey[]) {
+      normalizedWeights[key] = weights[key] / weightSum;
+    }
+  } else {
+    // Degenerate weights — fall back to equal weighting across all dimensions.
+    const keys = Object.keys(DEFAULT_WEIGHTS) as DimensionKey[];
+    for (const key of keys) {
+      normalizedWeights[key] = 1 / keys.length;
+    }
   }
 
   // Run all dimension analyzers (raw heuristic scores)
   const dimensions = {
-    specificity: analyzeSpecificity(prompt),
-    contextEngineering: analyzeContextEngineering(prompt),
-    taskDecomposition: analyzeTaskDecomposition(prompt),
-    iterationQuality: analyzeIterationQuality(prompt),
-    tokenEfficiency: analyzeTokenEfficiency(prompt),
-    outputSpecification: analyzeOutputSpecification(prompt),
+    specificity: analyzeSpecificity(safePrompt),
+    contextEngineering: analyzeContextEngineering(safePrompt),
+    taskDecomposition: analyzeTaskDecomposition(safePrompt),
+    iterationQuality: analyzeIterationQuality(safePrompt),
+    tokenEfficiency: analyzeTokenEfficiency(safePrompt),
+    outputSpecification: analyzeOutputSpecification(safePrompt),
   };
 
   // Apply calibration offsets when provided
@@ -92,8 +115,8 @@ export function scorePrompt(prompt: string, config?: Partial<ScoringConfig>): Pr
   return {
     overall,
     dimensions,
-    promptLength: prompt.length,
-    estimatedTokens: estimateTokens(prompt),
+    promptLength: safePrompt.length,
+    estimatedTokens: estimateTokens(safePrompt),
     timestamp: Date.now(),
   };
 }

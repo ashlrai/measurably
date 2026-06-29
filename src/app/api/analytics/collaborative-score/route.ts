@@ -70,6 +70,7 @@ import {
   getPendingAdjustments,
   markAdjustmentApplied,
 } from '@/lib/supabase/queries';
+import type { ResolvedAdjustment } from '@/lib/supabase/queries';
 import type { DimensionVote } from '@/lib/supabase/types';
 
 // The six canonical dimension keys
@@ -362,7 +363,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const confidenceByDimension = buildConfidenceMap(dimensionVotes);
 
   // --- Fetch and apply pending adjustments for this user ---
-  const pendingAdjs = await getPendingAdjustments(supabase, userId).catch(() => []);
+  const pendingAdjs = await getPendingAdjustments(supabase, userId).catch(
+    (): ResolvedAdjustment[] => []
+  );
   const adjustmentsApplied: typeof pendingAdjs = [];
 
   for (const adj of pendingAdjs) {

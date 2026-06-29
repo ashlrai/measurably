@@ -768,10 +768,11 @@ describe("POST /api/alerts/rules/create", () => {
       conditions: [{ metric: "overall", operator: "<", value: 55 }],
     });
     await rulesCreate(req);
-    expect(capturedPayload?.rule_logic).toBe("AND");
-    expect(capturedPayload?.notification_channel).toBe("in-app");
-    expect(capturedPayload?.enabled).toBe(true);
-    expect(capturedPayload?.name).toBe("");
+    const payload = capturedPayload as Record<string, unknown> | null;
+    expect(payload?.rule_logic).toBe("AND");
+    expect(payload?.notification_channel).toBe("in-app");
+    expect(payload?.enabled).toBe(true);
+    expect(payload?.name).toBe("");
   });
 
   it("returns 429 when rate limited", async () => {

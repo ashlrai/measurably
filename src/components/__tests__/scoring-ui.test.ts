@@ -603,22 +603,19 @@ describe('WeeklyReport — metrics rendering and share text (weekly-report.tsx)'
     expect(gradient).toContain('#f59e0b');
   });
 
+  const trendTextClass = (trend: 'up' | 'down' | 'stable') =>
+    trend === 'up' ? 'text-emerald-400' : trend === 'down' ? 'text-red-400' : 'text-white/40';
+
   it('trend "up" maps to emerald text class', () => {
-    const trend = 'up' as const;
-    const cls = trend === 'up' ? 'text-emerald-400' : trend === 'down' ? 'text-red-400' : 'text-white/40';
-    expect(cls).toBe('text-emerald-400');
+    expect(trendTextClass('up')).toBe('text-emerald-400');
   });
 
   it('trend "down" maps to red text class', () => {
-    const trend = 'down' as const;
-    const cls = trend === 'up' ? 'text-emerald-400' : trend === 'down' ? 'text-red-400' : 'text-white/40';
-    expect(cls).toBe('text-red-400');
+    expect(trendTextClass('down')).toBe('text-red-400');
   });
 
   it('trend "stable" maps to muted text class', () => {
-    const trend = 'stable' as const;
-    const cls = trend === 'up' ? 'text-emerald-400' : trend === 'down' ? 'text-red-400' : 'text-white/40';
-    expect(cls).toBe('text-white/40');
+    expect(trendTextClass('stable')).toBe('text-white/40');
   });
 
   it('MiniTrendChart: path starts with M for valid data', () => {

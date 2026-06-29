@@ -308,18 +308,17 @@ async function buildUserStatsV2(
       : 0;
 
   // Pattern types
-  const patternRows =
+  const patternRows: Array<{ pattern_type?: string }> =
     patternResult.status === "fulfilled" && !patternResult.value.error
-      ? (patternResult.value.data ?? [])
+      ? ((patternResult.value.data ?? []) as Array<{ pattern_type?: string }>)
       : [];
+  const patternTypeValues: PromptPatternType[] = patternRows
+    .map((r) => r.pattern_type)
+    .filter((t): t is PromptPatternType =>
+      ALL_PROMPT_PATTERNS.includes(t as PromptPatternType)
+    );
   const unlockedPatternTypes: PromptPatternType[] = [
-    ...new Set(
-      patternRows
-        .map((r: { pattern_type?: string }) => r.pattern_type)
-        .filter((t: unknown): t is PromptPatternType =>
-          ALL_PROMPT_PATTERNS.includes(t as PromptPatternType)
-        )
-    ),
+    ...new Set<PromptPatternType>(patternTypeValues),
   ];
 
   return {

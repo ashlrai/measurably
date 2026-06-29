@@ -177,7 +177,10 @@ function setupListQuery(templates = [FAKE_TEMPLATE], total = 1) {
   mockFrom.mockReturnValue(makeQueryBuilder(templates, null, total));
 }
 
-function setupSingleQuery(template = FAKE_TEMPLATE, error: unknown = null) {
+function setupSingleQuery(
+  template: typeof FAKE_TEMPLATE | null = FAKE_TEMPLATE,
+  error: unknown = null
+) {
   const builder = makeQueryBuilder(template, error);
   mockFrom.mockReturnValue(builder);
 }
@@ -494,7 +497,7 @@ describe("POST /api/templates", () => {
     );
 
     expect(insertedRow).not.toBeNull();
-    const tags = (insertedRow as Record<string, unknown>).tags as string[];
+    const tags = (insertedRow as unknown as Record<string, unknown>).tags as string[];
     expect(Array.isArray(tags)).toBe(true);
     // "typescript" user tag should be present
     expect(tags).toContain("typescript");
@@ -528,7 +531,7 @@ describe("POST /api/templates", () => {
 
     await templatesPOST(postReq(VALID_BODY));
     expect(insertedRow).not.toBeNull();
-    expect((insertedRow as Record<string, unknown>).avg_aes).toBe(75); // from mocked scorePrompt
+    expect((insertedRow as unknown as Record<string, unknown>).avg_aes).toBe(75); // from mocked scorePrompt
   });
 
   it("returns 500 on DB insert error", async () => {

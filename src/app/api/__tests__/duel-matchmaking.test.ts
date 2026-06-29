@@ -301,8 +301,9 @@ function makeChain(returnData: unknown, returnError: unknown = null) {
   (chain.maybeSingle as ReturnType<typeof vi.fn>).mockResolvedValue(terminal);
   (chain.single as ReturnType<typeof vi.fn>).mockResolvedValue(terminal);
   // Make the chain itself thenable (for await on insert/update)
-  (chain as unknown as Promise<unknown>).then = (resolve: (v: unknown) => unknown) =>
-    Promise.resolve(terminal).then(resolve);
+  (chain as unknown as { then: Promise<unknown>["then"] }).then = ((
+    resolve?: ((v: unknown) => unknown) | null
+  ) => Promise.resolve(terminal).then(resolve)) as Promise<unknown>["then"];
   return chain;
 }
 
