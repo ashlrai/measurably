@@ -1,0 +1,56 @@
+name: Publish @measurably/sdk to npm
+
+on:
+  push:
+    tags:
+      - "sdk-v*"   # e.g. sdk-v1.0.0, sdk-v1.2.3
+
+jobs:
+  publish:
+    name: Build & Publish SDK
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # for npm provenance
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          registry-url: "https://registry.npmjs.org"
+          cache: "npm"
+          cache-dependency-path: sdk/package-lock.json
+
+      - name: Install SDK dependencies
+        working-directory: sdk
+        run: npm ci
+
+      - name: Run SDK tests
+        working-directory: sdk
+        run: npm test
+
+      - name: Build SDK (ESM + CJS)
+        working-directory: sdk
+        run: npm run build
+
+      - name: Extract version from tag
+        id: version
+        run: |
+          TAG="${GITHUB_REF_NAME}"          # e.g. sdk-v1.2.3
+          VERSION="${TAG#sdk-v}"            # strip "sdk-v" prefix → 1.2.3
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Bump package.json version to match tag
+        working-directory: sdk
+        run: |
+          npm version "${{ steps.version.outputs.version }}" --no-git-tag-version
+
+      - name: Publish to npm
+        working-directory: sdk
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

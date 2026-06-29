@@ -1,0 +1,54 @@
+{
+  "name": "@measurably/sdk",
+  "version": "1.0.0",
+  "description": "Type-safe TypeScript HTTP client for the Measurably REST API",
+  "keywords": [
+    "measurably",
+    "prompt",
+    "scoring",
+    "ai",
+    "sdk",
+    "typescript"
+  ],
+  "author": "Measurably",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.cjs",
+      "types": "./dist/types/index.d.ts"
+    },
+    "./mock": {
+      "import": "./dist/esm/mock.js",
+      "require": "./dist/cjs/mock.cjs",
+      "types": "./dist/types/mock.d.ts"
+    }
+  },
+  "main": "./dist/cjs/index.cjs",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/types/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.0",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/measurably/prompt-trackr"
+  }
+}
