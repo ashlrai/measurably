@@ -851,6 +851,70 @@ export async function getSuggestionStats(
 }
 
 // ---------------------------------------------------------------------------
+// PERCENTILE queries
+// ---------------------------------------------------------------------------
+
+/**
+ * Per-week percentile snapshot for one user, ordered oldest-first.
+ * Returned rows come from the leaderboard_percentile_history view.
+ */
+export interface PercentileHistoryRow {
+  period_start: string;
+  period_end: string;
+  rank: number;
+  overall_percentile: number;
+  pct_specificity: number;
+  pct_context_engineering: number;
+  pct_task_decomposition: number;
+  pct_iteration_quality: number;
+  pct_token_efficiency: number;
+  pct_output_specification: number;
+  avg_aes: number;
+  weighted_score: number;
+}
+
+/**
+ * Fetch the last N weeks of percentile history for a user.
+ * Returns rows ordered oldest → newest (good for sparkline rendering).
+ */
+export async function getPercentileHistory(
+  client: Client,
+  userId: string,
+  weeks: number = 8
+): Promise<PercentileHistoryRow[]> {
+  const since = daysAgoISO(weeks * 7);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (client.from("leaderboard_percentile_history") as any)
+    .select("*")
+    .eq("user_id", userId)
+    .gte("period_start", since)
+    .order("period_start", { ascending: true });
+
+  if (error) throw error;
+  return (data ?? []) as PercentileHistoryRow[];
+}
+
+/**
+ * Get just the most-recent percentile row for a user
+ * (used to display current standing without fetching full history).
+ */
+export async function getCurrentPercentile(
+  client: Client,
+  userId: string
+): Promise<PercentileHistoryRow | null> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (client.from("leaderboard_percentile_history") as any)
+    .select("*")
+    .eq("user_id", userId)
+    .order("period_start", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) throw error;
+  return (data ?? null) as PercentileHistoryRow | null;
+}
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 

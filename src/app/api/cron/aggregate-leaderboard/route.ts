@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { computeWeightedScore, generateHandle } from "@/lib/leaderboard";
+import { computeWeightedScore, generateHandle, LEADERBOARD_DIMENSIONS } from "@/lib/leaderboard";
+
+/** The six non-overall scoring dimensions we track percentiles for. */
+const SCORED_DIMENSIONS = LEADERBOARD_DIMENSIONS.filter((d) => d !== "overall") as string[];
 
 /**
  * GET /api/cron/aggregate-leaderboard
@@ -80,11 +83,11 @@ export async function GET(request: NextRequest) {
     const userIds = users.map((u) => u.id);
 
     // -----------------------------------------------------------------------
-    // 3. Query daily_metrics for the period
+    // 3. Query daily_metrics for the period (include dimension_averages)
     // -----------------------------------------------------------------------
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: metricsData, error: metricsError } = await (supabase.from("daily_metrics") as any)
-      .select("user_id, avg_pes, total_prompts")
+      .select("user_id, avg_pes, total_prompts, dimension_averages")
       .in("user_id", userIds)
       .gte("date", periodStart)
       .lte("date", periodEnd);
@@ -95,20 +98,44 @@ export async function GET(request: NextRequest) {
       user_id: string;
       avg_pes: number;
       total_prompts: number;
+      dimension_averages: Record<string, number> | null;
     }[];
 
     // -----------------------------------------------------------------------
-    // 4. Aggregate per user: avg AES + total prompt count
+    // 4. Aggregate per user: avg AES + total prompt count + dimension averages
     // -----------------------------------------------------------------------
-    const userAgg: Record<string, { totalPes: number; dayCount: number; promptCount: number }> = {};
+    const userAgg: Record<string, {
+      totalPes: number;
+      dayCount: number;
+      promptCount: number;
+      dimSums: Record<string, number>;
+      dimCounts: Record<string, number>;
+    }> = {};
 
     for (const row of metrics) {
       if (!userAgg[row.user_id]) {
-        userAgg[row.user_id] = { totalPes: 0, dayCount: 0, promptCount: 0 };
+        userAgg[row.user_id] = {
+          totalPes: 0,
+          dayCount: 0,
+          promptCount: 0,
+          dimSums: {},
+          dimCounts: {},
+        };
       }
       userAgg[row.user_id].totalPes += row.avg_pes;
       userAgg[row.user_id].dayCount += 1;
       userAgg[row.user_id].promptCount += row.total_prompts;
+
+      // Accumulate dimension averages
+      const dims = row.dimension_averages;
+      if (dims) {
+        for (const dim of SCORED_DIMENSIONS) {
+          if (typeof dims[dim] === "number") {
+            userAgg[row.user_id].dimSums[dim] = (userAgg[row.user_id].dimSums[dim] ?? 0) + dims[dim];
+            userAgg[row.user_id].dimCounts[dim] = (userAgg[row.user_id].dimCounts[dim] ?? 0) + 1;
+          }
+        }
+      }
     }
 
     // -----------------------------------------------------------------------
@@ -120,13 +147,23 @@ export async function GET(request: NextRequest) {
       avgAes: number;
       promptCount: number;
       weightedScore: number;
+      dimensionSnapshot: Record<string, number>;
     }[] = [];
 
     for (const [userId, agg] of Object.entries(userAgg)) {
       if (agg.promptCount < MIN_PROMPTS) continue;
       const avgAes = Math.round(agg.totalPes / agg.dayCount);
       const weightedScore = computeWeightedScore(avgAes, agg.promptCount);
-      scored.push({ userId, avgAes, promptCount: agg.promptCount, weightedScore });
+
+      // Per-user average for each dimension over the period
+      const dimensionSnapshot: Record<string, number> = {};
+      for (const dim of SCORED_DIMENSIONS) {
+        if ((agg.dimCounts[dim] ?? 0) > 0) {
+          dimensionSnapshot[dim] = Math.round(agg.dimSums[dim] / agg.dimCounts[dim]);
+        }
+      }
+
+      scored.push({ userId, avgAes, promptCount: agg.promptCount, weightedScore, dimensionSnapshot });
     }
 
     // -----------------------------------------------------------------------
@@ -156,26 +193,67 @@ export async function GET(request: NextRequest) {
     const totalRanked = scored.length;
 
     // -----------------------------------------------------------------------
-    // 8. Build leaderboard rows with rank & percentile, then upsert
+    // 8. Compute per-dimension percentiles using PERCENT_RANK logic
+    // -----------------------------------------------------------------------
+    // For each dimension, sort all users by their dim score (ascending) and
+    // assign PERCENT_RANK = (position / (total - 1)) * 100, mirroring the
+    // SQL PERCENT_RANK() window function semantics.
+    const dimPercentileMap: Record<string, Record<string, number>> = {};
+    // keyed by userId
+
+    for (const dim of SCORED_DIMENSIONS) {
+      // Collect users who have a score for this dimension
+      const dimScored = scored
+        .filter((e) => typeof e.dimensionSnapshot[dim] === "number")
+        .map((e) => ({ userId: e.userId, score: e.dimensionSnapshot[dim] }));
+
+      if (dimScored.length === 0) continue;
+
+      // Sort ascending for PERCENT_RANK
+      dimScored.sort((a, b) => a.score - b.score);
+      const n = dimScored.length;
+
+      for (let i = 0; i < n; i++) {
+        const { userId } = dimScored[i];
+        // PERCENT_RANK: fraction of rows strictly below this one
+        // For ties: all entries with the same score get the same rank (lowest index in group)
+        const tieGroupStart = dimScored.findIndex((x) => x.score === dimScored[i].score);
+        const pct = n > 1 ? Math.round((tieGroupStart / (n - 1)) * 100) : 100;
+
+        if (!dimPercentileMap[userId]) dimPercentileMap[userId] = {};
+        dimPercentileMap[userId][dim] = pct;
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 8b. Build leaderboard rows with rank & percentile, then upsert
     // -----------------------------------------------------------------------
     const rows = scored.map((entry, idx) => {
       const rank = idx + 1;
-      // Percentile = % of ranked users who score below this user.
-      // Rank 1 of 10 → 90th percentile, rank 10 of 10 → 0th.
-      // Sole user gets 100th percentile (top of the board).
+      // Overall percentile: PERCENT_RANK over weighted_score (already sorted desc).
+      // We need ascending semantics: rank 1 (highest score) = top percentile.
+      // Equivalent to: position_from_bottom / (totalRanked - 1)
+      const posFromBottom = totalRanked - rank; // 0-based from bottom
       const percentile = totalRanked > 1
-        ? Math.round(((totalRanked - rank) / (totalRanked - 1)) * 100)
+        ? Math.round((posFromBottom / (totalRanked - 1)) * 100)
         : 100;
+
+      // Dimension percentiles for this user
+      const dimensionPercentiles = dimPercentileMap[entry.userId] ?? {};
+
       return {
         user_id: entry.userId,
         period_start: periodStart,
         period_end: periodEnd,
         rank,
         percentile,
+        percentile_rank: percentile,
         avg_aes: entry.avgAes,
         prompt_count: entry.promptCount,
         weighted_score: Math.round(entry.weightedScore * 100) / 100,
         handle: userHandleMap.get(entry.userId) ?? "Anonymous",
+        dimension_snapshot: entry.dimensionSnapshot,
+        dimension_percentiles: dimensionPercentiles,
       };
     });
 

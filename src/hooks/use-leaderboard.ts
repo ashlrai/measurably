@@ -17,10 +17,35 @@ export interface LeaderboardEntry {
   weightedScore: number;
   momentumScore?: number;
   percentile: number;
+  /** Per-dimension percentile ranks (0-100). Present when dimension_percentiles is populated. */
+  dimensionPercentiles?: Record<string, number>;
   boostCount: number;
   toolBreakdown: Record<string, { count: number; avg_pes: number }>;
   dimensionSnapshot: Record<string, number>;
   isCurrentUser?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// Percentile history types (used by the percentile panel)
+// ---------------------------------------------------------------------------
+
+export interface PercentileWeek {
+  week: string;
+  overall: number;
+  dimensions: Record<string, number>;
+}
+
+export interface UserPercentileData {
+  current: {
+    overall: number;
+    dimensions: Record<string, number>;
+    movement: { overall: "up" | "down" | "flat" | "new"; delta: number };
+    rank: number | null;
+    avgAes: number | null;
+  } | null;
+  history: PercentileWeek[];
+  isLoading: boolean;
+  error: string | null;
 }
 
 export interface UseLeaderboardResult {
@@ -325,4 +350,63 @@ export function useLeaderboard(
   );
 
   return { entries, userEntry, nearby, isLoading, error, isDemo, boostEntry, boostedIds };
+}
+
+// ---------------------------------------------------------------------------
+// usePercentiles — fetches /api/leaderboard/percentiles for the current user
+// ---------------------------------------------------------------------------
+
+export function usePercentiles(weeks: number = 8): UserPercentileData {
+  const { user } = useAuth();
+  const [current, setCurrent] = useState<UserPercentileData["current"]>(null);
+  const [history, setHistory] = useState<PercentileWeek[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) {
+      setIsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+
+    async function fetch() {
+      try {
+        const supabase = createBrowserClient();
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token) {
+          if (!cancelled) setIsLoading(false);
+          return;
+        }
+
+        const res = await globalThis.fetch(
+          `/api/leaderboard/percentiles?weeks=${weeks}`,
+          { headers: { Authorization: `Bearer ${session.access_token}` } }
+        );
+
+        if (!res.ok) {
+          if (!cancelled) setIsLoading(false);
+          return;
+        }
+
+        const json = await res.json();
+        if (!cancelled) {
+          setCurrent(json.current ?? null);
+          setHistory(json.history ?? []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Failed to load percentiles");
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+
+    fetch();
+    return () => { cancelled = true; };
+  }, [user, weeks]);
+
+  return { current, history, isLoading, error };
 }

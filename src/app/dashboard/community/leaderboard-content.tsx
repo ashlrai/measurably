@@ -11,18 +11,22 @@ import {
   Star,
   Zap,
   TrendingUp,
+  TrendingDown,
+  Minus,
   ChevronRight,
   Sparkles,
   Award,
   Target,
   BarChart3,
   Flame,
+  Users,
 } from "lucide-react";
 import { FadeIn } from "@/components/ui/fade-in";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DemoBanner } from "@/components/ui/demo-banner";
 import ScoreBadge from "@/components/ui/score-badge";
-import { useLeaderboard } from "@/hooks/use-leaderboard";
+import { Sparkline } from "@/components/ui/sparkline";
+import { useLeaderboard, usePercentiles } from "@/hooks/use-leaderboard";
 import type { LeaderboardEntry, LeaderboardDimensionFilter, LeaderboardPeriodFilter } from "@/hooks/use-leaderboard";
 import { usePersonalRecords } from "@/hooks/use-personal-records";
 import type { PersonalRecord } from "@/hooks/use-personal-records";
@@ -684,6 +688,209 @@ function UserRankCard({ entry, total }: { entry: LeaderboardEntry; total: number
 }
 
 // ---------------------------------------------------------------------------
+// Percentile Panel
+// ---------------------------------------------------------------------------
+
+const DIMENSION_KEYS = [
+  { key: "specificity",         label: "Specificity",     histKey: "specificity" },
+  { key: "contextEngineering",  label: "Context Eng.",    histKey: "contextEngineering" },
+  { key: "taskDecomposition",   label: "Task Decomp.",    histKey: "taskDecomposition" },
+  { key: "iterationQuality",    label: "Iteration",       histKey: "iterationQuality" },
+  { key: "tokenEfficiency",     label: "Token Eff.",      histKey: "tokenEfficiency" },
+  { key: "outputSpecification", label: "Output Spec.",    histKey: "outputSpecification" },
+] as const;
+
+type DimKey = typeof DIMENSION_KEYS[number]["key"];
+
+function MovementBadge({ direction, delta }: { direction: "up" | "down" | "flat" | "new"; delta: number }) {
+  if (direction === "new") {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider text-[var(--primary)] bg-[var(--primary)]/10">
+        New
+      </span>
+    );
+  }
+  if (direction === "up") {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-emerald-400 bg-emerald-400/10">
+        <TrendingUp className="h-2.5 w-2.5" />
+        +{delta}
+      </span>
+    );
+  }
+  if (direction === "down") {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-red-400 bg-red-400/10">
+        <TrendingDown className="h-2.5 w-2.5" />
+        {delta}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-[var(--muted-foreground)] bg-[var(--secondary)]">
+      <Minus className="h-2.5 w-2.5" />
+      No change
+    </span>
+  );
+}
+
+function percentileLabel(pct: number): string {
+  if (pct >= 99) return "Top 1%";
+  if (pct >= 95) return "Top 5%";
+  if (pct >= 90) return "Top 10%";
+  if (pct >= 75) return "Top 25%";
+  if (pct >= 50) return "Top 50%";
+  return `Bottom ${100 - pct}%`;
+}
+
+function percentileColor(pct: number): string {
+  if (pct >= 90) return "text-emerald-400";
+  if (pct >= 75) return "text-green-400";
+  if (pct >= 50) return "text-yellow-400";
+  if (pct >= 25) return "text-orange-400";
+  return "text-red-400";
+}
+
+function DimensionPercentileRow({
+  label,
+  value,
+  sparkData,
+}: {
+  label: string;
+  value: number;
+  sparkData: number[];
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="text-xs text-[var(--muted-foreground)] w-24 truncate flex-shrink-0">{label}</span>
+      <div className="flex-1 h-1.5 rounded-full bg-[var(--secondary)] overflow-hidden">
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-teal-600 to-teal-400 transition-all duration-700"
+          style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
+        />
+      </div>
+      <span className={`text-xs font-bold readout w-14 text-right flex-shrink-0 ${percentileColor(value)}`}>
+        {percentileLabel(value)}
+      </span>
+      <div className="flex-shrink-0">
+        <Sparkline data={sparkData.length >= 2 ? sparkData : [value, value]} width={64} height={20} />
+      </div>
+    </div>
+  );
+}
+
+function PercentilePanel() {
+  const { current, history, isLoading } = usePercentiles(8);
+
+  if (isLoading) {
+    return (
+      <FadeIn delay={5}>
+        <div className="glass-card rounded-2xl p-6 space-y-3">
+          <Skeleton className="h-5 w-40" />
+          <Skeleton className="h-12 w-full" />
+          <div className="space-y-2">
+            {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-6 w-full" />)}
+          </div>
+        </div>
+      </FadeIn>
+    );
+  }
+
+  if (!current) {
+    return (
+      <FadeIn delay={5}>
+        <div className="glass-card rounded-2xl p-6 text-center text-sm text-[var(--muted-foreground)]">
+          <Users className="h-8 w-8 mx-auto mb-2 opacity-40" />
+          <p>Complete more prompts to unlock your peer percentile ranking.</p>
+        </div>
+      </FadeIn>
+    );
+  }
+
+  // Extract sparkline data per dimension from history
+  const sparkFor = (dimKey: DimKey): number[] =>
+    history.map((w) => w.dimensions[dimKey] ?? 0);
+  const overallSpark = history.map((w) => w.overall);
+
+  return (
+    <FadeIn delay={5}>
+      <div className="glass-card rounded-2xl p-6 space-y-5">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold text-[var(--foreground)] flex items-center gap-2">
+            <Users className="h-5 w-5 text-[var(--primary)]" />
+            <span className="readout uppercase tracking-wider text-sm">Peer Percentile Ranking</span>
+          </h2>
+          <MovementBadge direction={current.movement.overall} delta={current.movement.delta} />
+        </div>
+
+        {/* Overall hero */}
+        <div
+          className="rounded-xl p-4 flex items-center gap-5"
+          style={{
+            background: "linear-gradient(135deg, rgba(13,148,136,0.08), rgba(6,182,212,0.05))",
+            border: "1px solid rgba(13,148,136,0.2)",
+          }}
+        >
+          <div className="text-center flex-shrink-0">
+            <p className={`text-4xl font-black readout ${percentileColor(current.overall)}`}>
+              {current.overall}
+              <span className="text-lg align-top mt-1 font-bold">th</span>
+            </p>
+            <p className="text-[10px] text-[var(--muted-foreground)] uppercase tracking-wider">
+              Overall Percentile
+            </p>
+          </div>
+
+          <div className="flex-1">
+            <p className={`text-base font-semibold ${percentileColor(current.overall)}`}>
+              {percentileLabel(current.overall)}
+            </p>
+            <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+              You outperform {current.overall}% of all participants
+              {current.rank ? ` · Rank #${current.rank}` : ""}
+            </p>
+            {overallSpark.length >= 2 && (
+              <div className="mt-2">
+                <Sparkline data={overallSpark} width={120} height={28} color="#14b8a6" />
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Per-dimension leaderboards */}
+        <div>
+          <p className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold mb-3">
+            Dimension Rankings
+          </p>
+          <div className="space-y-3">
+            {DIMENSION_KEYS.map(({ key, label, histKey }) => (
+              <DimensionPercentileRow
+                key={key}
+                label={label}
+                value={current.dimensions[key] ?? 0}
+                sparkData={sparkFor(histKey as DimKey)}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Pro upsell hint */}
+        <p className="text-[11px] text-[var(--muted-foreground)] border-t border-[var(--border)] pt-3">
+          <span className="font-semibold text-[var(--primary)]">Pro tip:</span> Improve your{" "}
+          <span className="font-medium text-[var(--foreground)]">
+            {DIMENSION_KEYS.reduce((worst, d) =>
+              (current.dimensions[d.key] ?? 0) < (current.dimensions[worst.key] ?? 0) ? d : worst
+            ).label}
+          </span>{" "}
+          score to climb the leaderboard.
+        </p>
+      </div>
+    </FadeIn>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Personal Records
 // ---------------------------------------------------------------------------
 
@@ -867,6 +1074,9 @@ export function LeaderboardContent() {
       {userEntry && (
         <UserRankCard entry={userEntry} total={entries.length} />
       )}
+
+      {/* Peer Percentile Ranking Panel */}
+      <PercentilePanel />
 
       {/* Personal Records */}
       <PersonalRecordsSection records={records} />
