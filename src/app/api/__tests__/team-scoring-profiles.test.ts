@@ -150,7 +150,7 @@ function buildChain(result: ChainResult) {
   const chain: Record<string, unknown> = {};
   const methods = [
     "select", "insert", "upsert", "update", "delete",
-    "eq", "neq", "order", "limit", "maybeSingle", "single", "head",
+    "eq", "neq", "in", "order", "limit", "maybeSingle", "single", "head",
   ];
   for (const m of methods) {
     if (m === "maybeSingle" || m === "single") {
@@ -165,6 +165,23 @@ function buildChain(result: ChainResult) {
   // the per-user cap count check in POST).
   chain.then = (resolve: (v: ChainResult) => void) => resolve(result);
   return chain;
+}
+
+// apply-to-team now performs an authorization check by querying team_members
+// for an owner/admin row before touching profiles. This helper wires
+// mockSupabaseFrom so that `from("team_members")` resolves to the supplied
+// membership while every other table delegates to `tableImpl` (the per-test
+// profile behavior). Pass membership=null to simulate a non-member caller.
+function dispatchSupabase(
+  tableImpl: () => unknown,
+  membership: { role: string } | null = { role: "admin" }
+) {
+  mockSupabaseFrom.mockImplementation((table: string) => {
+    if (table === "team_members") {
+      return buildChain({ data: membership, error: null });
+    }
+    return tableImpl();
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -529,7 +546,7 @@ describe("POST /api/scoring/profiles/apply-to-team", () => {
     const upsertChain = buildChain({ data: { id: "new-profile-id" }, error: null });
     const updateChain = buildChain({ data: null, error: null });
 
-    mockSupabaseFrom.mockReturnValue({
+    dispatchSupabase(() => ({
       ...upsertChain,
       ...updateChain,
       upsert: vi.fn().mockReturnValue({
@@ -544,7 +561,7 @@ describe("POST /api/scoring/profiles/apply-to-team", () => {
           }),
         }),
       }),
-    });
+    }));
 
     const res = await applyToTeam(makeApplyToTeamRequest({
       team_id: TEAM_A,
@@ -626,7 +643,7 @@ describe("POST /api/scoring/profiles/apply-to-team", () => {
     setupAuthSuccess();
 
     let callCount = 0;
-    mockSupabaseFrom.mockImplementation(() => {
+    dispatchSupabase(() => {
       callCount++;
       if (callCount === 1) {
         // verify profile belongs to team
@@ -650,7 +667,7 @@ describe("POST /api/scoring/profiles/apply-to-team", () => {
     setupAuthSuccess();
 
     // Simulate RLS filtering: profile from another team returns null
-    mockSupabaseFrom.mockReturnValue(buildChain({ data: null, error: null }));
+    dispatchSupabase(() => buildChain({ data: null, error: null }));
 
     const res = await applyToTeam(makeApplyToTeamRequest({
       team_id: TEAM_A,
@@ -669,7 +686,7 @@ describe("POST /api/scoring/profiles/apply-to-team", () => {
     setupAuthSuccess();
 
     let callCount = 0;
-    mockSupabaseFrom.mockImplementation(() => {
+    dispatchSupabase(() => {
       callCount++;
       // First assignment: profile not found
       if (callCount === 1) return buildChain({ data: null, error: null });
@@ -710,6 +727,24 @@ describe("POST /api/scoring/profiles/apply-to-team", () => {
     expect(res.status).toBe(401);
   });
 
+  it("returns 403 when caller is not an owner/admin of the team", async () => {
+    setupAuthSuccess();
+    // No matching owner/admin team_members row → membership lookup yields null.
+    // Profile mutations must never run for an unauthorized caller.
+    const profileImpl = vi.fn(() => buildChain({ data: null, error: null }));
+    dispatchSupabase(profileImpl, null);
+
+    const res = await applyToTeam(makeApplyToTeamRequest({
+      team_id: TEAM_B,
+      assignments: [{ role: "engineer", dimension_weights: VALID_WEIGHTS, label: "Test" }],
+    }));
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("forbidden");
+    // The authorization gate short-circuits before any profile table access.
+    expect(profileImpl).not.toHaveBeenCalled();
+  });
+
   it("returns 429 when rate limited", async () => {
     vi.mocked(rateLimitDb).mockResolvedValue({ success: false, remaining: 0 });
     const res = await applyToTeam(makeApplyToTeamRequest({
@@ -734,7 +769,7 @@ describe("POST /api/scoring/profiles/apply-to-team", () => {
     setupAuthSuccess();
 
     let upsertCallCount = 0;
-    mockSupabaseFrom.mockImplementation(() => ({
+    dispatchSupabase(() => ({
       upsert: vi.fn().mockImplementation(() => {
         upsertCallCount++;
         return {

@@ -17,7 +17,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 // ---------------------------------------------------------------------------
 // Mocks (must precede dynamic imports)
@@ -27,12 +27,19 @@ vi.mock("@/lib/rate-limit-db", () => ({
   rateLimitDb: vi.fn().mockResolvedValue({ success: true, remaining: 19 }),
 }));
 
+// Route now requires a valid Bearer token before the CPU-bound compute.
+// Mock the auth helper so happy-path tests run as an authenticated user.
+vi.mock("@/lib/ai/auth", () => ({
+  authenticateAiUser: vi.fn(),
+}));
+
 // ---------------------------------------------------------------------------
 // Imports (after mocks)
 // ---------------------------------------------------------------------------
 
 import { POST } from "../analytics/prompt-similarity/route";
 import { rateLimitDb } from "@/lib/rate-limit-db";
+import { authenticateAiUser } from "@/lib/ai/auth";
 import {
   tokenize,
   cosineSimilarity,
@@ -49,8 +56,22 @@ function makeRequest(body: unknown, ip = "127.0.0.1"): NextRequest {
     headers: {
       "content-type": "application/json",
       "x-forwarded-for": ip,
+      authorization: "Bearer test-token",
     },
     body: JSON.stringify(body),
+  });
+}
+
+// Default authenticated response for the mocked auth helper. The verified
+// user id (not the body's user_id) is what the route uses for logging.
+const AUTH_USER_ID = "auth-user-xyz";
+function mockAuthenticated() {
+  vi.mocked(authenticateAiUser).mockResolvedValue({
+    ok: true,
+    userId: AUTH_USER_ID,
+    tier: "pro",
+    accessToken: "test-token",
+    isFreeUse: false,
   });
 }
 
@@ -274,10 +295,31 @@ describe("computeSimilarity() — pure engine", () => {
 // HTTP endpoint tests — POST /api/analytics/prompt-similarity
 // ---------------------------------------------------------------------------
 
+describe("POST /api/analytics/prompt-similarity — authentication", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(rateLimitDb).mockResolvedValue({ success: true, remaining: 19 });
+  });
+
+  it("returns 401 when the Bearer token is missing/invalid", async () => {
+    // Simulate the auth helper rejecting an unauthenticated request — the
+    // CPU-bound compute must not run for anonymous callers.
+    vi.mocked(authenticateAiUser).mockResolvedValue({
+      ok: false,
+      response: NextResponse.json({ error: "not_authenticated" }, { status: 401 }),
+    });
+    const res = await POST(
+      makeRequest({ ...VALID_BASE, prompts: [PROMPT_A, PROMPT_B] })
+    );
+    expect(res.status).toBe(401);
+  });
+});
+
 describe("POST /api/analytics/prompt-similarity — input validation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(rateLimitDb).mockResolvedValue({ success: true, remaining: 19 });
+    mockAuthenticated();
   });
 
   it("returns 400 for missing prompts field", async () => {
@@ -374,6 +416,7 @@ describe("POST /api/analytics/prompt-similarity — response shape", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(rateLimitDb).mockResolvedValue({ success: true, remaining: 19 });
+    mockAuthenticated();
   });
 
   it("returns 200 with correct shape for valid request (duel context)", async () => {
@@ -450,6 +493,7 @@ describe("POST /api/analytics/prompt-similarity — performance", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(rateLimitDb).mockResolvedValue({ success: true, remaining: 19 });
+    mockAuthenticated();
   });
 
   it("processes 50 prompts within 500 ms", async () => {

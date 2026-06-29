@@ -30,6 +30,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimitDb } from "@/lib/rate-limit-db";
+import { authenticateAiUser } from "@/lib/ai/auth";
 import { computeSimilarity } from "@/lib/analytics/similarity-engine";
 
 // ---------------------------------------------------------------------------
@@ -115,6 +116,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Too many requests" }, { status: 429 });
   }
 
+  // --- Auth: require a valid Bearer token BEFORE the CPU-bound compute.
+  // Use the verified token's user id for logging, never the body value.
+  const auth = await authenticateAiUser(
+    request.headers.get("authorization"),
+    "score"
+  );
+  if (!auth.ok) return auth.response;
+
   let raw: unknown;
   try {
     raw = await request.json();
@@ -127,15 +136,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: parsed.error }, { status: 400 });
   }
 
-  const { prompts, user_id, context } = parsed.data;
+  const { prompts, context } = parsed.data;
 
   try {
     const result = computeSimilarity(prompts, DUPLICATE_THRESHOLD);
 
-    // Log summary at debug level (non-blocking; no await to keep latency low)
+    // Log summary at debug level (non-blocking; no await to keep latency low).
+    // Use the verified token's user id, not the untrusted body value.
     if (result.duplicates.length > 0) {
       console.warn(
-        `[prompt-similarity] user=${user_id} context=${context} ` +
+        `[prompt-similarity] user=${auth.userId} context=${context} ` +
           `duplicates=${result.duplicates.length} integrity=${result.integrity_score}`
       );
     }

@@ -177,6 +177,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // --- IDOR guard: a user may only read their own percentile data ---
+    // userId comes from the request body; assert it matches the authenticated
+    // identity so a Pro user cannot read another user's scores.
+    if (userId !== user.id) {
+      return NextResponse.json(
+        { error: "Forbidden: userId does not match authenticated user" },
+        { status: 403 }
+      );
+    }
+
     // --- Tier gate (Pro required) ---
     const { data: userData, error: userError } = await supabase
       .from("users")
