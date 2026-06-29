@@ -1,4 +1,4 @@
-import { DimensionScore } from './types';
+import { DimensionScore, DimensionKey, CoachingLesson } from './types';
 
 // ---------------------------------------------------------------------------
 // Utility helpers
@@ -651,3 +651,231 @@ export function analyzeOutputSpecification(prompt: string): DimensionScore {
 
   return { name: 'Output Specification', score, feedback: feedbackParts.join(' '), tips };
 }
+
+// ---------------------------------------------------------------------------
+// 7. CoachingAnalyzer — dimension-specific micro-lessons
+// ---------------------------------------------------------------------------
+
+/**
+ * Per-dimension heuristic lesson templates.
+ * Each entry defines:
+ *   - antiPatternDetector: regex (or null) that fires when the anti-pattern is present
+ *   - lessons: [low-score lesson, high-score lesson]
+ *   - actionItems: concrete steps keyed by score band
+ *   - example: a before/after example string
+ */
+
+interface DimensionCoachingDef {
+  antiPatternDetector: RegExp | null;
+  lowLesson: string;
+  highLesson: string;
+  lowActionItems: string[];
+  highActionItems: string[];
+  example: string;
+  /** Weight of this dimension in AES (0-1), used for estimatedImpact */
+  aesWeight: number;
+}
+
+const COACHING_DEFS: Record<DimensionKey, DimensionCoachingDef> = {
+  specificity: {
+    antiPatternDetector: VAGUE_WORDS,
+    lowLesson:
+      'Your prompt contains vague language that forces the model to guess your intent. Swap abstract adjectives ("good", "nice", "stuff") for measurable criteria and name the exact technology, file, or function involved.',
+    highLesson:
+      'Your specificity is solid. Sharpen it further by adding acceptance criteria that can be checked mechanically — exact return types, error codes, or performance bounds.',
+    lowActionItems: [
+      'Replace every vague word (good, nice, thing, stuff) with a concrete noun or metric.',
+      'Add at least one number — a count, size limit, or version.',
+      'Name the specific file, function, or component being changed.',
+      'Use a precise action verb: implement, parse, validate, serialize.',
+    ],
+    highActionItems: [
+      'Add testable acceptance criteria ("must return 404 when user is not found").',
+      'Specify the exact TypeScript interface or data shape expected.',
+      'Define negative space: what the solution should NOT do.',
+    ],
+    example:
+      'Before: "Fix the thing in my code so it works better."\nAfter: "Fix the off-by-one error in `src/utils/paginate.ts` line 42 so it returns the correct page slice for a 0-indexed offset."',
+    aesWeight: 0.20,
+  },
+  contextEngineering: {
+    antiPatternDetector: null,
+    lowLesson:
+      'The model has no knowledge of your project. Without background context it will generate plausible-but-wrong answers that don\'t fit your stack or constraints. Add a 1-2 sentence project summary and name your tech stack upfront.',
+    highLesson:
+      'Your context engineering is strong. Push it further by pre-empting the model\'s likely follow-up questions and including relevant metrics or constraints that bound the solution space.',
+    lowActionItems: [
+      'Open with: "I\'m building a [type] app using [stack]."',
+      'Assign a role: "You are a senior [domain] engineer."',
+      'State what you\'ve already tried and why it didn\'t work.',
+      'Include at least one constraint ("must not use external dependencies").',
+    ],
+    highActionItems: [
+      'Add the relevant code snippet or interface the model needs to work with.',
+      'State the operational environment (serverless, container, browser).',
+      'Pre-empt likely questions: "Before you ask: yes, we considered X and rejected it because..."',
+    ],
+    example:
+      'Before: "Write a caching layer."\nAfter: "I\'m building a Next.js 14 SaaS app on Vercel (serverless). Write a caching layer using an in-memory LRU cache — we cannot use Redis due to connection limits on the free tier."',
+    aesWeight: 0.20,
+  },
+  taskDecomposition: {
+    antiPatternDetector: CONJUNCTION_CHAIN,
+    lowLesson:
+      'Your prompt bundles multiple tasks into a single unstructured block. This forces the model to guess both the order of operations and the relative priority of each sub-task. Break your request into numbered steps.',
+    highLesson:
+      'Your task decomposition is clear. For even more precision, separate functional requirements from non-functional requirements and assign explicit priority to each sub-task.',
+    lowActionItems: [
+      'Replace every "and also" with a new numbered list item.',
+      'Add a markdown header for each major section: ## Context, ## Requirements, ## Output.',
+      'Number sequential steps explicitly: "1. Define the schema. 2. Implement the service. 3. Write tests."',
+      'Identify which steps have dependencies and call them out.',
+    ],
+    highActionItems: [
+      'Separate functional requirements from non-functional requirements.',
+      'Assign explicit priority: Critical / Important / Nice-to-have.',
+      'Add a requirements checklist the model can self-verify against.',
+    ],
+    example:
+      'Before: "Build a login page with auth and redirect and error handling and rate limiting."\nAfter: "Build a login flow:\\n1. Create the login form component (email + password).\\n2. Implement Supabase email/password auth.\\n3. Redirect to /dashboard on success.\\n4. Show inline error for invalid credentials.\\n5. Add rate limiting: max 5 attempts per 15 minutes."',
+    aesWeight: 0.15,
+  },
+  iterationQuality: {
+    antiPatternDetector: /\b(completely\s+redo|start\s+over|rewrite\s+everything|from\s+scratch)\b/i,
+    lowLesson:
+      'Broad rewrite requests discard working parts of the output unnecessarily. Use the "keep X, change Y" pattern and reference the specific function, line, or block that needs changing.',
+    highLesson:
+      'Your iteration is targeted. For maximum efficiency, batch related changes in a single turn and include regression constraints so the model doesn\'t break what already works.',
+    lowActionItems: [
+      'Reference the previous output directly: "In the function you wrote above..."',
+      'Specify exactly what\'s wrong and what the correct behavior should be.',
+      'Use "keep X, change Y": "Keep the structure but replace forEach with reduce."',
+      'Avoid full rewrites unless the approach is fundamentally broken.',
+    ],
+    highActionItems: [
+      'Add "leave everything else unchanged" to scope the edit precisely.',
+      'Reference specific line numbers for surgical precision.',
+      'Include regression constraints: "This must not break the three existing test cases."',
+    ],
+    example:
+      'Before: "This is wrong, rewrite the whole thing."\nAfter: "In the `handleSubmit` function you wrote above, the error state is not cleared before the retry fetch. Only change lines 18-22 — leave everything else as is."',
+    aesWeight: 0.10,
+  },
+  tokenEfficiency: {
+    antiPatternDetector: FILLER_WORDS,
+    lowLesson:
+      'Your prompt contains filler words and redundant phrases that burn tokens without adding meaning. Each filler word costs API budget and slightly dilutes the signal for the model. Strip them out.',
+    highLesson:
+      'Your token efficiency is high. Watch for the opposite failure mode: prompts so terse that the model guesses wrong and produces output that costs even more tokens to fix in follow-up turns.',
+    lowActionItems: [
+      'Remove filler words: just, really, basically, actually, simply, quite, very.',
+      'Cut the greeting/preamble and jump straight to the request.',
+      'Simplify wordy phrases: "in order to" → "to", "due to the fact that" → "because".',
+      'Remove pleasantries — "please" and "thank you" add tokens without improving output.',
+    ],
+    highActionItems: [
+      'Use inline type annotations instead of prose descriptions of data shapes.',
+      'Replace prose constraints with a compact checklist.',
+      'For reference code, include only the relevant function, not the whole file.',
+    ],
+    example:
+      'Before: "Hello! I was just wondering if you could possibly please help me write a very simple function that basically just sorts an array."\nAfter: "Write a TypeScript function that sorts a number array in ascending order. Return a new array — do not mutate the input."',
+    aesWeight: 0.15,
+  },
+  outputSpecification: {
+    antiPatternDetector: null,
+    lowLesson:
+      'You haven\'t told the model what format, length, or structure you want. Without an output specification, the model picks its own defaults — often too long, wrong format, or missing quality criteria you care about.',
+    highLesson:
+      'Your output spec is solid. Consider adding a self-verification checklist the model should run before responding, and define the integration boundary (what to export vs. keep internal).',
+    lowActionItems: [
+      'Specify the format: "Return as JSON", "as a TypeScript function", "as a markdown table".',
+      'Add a length constraint: "in 3 bullet points", "under 200 words", "as a single function".',
+      'State quality criteria: "production-ready with error handling", "with JSDoc comments".',
+      'Include a short example of what the output should look like.',
+    ],
+    highActionItems: [
+      'Define what to include AND what to exclude from the response.',
+      'Specify whether you want explanation alongside the code or code only.',
+      'Add a self-verify checklist: "Before responding, verify: no `any` types, all edge cases covered."',
+    ],
+    example:
+      'Before: "Give me something to validate emails."\nAfter: "Write a TypeScript function `validateEmail(email: string): boolean`. Return true only for RFC 5321-compliant addresses. No external libraries. Include JSDoc. Code only — no explanation."',
+    aesWeight: 0.20,
+  },
+};
+
+/**
+ * Detect which anti-patterns are present in the prompt for a given dimension.
+ * Returns an array of matched anti-pattern strings (up to 3).
+ */
+function detectAntiPatterns(dimension: DimensionKey, prompt: string): string[] {
+  const def = COACHING_DEFS[dimension];
+  if (!def.antiPatternDetector) return [];
+  const matches = prompt.match(def.antiPatternDetector) || [];
+  // Deduplicate and limit
+  return [...new Set(matches.map(m => m.trim().toLowerCase()))].slice(0, 3);
+}
+
+/**
+ * Calculate the estimated AES impact of improving this dimension.
+ * Clamped to 0-15 to match the API contract.
+ */
+function calcEstimatedImpact(dimension: DimensionKey, score: number): number {
+  const weight = COACHING_DEFS[dimension].aesWeight;
+  // Score improvement potential to next tier boundary
+  let nextTier: number;
+  if (score < 31) nextTier = 31;
+  else if (score < 51) nextTier = 51;
+  else if (score < 71) nextTier = 71;
+  else if (score < 86) nextTier = 86;
+  else return 0; // already expert
+
+  const delta = nextTier - score;
+  return Math.min(15, Math.max(0, Math.round(delta * weight)));
+}
+
+/**
+ * Generate a heuristic coaching lesson for a single dimension.
+ *
+ * This is the pure-heuristic path used when LLM generation is unavailable or
+ * budget-constrained. For LLM-personalised lessons, call this first and then
+ * optionally replace `lesson` with the LLM output via the coaching-tip API.
+ *
+ * @param dimension - The DimensionKey to generate a lesson for
+ * @param score     - The DimensionScore object produced by the dimension analyser
+ * @param prompt    - The original prompt text (used to extract anti-patterns)
+ * @returns A CoachingLesson with lesson, actionItems, example, and estimatedImpact
+ */
+export function generateDimensionCoaching(
+  dimension: DimensionKey,
+  score: DimensionScore,
+  prompt: string,
+): CoachingLesson {
+  const def = COACHING_DEFS[dimension];
+  const isLow = score.score < 60;
+
+  const antiPatterns = detectAntiPatterns(dimension, prompt);
+  const estimatedImpact = calcEstimatedImpact(dimension, score.score);
+
+  // Build lesson text, weaving in detected anti-patterns when present
+  let lesson = isLow ? def.lowLesson : def.highLesson;
+  if (antiPatterns.length > 0 && isLow) {
+    lesson += ` Detected in your prompt: ${antiPatterns.map(p => `"${p}"`).join(', ')}.`;
+  }
+
+  const actionItems = isLow ? def.lowActionItems : def.highActionItems;
+
+  return {
+    dimension,
+    score: score.score,
+    lesson,
+    actionItems,
+    example: def.example,
+    estimatedImpact,
+    isAiGenerated: false,
+  };
+}
+
+// Export the COACHING_DEFS so the API route can build LLM prompts from them
+export { COACHING_DEFS };
