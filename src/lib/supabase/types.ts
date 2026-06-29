@@ -205,6 +205,84 @@ export interface Database {
           applied_prompt_snapshot?: string | null;
         };
       };
+      collaborative_scores: {
+        Row: {
+          id: string;
+          prompt_id: string;
+          user_id: string;
+          base_score: number;
+          dimension_votes: {
+            specificity?: DimensionVote[];
+            contextEngineering?: DimensionVote[];
+            taskDecomposition?: DimensionVote[];
+            iterationQuality?: DimensionVote[];
+            tokenEfficiency?: DimensionVote[];
+            outputSpecification?: DimensionVote[];
+          };
+          suggestions: string[];
+          confidence: number;
+          created_at: string;
+        };
+        Insert: {
+          prompt_id: string;
+          user_id: string;
+          base_score: number;
+          dimension_votes?: Record<string, DimensionVote[]>;
+          suggestions?: string[];
+          confidence?: number;
+          created_at?: string;
+        };
+        Update: {
+          base_score?: number;
+          dimension_votes?: Record<string, DimensionVote[]>;
+          suggestions?: string[];
+          confidence?: number;
+        };
+      };
+      score_adjustments: {
+        Row: {
+          id: string;
+          from_user: string;
+          to_user: string;
+          dimension: string;
+          old_score: number;
+          new_score: number;
+          reasoning: string;
+          validation_count: number;
+          applied: boolean;
+          created_at: string;
+        };
+        Insert: {
+          from_user: string;
+          to_user: string;
+          dimension: string;
+          old_score: number;
+          new_score: number;
+          reasoning: string;
+          validation_count?: number;
+          applied?: boolean;
+          created_at?: string;
+        };
+        Update: {
+          validation_count?: number;
+          applied?: boolean;
+          reasoning?: string;
+        };
+      };
     };
   };
+}
+
+/** A single vote on a dimension score. */
+export interface DimensionVote {
+  /** The user ID of the voter. */
+  voter_id: string;
+  /** The score suggested by this voter (0–100). */
+  score: number;
+  /** Optional comment explaining the vote. */
+  comment?: string;
+  /** Tier weight multiplier for this voter (1.0 for free, 1.5 for pro, 2.0 for team/enterprise). */
+  weight: number;
+  /** Timestamp of the vote. */
+  voted_at: string;
 }

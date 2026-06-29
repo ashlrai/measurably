@@ -1,6 +1,8 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { Database } from "./types";
+import type { DimensionVote } from "./types";
 import type { LeaderboardPeriod } from "@/lib/leaderboard";
+import type { TeamRole } from "@/lib/scoring/profile-engine";
 
 type Client = SupabaseClient<Database>;
 
@@ -1181,6 +1183,356 @@ export async function getCoachingAcceptanceRate(
     applyRatePct: total > 0 ? Math.round((applied / total) * 100) : null,
     byDimension,
   };
+}
+
+// ---------------------------------------------------------------------------
+// TEAM SCORING PROFILE queries
+// ---------------------------------------------------------------------------
+
+export interface TeamScoringProfileRow {
+  id: string;
+  team_id: string;
+  role: TeamRole;
+  label: string;
+  description: string;
+  dimension_weights: Record<string, number>;
+  is_default: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Fetch all team scoring profiles for a team, optionally filtered by role.
+ */
+export async function getTeamScoringProfiles(
+  client: Client,
+  teamId: string,
+  role?: TeamRole
+): Promise<TeamScoringProfileRow[]> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let query = (client.from('team_scoring_profiles') as any)
+    .select('*')
+    .eq('team_id', teamId)
+    .order('created_at', { ascending: false });
+
+  if (role) {
+    query = query.eq('role', role);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data ?? []) as TeamScoringProfileRow[];
+}
+
+/**
+ * Fetch the default team scoring profile for a (team_id, role) pair.
+ * Returns null if no default is set for that role.
+ */
+export async function getDefaultTeamProfile(
+  client: Client,
+  teamId: string,
+  role: TeamRole
+): Promise<TeamScoringProfileRow | null> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (client.from('team_scoring_profiles') as any)
+    .select('*')
+    .eq('team_id', teamId)
+    .eq('role', role)
+    .eq('is_default', true)
+    .maybeSingle();
+
+  if (error) throw error;
+  return (data ?? null) as TeamScoringProfileRow | null;
+}
+
+/**
+ * Upsert a team scoring profile row. Uses (team_id, role, label) as the
+ * logical key so updating by label is idempotent.
+ */
+export async function upsertTeamScoringProfile(
+  client: Client,
+  payload: Omit<TeamScoringProfileRow, 'id' | 'created_at' | 'updated_at'>
+): Promise<TeamScoringProfileRow> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (client.from('team_scoring_profiles') as any)
+    .upsert(
+      { ...payload, updated_at: new Date().toISOString() },
+      { onConflict: 'team_id,role,label' }
+    )
+    .select()
+    .single();
+
+  if (error) throw error;
+  return data as TeamScoringProfileRow;
+}
+
+/**
+ * Clear the is_default flag for all profiles in (team_id, role), then set
+ * is_default=true on the given profile id.  Used by apply-to-team endpoint.
+ */
+export async function setDefaultTeamProfile(
+  client: Client,
+  teamId: string,
+  role: TeamRole,
+  profileId: string
+): Promise<void> {
+  // Unset existing defaults for this (team, role)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error: clearError } = await (client.from('team_scoring_profiles') as any)
+    .update({ is_default: false, updated_at: new Date().toISOString() })
+    .eq('team_id', teamId)
+    .eq('role', role)
+    .eq('is_default', true);
+
+  if (clearError) throw clearError;
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error: setError } = await (client.from('team_scoring_profiles') as any)
+    .update({ is_default: true, updated_at: new Date().toISOString() })
+    .eq('id', profileId)
+    .eq('team_id', teamId);
+
+  if (setError) throw setError;
+}
+
+// ---------------------------------------------------------------------------
+// COLLABORATIVE SCORING queries
+// ---------------------------------------------------------------------------
+
+/** Aggregated dimension votes with confidence interval. */
+export interface DimensionVoteAggregate {
+  /** Weighted average score (0–100). */
+  weightedAvg: number;
+  /** Raw average score (0–100). */
+  rawAvg: number;
+  /** Number of votes. */
+  voteCount: number;
+  /** Confidence interval lower bound (0–1). */
+  confidenceLow: number;
+  /** Confidence interval upper bound (0–1). */
+  confidenceHigh: number;
+  /** Overall confidence (0–1). */
+  confidence: number;
+}
+
+/** A resolved score adjustment ready to apply. */
+export interface ResolvedAdjustment {
+  id: string;
+  dimension: string;
+  old_score: number;
+  new_score: number;
+  reasoning: string;
+  validation_count: number;
+}
+
+/** Weight multiplier by subscription tier. */
+const TIER_WEIGHTS: Record<string, number> = {
+  free: 1.0,
+  pro: 1.5,
+  team: 2.0,
+  enterprise: 2.0,
+};
+
+/**
+ * Aggregate votes for a single dimension with tier-based weighting.
+ * Returns confidence interval using Wilson score approximation.
+ */
+export function aggregateDimensionVotes(
+  votes: DimensionVote[]
+): DimensionVoteAggregate {
+  if (votes.length === 0) {
+    return {
+      weightedAvg: 0,
+      rawAvg: 0,
+      voteCount: 0,
+      confidenceLow: 0,
+      confidenceHigh: 0,
+      confidence: 0,
+    };
+  }
+
+  const totalWeight = votes.reduce((s, v) => s + v.weight, 0);
+  const weightedSum = votes.reduce((s, v) => s + v.score * v.weight, 0);
+  const weightedAvg = totalWeight > 0 ? weightedSum / totalWeight : 0;
+  const rawAvg = votes.reduce((s, v) => s + v.score, 0) / votes.length;
+
+  // Variance-based confidence: lower variance → higher confidence
+  const variance =
+    votes.reduce((s, v) => s + Math.pow(v.score - weightedAvg, 2) * v.weight, 0) /
+    totalWeight;
+  const stdDev = Math.sqrt(variance);
+
+  // Confidence increases with more votes and lower stddev
+  // Normalise score spread (0–100 scale) to 0–1
+  const spreadNorm = Math.min(stdDev / 50, 1);
+  const voteFactor = Math.min(votes.length / 10, 1); // saturates at 10 votes
+  const confidence = Math.max(0, Math.min(1, voteFactor * (1 - spreadNorm)));
+
+  // 95% CI half-width (approx ±1.96*stdDev/sqrt(n)), normalised to 0–1
+  const halfWidth = (1.96 * stdDev) / Math.sqrt(votes.length) / 100;
+  const confidenceLow = Math.max(0, confidence - halfWidth);
+  const confidenceHigh = Math.min(1, confidence + halfWidth);
+
+  return {
+    weightedAvg: Math.round(weightedAvg * 10) / 10,
+    rawAvg: Math.round(rawAvg * 10) / 10,
+    voteCount: votes.length,
+    confidenceLow: Math.round(confidenceLow * 1000) / 1000,
+    confidenceHigh: Math.round(confidenceHigh * 1000) / 1000,
+    confidence: Math.round(confidence * 1000) / 1000,
+  };
+}
+
+/**
+ * Resolve the tier-weight for a user by looking up their subscription_tier.
+ * Falls back to 1.0 (free tier) if lookup fails.
+ */
+export async function resolveUserTierWeight(
+  client: Client,
+  userId: string
+): Promise<number> {
+  try {
+    const { data } = await client
+      .from('users')
+      .select('subscription_tier')
+      .eq('id', userId)
+      .maybeSingle();
+
+    const tier = (data as { subscription_tier: string } | null)?.subscription_tier ?? 'free';
+    return TIER_WEIGHTS[tier] ?? 1.0;
+  } catch {
+    return 1.0;
+  }
+}
+
+/**
+ * Upsert a collaborative score row.
+ * If a row for (prompt_id, user_id) already exists, merges new votes in.
+ */
+export async function upsertCollaborativeScore(
+  client: Client,
+  payload: {
+    prompt_id: string;
+    user_id: string;
+    base_score: number;
+    dimension_votes: Record<string, DimensionVote[]>;
+    suggestions: string[];
+    confidence: number;
+  }
+): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (client.from('collaborative_scores') as any).upsert(
+    { ...payload, created_at: new Date().toISOString() },
+    { onConflict: 'prompt_id,user_id' }
+  );
+  if (error) throw error;
+}
+
+/**
+ * Fetch all collaborative scores for a given prompt_id.
+ * Enforces RLS: caller must supply the user's org_id or team_id for isolation.
+ */
+export async function getCollaborativeScoresForPrompt(
+  client: Client,
+  promptId: string
+): Promise<
+  {
+    id: string;
+    user_id: string;
+    base_score: number;
+    dimension_votes: Record<string, DimensionVote[]>;
+    suggestions: string[];
+    confidence: number;
+    created_at: string;
+  }[]
+> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (client.from('collaborative_scores') as any)
+    .select('*')
+    .eq('prompt_id', promptId)
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return (data ?? []) as {
+    id: string;
+    user_id: string;
+    base_score: number;
+    dimension_votes: Record<string, DimensionVote[]>;
+    suggestions: string[];
+    confidence: number;
+    created_at: string;
+  }[];
+}
+
+/**
+ * Insert a score adjustment proposed by one user for another.
+ */
+export async function insertScoreAdjustment(
+  client: Client,
+  payload: {
+    from_user: string;
+    to_user: string;
+    dimension: string;
+    old_score: number;
+    new_score: number;
+    reasoning: string;
+  }
+): Promise<string> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (client.from('score_adjustments') as any)
+    .insert({
+      ...payload,
+      validation_count: 0,
+      applied: false,
+      created_at: new Date().toISOString(),
+    })
+    .select('id')
+    .single();
+
+  if (error) throw error;
+  return (data as { id: string }).id;
+}
+
+/**
+ * Fetch unapplied score adjustments for a given (to_user, dimension).
+ * Returns only adjustments that have >= 1 validation.
+ */
+export async function getPendingAdjustments(
+  client: Client,
+  toUser: string,
+  dimension?: string
+): Promise<ResolvedAdjustment[]> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let query = (client.from('score_adjustments') as any)
+    .select('*')
+    .eq('to_user', toUser)
+    .eq('applied', false)
+    .gte('validation_count', 1)
+    .order('validation_count', { ascending: false });
+
+  if (dimension) {
+    query = query.eq('dimension', dimension);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data ?? []) as ResolvedAdjustment[];
+}
+
+/**
+ * Mark a score adjustment as applied.
+ */
+export async function markAdjustmentApplied(
+  client: Client,
+  adjustmentId: string
+): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (client.from('score_adjustments') as any)
+    .update({ applied: true })
+    .eq('id', adjustmentId);
+
+  if (error) throw error;
 }
 
 // ---------------------------------------------------------------------------

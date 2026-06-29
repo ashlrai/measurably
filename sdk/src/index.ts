@@ -145,6 +145,14 @@ export type {
   Duel,
   CreateDuelRequest,
   CreateDuelResponse,
+  // Collaborative scoring
+  CollaborativeDimensionVote,
+  CollaborativeDimensionAggregate,
+  CollaborativeAdjustmentApplied,
+  CollaborativeVoteInput,
+  CollaborativeAdjustmentInput,
+  CollaborativeScoreRequest,
+  CollaborativeScoreResponse,
   // Config
   MeasurablyClientConfig,
 } from "./types.js";

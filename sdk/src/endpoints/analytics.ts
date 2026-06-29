@@ -33,6 +33,8 @@ import {
   DimensionInsightsStreamRequest,
   SSEEvent,
   MeasurablyApiError,
+  CollaborativeScoreRequest,
+  CollaborativeScoreResponse,
 } from "../types.js";
 
 /**
@@ -273,6 +275,65 @@ export class AnalyticsEndpoints {
   ): AsyncGenerator<SSEEvent, void, unknown> {
     return this.http.stream<SSEEvent>(
       "/api/ai/dimension-insights-stream",
+      req
+    );
+  }
+
+  /**
+   * Submit and retrieve collaborative dimension scores for a prompt.
+   *
+   * Enables team-based ground truth building by aggregating multiple users'
+   * votes on each dimension score. Votes are weighted by the voter's
+   * subscription tier (free=1.0×, pro=1.5×, team/enterprise=2.0×).
+   *
+   * Access levels:
+   * - **free tier**: read-only — returns existing aggregated votes, no writes.
+   * - **pro/team/enterprise**: full read + write — submit votes, suggestions,
+   *   and adjustment proposals.
+   *
+   * @param prompt     - The prompt text to score collaboratively.
+   * @param baseScore  - Optional pre-computed per-dimension scores. Missing
+   *                     dimensions are filled by the scoring engine.
+   * @returns Aggregated votes per dimension, per-dimension confidence (0–1),
+   *          any auto-applied adjustments, and contributor count.
+   *
+   * @example
+   * ```ts
+   * const result = await client.analytics.collaborativeScore(
+   *   "You are a TypeScript expert. Implement a JWT middleware...",
+   *   { specificity: 72, contextEngineering: 68 }
+   * );
+   * console.log(result.dimension_votes.specificity.weightedAvg); // e.g. 74.5
+   * console.log(result.confidence_by_dimension.specificity);     // e.g. 0.82
+   * console.log(result.contributor_count);                       // e.g. 3
+   * ```
+   */
+  async collaborativeScore(
+    prompt: string,
+    baseScore?: Partial<Record<string, number>>
+  ): Promise<CollaborativeScoreResponse> {
+    if (typeof prompt !== "string" || prompt.trim().length === 0) {
+      throw new MeasurablyApiError(
+        400,
+        "validation_error",
+        "prompt must be a non-empty string"
+      );
+    }
+    if (prompt.length > 10_000) {
+      throw new MeasurablyApiError(
+        400,
+        "validation_error",
+        "prompt must be 10000 characters or fewer"
+      );
+    }
+
+    const req: CollaborativeScoreRequest = { prompt };
+    if (baseScore && typeof baseScore === "object") {
+      req.base_score = baseScore as CollaborativeScoreRequest["base_score"];
+    }
+
+    return this.http.post<CollaborativeScoreResponse>(
+      "/api/analytics/collaborative-score",
       req
     );
   }

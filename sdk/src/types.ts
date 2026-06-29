@@ -834,6 +834,109 @@ export interface CreateDuelResponse {
 }
 
 // ---------------------------------------------------------------------------
+// Collaborative scoring
+// ---------------------------------------------------------------------------
+
+/** A single vote cast by one user on a dimension score. */
+export interface CollaborativeDimensionVote {
+  /** The voter's user ID. */
+  voter_id: string;
+  /** Suggested score for this dimension (0–100). */
+  score: number;
+  /** Optional comment explaining the vote. */
+  comment?: string;
+  /** Tier-based weight multiplier (1.0 free, 1.5 pro, 2.0 team/enterprise). */
+  weight: number;
+  /** ISO timestamp of when the vote was cast. */
+  voted_at: string;
+}
+
+/** Aggregated vote statistics for a single dimension. */
+export interface CollaborativeDimensionAggregate {
+  /** Tier-weighted average of all votes (0–100). */
+  weightedAvg: number;
+  /** Simple average of all votes (0–100). */
+  rawAvg: number;
+  /** Number of votes cast. */
+  voteCount: number;
+  /** Lower bound of 95% confidence interval (0–1). */
+  confidenceLow: number;
+  /** Upper bound of 95% confidence interval (0–1). */
+  confidenceHigh: number;
+  /** Overall confidence score (0–1). */
+  confidence: number;
+  /** Base score used if no votes are present. */
+  base_score: number;
+}
+
+/** A resolved score adjustment that was applied. */
+export interface CollaborativeAdjustmentApplied {
+  id: string;
+  dimension: string;
+  old_score: number;
+  new_score: number;
+  reasoning: string;
+  validation_count: number;
+}
+
+/** A vote to submit for one dimension. */
+export interface CollaborativeVoteInput {
+  dimension: DimensionKey;
+  score: number;
+  comment?: string;
+}
+
+/** An adjustment proposal for another user's dimension score. */
+export interface CollaborativeAdjustmentInput {
+  to_user: string;
+  dimension: string;
+  old_score: number;
+  new_score: number;
+  reasoning: string;
+}
+
+/** Request body for POST /api/analytics/collaborative-score. */
+export interface CollaborativeScoreRequest {
+  /** The prompt text to score collaboratively. */
+  prompt: string;
+  /**
+   * Optional pre-computed dimension scores. Missing dimensions will be
+   * computed by the scoring engine.
+   */
+  base_score?: Partial<Record<DimensionKey, number>>;
+  /** Dimension votes to submit (pro/team/enterprise only). */
+  votes?: CollaborativeVoteInput[];
+  /** Free-text calibration suggestions (pro/team/enterprise only). */
+  suggestions?: string[];
+  /** Score adjustments to propose for another user (pro/team/enterprise only). */
+  adjustments?: CollaborativeAdjustmentInput[];
+  /**
+   * When true, the endpoint returns an SSE stream that polls for live vote
+   * updates for 30 seconds, then closes.
+   * @default false
+   */
+  stream?: boolean;
+}
+
+/** Response from POST /api/analytics/collaborative-score. */
+export interface CollaborativeScoreResponse {
+  /** Stable prompt identifier derived from the prompt text. */
+  prompt_id: string;
+  /** Per-dimension aggregated vote statistics. */
+  dimension_votes: Record<DimensionKey, CollaborativeDimensionAggregate>;
+  /** Per-dimension confidence score (0–1). */
+  confidence_by_dimension: Record<DimensionKey, number>;
+  /** Score adjustments that were auto-applied during this request. */
+  adjustments_applied: CollaborativeAdjustmentApplied[];
+  /** Weighted average base score across all dimensions. */
+  aggregate_base_score: number;
+  /** Number of distinct contributors to this prompt's collaborative score. */
+  contributor_count: number;
+  /** True when the caller is on the free tier (read-only mode). */
+  read_only?: boolean;
+}
+
+// ---------------------------------------------------------------------------
 // SDK configuration
 // ---------------------------------------------------------------------------
 
