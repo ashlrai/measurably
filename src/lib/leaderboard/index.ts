@@ -1,5 +1,23 @@
 export { generateHandle } from "./handle-generator";
 export { streakMultiplier } from "./streak-engine";
+export {
+  assignDivision,
+  assignDivisions,
+  computeDivisionBoundaries,
+  computeRelativeScore,
+  computeProgressToNext,
+  detectTransitions,
+  DIVISIONS,
+  DIVISION_PERCENTILE_BOUNDS,
+  DIVISION_METADATA,
+} from "./divisions";
+export type {
+  Division,
+  DivisionBoundaries,
+  UserDivisionEntry,
+  UserDivisionHistory,
+  DivisionTransition,
+} from "./divisions";
 
 /**
  * Compute a weighted leaderboard score.
