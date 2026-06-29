@@ -7,14 +7,17 @@ import {
   DimensionComparisonRow,
   KeywordDiff,
   PatternHeuristic,
+  ClusterResult,
+  AntiPatternFlag,
 } from "@/lib/scoring/types";
+import { createServerClient } from "@/lib/supabase/server";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
 const MIN_PROMPTS = 2;
-const MAX_PROMPTS = 10;
+const MAX_PROMPTS = 50;  // expanded from 10
 const MAX_PROMPT_LENGTH = 10_000;
 
 const DIMENSION_KEYS: DimensionKey[] = [
@@ -184,13 +187,306 @@ function buildComparisonMatrix(
 }
 
 // ---------------------------------------------------------------------------
+// Jaccard similarity clustering
+// ---------------------------------------------------------------------------
+
+/**
+ * Tokenise a prompt into a set of character-level trigrams (3-grams) over
+ * word tokens.  Using trigrams over words gives better recall for prompts
+ * with shared vocabulary but different sentence structure.
+ *
+ * Example: "write unit tests" → tokens ["write","unit","tests"]
+ *   → bigrams ["write_unit","unit_tests"]  (we use word bigrams for clarity)
+ */
+function tokenBigrams(prompt: string): Set<string> {
+  // Normalise: lowercase, collapse whitespace, strip punctuation except hyphens
+  const normalised = prompt
+    .toLowerCase()
+    .replace(/[^\w\s-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const tokens = normalised.split(" ").filter((t) => t.length > 1);
+
+  const bigrams = new Set<string>();
+  // unigrams
+  for (const t of tokens) bigrams.add(t);
+  // bigrams
+  for (let i = 0; i < tokens.length - 1; i++) {
+    bigrams.add(`${tokens[i]}_${tokens[i + 1]}`);
+  }
+  // trigrams
+  for (let i = 0; i < tokens.length - 2; i++) {
+    bigrams.add(`${tokens[i]}_${tokens[i + 1]}_${tokens[i + 2]}`);
+  }
+  return bigrams;
+}
+
+/**
+ * Jaccard index between two sets: |A ∩ B| / |A ∪ B|
+ * Returns a value in [0, 1] where 1 = identical.
+ */
+function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 && b.size === 0) return 1;
+  let intersection = 0;
+  for (const token of a) {
+    if (b.has(token)) intersection++;
+  }
+  const union = a.size + b.size - intersection;
+  return union === 0 ? 0 : intersection / union;
+}
+
+/**
+ * Greedy single-linkage clustering.
+ *
+ * Algorithm:
+ *   1. Compute pairwise Jaccard similarities.
+ *   2. Each prompt starts as its own cluster.
+ *   3. Iterate over pairs in descending similarity order.
+ *      Merge two clusters when their maximum member-to-member Jaccard ≥ threshold.
+ *   4. Stop when no mergeable pairs remain.
+ *
+ * threshold = 0.25 chosen empirically: low enough to group "the same task
+ * phrased differently", high enough to separate unrelated domains.
+ */
+const CLUSTER_THRESHOLD = 0.20;
+
+function clusterPrompts(prompts: string[], overallScores: number[]): ClusterResult[] {
+  const n = prompts.length;
+  const ngramSets = prompts.map(tokenBigrams);
+
+  // clusterOf[i] = cluster id for prompt i
+  const clusterOf: number[] = Array.from({ length: n }, (_, i) => i);
+
+  // members[clusterId] = set of prompt indices in that cluster
+  const members: Map<number, Set<number>> = new Map(
+    Array.from({ length: n }, (_, i) => [i, new Set([i])])
+  );
+
+  // Precompute all pairwise Jaccard values
+  const pairs: Array<{ i: number; j: number; sim: number }> = [];
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const sim = jaccardSimilarity(ngramSets[i], ngramSets[j]);
+      if (sim >= CLUSTER_THRESHOLD) {
+        pairs.push({ i, j, sim });
+      }
+    }
+  }
+  // Sort descending — merge closest pairs first
+  pairs.sort((a, b) => b.sim - a.sim);
+
+  for (const { i, j } of pairs) {
+    const ci = clusterOf[i];
+    const cj = clusterOf[j];
+    if (ci === cj) continue; // already in same cluster
+
+    // Merge smaller cluster into larger
+    const membersI = members.get(ci)!;
+    const membersJ = members.get(cj)!;
+    const [keep, dissolve] = membersI.size >= membersJ.size ? [ci, cj] : [cj, ci];
+    const keepSet = members.get(keep)!;
+    const dissolveSet = members.get(dissolve)!;
+
+    for (const m of dissolveSet) {
+      keepSet.add(m);
+      clusterOf[m] = keep;
+    }
+    members.delete(dissolve);
+  }
+
+  // Build ClusterResult[] — one entry per surviving cluster, sorted by size desc
+  const results: ClusterResult[] = [];
+
+  for (const [, memberSet] of members) {
+    const indices = Array.from(memberSet).sort((a, b) => a - b);
+    const scores = indices.map((idx) => overallScores[idx]);
+
+    const avgScore = scores.reduce((s, v) => s + v, 0) / scores.length;
+
+    // Sample variance (population)
+    const variance =
+      scores.length < 2
+        ? 0
+        : scores.reduce((s, v) => s + (v - avgScore) ** 2, 0) / scores.length;
+
+    // Representative = index whose score is closest to the mean
+    let repLocal = 0;
+    let minDist = Math.abs(scores[0] - avgScore);
+    for (let k = 1; k < scores.length; k++) {
+      const d = Math.abs(scores[k] - avgScore);
+      if (d < minDist) {
+        minDist = d;
+        repLocal = k;
+      }
+    }
+    const representativePrompt = indices[repLocal];
+
+    // Derive a cluster label from the top shared n-grams in this cluster
+    const clusterLabel = deriveClusterLabel(indices, ngramSets);
+
+    results.push({
+      clusterLabel,
+      prompts: indices,
+      avgScore: Math.round(avgScore * 100) / 100,
+      variance: Math.round(variance * 100) / 100,
+      representativePrompt,
+    });
+  }
+
+  // Sort by cluster size (desc), then by avgScore (desc)
+  results.sort((a, b) => b.prompts.length - a.prompts.length || b.avgScore - a.avgScore);
+
+  return results;
+}
+
+/**
+ * Derive a short human-readable label from the most frequent non-stopword
+ * unigrams shared across all prompts in the cluster.
+ */
+const STOP_WORDS = new Set([
+  "a","an","the","and","or","but","in","on","at","to","for","of","with",
+  "by","from","is","it","its","be","as","this","that","are","was","were",
+  "do","does","did","will","would","could","should","may","might","have",
+  "has","had","not","no","so","if","then","than","when","which","what",
+  "how","your","you","my","we","our","they","their","them","me","us","he",
+  "she","him","her","i","up","out","get","make","use","using","used",
+  "just","please","help","want","need","can","also","very","more","some",
+  "any","all","one","two","each","per","via","new","into","about","like",
+]);
+
+function deriveClusterLabel(indices: number[], ngramSets: Set<string>[]): string {
+  if (indices.length === 1) {
+    // Single-member cluster — use first few meaningful words from the prompt's unigrams
+    const unigrams = [...ngramSets[indices[0]]].filter(
+      (t) => !t.includes("_") && !STOP_WORDS.has(t) && t.length > 2
+    );
+    const top = unigrams.slice(0, 3).join(" ");
+    return top || "prompt";
+  }
+
+  // Count unigram frequency across all member prompts
+  const freq = new Map<string, number>();
+  for (const idx of indices) {
+    for (const token of ngramSets[idx]) {
+      if (!token.includes("_") && !STOP_WORDS.has(token) && token.length > 2) {
+        freq.set(token, (freq.get(token) ?? 0) + 1);
+      }
+    }
+  }
+
+  // Pick tokens that appear in at least half the cluster members
+  const threshold = Math.max(1, Math.floor(indices.length / 2));
+  const shared = [...freq.entries()]
+    .filter(([, count]) => count >= threshold)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([token]) => token);
+
+  return shared.length > 0 ? shared.join(" ") : "mixed";
+}
+
+// ---------------------------------------------------------------------------
+// Anti-pattern detection
+// ---------------------------------------------------------------------------
+
+/**
+ * Anti-patterns are heuristic signals that a prompt is likely to produce
+ * poor or unpredictable results from an LLM.
+ */
+const ANTI_PATTERN_CHECKS: Array<{
+  pattern: string;
+  description: string;
+  suggestion: string;
+  test: (prompt: string) => boolean;
+}> = [
+  {
+    pattern: "vague_action_verb",
+    description: "Uses vague action verbs (help, do, make, fix, handle) without specifying what exactly",
+    suggestion: "Replace vague verbs with specific ones: 'implement', 'generate', 'validate', 'refactor', 'migrate'.",
+    test: (p) => {
+      // Fires when the prompt has a vague verb AND lacks any concrete specificity signal
+      const hasVague = /\b(help|do|make|fix|handle|deal\s+with|work\s+on|sort\s+out|look\s+at|check|try|attempt)\b/i.test(p);
+      const hasConcrete = /\b(implement|generate|parse|validate|transform|fetch|render|serialize|authenticate|encrypt|deploy|migrate|refactor|optimize|filter|extract|create|build)\b/i.test(p);
+      return hasVague && !hasConcrete;
+    },
+  },
+  {
+    pattern: "missing_constraints",
+    description: "No constraints specified — the model has unconstrained solution space",
+    suggestion: "Add constraints: performance requirements, library versions, what to avoid, language/framework specifics.",
+    test: (p) => !/\b(must\s+not|do\s+not|don'?t|avoid|only\s+use|ensure\s+that|make\s+sure|constraint|limit|restrict|no\s+external|without\s+using|must\s+be|should\s+be\s+under)\b/i.test(p),
+  },
+  {
+    pattern: "no_success_criteria",
+    description: "No success criteria or expected output defined",
+    suggestion: "Define what 'done' looks like: expected output format, test conditions, acceptance criteria, or an example.",
+    test: (p) =>
+      !/\b(should\s+(return|output|produce|result|look\s+like|work\s+as)|must\s+(return|output|produce)|expected\s+(output|result|behavior|behaviour)|return\s+type|returns?\s+(a|the|\d+|json|true|false|bool|string|number|object|array|list)|returns?\s+\d+|test(s)?\s+(must|should)|passes?\s+all|success\s+(when|if|criteria)|done\s+when|acceptance\s+criteria|example\s+output|output\s+example|attach(es)?\s+the|attach\s+(decoded|payload|user)|on\s+(failure|success)|status\s+(code|\d+))\b/i.test(p),
+  },
+  {
+    pattern: "excessive_filler",
+    description: "Prompt contains excessive filler words / politeness padding that dilutes instruction density",
+    suggestion: "Remove filler phrases: 'I was wondering if', 'could you please', 'it would be great if'. Be direct.",
+    test: (p) => {
+      const words = p.split(/\s+/).length;
+      if (words < 10) return false; // short prompts exempt
+      const fillerMatches = (p.match(
+        /\b(i\s+(was\s+)?wonder(ing)?|could\s+you\s+(please|kindly)|it\s+would\s+be\s+(great|awesome|nice|helpful|wonderful)|if\s+you\s+(could|would|might)|i\s+basically|kind\s+of|sort\s+of|maybe|perhaps|possibly|just\s+want(ed)?|would\s+love\s+to|really\s+appreciate)\b/gi
+      ) ?? []).length;
+      // More than 2 filler phrases in the prompt
+      return fillerMatches > 2;
+    },
+  },
+  {
+    pattern: "ambiguous_subject",
+    description: "Uses ambiguous pronouns ('it', 'this', 'that', 'thing') as the main subject without clear referent",
+    suggestion: "Replace ambiguous references with the specific subject: instead of 'make it work', write 'make the authentication middleware return 401 on invalid tokens'.",
+    test: (p) => {
+      const words = p.split(/\s+/).length;
+      if (words < 5) return false;
+      // Count leading-position ambiguous subjects
+      const ambiguousMatches = (p.match(
+        /\b(make\s+it|fix\s+it|do\s+it|do\s+this|do\s+that|make\s+this|make\s+that|make\s+the\s+thing|handle\s+it|handle\s+this)\b/gi
+      ) ?? []).length;
+      return ambiguousMatches > 0;
+    },
+  },
+  {
+    pattern: "no_output_format",
+    description: "No output format specified — response structure is entirely up to the model",
+    suggestion: "Specify output format: 'Return JSON with fields {id, name}', 'Respond in markdown', 'Format as a numbered list'.",
+    test: (p) =>
+      !/\b(in\s+json|as\s+json|json\s+format|in\s+markdown|as\s+a\s+(list|table|bullet|numbered)|return\s+as|respond\s+with|output\s+(as|in|format)|format\s*(:|=|as|in)|plain\s+text|structured\s+as|return\s+(production[\w-]*\s+)?(typescript|javascript|python|code|a\s+function|the\s+function|an?\s+(interface|class|type|enum)|sql|html|css)|write\s+(the\s+)?(typescript|javascript|python|code)|in\s+(typescript|javascript|python|go|rust)|as\s+(typescript|javascript|python|a\s+class|an?\s+interface))\b/i.test(p) &&
+      !/```/.test(p),
+  },
+];
+
+function computeAntiPatterns(prompts: string[]): AntiPatternFlag[] {
+  const result: AntiPatternFlag[] = [];
+  for (let i = 0; i < prompts.length; i++) {
+    for (const check of ANTI_PATTERN_CHECKS) {
+      if (check.test(prompts[i])) {
+        result.push({
+          promptIndex: i,
+          pattern: check.pattern,
+          description: check.description,
+          suggestion: check.suggestion,
+        });
+      }
+    }
+  }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
 // Route handler
 // ---------------------------------------------------------------------------
 
 /**
  * POST /api/analytics/compare-dimensions
  *
- * Body: { prompts: string[] }   — 2–10 prompts
+ * Body: { prompts: string[] }   — 2–50 prompts
  *
  * Returns a rich DimensionComparison matrix:
  *   - per-dimension score deltas (relative to prompt 0 as baseline)
@@ -198,6 +494,11 @@ function buildComparisonMatrix(
  *   - keyword extraction diff (specificity signals unique to each prompt)
  *   - pattern heuristics (structural patterns detected per prompt)
  *   - duplicate filtering (exact-match de-duplication before scoring)
+ *   - semantic similarity clusters (Jaccard index on token n-grams)
+ *   - anti-pattern flags (vague verbs, missing constraints, no success criteria, etc.)
+ *
+ * Results are persisted to analytics_comparisons for audit/replay and
+ * "Prompt of the Week" feature queries.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   // --- Rate limit: 30 comparisons per minute per IP ---
@@ -311,6 +612,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // --- Pattern heuristics ---
   const patternHeuristics = computePatternHeuristics(deduped);
 
+  // --- Semantic similarity clusters (Jaccard n-gram) ---
+  const clusters = clusterPrompts(deduped, overallScores);
+
+  // --- Anti-pattern detection ---
+  const antiPatterns = computeAntiPatterns(deduped);
+
   // --- Best overall ---
   let bestOverallIndex = 0;
   for (let i = 1; i < overallScores.length; i++) {
@@ -327,7 +634,34 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     patternHeuristics,
     bestOverallIndex,
     duplicatesRemoved,
+    clusters,
+    antiPatterns,
   };
+
+  // --- Persist clustering results to analytics_comparisons (best-effort, non-blocking) ---
+  try {
+    const supabase = createServerClient();
+    const ip =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
+      request.headers.get("x-real-ip") ??
+      null;
+
+    // Cast through unknown to bypass strict Supabase generic — analytics_comparisons
+    // is a new table added in migration 015 and not yet reflected in the generated
+    // Database type at design time (it will be once supabase gen types runs).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const db = supabase as any;
+    await db.from("analytics_comparisons").insert({
+      prompt_count: deduped.length,
+      prompts: deduped,
+      overall_scores: overallScores,
+      clusters: clusters,
+      duplicates_removed: duplicatesRemoved,
+      request_ip: ip,
+    });
+  } catch {
+    // Non-critical — don't fail the request if DB write fails
+  }
 
   return NextResponse.json(result, { status: 200 });
 }

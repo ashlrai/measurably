@@ -157,6 +157,33 @@ export interface Database {
           insight_text?: string;
         };
       };
+      analytics_comparisons: {
+        Row: {
+          id: string;
+          created_at: string;
+          prompt_count: number;
+          prompts: string[];
+          overall_scores: number[];
+          clusters: Record<string, unknown>[];
+          duplicates_removed: number;
+          user_id: string | null;
+          request_ip: string | null;
+        };
+        Insert: {
+          prompt_count: number;
+          prompts: string[];
+          overall_scores: number[];
+          clusters?: Record<string, unknown>[];
+          duplicates_removed?: number;
+          user_id?: string | null;
+          request_ip?: string | null;
+        };
+        Update: {
+          clusters?: Record<string, unknown>[];
+          duplicates_removed?: number;
+          user_id?: string | null;
+        };
+      };
     };
   };
 }

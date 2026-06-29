@@ -87,4 +87,42 @@ export interface DimensionComparison {
   /** Index of the prompt that scores highest on average across all dimensions */
   bestOverallIndex: number;
   duplicatesRemoved: number;              // how many duplicate inputs were filtered
+  /** Semantic similarity clusters (Jaccard on token n-grams) */
+  clusters: ClusterResult[];
+  /** Anti-pattern warnings detected across all prompts */
+  antiPatterns: AntiPatternFlag[];
+}
+
+// ---------------------------------------------------------------------------
+// Clustering types (Jaccard n-gram similarity)
+// ---------------------------------------------------------------------------
+
+/** One cluster of semantically similar prompts */
+export interface ClusterResult {
+  /** Human-readable label summarising the cluster (derived from shared n-grams or topic) */
+  clusterLabel: string;
+  /** Indices into the de-duplicated prompts array */
+  prompts: number[];
+  /** Mean overall score across prompts in this cluster */
+  avgScore: number;
+  /** Sample variance of overall scores within the cluster */
+  variance: number;
+  /** Index of the prompt (within this cluster) whose score is closest to avgScore */
+  representativePrompt: number;
+}
+
+// ---------------------------------------------------------------------------
+// Anti-pattern detection types
+// ---------------------------------------------------------------------------
+
+/** An anti-pattern flag raised for a specific prompt */
+export interface AntiPatternFlag {
+  /** Index into the de-duplicated prompts array */
+  promptIndex: number;
+  /** Machine-readable anti-pattern id */
+  pattern: string;
+  /** Human-readable description of the problem */
+  description: string;
+  /** Suggested fix */
+  suggestion: string;
 }

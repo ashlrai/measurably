@@ -229,8 +229,8 @@ describe("POST /api/analytics/compare-dimensions", () => {
     expect(res.status).toBe(400);
   });
 
-  it("returns 400 for more than 10 distinct prompts", async () => {
-    const prompts = Array.from({ length: 11 }, (_, i) => `Prompt number ${i + 1}: write a function that does X${i}`);
+  it("returns 400 for more than 50 distinct prompts (new max)", async () => {
+    const prompts = Array.from({ length: 51 }, (_, i) => `Prompt number ${i + 1}: write a unique TypeScript function that handles case X${i}`);
     const res = await POST(makeRequest({ prompts }));
     expect(res.status).toBe(400);
   });
