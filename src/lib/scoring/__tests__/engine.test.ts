@@ -1,5 +1,21 @@
 import { describe, it, expect } from 'vitest';
 import { scorePrompt, getQuickTip } from '../engine';
+import type { DimensionKey } from '../types';
+
+const ALL_DIMENSIONS: DimensionKey[] = [
+  'specificity',
+  'contextEngineering',
+  'taskDecomposition',
+  'iterationQuality',
+  'tokenEfficiency',
+  'outputSpecification',
+];
+
+function expectFiniteScore(overall: number) {
+  expect(Number.isFinite(overall)).toBe(true);
+  expect(overall).toBeGreaterThanOrEqual(0);
+  expect(overall).toBeLessThanOrEqual(100);
+}
 
 describe('scorePrompt', () => {
   it('returns a score between 0 and 100', () => {
@@ -264,5 +280,71 @@ Constraints:
 Output format: SQL file with comments explaining each optimization decision. Include before/after EXPLAIN plans as comments.
     `);
     expect(result.overall).toBeGreaterThanOrEqual(58);
+  });
+});
+
+describe('scorePrompt — input & weight robustness', () => {
+  it('never returns NaN when all weights are zero (degenerate profile)', () => {
+    const zeroWeights = Object.fromEntries(
+      ALL_DIMENSIONS.map((k) => [k, 0])
+    ) as Record<DimensionKey, number>;
+    const result = scorePrompt('Write a TypeScript parser for CSV files.', {
+      weights: zeroWeights,
+    });
+    expectFiniteScore(result.overall);
+    // Degenerate weights fall back to equal weighting → matches default-weighted
+    // result only in spirit; the key guarantee is a finite, in-range score.
+    for (const key of ALL_DIMENSIONS) {
+      expect(Number.isFinite(result.dimensions[key].score)).toBe(true);
+    }
+  });
+
+  it('falls back to equal weighting and produces a sane score for zero weights', () => {
+    const prompt =
+      'Implement a Redis-backed rate limiter for Express that allows 100 req / 15 min per IP.';
+    const zeroWeights = Object.fromEntries(
+      ALL_DIMENSIONS.map((k) => [k, 0])
+    ) as Record<DimensionKey, number>;
+    const result = scorePrompt(prompt, { weights: zeroWeights });
+    expect(result.overall).toBeGreaterThan(0);
+  });
+
+  it('ignores negative and non-finite caller weights, falling back to defaults', () => {
+    const prompt = 'Write a function that validates email addresses with a regex.';
+    const bad = scorePrompt(prompt, {
+      weights: {
+        specificity: -5,
+        contextEngineering: NaN,
+        taskDecomposition: Infinity,
+      } as unknown as Record<DimensionKey, number>,
+    });
+    const baseline = scorePrompt(prompt);
+    expectFiniteScore(bad.overall);
+    // All supplied weights were invalid, so this should match the default-weighted score.
+    expect(bad.overall).toBe(baseline.overall);
+  });
+
+  it('does not throw and returns a zeroed score for non-string input', () => {
+    // scorePrompt is reached from API routes that forward user JSON; the static
+    // `string` type is not a runtime guarantee.
+    const cases = [null, undefined, 42, {}, []];
+    for (const c of cases) {
+      const result = scorePrompt(c as unknown as string);
+      expectFiniteScore(result.overall);
+      expect(result.promptLength).toBe(0);
+      expect(result.estimatedTokens).toBe(0);
+    }
+  });
+
+  it('respects a single dominant weight without overflowing range', () => {
+    const prompt =
+      'Create a detailed PRD for a notification service. List functional and non-functional requirements.';
+    const result = scorePrompt(prompt, {
+      weights: { specificity: 1, contextEngineering: 0, taskDecomposition: 0,
+        iterationQuality: 0, tokenEfficiency: 0, outputSpecification: 0 },
+    });
+    expectFiniteScore(result.overall);
+    // With a sole specificity weight, overall should equal the specificity score.
+    expect(result.overall).toBe(Math.round(result.dimensions.specificity.score));
   });
 });
