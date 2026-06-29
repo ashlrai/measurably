@@ -38,6 +38,7 @@ import type { Tab } from "@/components/ui/tab-nav";
 import { useSubscriptionTier } from "@/hooks/use-subscription-tier";
 import { ShareExportContent } from "./share-export-content";
 import { TeamContent } from "./team-content";
+import { ScoringProfilesContent } from "./scoring-profiles-content";
 
 export default function SettingsPage() {
   return (
@@ -89,6 +90,7 @@ function SettingsPageInner() {
     ];
     if (tier === "team" || tier === "enterprise") {
       base.push({ key: "team", label: "Team", icon: Users });
+      base.push({ key: "scoring-profiles", label: "Scoring Profiles", icon: BarChart3 });
     }
     return base;
   }, [tier]);
@@ -862,6 +864,9 @@ function SettingsPageInner() {
 
       {/* ═══ Team Tab ═══ */}
       {activeTab === "team" && <TeamContent />}
+
+      {/* ═══ Scoring Profiles Tab ═══ */}
+      {activeTab === "scoring-profiles" && <ScoringProfilesContent />}
 
       {/* Delete Account Confirmation Modal */}
       {deleteModalOpen && (

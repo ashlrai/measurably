@@ -28,6 +28,14 @@ export const DIMENSION_KEYS: DimensionKey[] = [
 export const PROFILE_NAME_MAX_LEN = 100;
 export const PROFILE_DESCRIPTION_MAX_LEN = 500;
 export const MAX_PROFILES_PER_USER = 50;
+export const MAX_PROFILES_PER_TEAM = 100;
+
+// ---------------------------------------------------------------------------
+// Team / role constants
+// ---------------------------------------------------------------------------
+
+export const TEAM_ROLES = ['engineer', 'pm', 'designer', 'analyst'] as const;
+export type TeamRole = (typeof TEAM_ROLES)[number];
 
 // ---------------------------------------------------------------------------
 // Types
@@ -57,6 +65,81 @@ export interface WeightedScoreResult {
   normalizedWeights: Record<DimensionKey, number>;
   profile_id: string;
   profile_name: string;
+}
+
+// ---------------------------------------------------------------------------
+// Team scoring profile types
+// ---------------------------------------------------------------------------
+
+export interface TeamScoringProfileData {
+  team_id: string;
+  role: TeamRole;
+  label: string;
+  description?: string;
+  dimension_weights: Record<DimensionKey, number>;
+  is_default?: boolean;
+}
+
+export interface TeamScoringProfile extends TeamScoringProfileData {
+  id: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TeamProfileValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+/**
+ * Validate a team scoring profile creation/update payload.
+ */
+export function validateTeamProfileData(data: unknown): TeamProfileValidationResult {
+  const errors: string[] = [];
+
+  if (typeof data !== 'object' || data === null) {
+    return { valid: false, errors: ['Profile data must be a plain object'] };
+  }
+
+  const d = data as Record<string, unknown>;
+
+  // team_id
+  if (typeof d.team_id !== 'string' || d.team_id.trim().length === 0) {
+    errors.push('team_id is required and must be a non-empty string');
+  }
+
+  // role
+  if (!TEAM_ROLES.includes(d.role as TeamRole)) {
+    errors.push(`role must be one of: ${TEAM_ROLES.join(', ')}`);
+  }
+
+  // label
+  if (typeof d.label !== 'string' || d.label.trim().length === 0) {
+    errors.push('label is required and must be a non-empty string');
+  } else if (d.label.length > PROFILE_NAME_MAX_LEN) {
+    errors.push(`label must be at most ${PROFILE_NAME_MAX_LEN} characters`);
+  }
+
+  // description (optional)
+  if (d.description !== undefined) {
+    if (typeof d.description !== 'string') {
+      errors.push('description must be a string');
+    } else if (d.description.length > PROFILE_DESCRIPTION_MAX_LEN) {
+      errors.push(`description must be at most ${PROFILE_DESCRIPTION_MAX_LEN} characters`);
+    }
+  }
+
+  // dimension_weights
+  const weightValidation = validateDimensionWeights(d.dimension_weights);
+  errors.push(...weightValidation.errors);
+
+  // is_default (optional boolean)
+  if (d.is_default !== undefined && typeof d.is_default !== 'boolean') {
+    errors.push('is_default must be a boolean');
+  }
+
+  return { valid: errors.length === 0, errors };
 }
 
 // ---------------------------------------------------------------------------
