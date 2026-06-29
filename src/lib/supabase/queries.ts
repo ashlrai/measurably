@@ -1082,6 +1082,108 @@ export async function getPeerPercentileData(
 }
 
 // ---------------------------------------------------------------------------
+// COACHING FEEDBACK queries
+// ---------------------------------------------------------------------------
+
+export interface CoachingAcceptanceRate {
+  /** Total feedback rows in the window */
+  total: number;
+  /** Rows with action 'accepted' or 'applied' */
+  accepted: number;
+  /** Rows with action 'dismissed' */
+  dismissed: number;
+  /** Rows with action 'applied' */
+  applied: number;
+  /** accepted / total (0–100), null when total === 0 */
+  acceptanceRatePct: number | null;
+  /** applied / total (0–100), null when total === 0 */
+  applyRatePct: number | null;
+  /**
+   * Per-dimension breakdown (keyed by tip_id prefix, e.g. "specificity").
+   * Only present when the caller didn't already filter to a single dimension.
+   */
+  byDimension: Record<
+    string,
+    { total: number; accepted: number; dismissed: number; applied: number; acceptanceRatePct: number | null }
+  >;
+}
+
+/**
+ * Compute coaching acceptance rates for a user over the last `days` days.
+ *
+ * @param client    Supabase client (user-scoped or service-role)
+ * @param userId    The user whose coaching_feedback rows to query
+ * @param dimension Optional tip_id prefix to filter to a single dimension
+ *                  (e.g. "specificity"). When omitted, all dimensions are returned.
+ * @param days      Look-back window in days (default: 30)
+ */
+export async function getCoachingAcceptanceRate(
+  client: Client,
+  userId: string,
+  dimension?: string,
+  days: number = 30
+): Promise<CoachingAcceptanceRate> {
+  const since = new Date();
+  since.setDate(since.getDate() - days);
+  const sinceISO = since.toISOString();
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let query = (client.from("coaching_feedback") as any)
+    .select("tip_id, action")
+    .eq("user_id", userId)
+    .gte("created_at", sinceISO);
+
+  // Dimension filter: tip_ids are expected to be prefixed with the dimension key
+  // e.g. "specificity:2026-06-01T..." or just "specificity"
+  if (dimension) {
+    query = query.like("tip_id", `${dimension}%`);
+  }
+
+  const { data, error } = await query;
+  if (error) throw error;
+
+  const rows = (data ?? []) as { tip_id: string; action: string }[];
+
+  const total = rows.length;
+  const accepted = rows.filter((r) => r.action === "accepted" || r.action === "applied").length;
+  const dismissed = rows.filter((r) => r.action === "dismissed").length;
+  const applied = rows.filter((r) => r.action === "applied").length;
+
+  // Per-dimension breakdown — extract prefix before ":" (or full tip_id if no ":")
+  const dimMap: Record<
+    string,
+    { total: number; accepted: number; dismissed: number; applied: number }
+  > = {};
+
+  for (const r of rows) {
+    const dim = r.tip_id.includes(":") ? r.tip_id.split(":")[0] : r.tip_id;
+    if (!dimMap[dim]) dimMap[dim] = { total: 0, accepted: 0, dismissed: 0, applied: 0 };
+    dimMap[dim].total++;
+    if (r.action === "accepted" || r.action === "applied") dimMap[dim].accepted++;
+    if (r.action === "dismissed") dimMap[dim].dismissed++;
+    if (r.action === "applied") dimMap[dim].applied++;
+  }
+
+  const byDimension: CoachingAcceptanceRate["byDimension"] = {};
+  for (const [dim, stats] of Object.entries(dimMap)) {
+    byDimension[dim] = {
+      ...stats,
+      acceptanceRatePct: stats.total > 0 ? Math.round((stats.accepted / stats.total) * 100) : null,
+    };
+  }
+
+  return {
+    total,
+    accepted,
+    dismissed,
+    applied,
+    acceptanceRatePct: total > 0 ? Math.round((accepted / total) * 100) : null,
+    applyRatePct: total > 0 ? Math.round((applied / total) * 100) : null,
+    byDimension,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 

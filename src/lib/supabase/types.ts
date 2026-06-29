@@ -184,6 +184,27 @@ export interface Database {
           user_id?: string | null;
         };
       };
+      coaching_feedback: {
+        Row: {
+          id: string;
+          tip_id: string;
+          user_id: string;
+          action: 'accepted' | 'dismissed' | 'applied';
+          created_at: string;
+          applied_prompt_snapshot: string | null;
+        };
+        Insert: {
+          tip_id: string;
+          user_id: string;
+          action: 'accepted' | 'dismissed' | 'applied';
+          created_at?: string;
+          applied_prompt_snapshot?: string | null;
+        };
+        Update: {
+          action?: 'accepted' | 'dismissed' | 'applied';
+          applied_prompt_snapshot?: string | null;
+        };
+      };
     };
   };
 }
