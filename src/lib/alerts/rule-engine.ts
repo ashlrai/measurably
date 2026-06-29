@@ -118,6 +118,200 @@ export const VALID_CHANNELS: NotificationChannel[] = ["email", "in-app", "both"]
 export const MAX_CONDITIONS_PER_RULE = 10;
 
 // ---------------------------------------------------------------------------
+// dimension_regression rule type
+// ---------------------------------------------------------------------------
+
+export type DimensionRegressionSeverity = "critical" | "severe" | "moderate";
+
+/**
+ * A single dimension_regression rule — defines per-dimension regression
+ * alerting thresholds used by the DimensionRegressionDetector.
+ */
+export interface DimensionRegressionRule {
+  rule_id: string;
+  user_id: string;
+  dimension: RuleMetric;
+  /** Rolling window in days. */
+  window_days: 7 | 30;
+  /** Alert fires when today's score drops > this % below rolling average. */
+  percent_drop_threshold: number;
+  /** Alert fires when today's score falls below this absolute value (optional). */
+  absolute_threshold?: number | null;
+  severity: DimensionRegressionSeverity;
+  enabled: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** Input shape for creating/updating a dimension_regression rule. */
+export interface DimensionRegressionRuleInput {
+  dimension: RuleMetric;
+  window_days?: 7 | 30;
+  percent_drop_threshold?: number;
+  absolute_threshold?: number | null;
+  severity?: DimensionRegressionSeverity;
+  enabled?: boolean;
+}
+
+/** Global config toggle for dimension regression alerts. */
+export interface DimensionRegressionGlobalConfig {
+  user_id: string;
+  global_enabled: boolean;
+  default_percent_drop: number;
+  updated_at?: string;
+}
+
+export const VALID_DIMENSION_REGRESSION_SEVERITIES: DimensionRegressionSeverity[] =
+  ["critical", "severe", "moderate"];
+
+export const VALID_WINDOW_DAYS: Array<7 | 30> = [7, 30];
+
+/** Dimension metrics (subset of RuleMetric — excludes overall and tokenCount). */
+export const DIMENSION_METRICS: RuleMetric[] = [
+  "specificity",
+  "contextEngineering",
+  "taskDecomposition",
+  "iterationQuality",
+  "tokenEfficiency",
+  "outputSpecification",
+];
+
+/**
+ * Validate a DimensionRegressionRuleInput object.
+ */
+export function validateDimensionRegressionRuleInput(
+  input: unknown
+): ValidationResult {
+  const errors: string[] = [];
+
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return { valid: false, errors: ["Request body must be a JSON object"] };
+  }
+
+  const body = input as Record<string, unknown>;
+
+  // dimension (required)
+  if (!body.dimension) {
+    errors.push("dimension is required");
+  } else if (!DIMENSION_METRICS.includes(body.dimension as RuleMetric)) {
+    errors.push(
+      `dimension must be one of: ${DIMENSION_METRICS.join(", ")}`
+    );
+  }
+
+  // window_days (optional, default 7)
+  if (body.window_days !== undefined) {
+    if (!VALID_WINDOW_DAYS.includes(body.window_days as 7 | 30)) {
+      errors.push(`window_days must be one of: ${VALID_WINDOW_DAYS.join(", ")}`);
+    }
+  }
+
+  // percent_drop_threshold (optional, 1-100)
+  if (body.percent_drop_threshold !== undefined) {
+    const pdt = Number(body.percent_drop_threshold);
+    if (isNaN(pdt) || pdt < 1 || pdt > 100) {
+      errors.push("percent_drop_threshold must be a number between 1 and 100");
+    }
+  }
+
+  // absolute_threshold (optional number or null)
+  if (
+    body.absolute_threshold !== undefined &&
+    body.absolute_threshold !== null
+  ) {
+    const at = Number(body.absolute_threshold);
+    if (isNaN(at) || at < 0 || at > 100) {
+      errors.push("absolute_threshold must be a number between 0 and 100 or null");
+    }
+  }
+
+  // severity (optional)
+  if (
+    body.severity !== undefined &&
+    !VALID_DIMENSION_REGRESSION_SEVERITIES.includes(
+      body.severity as DimensionRegressionSeverity
+    )
+  ) {
+    errors.push(
+      `severity must be one of: ${VALID_DIMENSION_REGRESSION_SEVERITIES.join(", ")}`
+    );
+  }
+
+  // enabled (optional boolean)
+  if (body.enabled !== undefined && typeof body.enabled !== "boolean") {
+    errors.push("enabled must be a boolean");
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+/**
+ * Validate the POST /api/alerts/dimension-regression/config body.
+ * Body may contain:
+ *   - global_enabled: boolean (global toggle)
+ *   - default_percent_drop: number (1-100)
+ *   - rules: DimensionRegressionRuleInput[]  (per-dimension overrides)
+ */
+export function validateDimensionRegressionConfigInput(
+  input: unknown
+): ValidationResult {
+  const errors: string[] = [];
+
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    return { valid: false, errors: ["Request body must be a JSON object"] };
+  }
+
+  const body = input as Record<string, unknown>;
+
+  // At least one field must be present
+  if (
+    body.global_enabled === undefined &&
+    body.default_percent_drop === undefined &&
+    body.rules === undefined
+  ) {
+    errors.push(
+      "At least one of global_enabled, default_percent_drop, or rules is required"
+    );
+  }
+
+  // global_enabled (optional boolean)
+  if (
+    body.global_enabled !== undefined &&
+    typeof body.global_enabled !== "boolean"
+  ) {
+    errors.push("global_enabled must be a boolean");
+  }
+
+  // default_percent_drop (optional, 1-100)
+  if (body.default_percent_drop !== undefined) {
+    const dpd = Number(body.default_percent_drop);
+    if (isNaN(dpd) || dpd < 1 || dpd > 100) {
+      errors.push("default_percent_drop must be a number between 1 and 100");
+    }
+  }
+
+  // rules (optional array of DimensionRegressionRuleInput)
+  if (body.rules !== undefined) {
+    if (!Array.isArray(body.rules)) {
+      errors.push("rules must be an array");
+    } else {
+      const rules = body.rules as unknown[];
+      if (rules.length > DIMENSION_METRICS.length) {
+        errors.push(
+          `rules may contain at most ${DIMENSION_METRICS.length} entries (one per dimension)`
+        );
+      }
+      rules.forEach((rule, idx) => {
+        const r = validateDimensionRegressionRuleInput(rule);
+        r.errors.forEach((e) => errors.push(`rules[${idx}]: ${e}`));
+      });
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// ---------------------------------------------------------------------------
 // Built-in rule templates
 // ---------------------------------------------------------------------------
 

@@ -221,6 +221,254 @@ export function runRegressionDetection(
 }
 
 // ---------------------------------------------------------------------------
+// DimensionRegressionDetector — per-dimension rolling-average detector
+// ---------------------------------------------------------------------------
+
+/**
+ * A daily score snapshot for one dimension (fed into the detector from DB rows
+ * aggregated by date).
+ */
+export interface DailyDimensionScore {
+  date: string; // ISO date string "YYYY-MM-DD"
+  score: number;
+}
+
+/** Per-dimension threshold rule (stored in user config). */
+export interface DimensionThresholdRule {
+  dimension: DimensionKey;
+  /** Alert when today's score falls below this absolute value. */
+  absoluteThreshold?: number;
+  /** Alert when today's score drops > this % below the rolling average. */
+  percentDropThreshold?: number;
+  /** Rolling window in days to compute the average against. */
+  windowDays: 7 | 30;
+  severity: RegressionSeverity;
+  enabled: boolean;
+}
+
+/** A detected rolling-average regression for a single dimension. */
+export interface RollingRegressionResult {
+  dimension: DimensionKey;
+  todayScore: number;
+  rollingAvg: number;
+  windowDays: 7 | 30;
+  /** Absolute point drop from rolling avg (positive = regression). */
+  pointDrop: number;
+  /** Percentage drop from rolling avg (positive = regression). */
+  percentDrop: number;
+  /** True when the alert fired (threshold exceeded OR below absolute). */
+  alertFired: boolean;
+  /** Which rule(s) triggered the alert. */
+  triggers: Array<"percent_drop" | "absolute_threshold">;
+  severity: RegressionSeverity;
+  /** Trend relative to rolling average: up / down / stable. */
+  trend: "up" | "down" | "stable";
+}
+
+/** Full output from DimensionRegressionDetector.evaluate(). */
+export interface DimensionRegressionReport {
+  results: RollingRegressionResult[];
+  /** Dimensions where alertFired === true, sorted by percentDrop desc. */
+  firedAlerts: RollingRegressionResult[];
+  evaluatedAt: string;
+  meta: {
+    dimensionsEvaluated: number;
+    alertsFired: number;
+    /** Global on/off toggle — when false all alerts are suppressed. */
+    globalEnabled: boolean;
+  };
+}
+
+/** Default % drop threshold when no rule is configured. */
+export const DEFAULT_PERCENT_DROP_THRESHOLD = 15;
+
+/** Trend is "stable" when abs(percentDrop) is within this band. */
+const STABLE_BAND_PCT = 3;
+
+/**
+ * Compute a rolling average for `windowDays` preceding (but NOT including)
+ * `todayDate` from the supplied sorted (oldest→newest) daily scores.
+ *
+ * Returns null when there are fewer than 2 data points in the window.
+ */
+export function computeRollingAverage(
+  dailyScores: DailyDimensionScore[],
+  todayDate: string,
+  windowDays: 7 | 30
+): number | null {
+  const today = new Date(todayDate);
+  const windowStart = new Date(today);
+  windowStart.setUTCDate(windowStart.getUTCDate() - windowDays);
+
+  const windowScores = dailyScores.filter((d) => {
+    const date = new Date(d.date);
+    return date >= windowStart && date < today;
+  });
+
+  if (windowScores.length < 2) return null;
+  return round2(average(windowScores.map((d) => d.score)));
+}
+
+/**
+ * Classify a percent-drop into a RegressionSeverity.
+ * Uses separate scale from point-drop classifier since percentages differ.
+ */
+export function classifyPercentSeverity(percentDrop: number): RegressionSeverity {
+  if (percentDrop >= 30) return "critical";
+  if (percentDrop >= 20) return "severe";
+  return "moderate";
+}
+
+/**
+ * DimensionRegressionDetector
+ *
+ * Tracks per-dimension rolling averages (7d and 30d) and emits alerts when:
+ *   (a) today's score has dropped > X% below the rolling average, OR
+ *   (b) today's score has fallen below a user-defined absolute threshold.
+ *
+ * Pure — all I/O is done by the caller; this class only crunches numbers.
+ */
+export class DimensionRegressionDetector {
+  private readonly rules: Map<DimensionKey, DimensionThresholdRule>;
+  private readonly globalEnabled: boolean;
+  private readonly defaultPercentDrop: number;
+
+  constructor(opts: {
+    rules?: DimensionThresholdRule[];
+    globalEnabled?: boolean;
+    defaultPercentDrop?: number;
+  } = {}) {
+    this.rules = new Map((opts.rules ?? []).map((r) => [r.dimension, r]));
+    this.globalEnabled = opts.globalEnabled ?? true;
+    this.defaultPercentDrop = opts.defaultPercentDrop ?? DEFAULT_PERCENT_DROP_THRESHOLD;
+  }
+
+  /**
+   * Evaluate all dimensions for a given day.
+   *
+   * @param scoresByDimension  Map of dimension → sorted (oldest→newest) daily scores
+   *                           including (and through) todayDate.
+   * @param todayDate          ISO date "YYYY-MM-DD" being evaluated.
+   */
+  evaluate(
+    scoresByDimension: Partial<Record<DimensionKey, DailyDimensionScore[]>>,
+    todayDate: string
+  ): DimensionRegressionReport {
+    const evaluatedAt = new Date().toISOString();
+    const results: RollingRegressionResult[] = [];
+
+    for (const dim of DIMENSION_KEYS) {
+      const dailyScores = scoresByDimension[dim] ?? [];
+
+      // Find today's score entry
+      const todayEntry = dailyScores.find((d) => d.date === todayDate);
+      if (!todayEntry) continue; // no data for today — skip
+
+      const rule = this.rules.get(dim);
+      const windowDays: 7 | 30 = rule?.windowDays ?? 7;
+      const enabled = rule?.enabled ?? true;
+
+      const rollingAvg = computeRollingAverage(dailyScores, todayDate, windowDays);
+      // When insufficient history, emit a result with no alert fired
+      if (rollingAvg === null) {
+        results.push({
+          dimension: dim,
+          todayScore: todayEntry.score,
+          rollingAvg: 0,
+          windowDays,
+          pointDrop: 0,
+          percentDrop: 0,
+          alertFired: false,
+          triggers: [],
+          severity: "moderate",
+          trend: "stable",
+        });
+        continue;
+      }
+
+      const pointDrop = round2(rollingAvg - todayEntry.score);
+      const percentDrop =
+        rollingAvg > 0 ? round2((pointDrop / rollingAvg) * 100) : 0;
+
+      const trend: "up" | "down" | "stable" =
+        percentDrop > STABLE_BAND_PCT
+          ? "down"
+          : percentDrop < -STABLE_BAND_PCT
+          ? "up"
+          : "stable";
+
+      const triggers: Array<"percent_drop" | "absolute_threshold"> = [];
+
+      if (this.globalEnabled && enabled) {
+        // Check % drop threshold
+        const pctThreshold =
+          rule?.percentDropThreshold ?? this.defaultPercentDrop;
+        if (percentDrop > pctThreshold) {
+          triggers.push("percent_drop");
+        }
+
+        // Check absolute threshold
+        if (
+          rule?.absoluteThreshold !== undefined &&
+          todayEntry.score < rule.absoluteThreshold
+        ) {
+          triggers.push("absolute_threshold");
+        }
+      }
+
+      const severity =
+        rule?.severity ??
+        (triggers.length > 0 ? classifyPercentSeverity(percentDrop) : "moderate");
+
+      results.push({
+        dimension: dim,
+        todayScore: todayEntry.score,
+        rollingAvg,
+        windowDays,
+        pointDrop,
+        percentDrop,
+        alertFired: triggers.length > 0,
+        triggers,
+        severity,
+        trend,
+      });
+    }
+
+    const firedAlerts = results
+      .filter((r) => r.alertFired)
+      .sort((a, b) => b.percentDrop - a.percentDrop);
+
+    return {
+      results,
+      firedAlerts,
+      evaluatedAt,
+      meta: {
+        dimensionsEvaluated: results.length,
+        alertsFired: firedAlerts.length,
+        globalEnabled: this.globalEnabled,
+      },
+    };
+  }
+}
+
+/**
+ * Convenience function: run the detector once for a given day without
+ * constructing a class instance — useful in cron routes.
+ */
+export function detectDimensionRegressions(
+  scoresByDimension: Partial<Record<DimensionKey, DailyDimensionScore[]>>,
+  todayDate: string,
+  opts: {
+    rules?: DimensionThresholdRule[];
+    globalEnabled?: boolean;
+    defaultPercentDrop?: number;
+  } = {}
+): DimensionRegressionReport {
+  const detector = new DimensionRegressionDetector(opts);
+  return detector.evaluate(scoresByDimension, todayDate);
+}
+
+// ---------------------------------------------------------------------------
 // Input validation
 // ---------------------------------------------------------------------------
 
