@@ -145,6 +145,9 @@ function setupFromChain(opts: {
         select: () => ({
           eq: () => ({
             gte: () => ({
+              lte: () => ({
+                order: () => Promise.resolve({ data: metrics, error: null }),
+              }),
               order: () => Promise.resolve({ data: metrics, error: null }),
             }),
           }),
@@ -157,6 +160,9 @@ function setupFromChain(opts: {
         select: () => ({
           eq: () => ({
             gte: () => ({
+              lte: () => ({
+                order: () => Promise.resolve({ data: interactions, error: null }),
+              }),
               order: () => Promise.resolve({ data: interactions, error: null }),
             }),
           }),
@@ -357,7 +363,9 @@ describe("GET /api/export", () => {
     setupAuthSuccess();
     setupFromChain();
 
-    const res = await GET(makeRequest({ format: "xlsx" }));
+    // "xlsx" is now a valid format (returns JSON with xlsx_note).
+    // Use a genuinely unsupported format to verify the validation guard.
+    const res = await GET(makeRequest({ format: "pdf" }));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/format/i);
   });
@@ -391,6 +399,9 @@ describe("GET /api/export", () => {
           select: () => ({
             eq: () => ({
               gte: () => ({
+                lte: () => ({
+                  order: () => Promise.resolve({ data: null, error: { message: "DB down" } }),
+                }),
                 order: () => Promise.resolve({ data: null, error: { message: "DB down" } }),
               }),
             }),

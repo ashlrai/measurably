@@ -20,6 +20,9 @@ import {
   Target,
   MessageSquare,
   Coins,
+  Database,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import ShareScoreCard from "@/components/share-score-card";
@@ -578,6 +581,266 @@ function ShareSection() {
 
 /* ── Export Section ───────────────────────────────────────────────────── */
 
+// ---------------------------------------------------------------------------
+// Batch history types (mirrors API response)
+// ---------------------------------------------------------------------------
+
+interface PromptScoreRecord {
+  id: string;
+  session_id: string;
+  timestamp: string;
+  tool: string;
+  promptText: string | null;
+  score: number;
+  dimensions: Record<string, number> | null;
+  tags: string[];
+  categories: string[];
+  token_count: number;
+  scoring_method: string | null;
+}
+
+interface BatchHistoryPreview {
+  // raw records response
+  total?: number;
+  limit?: number;
+  offset?: number;
+  records?: PromptScoreRecord[];
+  // aggregated response
+  total_buckets?: number;
+  aggregate?: string;
+  buckets?: Record<string, unknown>[];
+}
+
+// ---------------------------------------------------------------------------
+// BatchHistoryPanel — preview + download for /api/batch-score-history
+// ---------------------------------------------------------------------------
+
+function BatchHistoryPanel() {
+  const { user } = useAuth();
+  const supabase = useMemo(() => createBrowserClient(), []);
+  const [preview, setPreview] = useState<BatchHistoryPreview | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [batchRange, setBatchRange] = useState("2025-01-01,2026-06-29");
+  const [aggregate, setAggregate] = useState<"" | "daily" | "weekly">("");
+  const { toast } = useToast();
+
+  const fetchPreview = useCallback(async () => {
+    if (!user) return;
+    setLoading(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Not authenticated");
+
+      const params = new URLSearchParams({ limit: "5", offset: "0" });
+      if (batchRange) params.set("dateRange", batchRange);
+      if (aggregate) params.set("aggregate", aggregate);
+
+      const res = await fetch(`/api/batch-score-history?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error ?? `HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      setPreview(data);
+      setExpanded(true);
+    } catch (err) {
+      toast({
+        title: "Failed to load history",
+        description: err instanceof Error ? err.message : "Unknown error",
+        type: "error",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [user, supabase, batchRange, aggregate, toast]);
+
+  const downloadJSON = useCallback(async () => {
+    if (!user) return;
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Not authenticated");
+
+      const params = new URLSearchParams({ limit: "200", offset: "0", format: "json" });
+      if (batchRange) params.set("dateRange", batchRange);
+      if (aggregate) params.set("aggregate", aggregate);
+
+      const res = await fetch(`/api/batch-score-history?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `measurably-history-${new Date().toISOString().split("T")[0]}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast({ title: "History downloaded", type: "success" });
+    } catch (err) {
+      toast({
+        title: "Download failed",
+        description: err instanceof Error ? err.message : "Unknown error",
+        type: "error",
+      });
+    }
+  }, [user, supabase, batchRange, aggregate, toast]);
+
+  return (
+    <div className="glass-card rounded-xl p-6 space-y-4">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Database className="h-4 w-4 text-[var(--primary)]" />
+          <h3 className="text-sm font-semibold text-[var(--foreground)]">
+            Batch Score History API
+          </h3>
+        </div>
+        <span className="text-[10px] uppercase tracking-widest text-[var(--muted-foreground)] bg-[var(--secondary)] px-2 py-0.5 rounded-full">
+          Pro
+        </span>
+      </div>
+
+      <p className="text-xs text-[var(--muted-foreground)]">
+        Retrieve your full scoring history for third-party integrations, personal data portability,
+        and custom analysis. Paginated with optional daily/weekly rollup aggregation.
+      </p>
+
+      {/* Controls */}
+      <div className="flex flex-wrap gap-3 items-end">
+        <div className="flex flex-col gap-1">
+          <label className="text-[10px] uppercase tracking-widest text-[var(--muted-foreground)]">
+            Date Range
+          </label>
+          <input
+            type="text"
+            value={batchRange}
+            onChange={(e) => setBatchRange(e.target.value)}
+            placeholder="YYYY-MM-DD,YYYY-MM-DD"
+            className="px-3 py-1.5 rounded-lg text-xs bg-[var(--secondary)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 w-52"
+          />
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <label className="text-[10px] uppercase tracking-widest text-[var(--muted-foreground)]">
+            Aggregate
+          </label>
+          <select
+            value={aggregate}
+            onChange={(e) => setAggregate(e.target.value as "" | "daily" | "weekly")}
+            className="px-3 py-1.5 rounded-lg text-xs bg-[var(--secondary)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50"
+          >
+            <option value="">None (raw records)</option>
+            <option value="daily">Daily rollup</option>
+            <option value="weekly">Weekly rollup</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className="flex flex-wrap gap-2">
+        <LoadingButton
+          loading={loading}
+          onClick={fetchPreview}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium bg-[var(--primary)]/10 text-[var(--primary)] hover:bg-[var(--primary)]/20 transition-all duration-200 border border-[var(--primary)]/20"
+        >
+          <Database className="h-3.5 w-3.5" />
+          Preview (5 records)
+        </LoadingButton>
+        <button
+          onClick={downloadJSON}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--foreground)] hover:bg-[var(--secondary)]/80 transition-all duration-200 border border-[var(--border)]"
+        >
+          <FileDown className="h-3.5 w-3.5" />
+          Download JSON
+        </button>
+      </div>
+
+      {/* Preview panel */}
+      {preview && (
+        <div className="rounded-lg border border-[var(--border)] overflow-hidden">
+          <button
+            onClick={() => setExpanded((e) => !e)}
+            className="w-full flex items-center justify-between px-4 py-2.5 bg-[var(--card)] hover:bg-[var(--secondary)]/50 transition-colors"
+          >
+            <span className="text-xs font-medium text-[var(--foreground)]">
+              {aggregate
+                ? `${preview.total_buckets ?? 0} ${aggregate} buckets`
+                : `${preview.total?.toLocaleString() ?? 0} total records (showing ${preview.records?.length ?? 0})`}
+            </span>
+            {expanded ? (
+              <ChevronUp className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
+            )}
+          </button>
+
+          {expanded && (
+            <div className="overflow-x-auto max-h-64 overflow-y-auto">
+              {aggregate ? (
+                <table className="w-full text-[11px]">
+                  <thead className="sticky top-0 bg-[var(--card)] border-b border-[var(--border)]">
+                    <tr>
+                      {["Bucket", "Count", "Avg", "Min", "Max", "p50"].map((h) => (
+                        <th key={h} className="px-3 py-2 text-left text-[var(--muted-foreground)] font-medium">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(preview.buckets ?? []).slice(0, 10).map((b: Record<string, unknown>, i: number) => (
+                      <tr key={i} className="border-b border-[var(--border)] last:border-0 hover:bg-[var(--secondary)]/30">
+                        <td className="px-3 py-2 text-[var(--foreground)]">{String(b.bucket)}</td>
+                        <td className="px-3 py-2 text-[var(--muted-foreground)]">{String(b.record_count)}</td>
+                        <td className="px-3 py-2 text-[var(--foreground)] font-medium">{String(b.avg_score)}</td>
+                        <td className="px-3 py-2 text-red-400">{String(b.min_score)}</td>
+                        <td className="px-3 py-2 text-emerald-400">{String(b.max_score)}</td>
+                        <td className="px-3 py-2 text-[var(--muted-foreground)]">{String(b.p50_score)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <table className="w-full text-[11px]">
+                  <thead className="sticky top-0 bg-[var(--card)] border-b border-[var(--border)]">
+                    <tr>
+                      {["Date", "Tool", "Score", "Tokens", "Tags"].map((h) => (
+                        <th key={h} className="px-3 py-2 text-left text-[var(--muted-foreground)] font-medium">
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(preview.records ?? []).map((r: PromptScoreRecord) => (
+                      <tr key={r.id} className="border-b border-[var(--border)] last:border-0 hover:bg-[var(--secondary)]/30">
+                        <td className="px-3 py-2 text-[var(--muted-foreground)]">
+                          {new Date(r.timestamp).toLocaleDateString()}
+                        </td>
+                        <td className="px-3 py-2 text-[var(--foreground)]">{r.tool}</td>
+                        <td className="px-3 py-2 font-medium text-[var(--foreground)]">{r.score}</td>
+                        <td className="px-3 py-2 text-[var(--muted-foreground)]">{r.token_count}</td>
+                        <td className="px-3 py-2 text-[var(--muted-foreground)]">
+                          {r.tags.length > 0 ? r.tags.join(", ") : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ExportSection() {
   const [range, setRange] = useState<DateRange>("30");
   const [copied, setCopied] = useState(false);
@@ -997,6 +1260,9 @@ function ExportSection() {
           </div>
         </div>
       </div>
+
+      {/* Batch Score History */}
+      <BatchHistoryPanel />
 
       {/* Export Actions */}
       <div className="glass-card rounded-xl p-6">

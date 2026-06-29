@@ -6,10 +6,21 @@ import { hasAccess } from "@/lib/stripe/gates";
 import type { SubscriptionTier } from "@/lib/stripe/config";
 
 /**
- * GET /api/export?format=csv|json&days=7|30|90
+ * GET /api/export
+ *
+ * Query params:
+ *   format      csv | json | xlsx  (default: json)
+ *   days        7 | 30 | 90        (legacy; ignored when dateRange is set)
+ *   dateRange   ISO start,ISO end  e.g. 2025-01-01,2025-06-29
+ *   include     comma-separated subset of: scores,dimensions,coaching,metadata
+ *               (default: all)
  *
  * Generates a downloadable report of AI effectiveness data.
  * Requires Authorization: Bearer <supabase_access_token>
+ *
+ * Note: xlsx format returns JSON with an `xlsx_note` field because the
+ * server has no native Excel library; callers should convert the JSON
+ * payload with a client-side library.
  */
 export async function GET(request: NextRequest) {
   const { success } = await rateLimitDb(request, { window: 60, max: 10 });
@@ -71,25 +82,66 @@ export async function GET(request: NextRequest) {
     // ---------- Parse params ----------
     const { searchParams } = new URL(request.url);
     const format = searchParams.get("format") ?? "json";
-    const daysParam = parseInt(searchParams.get("days") ?? "30", 10);
-    const days = [7, 30, 90].includes(daysParam) ? daysParam : 30;
 
-    if (!["csv", "json"].includes(format)) {
+    if (!["csv", "json", "xlsx"].includes(format)) {
       return NextResponse.json(
-        { error: "Invalid format. Use csv or json." },
+        { error: "Invalid format. Use csv, json, or xlsx." },
         { status: 400 }
       );
     }
 
+    // Resolve date window: prefer explicit dateRange, fall back to days
+    let sinceISO: string;
+    let untilISO: string;
+    let days = 30;
+
+    const dateRangeParam = searchParams.get("dateRange");
+    if (dateRangeParam) {
+      const parts = dateRangeParam.split(",");
+      if (parts.length !== 2 || !isValidDate(parts[0]) || !isValidDate(parts[1])) {
+        return NextResponse.json(
+          { error: "Invalid dateRange. Use ISO format: YYYY-MM-DD,YYYY-MM-DD" },
+          { status: 400 }
+        );
+      }
+      sinceISO = parts[0];
+      untilISO = parts[1];
+      const msPerDay = 86_400_000;
+      days = Math.max(
+        1,
+        Math.ceil(
+          (new Date(untilISO).getTime() - new Date(sinceISO).getTime()) / msPerDay
+        ) + 1
+      );
+    } else {
+      const daysParam = parseInt(searchParams.get("days") ?? "30", 10);
+      days = [7, 30, 90].includes(daysParam) ? daysParam : 30;
+      sinceISO = daysAgoISO(days);
+      untilISO = new Date().toISOString().split("T")[0];
+    }
+
+    // include flags — default all on
+    const includeParam = searchParams.get("include");
+    const includeAll = !includeParam;
+    const includeSet = new Set(includeParam?.split(",").map((s) => s.trim()) ?? []);
+    const inc = {
+      scores: includeAll || includeSet.has("scores"),
+      dimensions: includeAll || includeSet.has("dimensions"),
+      coaching: includeAll || includeSet.has("coaching"),
+      metadata: includeAll || includeSet.has("metadata"),
+    };
+
     // ---------- Fetch data ----------
-    const since = daysAgoISO(days);
+    const sinceTimestamp = `${sinceISO}T00:00:00.000Z`;
+    const untilTimestamp = `${untilISO}T23:59:59.999Z`;
 
     // Daily metrics
     const { data: rawMetrics, error: metricsErr } = await supabase
       .from("daily_metrics")
       .select("*")
       .eq("user_id", user.id)
-      .gte("date", since)
+      .gte("date", sinceISO)
+      .lte("date", untilISO)
       .order("date", { ascending: true });
 
     if (metricsErr) throw metricsErr;
@@ -98,12 +150,12 @@ export async function GET(request: NextRequest) {
     const metrics = (rawMetrics ?? []) as MetricRow[];
 
     // Interactions for the date range
-    const sinceTimestamp = `${since}T00:00:00.000Z`;
     const { data: rawInteractions, error: interactionsErr } = await supabase
       .from("interactions")
       .select("*")
       .eq("user_id", user.id)
       .gte("timestamp", sinceTimestamp)
+      .lte("timestamp", untilTimestamp)
       .order("timestamp", { ascending: true });
 
     if (interactionsErr) throw interactionsErr;
@@ -137,28 +189,76 @@ export async function GET(request: NextRequest) {
       dimensionAverages[k] = Math.round(sum / (dimCounts[k] ?? 1));
     }
 
+    // ---------- Build interaction records ----------
+    const interactionRecords = interactions.map((int) => {
+      const dims = int.dimensions_json as Record<string, number> | null;
+      const record: Record<string, unknown> = {
+        timestamp: int.timestamp,
+        session_id: int.session_id,
+        tool: int.tool,
+      };
+      if (inc.scores) {
+        record.score = int.prompt_score;
+        record.tokens = int.token_count;
+      }
+      if (inc.dimensions) {
+        record.dimensions = dims ?? null;
+      }
+      if (inc.metadata) {
+        record.metadata = int.metadata ?? null;
+        record.scoring_method = int.scoring_method ?? null;
+      }
+      return record;
+    });
+
     // ---------- Format response ----------
     if (format === "csv") {
-      const header =
-        "date,tool,score,specificity,context_engineering,task_decomposition,iteration_quality,token_efficiency,output_specification,tokens";
+      const headerCols = [
+        "date",
+        "session_id",
+        "tool",
+        ...(inc.scores ? ["score", "tokens"] : []),
+        ...(inc.dimensions
+          ? [
+              "specificity",
+              "context_engineering",
+              "task_decomposition",
+              "iteration_quality",
+              "token_efficiency",
+              "output_specification",
+            ]
+          : []),
+        ...(inc.metadata ? ["scoring_method"] : []),
+      ];
+
       const rows = interactions.map((int) => {
         const dims = int.dimensions_json as Record<string, number> | null;
-        return [
+        const cols: (string | number)[] = [
           csvEscape(new Date(int.timestamp).toISOString().split("T")[0]),
+          csvEscape(String(int.session_id ?? "")),
           csvEscape(String(int.tool ?? "")),
-          int.prompt_score,
-          dims?.specificity ?? "",
-          dims?.contextEngineering ?? "",
-          dims?.taskDecomposition ?? "",
-          dims?.iterationQuality ?? "",
-          dims?.tokenEfficiency ?? "",
-          dims?.outputSpecification ?? "",
-          int.token_count,
-        ].join(",");
+        ];
+        if (inc.scores) {
+          cols.push(int.prompt_score, int.token_count);
+        }
+        if (inc.dimensions) {
+          cols.push(
+            dims?.specificity ?? "",
+            dims?.contextEngineering ?? "",
+            dims?.taskDecomposition ?? "",
+            dims?.iterationQuality ?? "",
+            dims?.tokenEfficiency ?? "",
+            dims?.outputSpecification ?? ""
+          );
+        }
+        if (inc.metadata) {
+          cols.push(csvEscape(String(int.scoring_method ?? "")));
+        }
+        return cols.join(",");
       });
 
-      const csv = [header, ...rows].join("\n");
-      const filename = `measurably-report-${days}d-${new Date().toISOString().split("T")[0]}.csv`;
+      const csv = [headerCols.join(","), ...rows].join("\n");
+      const filename = `measurably-export-${sinceISO}-${untilISO}.csv`;
 
       return new NextResponse(csv, {
         status: 200,
@@ -169,15 +269,17 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // JSON format
-    const report = {
+    // JSON / xlsx format (xlsx: return JSON with note — client converts)
+    const report: Record<string, unknown> = {
       generated_at: new Date().toISOString(),
       period_days: days,
+      date_range: { since: sinceISO, until: untilISO },
+      include: inc,
       summary: {
         avg_aes: avgAES,
         total_prompts: totalPrompts,
         total_tokens: totalTokens,
-        dimension_averages: dimensionAverages,
+        ...(inc.dimensions ? { dimension_averages: dimensionAverages } : {}),
       },
       daily_metrics: metrics.map((m) => ({
         date: m.date,
@@ -185,18 +287,18 @@ export async function GET(request: NextRequest) {
         total_prompts: m.total_prompts,
         total_tokens: m.total_tokens,
         tool_breakdown: m.tool_breakdown,
-        dimension_averages: m.dimension_averages,
+        ...(inc.dimensions ? { dimension_averages: m.dimension_averages } : {}),
       })),
-      interactions: interactions.map((int) => ({
-        timestamp: int.timestamp,
-        tool: int.tool,
-        score: int.prompt_score,
-        tokens: int.token_count,
-        dimensions: int.dimensions_json,
-      })),
+      interactions: interactionRecords,
     };
 
-    const filename = `measurably-report-${days}d-${new Date().toISOString().split("T")[0]}.json`;
+    if (format === "xlsx") {
+      report.xlsx_note =
+        "Convert this JSON payload to .xlsx client-side using a library such as SheetJS (xlsx npm package).";
+    }
+
+    const ext = format === "xlsx" ? "json" : format;
+    const filename = `measurably-export-${sinceISO}-${untilISO}.${ext}`;
 
     return NextResponse.json(report, {
       headers: {
@@ -232,4 +334,9 @@ function daysAgoISO(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() - days);
   return d.toISOString().split("T")[0];
+}
+
+/** Returns true if the string is a plausible YYYY-MM-DD date. */
+function isValidDate(s: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s).getTime());
 }
