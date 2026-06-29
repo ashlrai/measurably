@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { TrendingUp, TrendingDown, Minus, ChevronDown, DollarSign, Coins, Users, BarChart3, Dna } from "lucide-react";
+import { TrendingUp, TrendingDown, Minus, ChevronDown, DollarSign, Coins, Users, BarChart3, Dna, Activity } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
 import TrendChart from "@/components/ui/trend-chart";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -18,6 +18,7 @@ import { DIMENSION_COLORS } from "@/lib/dimension-colors";
 import { TabNav } from "@/components/ui/tab-nav";
 import { PatternsContent } from "./patterns-content";
 import { CompareContent } from "./compare-content";
+import { ForecastContent } from "./forecast-content";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -549,6 +550,7 @@ const TABS = [
   { key: "overview", label: "Overview", icon: BarChart3 },
   { key: "patterns", label: "Patterns", icon: Dna },
   { key: "compare", label: "Compare", icon: Users },
+  { key: "forecast", label: "Dimension Forecast", icon: Activity },
 ];
 
 // ---------------------------------------------------------------------------
@@ -602,6 +604,7 @@ function AnalyticsPageInner() {
         {activeTab === "overview" && <OverviewContent />}
         {activeTab === "patterns" && <PatternsContent />}
         {activeTab === "compare" && <CompareContent />}
+        {activeTab === "forecast" && <ForecastContent />}
       </div>
     </UpgradeGate>
   );
