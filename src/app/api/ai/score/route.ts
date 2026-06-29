@@ -7,6 +7,7 @@ import { chatCompletion, extractContent } from "@/lib/ai/client";
 import { SCORER_SYSTEM_PROMPT, MODEL, SCORER_TEMPERATURE } from "@/lib/ai/prompts";
 import { reweightScore, type ScoringProfile } from "@/lib/scoring/profile-engine";
 import { DimensionKey } from "@/lib/scoring/types";
+import { checkAchievementUnlocks, type UserStatsV2, type UserAchievementRow } from "@/lib/gamification/achievements-v2";
 
 // Reasoning models need more time for scoring
 export const maxDuration = 30;
@@ -72,6 +73,11 @@ export async function POST(request: NextRequest) {
     // Optional profile_id for custom dimension weighting
     const profileId = typeof body.profile_id === "string" ? body.profile_id.trim() : null;
 
+    // Optional team auto-detection: team_id + role triggers lookup of the
+    // default team profile for that role (only when no explicit profile_id given)
+    const teamId = typeof body.team_id === "string" ? body.team_id.trim() : null;
+    const teamRole = typeof body.team_role === "string" ? body.team_role.trim() : null;
+
     // Score
     const response = await chatCompletion({
       model: MODEL,
@@ -106,32 +112,79 @@ export async function POST(request: NextRequest) {
     }
 
     // ---------------------------------------------------------------------------
-    // Apply custom profile weights if profile_id was provided
+    // Apply custom profile weights if profile_id was provided, or auto-detect
+    // team default profile via team_id + team_role
     // ---------------------------------------------------------------------------
     let profileApplied: { profile_id: string; profile_name: string; normalizedWeights: Record<DimensionKey, number> } | null = null;
 
-    if (profileId) {
+    // Resolve the effective profile: explicit profile_id takes priority, then
+    // auto-detect default team profile when team_id + team_role are supplied.
+    let resolvedProfileId: string | null = profileId;
+    let resolvedProfileSource: "personal" | "team_default" = "personal";
+
+    if (!resolvedProfileId && teamId && teamRole) {
       const supabase = createClient(
         process.env.NEXT_PUBLIC_SUPABASE_URL!,
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
         { global: { headers: { Authorization: `Bearer ${auth.accessToken}` } } }
       );
 
-      const { data: profileRow, error: profileError } = await supabase
-        .from("prompt_scoring_profiles")
-        .select("id, name, dimension_weights, user_id")
-        .eq("id", profileId)
-        .eq("user_id", auth.userId)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: defaultProfile } = await (supabase.from("team_scoring_profiles") as any)
+        .select("id")
+        .eq("team_id", teamId)
+        .eq("role", teamRole)
+        .eq("is_default", true)
         .maybeSingle();
 
-      if (profileError || !profileRow) {
+      if (defaultProfile) {
+        resolvedProfileId = (defaultProfile as { id: string }).id;
+        resolvedProfileSource = "team_default";
+      }
+    }
+
+    if (resolvedProfileId) {
+      const supabase = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        { global: { headers: { Authorization: `Bearer ${auth.accessToken}` } } }
+      );
+
+      // For personal profiles: look in prompt_scoring_profiles scoped by user_id
+      // For team default profiles: look in team_scoring_profiles scoped by team_id
+      let profileRow: Record<string, unknown> | null = null;
+      let fetchError: unknown = null;
+
+      if (resolvedProfileSource === "team_default" && teamId) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const result = await (supabase.from("team_scoring_profiles") as any)
+          .select("id, label, dimension_weights, team_id")
+          .eq("id", resolvedProfileId)
+          .eq("team_id", teamId)
+          .maybeSingle();
+        profileRow = result.data
+          ? { ...result.data, name: (result.data as Record<string, unknown>).label }
+          : null;
+        fetchError = result.error;
+      } else {
+        const result = await supabase
+          .from("prompt_scoring_profiles")
+          .select("id, name, dimension_weights, user_id")
+          .eq("id", resolvedProfileId)
+          .eq("user_id", auth.userId)
+          .maybeSingle();
+        profileRow = result.data as Record<string, unknown> | null;
+        fetchError = result.error;
+      }
+
+      if (fetchError || !profileRow) {
         return NextResponse.json(
           { error: "profile_not_found", message: "Scoring profile not found or does not belong to you" },
           { status: 404 }
         );
       }
 
-      const profile = profileRow as ScoringProfile;
+      const profile = profileRow as unknown as ScoringProfile;
 
       // Build per-dimension score map from AI result
       const dimScores = {} as Record<DimensionKey, number>;
@@ -149,19 +202,21 @@ export async function POST(request: NextRequest) {
       };
 
       // Log profile usage (best-effort — don't fail the response on DB error)
-      supabase
-        .from("profile_usage_log")
-        .insert({
-          profile_id: profileId,
-          user_id: auth.userId,
-          prompt_count: 1,
-          avg_score: reweighted.overall,
-        })
-        .then(({ error: logError }) => {
-          if (logError) {
-            console.error("[AI Score] Failed to log profile usage:", logError);
-          }
-        });
+      if (resolvedProfileSource === "personal") {
+        supabase
+          .from("profile_usage_log")
+          .insert({
+            profile_id: resolvedProfileId,
+            user_id: auth.userId,
+            prompt_count: 1,
+            avg_score: reweighted.overall,
+          })
+          .then(({ error: logError }) => {
+            if (logError) {
+              console.error("[AI Score] Failed to log profile usage:", logError);
+            }
+          });
+      }
     }
 
     console.log("[AI Score]", {
@@ -171,6 +226,13 @@ export async function POST(request: NextRequest) {
       isFreeUse: auth.isFreeUse,
       profileId: profileApplied?.profile_id ?? null,
     });
+
+    // -------------------------------------------------------------------------
+    // Achievement unlock check — fire-and-forget after scoring (best-effort)
+    // -------------------------------------------------------------------------
+    triggerAchievementUnlocks(auth.accessToken, auth.userId, aiScore.overall as number).catch(
+      (err) => console.error("[AI Score] Achievement unlock error:", err)
+    );
 
     const responseBody = profileApplied
       ? { ...aiScore, applied_profile: profileApplied }
@@ -190,5 +252,92 @@ export async function POST(request: NextRequest) {
       { error: "api_error", message: "Internal server error" },
       { status: 500 }
     );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Achievement unlock trigger — called fire-and-forget after each score
+// ---------------------------------------------------------------------------
+
+async function triggerAchievementUnlocks(
+  accessToken: string,
+  userId: string,
+  newScore: number
+): Promise<void> {
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { global: { headers: { Authorization: `Bearer ${accessToken}` } } }
+  );
+
+  // Fetch existing persisted achievement rows
+  const { data: achievementRows } = await supabase
+    .from("user_achievements")
+    .select("id, user_id, achievement_id, unlocked_at, visibility, progress_percent")
+    .eq("user_id", userId);
+
+  const persistedRows = (achievementRows ?? []) as UserAchievementRow[];
+
+  // Fetch lightweight stats snapshot needed by the achievement checks
+  const { data: metricsRows } = await supabase
+    .from("daily_metrics")
+    .select(
+      "avg_aes, avg_specificity, avg_context_engineering, avg_task_decomposition, avg_iteration_quality, avg_token_efficiency, avg_output_specification, created_at"
+    )
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(7);
+
+  const latest = (metricsRows ?? [])[0] ?? {};
+  const currentAes = Math.max(newScore, (latest.avg_aes as number) ?? 0);
+
+  const stats: UserStatsV2 = {
+    currentAes,
+    highestAes: currentAes,
+    averageAes: currentAes,
+    dimensionAvgScores: {
+      specificity: (latest.avg_specificity as number) ?? 0,
+      contextEngineering: (latest.avg_context_engineering as number) ?? 0,
+      taskDecomposition: (latest.avg_task_decomposition as number) ?? 0,
+      iterationQuality: (latest.avg_iteration_quality as number) ?? 0,
+      tokenEfficiency: (latest.avg_token_efficiency as number) ?? 0,
+      outputSpecification: (latest.avg_output_specification as number) ?? 0,
+    },
+    aesImprovement7d:
+      (metricsRows ?? []).length >= 2
+        ? currentAes - ((metricsRows![(metricsRows!.length - 1)] as { avg_aes?: number }).avg_aes ?? 0)
+        : 0,
+    consistencyStreak7d: false,
+    consistencyStreak30d: false,
+    consistencyStreak90d: false,
+    unlockedPatternTypes: [],
+    currentDivision: null,
+    collectiveTeamScore: 0,
+    sharedTemplateContributions: 0,
+    hasScored95Plus: newScore >= 95,
+    hasExactly50: newScore === 50,
+    analyticsApiCallCount: 0,
+    exportCount: 0,
+    abTestCount: 0,
+    totalPrompts: 0,
+    totalSuggestionsAccepted: 0,
+  };
+
+  const newUnlocks = checkAchievementUnlocks(stats, persistedRows);
+
+  if (newUnlocks.length > 0) {
+    const now = new Date().toISOString();
+    await supabase
+      .from("user_achievements")
+      .upsert(
+        newUnlocks.map((a) => ({
+          user_id: userId,
+          achievement_id: a.id,
+          unlocked_at: now,
+          visibility: "public",
+          progress_percent: 100,
+        })),
+        { onConflict: "user_id,achievement_id", ignoreDuplicates: true }
+      );
   }
 }
