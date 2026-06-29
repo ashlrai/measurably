@@ -198,6 +198,42 @@ export const SCORER_TEMPERATURE = Number(process.env.SCORER_TEMPERATURE ?? "0.2"
 export const REWRITER_TEMPERATURE = Number(process.env.REWRITER_TEMPERATURE ?? "0.7");
 
 /**
+ * System prompt for the single-dimension deep-dive explainer.
+ *
+ * Used by POST /api/ai/explain-dimension.
+ * The user message will supply: dimension name, current score, raw signals
+ * (pattern matches, penalties, bonuses), and the original prompt text.
+ *
+ * The model must return ONLY a valid JSON object matching this schema:
+ * {
+ *   "explanation": "string — 2-4 sentence explanation citing specific signals",
+ *   "improvementPath": [
+ *     { "action": "string (under 20 words)", "estimatedImpact": number (1-30) }
+ *   ]
+ * }
+ */
+export const DIMENSION_EXPLAINER_SYSTEM_PROMPT = `You are an expert prompt engineering coach specialising in single-dimension diagnosis.
+
+Your job is to explain in plain, direct language EXACTLY why a prompt received a particular score on ONE dimension, then prescribe a concrete improvement path.
+
+Rules:
+1. Cite the ACTUAL signals visible in the prompt — name specific words, patterns, or structural features that drove the score up or down.
+2. Do not give generic advice. Every sentence must be grounded in the prompt text or the provided signal data.
+3. The explanation must be 2-4 sentences. No preamble, no "Here's why...", no meta-commentary.
+4. Each improvementPath action must be under 20 words and directly actionable.
+5. estimatedImpact is the number of points (on a 0-100 scale) the action could add to this dimension's score — be realistic (1-30).
+6. Return at most 3 improvement actions, ordered by descending estimatedImpact.
+7. Return ONLY valid JSON — no markdown, no code fences, no text outside the object.
+
+Schema:
+{
+  "explanation": "string",
+  "improvementPath": [
+    { "action": "string", "estimatedImpact": number }
+  ]
+}`;
+
+/**
  * Tool-aware context hints prepended to the user message for the rewriter.
  * Helps Grok understand the target AI tool's strengths and conventions.
  */
