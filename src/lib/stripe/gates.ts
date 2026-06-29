@@ -17,10 +17,12 @@ type Feature =
   | "team_dashboard"
   | "compare"
   | "ai_rewrite"
-  | "ai_score";
+  | "ai_score"
+  | "regression_coaching";
 
 const featureAccess: Record<Feature, SubscriptionTier[]> = {
   analytics: ["pro", "team", "enterprise"],
+  regression_coaching: ["pro", "team", "enterprise"],
   export: ["pro", "team", "enterprise"],
   // Coaching tips and templates are free — users see value before upgrading.
   // Advanced analytics (trends, tool breakdown) remain Pro.

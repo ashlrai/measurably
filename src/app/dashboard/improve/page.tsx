@@ -14,6 +14,10 @@ import {
   ChevronDown,
   FlaskConical,
   Lightbulb,
+  TrendingDown,
+  AlertTriangle,
+  ChevronUp,
+  BookOpen,
 } from "lucide-react";
 import ScoreBadge from "@/components/ui/score-badge";
 import { useAuth } from "@/components/auth-provider";
@@ -26,6 +30,8 @@ import type { PromptScore, DimensionKey } from "@/lib/scoring/types";
 import { FadeIn } from "@/components/ui/fade-in";
 import { getTopCoachingTips } from "@/lib/coaching/tips";
 import type { CoachingTip } from "@/lib/coaching/types";
+import type { DimensionRegression } from "@/lib/insights/regression-engine";
+import type { CoachingLesson } from "@/lib/scoring/types";
 
 /* ------------------------------------------------------------------ */
 /*  Types                                                              */
@@ -51,6 +57,18 @@ interface AiScoreResponse {
   tokenEfficiency: number;
   outputSpecification: number;
   feedback?: string;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Regression Panel types                                            */
+/* ------------------------------------------------------------------ */
+
+type RegressionSeverity = "critical" | "severe" | "moderate";
+
+interface RegressionWithLessons {
+  regression: DimensionRegression;
+  lessons: CoachingLesson[];
+  expanded: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -279,6 +297,296 @@ function HistoryCard({
 }
 
 /* ------------------------------------------------------------------ */
+/*  Regression severity helpers                                        */
+/* ------------------------------------------------------------------ */
+
+function getSeverityColor(severity: RegressionSeverity): string {
+  if (severity === "critical") return "text-red-400";
+  if (severity === "severe") return "text-orange-400";
+  return "text-yellow-400";
+}
+
+function getSeverityBg(severity: RegressionSeverity): string {
+  if (severity === "critical") return "bg-red-500/10 ring-red-500/20";
+  if (severity === "severe") return "bg-orange-500/10 ring-orange-500/20";
+  return "bg-yellow-500/10 ring-yellow-500/20";
+}
+
+function getSeverityLabel(severity: RegressionSeverity): string {
+  if (severity === "critical") return "Critical";
+  if (severity === "severe") return "Severe";
+  return "Moderate";
+}
+
+/* ------------------------------------------------------------------ */
+/*  Lesson Card sub-component                                          */
+/* ------------------------------------------------------------------ */
+
+function LessonCard({
+  lesson,
+  index,
+}: {
+  lesson: CoachingLesson;
+  index: number;
+}) {
+  return (
+    <div className="rounded-lg bg-[var(--secondary)]/30 p-4 ring-1 ring-[var(--border)]/30">
+      <div className="flex items-start gap-3 mb-3">
+        <div className="flex-shrink-0 w-6 h-6 rounded-full bg-[var(--primary)]/10 flex items-center justify-center mt-0.5">
+          <span className="text-[10px] font-bold text-[var(--primary)]">{index + 1}</span>
+        </div>
+        <p className="text-sm text-[var(--foreground)] leading-relaxed">{lesson.lesson}</p>
+      </div>
+      {lesson.actionItems.length > 0 && (
+        <ul className="space-y-1.5 ml-9">
+          {lesson.actionItems.map((item, i) => (
+            <li key={i} className="flex items-start gap-2 text-xs text-[var(--muted-foreground)]">
+              <span className="flex-shrink-0 mt-0.5 h-1.5 w-1.5 rounded-full bg-[var(--primary)]/60" />
+              {item}
+            </li>
+          ))}
+        </ul>
+      )}
+      {lesson.estimatedImpact > 0 && (
+        <div className="mt-3 ml-9 flex items-center gap-1.5">
+          <Zap className="h-3 w-3 text-emerald-400" />
+          <span className="text-[10px] text-emerald-400 font-medium">
+            +{lesson.estimatedImpact} pts estimated impact
+          </span>
+          {lesson.isAiGenerated && (
+            <span className="text-[10px] text-[var(--primary)] ml-2 bg-[var(--primary)]/10 px-1.5 py-0.5 rounded-full">
+              AI
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Regression Entry sub-component                                     */
+/* ------------------------------------------------------------------ */
+
+function RegressionEntry({
+  item,
+  onToggle,
+}: {
+  item: RegressionWithLessons;
+  onToggle: () => void;
+}) {
+  const { regression, lessons, expanded } = item;
+  const dimLabel = DIMENSION_LABELS[regression.dimension as DimensionKey] ?? regression.dimension;
+
+  return (
+    <div className={`glass-card rounded-xl overflow-hidden ring-1 ${getSeverityBg(regression.severity as RegressionSeverity)}`}>
+      {/* Header row — click to expand */}
+      <button
+        onClick={onToggle}
+        className="w-full flex items-center justify-between p-4 text-left cursor-pointer"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className={`flex-shrink-0 h-8 w-8 rounded-lg flex items-center justify-center ${getSeverityBg(regression.severity as RegressionSeverity)}`}>
+            <TrendingDown className={`h-4 w-4 ${getSeverityColor(regression.severity as RegressionSeverity)}`} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-[var(--foreground)]">
+              Your{" "}
+              <span className={getSeverityColor(regression.severity as RegressionSeverity)}>
+                {dimLabel}
+              </span>{" "}
+              regressed{" "}
+              <span className={`font-bold ${getSeverityColor(regression.severity as RegressionSeverity)}`}>
+                {regression.drop.toFixed(0)} points
+              </span>
+            </p>
+            <p className="text-xs text-[var(--muted-foreground)] mt-0.5">
+              Best: {regression.baselineScore.toFixed(0)} → Recent avg: {regression.recentScore.toFixed(0)} ·{" "}
+              <span className={`font-medium ${getSeverityColor(regression.severity as RegressionSeverity)}`}>
+                {getSeverityLabel(regression.severity as RegressionSeverity)}
+              </span>
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <span className="text-[10px] text-[var(--muted-foreground)]">
+            {lessons.length} lesson{lessons.length !== 1 ? "s" : ""}
+          </span>
+          {expanded ? (
+            <ChevronUp className="h-4 w-4 text-[var(--muted-foreground)]" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-[var(--muted-foreground)]" />
+          )}
+        </div>
+      </button>
+
+      {/* Expanded: lesson cards */}
+      {expanded && lessons.length > 0 && (
+        <div className="px-4 pb-4 space-y-3 border-t border-[var(--border)]/30 pt-4">
+          <div className="flex items-center gap-2 mb-1">
+            <BookOpen className="h-3.5 w-3.5 text-[var(--primary)]" />
+            <p className="text-xs font-medium text-[var(--muted-foreground)]">
+              Recovery lessons for {dimLabel}
+            </p>
+          </div>
+          {lessons.map((lesson, i) => (
+            <LessonCard key={i} lesson={lesson} index={i} />
+          ))}
+        </div>
+      )}
+
+      {/* Expanded but no lessons yet */}
+      {expanded && lessons.length === 0 && (
+        <div className="px-4 pb-4 pt-3 border-t border-[var(--border)]/30 text-center">
+          <p className="text-xs text-[var(--muted-foreground)]">
+            No lessons generated yet.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Regression Panel                                                   */
+/* ------------------------------------------------------------------ */
+
+function RegressionPanel({ userId, token }: { userId: string; token: string }) {
+  const [items, setItems] = useState<RegressionWithLessons[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!userId || !token) return;
+
+    let cancelled = false;
+
+    async function load() {
+      setLoading(true);
+      setError(null);
+
+      try {
+        // 1. Detect regressions
+        const detectRes = await fetch("/api/analytics/regression-detect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
+
+        if (!detectRes.ok) {
+          if (detectRes.status === 403) {
+            // Free tier — silently skip
+            if (!cancelled) setLoading(false);
+            return;
+          }
+          throw new Error(`Regression detection failed: ${detectRes.status}`);
+        }
+
+        const detectData = await detectRes.json();
+
+        if (!detectData.hasRegressions || !Array.isArray(detectData.regressions) || detectData.regressions.length === 0) {
+          if (!cancelled) { setItems([]); setLoading(false); }
+          return;
+        }
+
+        // 2. Generate cascade lessons for detected regressions
+        const cascadeRes = await fetch("/api/ai/coaching-cascade", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            regressions: detectData.regressions,
+            useAi: true,
+          }),
+        });
+
+        let lessons: CoachingLesson[] = [];
+        if (cascadeRes.ok) {
+          const cascadeData = await cascadeRes.json();
+          lessons = Array.isArray(cascadeData.lessons) ? cascadeData.lessons : [];
+        }
+
+        // Pair each regression with its lesson(s)
+        const paired: RegressionWithLessons[] = detectData.regressions.map(
+          (r: DimensionRegression) => ({
+            regression: r,
+            lessons: lessons.filter((l) => l.dimension === r.dimension),
+            expanded: false,
+          })
+        );
+
+        // Auto-expand the worst regression
+        if (paired.length > 0) paired[0].expanded = true;
+
+        if (!cancelled) setItems(paired);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load regressions");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    load();
+    return () => { cancelled = true; };
+  }, [userId, token]);
+
+  const toggle = useCallback((index: number) => {
+    setItems((prev) =>
+      prev.map((item, i) =>
+        i === index ? { ...item, expanded: !item.expanded } : item
+      )
+    );
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="glass-card rounded-xl p-5 animate-pulse">
+        <div className="h-4 w-48 rounded bg-[var(--secondary)]" />
+        <div className="mt-3 space-y-2">
+          <div className="h-12 rounded-lg bg-[var(--secondary)]/60" />
+          <div className="h-12 rounded-lg bg-[var(--secondary)]/60" />
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return null; // Silent failure — don't disrupt the main page
+  }
+
+  if (items.length === 0) return null;
+
+  return (
+    <FadeIn>
+      <div className="glass-card gradient-border-card rounded-xl overflow-hidden">
+        <div className="h-1 bg-gradient-to-r from-red-500 via-orange-500/60 to-transparent" />
+        <div className="p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <AlertTriangle className="h-4 w-4 text-orange-400" />
+            <h3 className="text-sm font-semibold text-[var(--foreground)]">
+              Quality Regressions Detected
+            </h3>
+            <span className="ml-auto text-[10px] text-[var(--muted-foreground)] bg-[var(--secondary)]/60 px-2 py-0.5 rounded-full">
+              Pro
+            </span>
+          </div>
+          <p className="text-xs text-[var(--muted-foreground)] mb-4">
+            These dimensions have dropped below your personal best. Expand each to see recovery lessons.
+          </p>
+          <div className="space-y-3">
+            {items.map((item, i) => (
+              <RegressionEntry key={item.regression.dimension} item={item} onToggle={() => toggle(i)} />
+            ))}
+          </div>
+        </div>
+      </div>
+    </FadeIn>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /*  Main Page                                                          */
 /* ------------------------------------------------------------------ */
 
@@ -302,6 +610,15 @@ export default function ImprovePage() {
   const [history, setHistory] = useState<Improvement[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [upgrading, setUpgrading] = useState(false);
+
+  // Access token (needed by RegressionPanel)
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  useEffect(() => {
+    if (!user) return;
+    createBrowserClient().auth.getSession().then(({ data: { session } }) => {
+      if (session?.access_token) setAccessToken(session.access_token);
+    });
+  }, [user]);
 
   // Free AI uses
   const [freeUsesRemaining, setFreeUsesRemaining] = useState<number | null>(null);
@@ -570,6 +887,11 @@ export default function ImprovePage() {
           </div>
         </div>
       </FadeIn>
+
+      {/* Regression panel — Pro only, shown when regressions detected */}
+      {isPro && user && accessToken && (
+        <RegressionPanel userId={user.id} token={accessToken} />
+      )}
 
       {/* Input section */}
       <FadeIn delay={1} className="glass-card gradient-border-card rounded-xl overflow-hidden">
