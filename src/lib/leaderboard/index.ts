@@ -1,4 +1,22 @@
 export { generateHandle } from "./handle-generator";
+export {
+  PRESET_COMPOSITES,
+  PRESET_COMPOSITE_MAP,
+  CUSTOM_COMPOSITE_LIMITS,
+  DIMENSION_KEYS,
+  normaliseWeights,
+  computeCompositeScore,
+  computePercentile,
+  rankByComposite,
+  getUserCompositeRank,
+  canCreateCustomComposite,
+} from "./composite-ranking";
+export type {
+  DimensionKey,
+  CompositeRankingConfig,
+  UserDimensionScores,
+  CompositeRankEntry,
+} from "./composite-ranking";
 export { streakMultiplier } from "./streak-engine";
 export {
   assignDivision,
