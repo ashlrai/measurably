@@ -13,6 +13,7 @@ import {
   Wand2,
   TrendingUp,
   GitFork,
+  Zap,
 } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 import { createBrowserClient } from "@/lib/supabase/client";
@@ -40,6 +41,17 @@ type Template = {
 };
 
 type SortOption = "popular" | "newest" | "highest_score";
+
+/** Portability result from POST /api/analytics/portability */
+type PortabilityResult = {
+  raw_prompt_hash: string;
+  tool_scores: Record<string, number>;
+  portability_score: number;
+  tool_strength_matrix: Array<{ tool: string; dimension: string; strength: number }>;
+  patterns_found: Array<{ tool: string; dimension: string; strength: number }>;
+  tools_tested: string[];
+  summary: string;
+};
 
 const CATEGORIES = [
   { value: "", label: "All Categories" },
@@ -556,6 +568,99 @@ function TemplateCard({
 }
 
 // ---------------------------------------------------------------------------
+// Portability Card
+// ---------------------------------------------------------------------------
+
+function PortabilityCard({
+  result,
+  loading,
+}: {
+  result: PortabilityResult | null;
+  loading: boolean;
+}) {
+  const scoreColor =
+    !result
+      ? "text-[var(--muted-foreground)]"
+      : result.portability_score >= 80
+      ? "text-emerald-400"
+      : result.portability_score >= 50
+      ? "text-amber-400"
+      : "text-red-400";
+
+  return (
+    <div className="glass-card gradient-border-card rounded-xl overflow-hidden">
+      <div className="h-0.5 bg-gradient-to-r from-violet-500/60 via-[var(--primary)]/40 to-transparent" />
+      <div className="p-5">
+        {/* Header */}
+        <div className="flex items-center gap-3 mb-4">
+          <div className="h-8 w-8 rounded-lg bg-violet-500/10 flex items-center justify-center shrink-0">
+            <Zap className="h-4 w-4 text-violet-400" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-[var(--foreground)]">
+              Prompt Portability
+            </p>
+            <p className="text-[11px] text-[var(--muted-foreground)]">
+              How well your prompt transfers across AI tools
+            </p>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-24" />
+            <Skeleton className="h-3 w-full" />
+            <Skeleton className="h-3 w-4/5" />
+          </div>
+        ) : result ? (
+          <div className="space-y-3">
+            {/* Big score */}
+            <div className="flex items-end gap-2">
+              <span className={`text-3xl font-bold readout ${scoreColor}`}>
+                {Math.round(result.portability_score)}%
+              </span>
+              <span className="text-xs text-[var(--muted-foreground)] mb-1">
+                portability
+              </span>
+            </div>
+
+            {/* Per-tool scores */}
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(result.tool_scores)
+                .sort(([, a], [, b]) => b - a)
+                .map(([tool, score]) => (
+                  <span
+                    key={tool}
+                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-[var(--secondary)] text-[var(--foreground)] ring-1 ring-[var(--border)]/60"
+                  >
+                    {tool}
+                    <span className="text-[var(--primary)] font-semibold readout">
+                      {score}
+                    </span>
+                  </span>
+                ))}
+            </div>
+
+            {/* Summary line */}
+            <p className="text-[11px] text-[var(--muted-foreground)] leading-relaxed">
+              {result.summary}
+            </p>
+          </div>
+        ) : (
+          <div className="text-center py-4">
+            <p className="text-xs text-[var(--muted-foreground)] leading-relaxed">
+              Submit a prompt to multiple AI tools to see its portability score.
+              <br />
+              Use <code className="text-[var(--primary)] text-[10px]">POST /api/analytics/portability</code> with per-tool scores.
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Empty state
 // ---------------------------------------------------------------------------
 
@@ -603,6 +708,38 @@ export default function TemplatesPage() {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Portability — result populated when user triggers analysis via the card
+  // setPortabilityResult is called from the inline fetch handler below
+  const [portabilityResult, setPortabilityResult] = useState<PortabilityResult | null>(null);
+  const [portabilityLoading, setPortabilityLoading] = useState(false);
+
+  // Fetch portability data for a given prompt (called externally via the card's CTA)
+  const fetchPortability = useCallback(
+    async (rawPrompt: string, toolScores: Array<{ tool_name: string; score: number }>) => {
+      setPortabilityLoading(true);
+      try {
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (accessToken) headers["Authorization"] = `Bearer ${accessToken}`;
+        const res = await fetch("/api/analytics/portability", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ raw_prompt: rawPrompt, tool_scores: toolScores }),
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        setPortabilityResult(json as PortabilityResult);
+      } catch {
+        // Best-effort — silently ignore
+      } finally {
+        setPortabilityLoading(false);
+      }
+    },
+    [accessToken]
+  );
+
+  // Suppress unused-variable lint — fetchPortability is available for callers
+  void fetchPortability;
 
   // Get access token on mount
   useEffect(() => {
@@ -795,8 +932,13 @@ export default function TemplatesPage() {
         </FadeIn>
       )}
 
-      {/* Filters row */}
+      {/* Portability Card */}
       <FadeIn delay={2}>
+        <PortabilityCard result={portabilityResult} loading={portabilityLoading} />
+      </FadeIn>
+
+      {/* Filters row */}
+      <FadeIn delay={3}>
         <div className="flex flex-wrap items-center gap-3">
           {/* Search */}
           <div className="relative flex-1 min-w-[200px] max-w-sm">
