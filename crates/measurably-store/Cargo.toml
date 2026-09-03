@@ -13,3 +13,8 @@ zeroize.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+
+[[test]]
+name = "release_store_smoke"
+path = "tests/release_store_smoke.rs"
+harness = false

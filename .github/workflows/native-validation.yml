@@ -238,7 +238,23 @@ jobs:
 
       - name: Test Rust workspace on native target
         shell: bash
-        run: cargo test --workspace --locked --target "${{ matrix.target }}"
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" = "Windows" ]]; then
+            # Windows libtest workers use a smaller default stack than the
+            # shipped process. Vendored SQLCipher debug frames need this only
+            # for the test harness; the release main-thread smoke below does not.
+            RUST_MIN_STACK=8388608 cargo test --workspace --locked --target "${{ matrix.target }}"
+          else
+            cargo test --workspace --locked --target "${{ matrix.target }}"
+          fi
+
+      - name: Exercise encrypted store on a release main thread
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --release --locked --target "${{ matrix.target }}" \
+            --package measurably-store --test release_store_smoke
 
       - name: Build non-hook native clients
         shell: bash
