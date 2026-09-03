@@ -105,6 +105,61 @@
       "name": "not implemented is not a completion claim",
       "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"This was not implemented and has not been verified."}]},
       "reason_id": "review_goal"
+    },
+    {
+      "name": "passive fixed error does not regress",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Fix the build error."},{"role":"assistant","content":"The error was fixed. Tests are green."}]},
+      "reason_id": "audit_implementation"
+    },
+    {
+      "name": "passive resolved failure does not regress",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Fix the migration failure."},{"role":"assistant","content":"The failure has been resolved and the checks passed."}]},
+      "reason_id": "audit_implementation"
+    },
+    {
+      "name": "qualified not implemented is not a completion claim",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"The endpoint is not yet implemented or verified."}]},
+      "reason_id": "review_goal"
+    },
+    {
+      "name": "contracted not implemented is not a completion claim",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"The endpoint wasn't implemented or verified."}]},
+      "reason_id": "review_goal"
+    },
+    {
+      "name": "live failure overrides accepted audit progression",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Build the endpoint."},{"role":"assistant","content":"I implemented it and tests passed."},{"role":"user","content":"Audit the completed implementation above for correctness, security, privacy, and edge cases. Describe the highest-risk issue and propose a bounded correction."},{"role":"assistant","content":"The audit found a failing security test."}]},
+      "reason_id": "resolve_failure"
+    },
+    {
+      "name": "live blocker overrides accepted advance progression",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Build the endpoint."},{"role":"assistant","content":"I implemented it."},{"role":"user","content":"Propose the next concrete step toward my original goal. State the expected outcome, the boundary of the action, and how completion should be verified."},{"role":"assistant","content":"I am blocked and need your approval."}]},
+      "reason_id": "resolve_blocker"
+    },
+    {
+      "name": "tests not run asks for verification",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"I implemented it but did not run the tests."}]},
+      "reason_id": "verify_implementation"
+    },
+    {
+      "name": "pending testing asks for verification",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"I implemented it; testing is pending."}]},
+      "reason_id": "verify_implementation"
+    },
+    {
+      "name": "contracted approval negation is not a blocker",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"I don't need your approval. I implemented it and tests passed."}]},
+      "reason_id": "audit_implementation"
+    },
+    {
+      "name": "writing artifact beats generic fix intent",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Fix the tone of this email."},{"role":"assistant","content":"I updated and verified the wording."}]},
+      "reason_id": "refine_writing"
+    },
+    {
+      "name": "research artifact beats generic build intent",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Build a vendor comparison."},{"role":"assistant","content":"I updated the findings using verified sources."}]},
+      "reason_id": "challenge_analysis"
     }
   ]
 }
