@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use zeroize::Zeroize;
 
-/// Private Phase 0 transport used only to exercise local processing. It is not
-/// the persistable schema v1 envelope defined under docs/everywhere.
+/// Private development transport used only to exercise transient local
+/// processing. It is not the content-free, persistable v1 event contract
+/// represented by [`PromptEvaluatedEventV1`] below.
 pub const TRANSIENT_PROTOCOL_VERSION: &str = "phase0.transient.1";
 pub const NATIVE_AUTH_PROTOCOL_VERSION: &str = "native-auth.1";
 pub const MAX_PROMPT_BYTES: usize = 10_000;

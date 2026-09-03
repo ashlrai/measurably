@@ -144,25 +144,62 @@ jobs:
       - name: Install missing Windows native build prerequisites
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if (-not (Get-Command nasm.exe -ErrorAction SilentlyContinue)) {
-            choco install nasm --yes --no-progress --limit-output
-            $nasmBin = Join-Path $env:ChocolateyInstall 'bin'
-            $nasmBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-            $env:PATH = "$nasmBin;$env:PATH"
+
+          $perl = Get-Item -LiteralPath 'C:\Strawberry\perl\bin\perl.exe' -ErrorAction SilentlyContinue
+          if ($null -eq $perl) {
+            choco install strawberryperl --yes --no-progress --limit-output
+            $perl = Get-ChildItem -Path @('C:\Strawberry\perl\bin', (Join-Path $env:ChocolateyInstall 'lib/strawberryperl')) -Filter perl.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           }
+          if ($null -eq $perl) {
+            throw 'Strawberry Perl is unavailable'
+          }
+          & $perl.FullName -MLocale::Maketext::Simple -e 1
+
+          $nasm = $null
+          if ($env:TARGET -eq 'x86_64-pc-windows-msvc') {
+            $nasm = Get-Command nasm.exe -ErrorAction SilentlyContinue
+            if ($null -eq $nasm) {
+              choco install nasm --yes --no-progress --limit-output
+              $nasm = Get-ChildItem -Path @((Join-Path $env:ProgramFiles 'NASM'), (Join-Path $env:ChocolateyInstall 'lib/nasm')) -Filter nasm.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($null -eq $nasm) {
+                throw 'Chocolatey reported success but nasm.exe is unavailable'
+              }
+            }
+          }
+
+          $perlBin = $perl.Directory.FullName
+          $perlBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          if ($null -ne $nasm) {
+            $nasmBin = if ($nasm -is [System.Management.Automation.ApplicationInfo]) {
+              Split-Path -Parent $nasm.Source
+            } else {
+              $nasm.Directory.FullName
+            }
+            $nasmBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          "OPENSSL_SRC_PERL=$($perl.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Verify Windows native build prerequisites
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
           $ErrorActionPreference = 'Stop'
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
           if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
             throw 'Visual Studio discovery tool is unavailable'
           }
-          $vcInstall = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $vcComponent = if ($env:TARGET -eq 'aarch64-pc-windows-msvc') {
+            'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
+          } else {
+            'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
+          }
+          $vcInstall = & $vswhere -latest -products '*' -requires $vcComponent -property installationPath
           if ([string]::IsNullOrWhiteSpace($vcInstall)) {
             throw 'Visual C++ build tools are unavailable'
           }
@@ -170,10 +207,13 @@ jobs:
           if (-not (Test-Path -LiteralPath $windowsKits -PathType Container)) {
             throw 'Windows SDK tools are unavailable'
           }
-          foreach ($tool in @('perl.exe', 'nasm.exe')) {
+          foreach ($tool in @('perl.exe')) {
             if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
               throw "required Windows build tool is unavailable: $tool"
             }
+          }
+          if ($env:TARGET -eq 'x86_64-pc-windows-msvc' -and -not (Get-Command nasm.exe -ErrorAction SilentlyContinue)) {
+            throw 'required Windows x64 build tool is unavailable: nasm.exe'
           }
 
       - name: Select exact Rust toolchain
@@ -376,7 +416,7 @@ jobs:
 
       - name: Upload short-lived unsigned validation artifact
         id: upload
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: measurably-unsigned-validation-${{ matrix.target }}
           path: ${{ steps.archive.outputs.path }}

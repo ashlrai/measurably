@@ -86,6 +86,21 @@ test("workflow installs and verifies required native runner tools", () => {
     workflow,
     /choco install nasm --yes --no-progress --limit-output/u,
   );
+  assert.match(
+    workflow,
+    /choco install strawberryperl --yes --no-progress --limit-output/u,
+  );
+  assert.match(workflow, /Get-ChildItem/u);
+  assert.match(workflow, /OPENSSL_SRC_PERL=/u);
+  assert.match(workflow, /Locale::Maketext::Simple/u);
+  assert.match(
+    workflow,
+    /Chocolatey reported success but nasm\.exe is unavailable/u,
+  );
+  assert.match(
+    workflow,
+    /Microsoft\.VisualStudio\.Component\.VC\.Tools\.ARM64/u,
+  );
   assert.match(workflow, /Get-Command \$tool -ErrorAction SilentlyContinue/u);
 });
 
