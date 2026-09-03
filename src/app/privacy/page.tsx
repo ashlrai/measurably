@@ -3,6 +3,9 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Privacy Policy — Measurably",
+  alternates: {
+    canonical: "https://measurably.dev/privacy",
+  },
 };
 
 export default function PrivacyPage() {

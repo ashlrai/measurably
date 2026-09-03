@@ -3,6 +3,9 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Terms of Service — Measurably",
+  alternates: {
+    canonical: "https://measurably.dev/terms",
+  },
 };
 
 export default function TermsPage() {

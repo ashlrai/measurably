@@ -4,7 +4,10 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Chrome Extension Privacy Policy — Measurably",
   description:
-    "Privacy policy for the Measurably Chrome extension and its optional AI-improvement flow.",
+    "Privacy policy and current availability boundary for the Measurably browser extension source candidate.",
+  alternates: {
+    canonical: "https://measurably.dev/privacy-extension",
+  },
 };
 
 export default function ExtensionPrivacyPage() {

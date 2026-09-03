@@ -1,36 +1,144 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Measurably
 
-## Getting Started
+Measurably is a local-first prompt coach for understanding and improving how
+people instruct AI systems. Its deterministic baseline evaluates prompt
+structure across six dimensions without sending the prompt to a model provider.
 
-First, run the development server:
+[Try the web scorer](https://measurably.dev/#try-it) ·
+[Read the methodology](https://measurably.dev/methodology) ·
+[Review the privacy boundary](https://measurably.dev/privacy)
+
+## Current product status
+
+| Surface | Status | What that means |
+| --- | --- | --- |
+| Web scorer | Available | Deterministic scoring runs locally in the page. |
+| Web dashboard | Available | Account features are live; browser-device pairing and sync are paused. |
+| Browser extension | Source candidate | Security hardening is implemented in source. No verified public package is currently offered. |
+| Terminal and agent hooks | Engineering preview | Contract and adapter work is underway; no generally available installer is offered. |
+| Native desktop | Engineering preview | macOS, Windows, and Linux foundations are under development; signed installers have not shipped. |
+| Community source release | In preparation | This repository is private and has no approved root license yet. |
+| Enterprise and public sector | Design-partner pilots | Deployment, identity, support, and evidence needs are scoped per engagement; this is not a certification claim. |
+
+Source code, passing tests, a built artifact, a deployed web application, and a
+verified native package are different evidence layers. The table above keeps
+those boundaries explicit.
+
+## What Measurably measures
+
+The AI Effectiveness Score (AES) is a deterministic, inspectable heuristic over
+six prompt-structure dimensions:
+
+1. Specificity
+2. Context engineering
+3. Task decomposition
+4. Iteration quality
+5. Token efficiency
+6. Output specification
+
+AES is coaching feedback, not a claim that a prompt will produce a better model
+output or make a person more productive. See the
+[methodology](https://measurably.dev/methodology) for limitations and scoring
+details.
+
+## Privacy invariants
+
+- New automatic measurement events exclude raw prompt text.
+- Baseline scoring does not call an external model provider.
+- Prompt text is not written to analytics logs or measurement history.
+- Explicitly saved templates or versions are separate, user-invoked content
+  features.
+- Explicit AI features may process prompt text through the application and the
+  named provider for that request; this boundary is disclosed before use.
+- Legacy browser authentication fails closed while secure, device-bound pairing
+  is rebuilt.
+- Browser, CLI, import, sync, and AI routes are privacy-sensitive review
+  surfaces.
+
+The canonical policy is the [Privacy Policy](https://measurably.dev/privacy).
+
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| `src/app/` | Next.js pages, dashboard, and API routes |
+| `src/components/` | Shared product UI and local scorer experience |
+| `src/lib/scoring/` | Deterministic AES engine and tests |
+| `src/lib/ai/` | Explicit AI feature gates and provider prompts |
+| `src/lib/supabase/` | Database clients, queries, middleware, and types |
+| `extension/` | Browser capture source candidate |
+| `cli/` | Terminal workflow source and contracts |
+| `sdk/` | Integration SDK work |
+| `supabase/migrations/` | Database schema history and pending migrations |
+
+## Run the web application locally
+
+Prerequisites:
+
+- Node.js 22 or newer; the hosted project currently builds on Node.js 24
+- npm
+
+The public landing page and local scorer can run without provider credentials:
 
 ```bash
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Authenticated, billing, email, sync, cron, and explicit AI features require
+their corresponding services. Copy `.env.local.example` to `.env.local`, add
+only the services you intend to exercise, and never commit that file or real
+credentials.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Verify a change
 
-## Learn More
+The required local gate is:
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run typecheck
+npm test
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+For release-sensitive changes, also run:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm run lint
+npm run build
+npm audit --omit=dev
+git diff --check
+```
 
-## Deploy on Vercel
+Some authenticated and infrastructure behaviors require separately authorized
+provider, migration, package, or device acceptance. A local green gate does not
+prove those external states.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Open-source release and contributions
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Measurably is being prepared for a public open-source release, but this private
+repository does not yet contain the approved root `LICENSE`, contribution
+policy, security policy, code of conduct, trademark policy, or reproducible
+package evidence. Repository access alone does not grant redistribution rights.
+
+Public contributions and redistribution will open only after the license and
+governance package is published together. Apache-2.0 and MIT are under review;
+no selection should be inferred from package metadata before the root license
+is approved.
+
+For a launch notice, security report, or design-partner discussion, email
+`support@ashlr.ai` with a descriptive subject. Do not include secrets, private
+prompt content, or production credentials.
+
+## Commercial and government offerings
+
+The intended open-core boundary keeps local capture, deterministic scoring,
+portable event contracts, and developer integrations reviewable. Commercial
+offerings may add managed deployment, organization policy, identity and access
+controls, fleet administration, audit and retention controls, support, and
+evidence packages.
+
+These capabilities are scoped with design partners. Measurably does not claim
+FedRAMP authorization, FIPS validation, SOC 2 certification, Section 508
+conformance, or suitability for controlled government data unless a specific
+offering has separately completed that evidence and approval process.
