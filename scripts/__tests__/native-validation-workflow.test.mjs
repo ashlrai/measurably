@@ -126,7 +126,7 @@ test("workflow builds raw production-feature binaries without hook clients or bu
   assert.match(workflow, /production native host did not fail closed/u);
 });
 
-test("workflow tests the shipped profile and proves release main-thread storage", () => {
+test("workflow tests the release profile and proves release main-thread storage", () => {
   assert.match(
     workflow,
     /cargo test --workspace --release --locked --target/u,
