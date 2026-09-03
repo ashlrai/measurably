@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:cli": "npm --prefix cli run build:check && npm --prefix cli test",
     "test:watch": "vitest"
   },
   "dependencies": {

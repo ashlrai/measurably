@@ -2,15 +2,18 @@
   "name": "measurably-cli",
   "version": "0.1.0",
   "description": "Track your AI effectiveness from the terminal. Score prompts, sync data, and monitor Claude Code, Cursor, and Codex sessions.",
+  "private": true,
   "bin": {
     "measurably": "./bin/measurably.js"
   },
   "type": "module",
   "scripts": {
-    "build": "node build.js"
+    "build": "node build.js",
+    "build:check": "node build.js --check",
+    "test": "node --test lib/__tests__/*.test.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "keywords": [
     "ai",
@@ -22,7 +25,7 @@
     "productivity"
   ],
   "author": "AshlrAI",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "repository": {
     "type": "git",
     "url": "https://github.com/ashlrai/measurably"
