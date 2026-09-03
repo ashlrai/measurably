@@ -59,3 +59,28 @@ jobs:
       - name: Build SDK
         working-directory: sdk
         run: npm run build
+
+  cli:
+    name: CLI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-15
+          - ubuntu-24.04
+          - windows-2025
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "22.22.3"
+
+      - name: Verify generated CLI files
+        run: npm --prefix cli run build:check
+
+      - name: Test CLI
+        run: npm --prefix cli test

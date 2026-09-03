@@ -1,3 +1,5 @@
+import { NEXT_PROMPT_REASON_IDS as RUNTIME_NEXT_PROMPT_REASON_IDS } from "./next-runtime";
+
 export const PROMPT_ACTIONS = [
   "enhance",
   "polish",
@@ -54,6 +56,26 @@ export interface PromptTransformation {
 export interface PromptRecommendation {
   dimension: string;
   message: string;
+}
+
+export const NEXT_PROMPT_REASON_IDS = RUNTIME_NEXT_PROMPT_REASON_IDS;
+
+export type NextPromptReasonId = (typeof NEXT_PROMPT_REASON_IDS)[number];
+
+export interface NextPromptTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface NextPromptContext {
+  schema_version: "next-context.1";
+  turns: NextPromptTurn[];
+}
+
+export interface NextPromptSuggestion {
+  schema_version: "next-suggestion.1";
+  prompt: string;
+  reason_id: NextPromptReasonId;
 }
 
 export const MAX_PROMPT_CHARACTERS = 10_000;

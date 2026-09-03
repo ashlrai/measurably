@@ -1,0 +1,3 @@
+src/lib/prompt-intelligence/next-runtime.js text eol=lf
+cli/lib/prompt-intelligence.js text eol=lf
+fixtures/everywhere/next-prompt-golden-v1.json text eol=lf

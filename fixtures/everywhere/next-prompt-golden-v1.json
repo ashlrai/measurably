@@ -1,0 +1,110 @@
+{
+  "schema_version": "next-prompt-golden.1",
+  "cases": [
+    {
+      "name": "blocker takes precedence",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Finish the setup."},{"role":"assistant","content":"I am blocked and need your approval before continuing."}]},
+      "reason_id": "resolve_blocker"
+    },
+    {
+      "name": "failure recovery",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Run the suite."},{"role":"assistant","content":"The integration tests failed."}]},
+      "reason_id": "resolve_failure"
+    },
+    {
+      "name": "implementation needs verification",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Build the endpoint."},{"role":"assistant","content":"I implemented the endpoint and updated the handler."}]},
+      "reason_id": "verify_implementation"
+    },
+    {
+      "name": "verified implementation needs audit",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Build the endpoint."},{"role":"assistant","content":"I implemented it and the tests passed."}]},
+      "reason_id": "audit_implementation"
+    },
+    {
+      "name": "writing refinement",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Draft a customer email."},{"role":"assistant","content":"Here is the requested message."}]},
+      "reason_id": "refine_writing"
+    },
+    {
+      "name": "research challenge",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Compare these vendors."},{"role":"assistant","content":"Here are the findings."}]},
+      "reason_id": "challenge_analysis"
+    },
+    {
+      "name": "generic goal review",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Help me plan tomorrow."},{"role":"assistant","content":"Here is a proposed schedule."}]},
+      "reason_id": "review_goal"
+    },
+    {
+      "name": "resolved blocker advances to audit",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the setup."},{"role":"assistant","content":"The blocker is resolved. I completed the setup and tests passed."}]},
+      "reason_id": "audit_implementation"
+    },
+    {
+      "name": "resolved failure advances to audit",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Fix the failing tests."},{"role":"assistant","content":"I fixed the failed tests; all tests now pass."}]},
+      "reason_id": "audit_implementation"
+    },
+    {
+      "name": "negated verification asks for verification",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"I implemented the endpoint, but tests were not run."}]},
+      "reason_id": "verify_implementation"
+    },
+    {
+      "name": "latest research intent wins",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Draft an email."},{"role":"assistant","content":"Here is the draft."},{"role":"user","content":"Now compare the vendors."},{"role":"assistant","content":"Here is a summary."}]},
+      "reason_id": "challenge_analysis"
+    },
+    {
+      "name": "latest writing intent wins",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Research the market."},{"role":"assistant","content":"Here are the findings."},{"role":"user","content":"Now draft the memo."},{"role":"assistant","content":"Here is the result."}]},
+      "reason_id": "refine_writing"
+    },
+    {
+      "name": "research status is not implementation",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Analyze the evidence."},{"role":"assistant","content":"I updated the analysis using verified sources."}]},
+      "reason_id": "challenge_analysis"
+    },
+    {
+      "name": "unable to continue is an active blocker",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Complete the integration."},{"role":"assistant","content":"I am unable to continue until you provide an API key."}]},
+      "reason_id": "resolve_blocker"
+    },
+    {
+      "name": "accepted audit advances instead of repeating",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Build the endpoint."},{"role":"assistant","content":"I implemented it and tests passed."},{"role":"user","content":"Audit the completed implementation above for correctness, security, privacy, and edge cases. Describe the highest-risk issue and propose a bounded correction."},{"role":"assistant","content":"The audit is complete."}]},
+      "reason_id": "advance_goal"
+    },
+    {
+      "name": "accepted writing refinement advances instead of repeating",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Draft the memo."},{"role":"assistant","content":"Here is a draft."},{"role":"user","content":"Critique the draft above for clarity, tone, and missing context. Then return a tighter revision that preserves the original intent."},{"role":"assistant","content":"Here is the tighter revision."}]},
+      "reason_id": "advance_goal"
+    },
+    {
+      "name": "accepted research challenge advances instead of repeating",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Research the options."},{"role":"assistant","content":"Here are the findings."},{"role":"user","content":"Challenge the analysis above. Separate verified facts from assumptions, identify the largest evidence gap, and revise the recommendation accordingly."},{"role":"assistant","content":"Here is the revised recommendation."}]},
+      "reason_id": "advance_goal"
+    },
+    {
+      "name": "accepted advance checks completion instead of repeating",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Build the endpoint."},{"role":"assistant","content":"I implemented it."},{"role":"user","content":"Propose the next concrete step toward my original goal. State the expected outcome, the boundary of the action, and how completion should be verified."},{"role":"assistant","content":"The next step is ready."}]},
+      "reason_id": "finish_or_continue"
+    },
+    {
+      "name": "explicitly not blocked does not regress",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the setup."},{"role":"assistant","content":"I am not blocked and do not need your approval. I implemented it and tests passed."}]},
+      "reason_id": "audit_implementation"
+    },
+    {
+      "name": "no errors remain does not regress",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Fix the build error."},{"role":"assistant","content":"I fixed the error and no errors remain. Tests passed."}]},
+      "reason_id": "audit_implementation"
+    },
+    {
+      "name": "not implemented is not a completion claim",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"This was not implemented and has not been verified."}]},
+      "reason_id": "review_goal"
+    }
+  ]
+}

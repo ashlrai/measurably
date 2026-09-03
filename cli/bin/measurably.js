@@ -6,6 +6,7 @@
  * Commands:
  *   score <text>    Score a prompt and display the breakdown
  *   score           Score from stdin (pipe-friendly)
+ *   next --stdin    Recommend the next prompt from bounded JSON context
  *   track <tool>    Record a scored prompt for a specific tool
  *   login           Authenticate with your Measurably account
  *   status          Show current config and recent stats
@@ -13,8 +14,11 @@
  */
 
 import { scorePrompt } from "../lib/scoring-engine.js";
-import { loadConfig, setToken, getApiUrl } from "../lib/config.js";
-import { syncScore } from "../lib/api.js";
+import {
+  MAX_NEXT_CONTEXT_BYTES,
+  parseNextPromptContext,
+  suggestNextPrompt,
+} from "../lib/prompt-intelligence.js";
 
 const BOLD = "\x1b[1m";
 const DIM = "\x1b[2m";
@@ -72,6 +76,48 @@ async function readStdin() {
   });
 }
 
+async function readBoundedUtf8Stdin(maxBytes) {
+  if (process.stdin.isTTY) throw new Error("invalid_arguments");
+
+  const chunks = [];
+  let totalBytes = 0;
+  for await (const chunk of process.stdin) {
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += bytes.byteLength;
+    if (totalBytes > maxBytes) throw new Error("payload_too_large");
+    chunks.push(bytes);
+  }
+
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+  } catch {
+    throw new Error("invalid_input");
+  }
+}
+
+function parseNextFlags(args) {
+  if (args.some((arg) => arg !== "--stdin" && arg !== "--json")) {
+    throw new Error("invalid_arguments");
+  }
+  if (args.filter((arg) => arg === "--stdin").length !== 1) {
+    throw new Error("invalid_arguments");
+  }
+  if (args.filter((arg) => arg === "--json").length > 1) {
+    throw new Error("invalid_arguments");
+  }
+  return { json: args.includes("--json") };
+}
+
+function reportNextError(error) {
+  const code = error instanceof Error && error.message === "payload_too_large"
+    ? "payload_too_large"
+    : error instanceof Error && error.message === "invalid_arguments"
+      ? "invalid_arguments"
+      : "invalid_input";
+  console.error(`measurably_next_error: ${code}`);
+  process.exitCode = code === "payload_too_large" ? 3 : 2;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const command = args[0] || "help";
@@ -90,7 +136,27 @@ async function main() {
       break;
     }
 
+    case "next": {
+      try {
+        const flags = parseNextFlags(args.slice(1));
+        const input = await readBoundedUtf8Stdin(MAX_NEXT_CONTEXT_BYTES);
+        let decoded;
+        try {
+          decoded = JSON.parse(input);
+        } catch {
+          throw new Error("invalid_input");
+        }
+        const context = parseNextPromptContext(decoded);
+        const suggestion = suggestNextPrompt(context);
+        process.stdout.write(flags.json ? `${JSON.stringify(suggestion)}\n` : `${suggestion.prompt}\n`);
+      } catch (error) {
+        reportNextError(error);
+      }
+      break;
+    }
+
     case "track": {
+      const { syncScore } = await import("../lib/api.js");
       const tool = args[1] || "cli";
       let text = args.slice(2).join(" ");
       if (!text) text = await readStdin();
@@ -119,6 +185,7 @@ async function main() {
     }
 
     case "login": {
+      const { getApiUrl, setToken } = await import("../lib/config.js");
       const tokenFlag = args.indexOf("--token");
       if (tokenFlag !== -1 && args[tokenFlag + 1]) {
         // Token-based login: measurably login --token msr_xxx
@@ -154,6 +221,7 @@ async function main() {
     }
 
     case "status": {
+      const { loadConfig } = await import("../lib/config.js");
       const config = loadConfig();
       console.log();
       console.log(`${BOLD}  Measurably CLI${RESET} ${DIM}v0.1.0${RESET}`);
@@ -171,6 +239,8 @@ async function main() {
       console.log(`  ${BOLD}Commands:${RESET}`);
       console.log(`    ${TEAL}score${RESET} <text>          Score a prompt and display breakdown`);
       console.log(`    ${TEAL}score${RESET}                 Score from stdin (pipe-friendly)`);
+      console.log(`    ${TEAL}next --stdin${RESET}          Suggest the next prompt from local JSON context`);
+      console.log(`    ${TEAL}next --stdin --json${RESET}   Emit a structured local suggestion`);
       console.log(`    ${TEAL}track${RESET} <tool> <text>   Score and sync to dashboard`);
       console.log(`    ${TEAL}login${RESET} --token <tok>   Save CLI auth token`);
       console.log(`    ${TEAL}login${RESET}                 Show login instructions`);
@@ -182,6 +252,10 @@ async function main() {
       console.log(`  ${BOLD}Examples:${RESET}`);
       console.log(`    ${DIM}$ measurably score "Write a Python function to merge two sorted lists"${RESET}`);
       console.log(`    ${DIM}$ echo "Refactor this React component" | measurably score${RESET}`);
+      const nextExample = process.platform === "win32"
+        ? "Get-Content -Raw -Encoding utf8 context.json | measurably next --stdin"
+        : "measurably next --stdin < context.json";
+      console.log(`    ${DIM}$ ${nextExample}${RESET}`);
       console.log(`    ${DIM}$ measurably track claude-code "Implement auth middleware"${RESET}`);
       console.log();
     }

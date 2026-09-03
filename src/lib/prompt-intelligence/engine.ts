@@ -5,7 +5,10 @@ import {
   type PromptAction,
   type PromptRecommendation,
   type PromptTransformation,
+  type NextPromptContext,
+  type NextPromptSuggestion,
 } from "./contracts";
+import { suggestNextPrompt as suggestNextPromptRuntime } from "./next-runtime";
 
 const DIMENSION_RECOMMENDATIONS: Record<DimensionKey, PromptRecommendation> = {
   specificity: {
@@ -299,6 +302,10 @@ export function suggestFollowUp(prompt: string): string {
   }
 
   return "Review the response above against my original goal. Identify the three most important gaps, then provide a more precise revision.";
+}
+
+export function suggestNextPrompt(context: NextPromptContext): NextPromptSuggestion {
+  return suggestNextPromptRuntime(context) as NextPromptSuggestion;
 }
 
 export function shouldAcceptFollowUpShortcut(input: {

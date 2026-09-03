@@ -119,6 +119,33 @@ Some authenticated and infrastructure behaviors require separately authorized
 provider, migration, package, or device acceptance. A local green gate does not
 prove those external states.
 
+## Preview the local next-prompt CLI
+
+The source-only CLI preview can recommend a deterministic next prompt from an
+explicit conversation envelope. It does not read chat history automatically,
+connect to a model, write the context to disk, or emit analytics.
+
+```bash
+npm --prefix cli run build
+measurably_context='{"schema_version":"next-context.1","turns":[{"role":"user","content":"Build the endpoint."},{"role":"assistant","content":"I implemented the endpoint."}]}'
+printf '%s' "$measurably_context" | node cli/bin/measurably.js next --stdin
+```
+
+Use `--json` for the closed `next-suggestion.1` response schema. Input must be
+UTF-8 JSON with two to eight alternating user/assistant turns, no extra fields,
+and no more than 65,536 bytes. Prompt content is accepted only over stdin, never
+as a command-line argument where it could enter shell history or process lists.
+
+This is an engineering preview, not a published npm package. The separate Rust
+`measurably-next` executable remains an internal native validation client and is
+not the distribution owner for the public CLI name.
+
+PowerShell 7 uses UTF-8 for native pipelines. The equivalent Windows command is:
+
+```powershell
+Get-Content -Raw -Encoding utf8 .\context.json | node .\cli\bin\measurably.js next --stdin
+```
+
 ## Open-source release and contributions
 
 Measurably is being prepared for a public open-source release, but this private
