@@ -190,6 +190,21 @@
       "name": "typographic contraction is not completion",
       "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"The endpoint wasn’t implemented or verified."}]},
       "reason_id": "review_goal"
+    },
+    {
+      "name": "error is now fixed advances to audit",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Fix the build error."},{"role":"assistant","content":"The error is now fixed and all checks are green."}]},
+      "reason_id": "audit_implementation"
+    },
+    {
+      "name": "first person fix supersedes an earlier failure",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Fix the failing test."},{"role":"assistant","content":"The test failed initially, but I fixed it and all checks are green."}]},
+      "reason_id": "audit_implementation"
+    },
+    {
+      "name": "active blocker resolution asks for verification",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"I implemented it and resolved the blocker."}]},
+      "reason_id": "verify_implementation"
     }
   ]
 }
