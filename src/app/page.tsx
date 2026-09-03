@@ -78,7 +78,7 @@ const capabilities = [
   },
   {
     icon: Network,
-    title: "One model across every surface",
+    title: "One scoring contract across every surface",
     description:
       "Browser, terminal, and desktop adapters converge on the same versioned scoring contract instead of inventing a different metric for every tool.",
   },
@@ -224,7 +224,7 @@ export default function LandingPage() {
                   Local-first prompt intelligence
                 </div>
                 <h1 className="max-w-3xl font-display text-5xl font-semibold leading-[0.98] tracking-[-0.055em] sm:text-6xl lg:text-7xl">
-                  Your prompts get better. Your private work stays yours.
+                  Your prompts get better. Your measured history stays private by default.
                 </h1>
                 <p className="mt-7 max-w-2xl text-lg leading-8 text-[var(--muted-foreground)]">
                   Measurably turns prompt quality into a skill you can see and improve—across the web today, and across browser, terminal, and desktop workflows as the Everywhere release clears platform validation.
