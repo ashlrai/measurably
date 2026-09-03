@@ -208,6 +208,10 @@ test("Windows database tests mirror the single-writer stack boundary", () => {
     /static WINDOWS_DATABASE_TEST_LOCK: std::sync::Mutex<\(\)>/u,
   );
   assert.match(agentSource, /WINDOWS_DATABASE_TEST_LOCK\s+\.lock\(\)/u);
+  assert.match(
+    agentSource,
+    /\.unwrap_or_else\(std::sync::PoisonError::into_inner\)/u,
+  );
   assert.match(agentSource, /\.stack_size\(WINDOWS_DATABASE_TEST_STACK_BYTES\)/u);
   assert.match(agentSource, /std::panic::resume_unwind\(payload\)/u);
   assert.deepEqual(wrappedDatabaseTests, expectedDatabaseTests);

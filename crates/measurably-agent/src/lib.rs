@@ -975,9 +975,11 @@ mod tests {
             .name(thread_name)
             .stack_size(WINDOWS_DATABASE_TEST_STACK_BYTES)
             .spawn(move || {
+                // Preserve independent diagnostics after an earlier test panic:
+                // serialization protects topology, not the state of any test database.
                 let _single_writer = WINDOWS_DATABASE_TEST_LOCK
                     .lock()
-                    .expect("Windows database test lock should be available");
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 test();
             })
             .expect("Windows database test thread should start")
