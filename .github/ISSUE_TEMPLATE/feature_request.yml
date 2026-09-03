@@ -1,0 +1,81 @@
+name: Feature request
+description: Propose a user outcome or workflow for Measurably.
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem and desired outcome without including real prompts,
+        credentials, customer data, or other private information.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is difficult today, and who experiences it?
+    validations:
+      required: true
+
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: Describe the result rather than prescribing an implementation.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Primary surface
+      options:
+        - Web prompt coach
+        - Web dashboard or account
+        - Browser workflow
+        - Terminal or agent workflow
+        - Native desktop
+        - SDK or integration
+        - Cross-platform
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: data_boundary
+    attributes:
+      label: Expected data boundary
+      description: Select the closest expected behavior.
+      options:
+        - Fully local processing
+        - Explicit, user-invoked provider processing
+        - Optional encrypted device sync
+        - No prompt content involved
+        - Unsure
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance signal
+      description: What observable behavior would show that the request is complete?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Optional existing workflows or workarounds.
+
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Submission checks
+      options:
+        - label: I included no secrets, private prompt content, customer data, or personal information.
+          required: true
+        - label: I reviewed the README's current product status and understand that a request is not a release commitment.
+          required: true

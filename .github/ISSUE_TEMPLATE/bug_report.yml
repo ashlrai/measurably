@@ -1,0 +1,81 @@
+name: Bug report
+description: Report a reproducible problem using synthetic or redacted data.
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Measurably. Do not include prompt content,
+        credentials, customer data, or private logs. Report suspected
+        vulnerabilities through the private process in `.github/SECURITY.md`.
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Affected surface
+      options:
+        - Web prompt coach
+        - Web dashboard or account
+        - Browser extension source candidate
+        - Terminal or agent engineering preview
+        - Native desktop engineering preview
+        - SDK
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Provide a full commit SHA, deployment URL, or package version when known.
+      placeholder: 0123456789abcdef0123456789abcdef01234567
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: Use synthetic or redacted inputs and include the smallest reliable sequence.
+      placeholder: |
+        1. Open ...
+        2. Enter synthetic text ...
+        3. Select ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Redact logs and screenshots before attaching them.
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include relevant OS, architecture, browser, Node.js, and tool versions.
+      placeholder: macOS 15, arm64, Chrome 152
+
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Submission checks
+      options:
+        - label: I used synthetic or redacted data and included no secrets or private prompt content.
+          required: true
+        - label: I reviewed the README's current product status and confirmed this is not an unreleased-feature request.
+          required: true
+        - label: This is not a vulnerability report.
+          required: true
