@@ -156,7 +156,7 @@ var MeasurablyBase = (function () {
 
       // Skip non-prompts entirely — greetings, acks, fragments
       if (self.PromptScorer.isPrompt && !self.PromptScorer.isPrompt(text)) {
-        if (DEBUG) console.log(TAG, "Non-prompt detected, skipping scoring:", text.slice(0, 40));
+        if (DEBUG) console.log(TAG, "Non-prompt detected, skipping local scoring.");
         return;
       }
 
@@ -193,7 +193,6 @@ var MeasurablyBase = (function () {
             promptLength: scoreResult.promptLength,
             estimatedTokens: scoreResult.estimatedTokens,
             timestamp: scoreResult.timestamp,
-            rawPrompt: text,
             scoringMethod: aiOverride ? "ai" : "heuristic",
           },
         });
