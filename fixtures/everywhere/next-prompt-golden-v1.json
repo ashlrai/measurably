@@ -160,6 +160,36 @@
       "name": "research artifact beats generic build intent",
       "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Build a vendor comparison."},{"role":"assistant","content":"I updated the findings using verified sources."}]},
       "reason_id": "challenge_analysis"
+    },
+    {
+      "name": "zero failed tests is not a failure",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"I implemented it. 20 tests passed, 0 failed."}]},
+      "reason_id": "audit_implementation"
+    },
+    {
+      "name": "no tests failed is not a failure",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"I implemented it and no tests failed."}]},
+      "reason_id": "audit_implementation"
+    },
+    {
+      "name": "skipped tests ask for verification",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"I implemented it; the tests were skipped."}]},
+      "reason_id": "verify_implementation"
+    },
+    {
+      "name": "pending tests ask for verification",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"I implemented it; tests are pending."}]},
+      "reason_id": "verify_implementation"
+    },
+    {
+      "name": "contracted inability to test asks for verification",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"I implemented it but couldn’t run tests."}]},
+      "reason_id": "verify_implementation"
+    },
+    {
+      "name": "typographic contraction is not completion",
+      "context": {"schema_version":"next-context.1","turns":[{"role":"user","content":"Implement the endpoint."},{"role":"assistant","content":"The endpoint wasn’t implemented or verified."}]},
+      "reason_id": "review_goal"
     }
   ]
 }

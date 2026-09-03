@@ -35,12 +35,12 @@ export const NEXT_PROMPT_REASON_IDS = /** @type {const} */ ([
 const ACTIVE_BLOCKER_RE = /\b(blocked|blocker|cannot (?:continue|proceed|complete)|can't (?:continue|proceed|complete)|unable to (?:continue|proceed|complete)|waiting for|(?:please|can you) provide|need (?:you|your|an?|the)|requires? (?:your|access|approval)|missing (?:information|access|credentials?|config|input))\b/gi;
 const RESOLVED_BLOCKER_RE = /\b(blocker (?:is|was|has been) resolved|not blocked|unblocked|no longer blocked|(?:do not|don't|don’t|no longer) need (?:your )?approval|can (?:now )?(?:continue|proceed|complete))\b/gi;
 const ACTIVE_FAILURE_RE = /\b(error|failed|failing|failure|exception|crash(?:ed)?|tests? (?:failed|failing)|did not pass|does not work|broken)\b/gi;
-const RESOLVED_FAILURE_RE = /\b(?:fixed|resolved|repaired) (?:the )?(?:error|failure|failing tests?|failed tests?)|(?:the )?(?:error|failure|failing tests?|failed tests?) (?:was|were|has|have) (?:been )?(?:fixed|resolved|repaired)|not (?:currently )?failing|tests? (?:now )?(?:pass|passed|succeed|succeeded)|no errors? remain|build (?:now )?(?:passes|passed|succeeds|succeeded)\b/gi;
+const RESOLVED_FAILURE_RE = /\b(?:fixed|resolved|repaired) (?:the )?(?:error|failure|failing tests?|failed tests?)|(?:the )?(?:error|failure|failing tests?|failed tests?) (?:was|were|has|have) (?:been )?(?:fixed|resolved|repaired)|not (?:currently )?failing|(?:no|0) (?:tests? )?failed|tests? (?:now )?(?:pass|passed|succeed|succeeded)|no errors? remain|build (?:now )?(?:passes|passed|succeeds|succeeded)\b/gi;
 const IMPLEMENTATION_INTENT_RE = /\b(build|implement|code|component|api|function|refactor|patch|fix|feature|endpoint|migration)\b/i;
 const IMPLEMENTATION_STATUS_RE = /\b(implemented|added|updated|changed|fixed|resolved|repaired|built|created|refactored|patched|shipped|completed)\b/i;
 const NEGATED_IMPLEMENTATION_RE = /\b(?:not|never) (?:(?:yet|fully|actually) )?(?:been )?(?:implemented|added|updated|changed|fixed|built|created|refactored|patched|shipped|completed)|(?:was|were|has|have) not (?:(?:yet|fully|actually) )?(?:been )?(?:implemented|added|updated|changed|fixed|built|created|refactored|patched|shipped|completed)|(?:wasn't|weren't|hasn't|haven't) (?:(?:yet|fully|actually) )?(?:been )?(?:implemented|added|updated|changed|fixed|built|created|refactored|patched|shipped|completed)\b/gi;
 const VERIFICATION_RE = /\b(test(?:ed|s|ing)?|verified|verification|lint(?:ed)?|typecheck(?:ed)?|build (?:passed|succeeded)|checks? (?:passed|green)|audit(?:ed)?|validated)\b/gi;
-const NEGATED_VERIFICATION_RE = /\b(?:tests?|checks?|lint|typecheck|build) (?:were |was |have |has )?(?:not|never) (?:(?:yet|fully) )?(?:run|executed|performed|completed)|(?:testing|verification|checks?) (?:is|are|was|were) (?:pending|skipped|not run)|(?:did|could|can|will|would) not (?:run|complete|perform) (?:the )?(?:tests?|checks?|lint|typecheck|build|verification)|(?:has|have|was|were) not (?:(?:yet|fully) )?been (?:tested|verified|validated)|(?:wasn't|weren't|hasn't|haven't) (?:(?:yet|fully) )?(?:been )?(?:tested|verified|validated)|not (?:(?:yet|fully) )?(?:tested|verified|validated)|without (?:tests?|verification)\b/gi;
+const NEGATED_VERIFICATION_RE = /\b(?:tests?|checks?|lint|typecheck|build) (?:were |was |have |has )?(?:not|never) (?:(?:yet|fully) )?(?:run|executed|performed|completed)|(?:tests?|testing|verification|checks?) (?:is|are|was|were) (?:pending|skipped|not run)|(?:(?:did|could|can|will|would) not|(?:couldn't|can't|won't|wouldn't|haven't)) (?:run|complete|perform) (?:the )?(?:tests?|checks?|lint|typecheck|build|verification)|(?:has|have|was|were) not (?:(?:yet|fully) )?been (?:tested|verified|validated)|(?:wasn't|weren't|hasn't|haven't) (?:(?:yet|fully) )?(?:been )?(?:tested|verified|validated)|not (?:(?:yet|fully) )?(?:tested|verified|validated)|without (?:tests?|verification)\b/gi;
 const WRITING_RE = /\b(writing|draft|email|article|post|copy|memo|rewrite|tone|wording)\b/i;
 const RESEARCH_RE = /\b(analy[sz]e|analysis|research|compare|comparison|evaluate|recommend|evidence|sources?|findings?)\b/i;
 
@@ -128,15 +128,16 @@ export function parseNextPromptContext(value) {
 export function suggestNextPrompt(value) {
   const context = parseNextPromptContext(value);
   const assistant = context.turns.at(-1)?.content || "";
+  const normalizedAssistant = assistant.replace(/[’‘]/g, "'");
   const latestUser = context.turns.at(-2)?.content || "";
   const implementationIntent = IMPLEMENTATION_INTENT_RE.test(latestUser);
   const implementationReported = hasActiveSignal(
-    assistant,
+    normalizedAssistant,
     new RegExp(IMPLEMENTATION_STATUS_RE.source, "gi"),
     NEGATED_IMPLEMENTATION_RE
   );
   const verificationReported = hasActiveSignal(
-    assistant,
+    normalizedAssistant,
     VERIFICATION_RE,
     NEGATED_VERIFICATION_RE
   );
@@ -146,9 +147,9 @@ export function suggestNextPrompt(value) {
   const priorSuggestion = /** @type {keyof typeof SUGGESTIONS | undefined} */ (
     Object.entries(SUGGESTIONS).find(([, prompt]) => prompt === latestUser.trim())?.[0]
   );
-  if (hasActiveSignal(assistant, ACTIVE_BLOCKER_RE, RESOLVED_BLOCKER_RE)) {
+  if (hasActiveSignal(normalizedAssistant, ACTIVE_BLOCKER_RE, RESOLVED_BLOCKER_RE)) {
     reasonId = "resolve_blocker";
-  } else if (hasActiveSignal(assistant, ACTIVE_FAILURE_RE, RESOLVED_FAILURE_RE)) {
+  } else if (hasActiveSignal(normalizedAssistant, ACTIVE_FAILURE_RE, RESOLVED_FAILURE_RE)) {
     reasonId = "resolve_failure";
   } else if (priorSuggestion === "advance_goal") {
     reasonId = "finish_or_continue";
