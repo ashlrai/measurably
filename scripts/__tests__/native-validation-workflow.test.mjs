@@ -126,20 +126,16 @@ test("workflow builds raw production-feature binaries without hook clients or bu
   assert.match(workflow, /production native host did not fail closed/u);
 });
 
-test("workflow isolates Windows libtest stack sizing and proves release main-thread storage", () => {
+test("workflow serializes Windows SQLCipher tests and proves release main-thread storage", () => {
   assert.match(
     workflow,
-    /RUST_MIN_STACK=8388608 cargo test --workspace --locked --target/u,
+    /cargo test --workspace --locked --target[^\n]+-- --test-threads=1/u,
   );
   assert.match(
     workflow,
     /cargo test --release --locked --target[\s\S]*--package measurably-store --test release_store_smoke/u,
   );
-  assert.equal(
-    (workflow.match(/RUST_MIN_STACK=/gu) ?? []).length,
-    1,
-    "test stack override must remain scoped to the Windows libtest invocation",
-  );
+  assert.doesNotMatch(workflow, /RUST_MIN_STACK/u);
 });
 
 test("workflow fails closed when the native source closure is incomplete", () => {

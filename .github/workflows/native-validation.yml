@@ -241,11 +241,10 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$RUNNER_OS" = "Windows" ]]; then
-            # Windows libtest worker stacks are insufficient for vendored
-            # SQLCipher debug frames. Scope the larger stack to the debug test
-            # harness; the release main-thread smoke below independently
-            # exercises the shipped executable stack.
-            RUST_MIN_STACK=8388608 cargo test --workspace --locked --target "${{ matrix.target }}"
+            # The encrypted-store tests share process-wide SQLCipher/OpenSSL
+            # memory-hardening resources. Keep those tests isolated on Windows;
+            # the release main-thread smoke below remains independently scoped.
+            cargo test --workspace --locked --target "${{ matrix.target }}" -- --test-threads=1
           else
             cargo test --workspace --locked --target "${{ matrix.target }}"
           fi
