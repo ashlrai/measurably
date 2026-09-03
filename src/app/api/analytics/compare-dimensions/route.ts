@@ -496,8 +496,8 @@ function computeAntiPatterns(prompts: string[]): AntiPatternFlag[] {
  *   - semantic similarity clusters (Jaccard index on token n-grams)
  *   - anti-pattern flags (vague verbs, missing constraints, no success criteria, etc.)
  *
- * Results are persisted to analytics_comparisons for audit/replay and
- * "Prompt of the Week" feature queries.
+ * Prompt text is processed transiently and returned only to the requester.
+ * This route must not persist or permit intermediary caching of prompt text.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   // --- Rate limit: 30 comparisons per minute per IP ---
@@ -637,5 +637,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     antiPatterns,
   };
 
-  return NextResponse.json(result, { status: 200 });
+  return NextResponse.json(result, {
+    status: 200,
+    headers: { "Cache-Control": "no-store" },
+  });
 }
