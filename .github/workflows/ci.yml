@@ -1,6 +1,6 @@
 name: CI
 
-# Web app and publishable SDK gates run on every push and pull request.
+# Web app and private SDK validation gates run on every push and pull request.
 # The production web build runs on Vercel because it requires linked environment
 # configuration; this workflow covers root type safety/tests and the SDK package.
 
