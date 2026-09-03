@@ -132,7 +132,7 @@ function statBlock(label: string, value: string, color?: string): string {
 
 /**
  * Welcome email — sent immediately on signup.
- * 3 clear steps: install extension, use any AI tool, check your score.
+ * 3 clear steps for the currently available local web scorer.
  */
 export function welcomeEmail(userName: string): string {
   const content = `
@@ -140,7 +140,7 @@ export function welcomeEmail(userName: string): string {
       Welcome to Measurably, ${userName}!
     </h1>
     <p style="margin:0 0 24px;font-size:15px;color:${COLORS.textMuted};line-height:1.6;">
-      You're in. Here's how to start tracking your AI effectiveness in 3 steps:
+      You're in. Here's how to inspect and improve a prompt in 3 steps:
     </p>
 
     <!-- Step 1 -->
@@ -153,8 +153,8 @@ export function welcomeEmail(userName: string): string {
                 <div style="width:28px;height:28px;background:${COLORS.primary};border-radius:50%;text-align:center;line-height:28px;font-size:14px;font-weight:700;color:${COLORS.white};">1</div>
               </td>
               <td>
-                <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:2px;">Install the Chrome Extension</div>
-                <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Takes under a minute. Works with ChatGPT, Claude, Gemini, Grok, DeepSeek, and Perplexity.</div>
+                <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:2px;">Open the Local Web Scorer</div>
+                <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">The deterministic baseline scorer runs in your browser and is available now.</div>
               </td>
             </tr>
           </table>
@@ -172,8 +172,8 @@ export function welcomeEmail(userName: string): string {
                 <div style="width:28px;height:28px;background:${COLORS.accent};border-radius:50%;text-align:center;line-height:28px;font-size:14px;font-weight:700;color:${COLORS.white};">2</div>
               </td>
               <td>
-                <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:2px;">Use Any AI Tool</div>
-                <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Just prompt like you normally do. Measurably scores your prompts automatically in the background.</div>
+                <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:2px;">Paste a Non-Sensitive Prompt</div>
+                <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Baseline scoring stays in the page and does not call a model provider.</div>
               </td>
             </tr>
           </table>
@@ -191,8 +191,8 @@ export function welcomeEmail(userName: string): string {
                 <div style="width:28px;height:28px;background:${COLORS.warning};border-radius:50%;text-align:center;line-height:28px;font-size:14px;font-weight:700;color:${COLORS.white};">3</div>
               </td>
               <td>
-                <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:2px;">Check Your AES Score</div>
-                <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Open your dashboard to see your AI Effectiveness Score across 6 prompt dimensions.</div>
+                <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:2px;">Review Six Dimensions</div>
+                <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">See the structural signals, score breakdown, and concrete suggestions immediately.</div>
               </td>
             </tr>
           </table>
@@ -200,16 +200,16 @@ export function welcomeEmail(userName: string): string {
       </tr>
     </table>
 
-    ${ctaButton('Install the Extension', `${APP_URL}/extension`)}
+    ${ctaButton('Score a Prompt Locally', `${APP_URL}/#try-it`)}
   `;
 
-  return emailWrapper(content, `Welcome to Measurably, ${userName}! 3 steps to start tracking your AI effectiveness.`);
+  return emailWrapper(content, `Welcome to Measurably, ${userName}! Score a prompt locally in your browser.`);
 }
 
 /**
  * Day 3 onboarding email — check in on progress.
  * If user has an AES score, show it and encourage improvement.
- * If no score, remind them to install the extension.
+ * If no score, point them to the currently available local web scorer.
  */
 export function dayThreeEmail(userName: string, aesScore?: number): string {
   const hasScore = aesScore !== undefined && aesScore > 0;
@@ -237,12 +237,12 @@ export function dayThreeEmail(userName: string, aesScore?: number): string {
       <tr>
         <td style="padding:20px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.15);border-radius:12px;text-align:center;">
           <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:6px;">You don't have a score yet</div>
-          <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Install the Chrome extension to start scoring your prompts automatically. It works with ChatGPT, Claude, Gemini, and more.</div>
+          <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Use the local web scorer to inspect a prompt now. Verified browser capture and secure pairing are still in preparation.</div>
         </td>
       </tr>
     </table>
 
-    ${ctaButton('Install the Extension', `${APP_URL}/extension`)}
+    ${ctaButton('Use the Web Scorer', `${APP_URL}/#try-it`)}
     `;
 
   const content = `
@@ -260,7 +260,7 @@ export function dayThreeEmail(userName: string, aesScore?: number): string {
     content,
     hasScore
       ? `Your AES is ${aesScore}. See how to improve.`
-      : `You haven't scored any prompts yet. Install the extension to get started.`
+      : `You haven't scored any prompts yet. Try the local web scorer to get started.`
   );
 }
 
@@ -294,7 +294,7 @@ export function daySevenEmail(userName: string, aesScore?: number, weeklyChange?
       <tr>
         <td style="padding:20px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.15);border-radius:12px;text-align:center;">
           <div style="font-size:14px;font-weight:600;color:${COLORS.white};margin-bottom:6px;">It's not too late to start</div>
-          <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Install the extension and you'll have your first AES score within minutes.</div>
+          <div style="font-size:13px;color:${COLORS.textMuted};line-height:1.5;">Open the local web scorer to get a deterministic six-dimension score now.</div>
         </td>
       </tr>
     </table>
@@ -324,14 +324,14 @@ export function daySevenEmail(userName: string, aesScore?: number, weeklyChange?
       </tr>
     </table>
 
-    ${ctaButton(hasScore ? 'Explore Your Analytics' : 'Install the Extension', hasScore ? `${APP_URL}/dashboard/analytics` : `${APP_URL}/extension`)}
+    ${ctaButton(hasScore ? 'Explore Your Analytics' : 'Use the Web Scorer', hasScore ? `${APP_URL}/dashboard/analytics` : `${APP_URL}/#try-it`)}
   `;
 
   return emailWrapper(
     content,
     hasScore
       ? `Your first week: AES ${aesScore}${hasChange ? ` (${deltaDisplay})` : ''}. See your analytics.`
-      : `Your first week with Measurably. Install the extension to start.`
+      : `Your first week with Measurably. Try the local web scorer to start.`
   );
 }
 

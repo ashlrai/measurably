@@ -180,7 +180,7 @@
       }
 
       if (!response.authenticated) {
-        addSpan("sync-local", "Local only \u2014 sign in to sync");
+        addSpan("sync-local", "Local only \u2014 secure pairing unavailable");
       } else if (response.lastSyncTime) {
         addSpan("sync-time", "Synced " + formatTimeAgo(response.lastSyncTime));
       } else {

@@ -21,7 +21,7 @@ export const posts: BlogPost[] = [
 
 Everyone uses AI tools now. But how do you know if you're using them *well*?
 
-The AI Effectiveness Score (AES) is a composite metric from 0-100 that measures how effectively you interact with AI tools across 6 research-backed dimensions.
+The AI Effectiveness Score (AES) is a product-defined composite metric from 0-100 that measures structural signals across six dimensions.
 
 ## The 6 Dimensions
 
@@ -39,22 +39,22 @@ The AI Effectiveness Score (AES) is a composite metric from 0-100 that measures 
 
 ## Why Does It Matter?
 
-Research shows that prompt quality has a direct, measurable impact on AI output quality. A well-crafted prompt can produce results that are 10x better than a vague one — using the same model.
+Clear context, constraints, and output requirements can make an AI request easier to execute. AES makes those structural habits visible; it is not a guarantee of response quality.
 
 But without measurement, you can't improve. That's what AES solves: it gives you a number, a breakdown, and a path to improvement.
 
 ## How Scoring Works
 
-All scoring happens **on your device**. The Chrome extension analyzes your prompts locally using heuristic pattern matching — your raw prompts never leave your machine. Only numeric scores sync to the cloud.
+Baseline scoring happens **on your device** using deterministic heuristic analysis. The current hardened browser source candidate keeps automatic measurement local and excludes prompt bodies from score sync. A verified public browser package is not yet available. Separately invoked web AI features have an explicit provider boundary described in the privacy policy.
 
 ## What's a Good Score?
 
-- **80+**: Expert level. You're extracting maximum value from AI tools.
-- **60-79**: Strong. You have solid habits but room for improvement.
-- **40-59**: Average. You're leaving significant value on the table.
-- **Below 40**: Beginner. Small improvements here yield dramatic results.
+- **80+**: The scorer detected most of its preferred structural signals.
+- **60-79**: Several structural signals are present, with identifiable gaps.
+- **40-59**: The request leaves multiple dimensions underspecified.
+- **Below 40**: The scorer found few of its expected context, structure, or output cues.
 
-Most professionals score between 35-55 when they start tracking. After 2-3 weeks of awareness, the average improvement is 15-25 points.
+These bands describe the current scoring model, not validated tiers of human skill or guaranteed model outcomes.
     `,
   },
   {
@@ -109,18 +109,13 @@ The second prompt gives the AI everything it needs to diagnose the issue in one 
 
 ## The ROI of Good Context
 
-Our data shows that prompts scoring above 70 on Context Engineering:
-- Get usable answers 3x more often on the first try
-- Require 60% fewer follow-up messages
-- Save an average of 4 minutes per interaction
-
-Multiply that across hundreds of prompts per week, and context engineering becomes one of the highest-ROI skills you can develop.
+Higher Context Engineering scores mean the heuristic detected more environment details, constraints, examples, or prior-attempt information. Whether that improves a particular model response still depends on the task and model, so treat the score as a diagnostic cue rather than an outcome guarantee.
     `,
   },
   {
     slug: "privacy-first-ai-tracking",
     title: "Why We Built Measurably Privacy-First",
-    description: "Your AI prompts contain sensitive information. Here's why we designed Measurably so that raw prompts never leave your device, and how the architecture works.",
+    description: "Your AI prompts contain sensitive information. Here is how Measurably keeps automatic measurement local and separates explicit AI actions.",
     date: "2026-03-04",
     readTime: "4 min",
     category: "Engineering",
@@ -129,7 +124,7 @@ Multiply that across hundreds of prompts per week, and context engineering becom
 
 Your AI prompts contain some of the most sensitive information in your workflow: proprietary code, business logic, customer data references, and strategic thinking. Any tool that wants to analyze your prompts needs to handle that data with extreme care.
 
-We chose the most aggressive approach: **your raw prompts never leave your device**.
+We chose a local-first baseline: **automatic measurement runs on your device and sync excludes prompt bodies**. Explicitly saved content and explicitly invoked AI features have separate, disclosed boundaries.
 
 ## How It Works
 
@@ -152,7 +147,7 @@ We could get more nuanced scores by sending prompts to an AI model for analysis.
 2. **Speed**: Heuristic scoring runs in <2ms; API calls take 500ms+
 3. **Cost**: On-device scoring is free; API calls add up fast
 
-Our heuristic engine isn't perfect — it can't understand semantic meaning the way an LLM can. But it captures the structural and syntactic patterns that correlate most strongly with prompt quality, and it does so without any privacy tradeoff.
+Our heuristic engine isn't perfect — it can't understand semantic meaning the way an LLM can. But it evaluates useful structural and syntactic prompt signals without sending the prompt to an LLM for baseline scoring.
 
 ## What Data Reaches the Cloud
 
@@ -162,11 +157,11 @@ Our heuristic engine isn't perfect — it can't understand semantic meaning the 
 - Prompt length in characters and estimated tokens
 - Timestamp
 
-That's it. This data powers your dashboard trends, weekly digests, and coaching recommendations — without us ever seeing a single word you typed.
+In the hardened browser source candidate, only these derived fields are eligible for optional cloud sync after secure pairing is restored. Separate, user-invoked web AI and template workflows may process prompt text transiently as described in the main privacy policy.
 
 ## Verification
 
-The extension is open-source. You can inspect every line of the content scripts, background service worker, and scoring engine at [github.com/ashlrai/prompt-trackr](https://github.com/ashlrai/prompt-trackr).
+We are preparing the extension and local scoring core for a public source release. The repository, license notice, contribution policy, and verified release artifacts will be published together after the release audit.
     `,
   },
   {
@@ -257,7 +252,7 @@ The AI Effectiveness Score isn't a black box. It's built from 6 independently-tr
 
 ## Putting It Together
 
-You don't need to score 100 on every dimension. The most effective approach is to identify your 1-2 weakest dimensions and focus there. Even a 10-point improvement on your weakest dimension typically raises your overall AES by 5-8 points.
+You do not need to score 100 on every dimension. Use the weakest dimensions as review prompts, then judge the actual model output against your task. A dimension change affects the composite only according to that dimension's published weight.
 
 Start tracking with Measurably to see your personal dimension breakdown and get targeted coaching tips.
     `,

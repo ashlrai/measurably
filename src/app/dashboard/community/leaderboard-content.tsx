@@ -211,9 +211,9 @@ function PrivacyBanner({ handle }: { handle: string }) {
     <FadeIn className="rounded-xl border border-[var(--primary)]/15 bg-[var(--primary)]/5 p-4 flex items-center gap-3">
       <Shield className="h-5 w-5 text-[var(--primary)] flex-shrink-0" />
       <p className="text-sm text-[var(--muted-foreground)]">
-        All entries are anonymous. Your handle:{" "}
+        Entries use account-linked pseudonymous handles. Your handle:{" "}
         <span className="font-semibold text-[var(--foreground)]">{handle}</span>.
-        Raw prompts are never shared.
+        Raw prompts are not shown on the leaderboard.
       </p>
     </FadeIn>
   );

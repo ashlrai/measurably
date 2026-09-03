@@ -114,7 +114,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Validate optional dimension weights
-  let weights: Partial<Record<DimensionKey, number>> = {};
+  const weights: Partial<Record<DimensionKey, number>> = {};
   if (dimensionWeights !== undefined) {
     if (typeof dimensionWeights !== "object" || dimensionWeights === null || Array.isArray(dimensionWeights)) {
       return new Response(
@@ -289,8 +289,8 @@ export async function POST(request: NextRequest) {
         });
 
         controller.close();
-      } catch (err: unknown) {
-        console.error("[improve-prompt] LLM error, falling back:", err);
+      } catch {
+        console.error("[improve-prompt] provider request failed; using heuristic");
         const fallback = buildHeuristicRewrite(prompt, issues, scored.overall);
         let chunkIndex = 0;
         for (const token of fallback.tokens) {

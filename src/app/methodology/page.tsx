@@ -5,7 +5,7 @@ import { Target, Layers, RefreshCw, Coins, FileOutput } from "lucide-react";
 export const metadata: Metadata = {
   title: "AES Methodology — The 6 Dimensions of AI Effectiveness",
   description:
-    "Learn how the AI Effectiveness Score (AES) measures your prompt quality across 6 research-backed dimensions: Specificity, Context Engineering, Task Decomposition, Iteration Quality, Token Efficiency, and Output Specification.",
+    "Learn how the deterministic AI Effectiveness Score (AES) measures prompt structure across six dimensions: Specificity, Context Engineering, Task Decomposition, Iteration Quality, Token Efficiency, and Output Specification.",
   alternates: {
     canonical: "https://measurably.dev/methodology",
   },
@@ -123,7 +123,7 @@ export default function MethodologyPage() {
     "@type": "Article",
     headline: "The 6 Dimensions of AI Effectiveness — AES Methodology",
     description:
-      "A comprehensive framework for measuring how effectively you interact with AI tools, scoring across 6 research-backed dimensions.",
+      "A deterministic framework for measuring prompt structure consistently across six dimensions.",
     author: {
       "@type": "Organization",
       name: "Measurably",
@@ -175,7 +175,7 @@ export default function MethodologyPage() {
             The 6 Dimensions of<br />AI Effectiveness
           </h1>
           <p className="text-lg text-[var(--muted-foreground)] max-w-2xl leading-relaxed">
-            The AI Effectiveness Score (AES) is a composite metric from 0-100 that measures how effectively you interact with AI tools. It&apos;s calculated from 6 research-backed dimensions, each capturing a distinct skill that separates power users from beginners.
+            The AI Effectiveness Score (AES) is a composite metric from 0-100 that measures structural signals in a prompt. It is calculated from six explicitly defined dimensions. The current validation establishes deterministic behavior on test fixtures; it does not prove causal improvement in model outcomes or human productivity.
           </p>
         </div>
 
@@ -185,7 +185,7 @@ export default function MethodologyPage() {
             How AES is Calculated
           </h2>
           <p className="text-sm text-[var(--muted-foreground)] mb-6 leading-relaxed">
-            Each prompt is scored from 0-100 on all 6 dimensions using heuristic analysis that runs <strong className="text-[var(--foreground)]">entirely on your device</strong>. Your raw prompts never leave your machine. The dimension scores are weighted and combined into a single AES:
+            Baseline scoring runs <strong className="text-[var(--foreground)]">entirely on your device</strong>, producing a 0-100 score across all six dimensions. Raw prompt text is not included in analytics or sync. If you explicitly invoke an AI feature, the requested text crosses the provider boundary described in our privacy policy. The dimension scores are weighted and combined into a single AES:
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {dimensions.map((d) => (
@@ -196,7 +196,7 @@ export default function MethodologyPage() {
             ))}
           </div>
           <p className="text-xs text-[var(--muted-foreground)] mt-4">
-            Weights reflect each dimension&apos;s impact on AI output quality based on empirical testing across ChatGPT, Claude, Gemini, and other tools.
+            Weights are product-defined defaults used consistently by the current scorer. They are not presented as a validated causal ranking of model-output quality.
           </p>
         </div>
 
@@ -262,7 +262,7 @@ export default function MethodologyPage() {
               Ready to measure your AI effectiveness?
             </h2>
             <p className="text-sm text-[var(--muted-foreground)] mb-6 max-w-md mx-auto">
-              Install the free Chrome extension and start getting scored on every AI interaction — privately, on your device.
+              Try the local scorer now. Browser and desktop packages will be released after their security and platform acceptance gates pass.
             </p>
             <div className="flex items-center justify-center gap-3">
               <Link

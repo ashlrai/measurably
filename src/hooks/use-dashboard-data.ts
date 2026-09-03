@@ -585,7 +585,7 @@ export function useInsights(): HookResult<InsightsData> {
 // ---------------------------------------------------------------------------
 
 function mapInteraction(
-  int: { id: string; timestamp: string; tool: string; prompt_score: number; dimensions_json: unknown; token_count: number; raw_prompt?: string | null; scoring_method?: string | null },
+  int: { id: string; timestamp: string; tool: string; prompt_score: number; dimensions_json: unknown; token_count: number; scoring_method?: string | null },
   index: number,
   labelPrefix: string,
 ): Interaction {
@@ -607,7 +607,6 @@ function mapInteraction(
     tip: generateTip(topDim),
     prompt: `${labelPrefix} ${index + 1}`,
     tokenCount: int.token_count,
-    rawPrompt: int.raw_prompt ?? null,
     scoringMethod: int.scoring_method === "llm" ? "llm" as const : "heuristic" as const,
   };
 }

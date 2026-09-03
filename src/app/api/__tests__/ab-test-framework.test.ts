@@ -921,6 +921,17 @@ describe("C3. Happy paths", () => {
     const res = await postABTest(req);
     const body = await res.json();
     expect(body.storedRunId).toBe("run-uuid-001");
+    const payload = mockInsert.mock.calls.at(-1)?.[0];
+    expect(payload).toBeDefined();
+    expect(payload.variants_meta).toEqual([
+      { label: "A", n: 8 },
+      { label: "B", n: 8 },
+    ]);
+    expect(
+      payload.variants_meta.every(
+        (variant: Record<string, unknown>) => !("prompt" in variant)
+      )
+    ).toBe(true);
   });
 });
 
@@ -1115,6 +1126,17 @@ describe("D3. Happy paths (batch)", () => {
     const res = await postBatch(req);
     const body = await res.json();
     expect(body.storedRunId).toBe("run-uuid-001");
+    const payload = mockInsert.mock.calls.at(-1)?.[0];
+    expect(payload).toBeDefined();
+    expect(payload.variants_meta).toEqual([
+      { label: "A", n: 1 },
+      { label: "B", n: 1 },
+    ]);
+    expect(
+      payload.variants_meta.every(
+        (variant: Record<string, unknown>) => !("prompt" in variant)
+      )
+    ).toBe(true);
   });
 });
 

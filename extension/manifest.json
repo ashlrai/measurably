@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Measurably",
   "version": "0.6.1",
-  "description": "Track and improve your AI prompting skills. Privacy-first: prompts never leave your device.",
+  "description": "Score AI prompts locally by default and track derived effectiveness metrics.",
   "permissions": ["storage", "alarms", "scripting", "notifications", "clipboardWrite"],
   "optional_host_permissions": ["https://*/*"],
   "host_permissions": [

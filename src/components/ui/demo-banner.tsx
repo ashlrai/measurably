@@ -2,16 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Chrome, ArrowRight, X, CheckCircle2, ExternalLink } from "lucide-react";
-
-const CHROME_EXTENSION_URL = "https://chromewebstore.google.com/detail/measurably/egbmhgahgpdkbdmopfepnepjilifidhg";
-
-const AI_TOOLS = [
-  { name: "ChatGPT", url: "https://chatgpt.com" },
-  { name: "Claude", url: "https://claude.ai" },
-  { name: "Gemini", url: "https://gemini.google.com" },
-  { name: "Grok", url: "https://grok.com" },
-];
+import { Chrome, ArrowRight, X, CheckCircle2 } from "lucide-react";
 
 export function DemoBanner() {
   const [dismissed, setDismissed] = useState(false);
@@ -55,7 +46,7 @@ export function DemoBanner() {
                 Get started with real data
               </p>
               <p className="text-xs text-[var(--muted-foreground)]">
-                You&apos;re viewing sample data — 3 steps to start tracking
+                You&apos;re viewing sample data — local scoring is available now
               </p>
             </div>
           </div>
@@ -64,45 +55,28 @@ export function DemoBanner() {
           <div className="space-y-3 mb-4">
             <StepItem
               number={1}
-              title="Install the Chrome Extension"
+              title="Open the local web scorer"
               done={false}
               action={
-                <a
-                  href={CHROME_EXTENSION_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <Link
+                  href="/#try-it"
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-400 hover:text-teal-300 transition-colors"
                 >
-                  Install
-                  <ExternalLink className="h-3 w-3" />
-                </a>
+                  Score a prompt
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
               }
             />
             <StepItem
               number={2}
-              title="Open any AI tool and send a prompt"
+              title="Paste a non-sensitive prompt for local analysis"
               done={false}
-              action={
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {AI_TOOLS.map((tool) => (
-                    <a
-                      key={tool.name}
-                      href={tool.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-400 hover:bg-teal-500/20 transition-colors"
-                    >
-                      {tool.name}
-                    </a>
-                  ))}
-                </div>
-              }
             />
             <StepItem
               number={3}
-              title="Your scores appear here automatically"
+              title="Review six dimensions and concrete suggestions"
               done={false}
-              subtitle="Dashboard polls every 30 seconds for new data"
+              subtitle="Browser sync remains paused until secure pairing is ready"
             />
           </div>
 

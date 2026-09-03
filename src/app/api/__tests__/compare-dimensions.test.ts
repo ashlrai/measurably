@@ -67,6 +67,7 @@ describe("POST /api/analytics/compare-dimensions", () => {
     const res = await POST(makeRequest({ prompts: [RICH_PROMPT, VAGUE_PROMPT] }));
 
     expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
     const json = await res.json();
 
     // Top-level shape

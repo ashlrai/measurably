@@ -671,7 +671,7 @@ export interface AchievementGraph {
  * Build the full achievement graph for a user.
  *
  * @param evaluated  — output of checkAchievementsV2()
- * @param baseShareUrl — e.g. "https://app.prompttrackr.com/achievements"
+ * @param baseShareUrl — e.g. "https://measurably.dev/achievements"
  * @param includeAll — whether to include the full list in the response
  * @param dailyVelocity — optional: estimated pts/day improvement for daysRemaining
  */

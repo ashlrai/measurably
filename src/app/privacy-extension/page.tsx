@@ -4,7 +4,10 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Chrome Extension Privacy Policy — Measurably",
   description:
-    "Privacy policy for the Measurably Chrome extension. Your raw prompts never leave your device.",
+    "Privacy policy and current availability boundary for the Measurably browser extension source candidate.",
+  alternates: {
+    canonical: "https://measurably.dev/privacy-extension",
+  },
 };
 
 export default function ExtensionPrivacyPage() {
@@ -23,7 +26,7 @@ export default function ExtensionPrivacyPage() {
           Chrome Extension Privacy Policy
         </h1>
         <p className="text-sm text-[var(--muted-foreground)] mb-10">
-          Last updated: March 10, 2026
+          Last updated: September 2, 2026
         </p>
 
         <div className="space-y-8 text-sm text-[var(--muted-foreground)] leading-relaxed">
@@ -34,11 +37,11 @@ export default function ExtensionPrivacyPage() {
             <p>
               The Measurably Chrome extension tracks and scores your AI prompt
               effectiveness across supported tools.{" "}
-              <strong className="text-[var(--foreground)]">
-                Your raw prompt text is scored entirely on your device and is
-                never transmitted to any server.
-              </strong>{" "}
-              Only aggregated scores and metadata are stored.
+              The browser extension is being security-hardened and is not yet
+              offered as a verified public package. In the current source
+              candidate, baseline scoring runs on your device, raw prompt text
+              is excluded from analytics sync and stored history, and account
+              pairing plus remote AI features are disabled.
             </p>
           </section>
 
@@ -79,7 +82,7 @@ export default function ExtensionPrivacyPage() {
               What the Extension Does NOT Collect
             </h2>
             <ul className="list-disc list-inside space-y-2 ml-2">
-              <li>Raw prompt text or AI conversation content</li>
+              <li>Raw prompt text as analytics or stored prompt history</li>
               <li>AI-generated responses or output</li>
               <li>Browsing history, cookies, or activity on other websites</li>
               <li>Personal files, documents, or screenshots</li>
@@ -106,9 +109,10 @@ export default function ExtensionPrivacyPage() {
                 <strong className="text-[var(--foreground)]">
                   Cloud sync (optional):
                 </strong>{" "}
-                If you sign in, scores and metadata (not raw prompts) are synced
-                to our Supabase backend over HTTPS so you can view your
-                dashboard at measurably.dev. This sync is entirely optional.
+                Secure account pairing is temporarily unavailable while the
+                legacy browser-token bridge is replaced. When pairing returns,
+                only scores and measurement metadata—not prompt bodies—will be
+                eligible for optional dashboard sync.
               </li>
             </ul>
           </section>
@@ -118,7 +122,8 @@ export default function ExtensionPrivacyPage() {
               Supported Tools
             </h2>
             <p>
-              The extension only activates on these AI tool websites:
+              The current source candidate includes integrations for these AI
+              tool websites:
             </p>
             <ul className="list-disc list-inside space-y-1 ml-2 mt-2">
               <li>ChatGPT (chatgpt.com, chat.openai.com)</li>
@@ -132,7 +137,9 @@ export default function ExtensionPrivacyPage() {
               <li>OpenAI Codex (codex.openai.com)</li>
             </ul>
             <p className="mt-2">
-              The extension has no access to any other websites.
+              You may also add a custom HTTPS tool. The extension requests host
+              access for that site only after your explicit browser permission;
+              you can revoke it from Chrome at any time.
             </p>
           </section>
 
@@ -151,64 +158,29 @@ export default function ExtensionPrivacyPage() {
                 <code className="text-[var(--foreground)] bg-[var(--secondary)] px-1.5 py-0.5 rounded">
                   alarms
                 </code>{" "}
-                &mdash; Schedule periodic background sync (every 5 minutes when signed in).
+                &mdash; Schedule local background maintenance. Cloud sync is
+                disabled while secure account pairing is rebuilt.
               </li>
               <li>
                 <strong className="text-[var(--foreground)]">
                   Host permissions:
                 </strong>{" "}
-                Limited to the 9 supported AI tool domains listed above.
+                Includes the built-in tool domains above. Optional access to a
+                custom HTTPS site is requested only when you add that site.
               </li>
             </ul>
           </section>
 
           <section>
             <h2 className="text-lg font-semibold text-[var(--foreground)] mb-3">
-              AI-Powered Prompt Improvement (Pro Users)
+              Remote AI Features
             </h2>
-            <p className="mb-3">
-              Pro, Team, and Enterprise subscribers have access to AI-powered
-              prompt rewriting and scoring. When you use the{" "}
-              <strong className="text-[var(--foreground)]">
-                &ldquo;AI Improve&rdquo;
-              </strong>{" "}
-              or{" "}
-              <strong className="text-[var(--foreground)]">
-                &ldquo;AI Score&rdquo;
-              </strong>{" "}
-              features, your prompt text is sent to xAI (Grok) for processing.
+            <p>
+              Account pairing and remote AI improvement are disabled in the
+              current browser source candidate while secure, device-bound
+              pairing is rebuilt. Automatic baseline scoring remains local and
+              does not call a model provider.
             </p>
-            <ul className="list-disc list-inside space-y-2 ml-2">
-              <li>
-                <strong className="text-[var(--foreground)]">
-                  Opt-in only:
-                </strong>{" "}
-                Prompts are only sent when you explicitly click the AI Improve or
-                AI Score button. No prompts are sent automatically.
-              </li>
-              <li>
-                <strong className="text-[var(--foreground)]">
-                  Not stored:
-                </strong>{" "}
-                Prompts sent for AI processing are not stored on our servers or by
-                xAI beyond the immediate request.
-              </li>
-              <li>
-                <strong className="text-[var(--foreground)]">
-                  Free tier unaffected:
-                </strong>{" "}
-                Free users&apos; scoring and improvement remains fully local and
-                heuristic-based. No prompt data leaves your device on the Free
-                tier.
-              </li>
-              <li>
-                <strong className="text-[var(--foreground)]">
-                  First-use disclosure:
-                </strong>{" "}
-                The first time you use AI Improve, a notice is displayed
-                informing you that your prompt will be sent for processing.
-              </li>
-            </ul>
           </section>
 
           <section>
@@ -216,11 +188,10 @@ export default function ExtensionPrivacyPage() {
               Third-Party Data Sharing
             </h2>
             <p>
-              We do not sell, rent, or share your data with third parties.
-              Synced data is stored in Supabase (PostgreSQL with row-level
-              security) and is only used to power your personal Measurably
-              dashboard. AI-powered features use xAI (Grok) as described above;
-              no other third parties receive your data.
+              We do not sell or rent your data. The current browser source
+              candidate does not sync or send prompt bodies to an AI provider.
+              The web product&apos;s separately invoked AI features are governed by
+              the main Measurably Privacy Policy.
             </p>
           </section>
 
@@ -231,17 +202,19 @@ export default function ExtensionPrivacyPage() {
             <ul className="list-disc list-inside space-y-2 ml-2">
               <li>
                 <strong className="text-[var(--foreground)]">
-                  Use without an account:
+                  Local source-candidate use:
                 </strong>{" "}
-                The extension works fully offline. Scores are computed and
-                displayed locally without signing in.
+                Once installed for evaluation, baseline scores can be computed
+                and displayed locally without signing in. A verified public
+                browser package is not yet available.
               </li>
               <li>
                 <strong className="text-[var(--foreground)]">
-                  Log out at any time:
+                  Local use without an account:
                 </strong>{" "}
-                Logging out stops all cloud sync. Local data remains on your
-                device.
+                Account authentication and cloud sync are disabled in the
+                current source candidate. Local derived measurements remain on
+                your device.
               </li>
               <li>
                 <strong className="text-[var(--foreground)]">

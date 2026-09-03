@@ -303,7 +303,6 @@ export async function POST(request: NextRequest) {
       const metadata: Record<string, unknown> = {
         imported: true,
         import_format: detectedFormat,
-        ...(item.metadata ?? {}),
       };
 
       try {
@@ -315,7 +314,7 @@ export async function POST(request: NextRequest) {
           prompt_score: score,
           token_count: tokenCount,
           dimensions_json: dimensions,
-          raw_prompt: item.prompt,
+          raw_prompt: null,
           scoring_method: "heuristic",
           timestamp,
           metadata,

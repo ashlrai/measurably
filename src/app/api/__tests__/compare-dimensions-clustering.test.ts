@@ -374,24 +374,17 @@ describe("POST /api/analytics/compare-dimensions — clustering & anti-patterns"
     }
   });
 
-  // ── 5. DB persistence (best-effort, non-blocking) ─────────────────────────
+  // ── 5. Privacy boundary ───────────────────────────────────────────────────
 
-  it("calls supabase insert with clustering results", async () => {
+  it("does not persist prompt bodies or comparison analytics", async () => {
     const res = await POST(makeRequest({ prompts: [RICH_PROMPT, VAGUE_PROMPT] }));
     expect(res.status).toBe(200);
 
-    expect(mockFrom).toHaveBeenCalledWith("analytics_comparisons");
-    expect(mockInsert).toHaveBeenCalledTimes(1);
-
-    const insertPayload = mockInsert.mock.calls[0][0];
-    expect(insertPayload.prompt_count).toBe(2);
-    expect(Array.isArray(insertPayload.prompts)).toBe(true);
-    expect(Array.isArray(insertPayload.overall_scores)).toBe(true);
-    expect(Array.isArray(insertPayload.clusters)).toBe(true);
-    expect(typeof insertPayload.duplicates_removed).toBe("number");
+    expect(mockFrom).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
   });
 
-  it("does not fail the request when DB insert errors", async () => {
+  it("does not touch the database even when its mock is configured to fail", async () => {
     mockInsert.mockRejectedValueOnce(new Error("DB unavailable"));
 
     const res = await POST(makeRequest({ prompts: [RICH_PROMPT, VAGUE_PROMPT] }));

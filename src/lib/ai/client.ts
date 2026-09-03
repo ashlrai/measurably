@@ -32,6 +32,16 @@ interface ChatCompletionResponse {
 const XAI_BASE_URL = "https://api.x.ai/v1/chat/completions";
 const DEFAULT_TIMEOUT_MS = 30_000;
 
+export class AiProviderError extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super("provider_request_failed");
+    this.name = "AiProviderError";
+    this.status = status;
+  }
+}
+
 export async function chatCompletion(
   options: ChatCompletionOptions
 ): Promise<ChatCompletionResponse> {
@@ -60,8 +70,9 @@ export async function chatCompletion(
     });
 
     if (!response.ok) {
-      const text = await response.text().catch(() => "");
-      throw new Error(`xAI API error ${response.status}: ${text}`);
+      // Provider/proxy error bodies are untrusted and may reflect prompt text.
+      // Never read or attach them to an exception that a route could log.
+      throw new AiProviderError(response.status);
     }
 
     return (await response.json()) as ChatCompletionResponse;

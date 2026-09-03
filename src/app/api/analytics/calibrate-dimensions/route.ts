@@ -33,7 +33,6 @@ import {
   type CalibrationSample,
   type DimensionCalibrationVector,
 } from '@/lib/scoring/calibration-engine';
-import { DimensionKey } from '@/lib/scoring/types';
 
 const MAX_SAMPLES_PER_REQUEST = 500;
 const MIN_SAMPLES_PER_REQUEST = 1;
@@ -130,19 +129,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const db = supabase as any;
 
-      // Persist raw samples
-      const sampleRows = parsedSamples.map((s) => ({
-        user_id: userId,
-        raw_prompt: s.rawPrompt,
-        heuristic_scores: s.heuristicScores,
-        user_labels: s.userLabels,
-        analyzer_version: analyzerVersion,
-        is_bulk: parsedSamples.length > 1,
-      }));
-
-      await db.from('calibration_samples').insert(sampleRows);
-
-      // Upsert calibration vectors per dimension
+      // Persist only aggregate calibration vectors. Raw samples are processed
+      // transiently and are never written to analytics tables.
       const calibrationRows = DIMENSION_KEYS.map((dim) => {
         const vec: DimensionCalibrationVector = report.dimensions[dim];
         return {
@@ -187,7 +175,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       // Log the calibration event (best-effort)
       await db.from('analytics_comparisons').insert({
         prompt_count: parsedSamples.length,
-        prompts: parsedSamples.map((s) => s.rawPrompt),
+        prompts: [],
         overall_scores: parsedSamples.map((s) =>
           Object.values(s.heuristicScores).reduce((a: number, b) => a + (b as number), 0) /
           DIMENSION_KEYS.length,

@@ -22,7 +22,6 @@ interface CLIInteraction {
   };
   timestamp?: string;
   uuid?: string;
-  promptText?: string; // Truncated, for display only
 }
 
 // Required dimension keys for validation

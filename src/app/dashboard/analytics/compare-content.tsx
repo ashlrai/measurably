@@ -577,7 +577,9 @@ function PromptDiffEngine() {
         </div>
         <p className="text-sm text-[var(--muted-foreground)] ml-10">
           Compare 2–10 prompts side-by-side across all six scoring dimensions.
-          Useful for tracking prompt evolution between agent iterations.
+          Useful for reviewing prompt evolution between agent iterations. When
+          you press Compare, the text is processed transiently by this service
+          and is not persisted as analytics or history.
         </p>
       </div>
 

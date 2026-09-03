@@ -289,11 +289,17 @@ describe('POST /api/analytics/calibrate-dimensions', () => {
   // --- persist: true ---
 
   it('persists calibration when persist is true and user is authenticated', async () => {
+    const { fromFn, insertFn } = resetSupabaseMock();
     const res = await POST(makeRequest({ samples: [MINIMAL_SAMPLE], persist: true }));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.persisted).toBe(true);
     expect(body.userId).toBe('user-123');
+    expect(fromFn).not.toHaveBeenCalledWith('calibration_samples');
+    const analyticsInsert = insertFn.mock.calls.find(
+      ([payload]) => payload && typeof payload === 'object' && 'prompts' in payload,
+    );
+    expect(analyticsInsert?.[0].prompts).toEqual([]);
   });
 
   it('still returns 200 even when DB persistence fails', async () => {

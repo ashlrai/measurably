@@ -198,6 +198,12 @@ describe("POST /api/ai/coaching-feedback", () => {
     );
 
     expect(res.status).toBe(200);
+    expect(mockInsertChain.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ applied_prompt_snapshot: null })
+    );
+    expect(JSON.stringify(mockInsertChain.insert.mock.calls[0][0])).not.toContain(
+      "Rewritten prompt with context added."
+    );
   });
 
   it("returns 400 when tip_id is missing", async () => {

@@ -21,10 +21,10 @@ var _syncBackoffMinutes = SYNC_MIN_INTERVAL; // current sync interval (dynamic)
 
 // Extension OAuth bridge state
 var _extensionAuthPollInterval = null;
-var _extensionAuthTabId = null;
 
 // API base URL for sync (Vercel deployment)
 const API_BASE_URL = "https://measurably.dev";
+const REMOTE_EXTENSION_SERVICES_ENABLED = false;
 
 // Hardcoded Supabase config — used as defaults and for auth
 const SUPABASE_URL = "https://tspsdaswrxhcdgwykblc.supabase.co";
@@ -52,6 +52,28 @@ async function setToStorage(data) {
   return new Promise((resolve) => {
     chrome.storage.local.set(data, () => resolve());
   });
+}
+
+async function scrubLegacyPromptBodies() {
+  const { interactions = [] } = await getFromStorage(["interactions"]);
+  let changed = false;
+  const sanitized = interactions.map((interaction) => {
+    const copy = { ...interaction };
+    if (Object.prototype.hasOwnProperty.call(copy, "rawPrompt")) {
+      changed = true;
+      delete copy.rawPrompt;
+    }
+    return copy;
+  });
+  if (changed) await setToStorage({ interactions: sanitized });
+  await chrome.storage.local.remove([
+    "rewriteHistory",
+    "lastRewrite",
+    AUTH_TOKEN_KEY,
+    AUTH_REFRESH_TOKEN_KEY,
+    AUTH_EMAIL_KEY,
+    SUBSCRIPTION_TIER_KEY,
+  ]);
 }
 
 // ---------------------------------------------------------------------------
@@ -110,6 +132,10 @@ async function storeInteraction(payload) {
   try {
     const { interactions = [] } = await getFromStorage(["interactions"]);
 
+    // Scrub prompt bodies left by older extension builds before writing the
+    // next local snapshot. Measurement history is derived metadata only.
+    const sanitizedInteractions = interactions.map(({ rawPrompt, ...interaction }) => interaction);
+
     const interaction = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       tool: payload.tool,
@@ -119,14 +145,13 @@ async function storeInteraction(payload) {
       estimatedTokens: payload.estimatedTokens,
       timestamp: payload.timestamp,
       synced: false,
-      rawPrompt: payload.rawPrompt || undefined,
       scoringMethod: payload.scoringMethod || "heuristic",
     };
 
-    interactions.push(interaction);
+    sanitizedInteractions.push(interaction);
 
     // Keep last 1000 interactions to avoid storage bloat
-    const trimmed = interactions.slice(-1000);
+    const trimmed = sanitizedInteractions.slice(-1000);
     await setToStorage({ interactions: trimmed });
 
     if (DEBUG) console.log(TAG, "Stored interaction:", interaction.id, "Score:", interaction.score);
@@ -360,6 +385,9 @@ async function refreshAuthToken() {
 }
 
 async function syncToBackend() {
+  if (!REMOTE_EXTENSION_SERVICES_ENABLED) {
+    return { success: false, error: "secure_pairing_required" };
+  }
   try {
     const { auth_token, interactions = [] } = await getFromStorage([
       AUTH_TOKEN_KEY,
@@ -419,11 +447,6 @@ async function syncToBackend() {
             scoringMethod: interaction.scoringMethod || "heuristic",
             userTimezone: getUserTimezone(),
           };
-
-          // Include rawPrompt for server-side LLM scoring (tier-based rate limiting)
-          if (interaction.rawPrompt) {
-            syncBody.rawPrompt = interaction.rawPrompt;
-          }
 
           const response = await fetch(`${apiBaseUrl}/api/sync`, {
             method: "POST",
@@ -798,34 +821,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
         sendResponse({ success: true });
 
-        // Auto-trigger AI scoring in the background for authenticated users.
-        // The server-side /api/ai/score handles tier-based rate limiting.
-        // Result is sent back via AI_SCORE_RESULT.
-        if (payload.rawPrompt && payload.scoringMethod !== "ai" && sender && sender.tab && sender.tab.id) {
-          const { auth_token } = await getFromStorage([AUTH_TOKEN_KEY]);
-          if (auth_token && payload.rawPrompt && payload.rawPrompt.length >= 10) {
-            (async () => {
-              try {
-                var result = await authenticatedApiFetch("api/ai/score", {
-                  prompt: payload.rawPrompt,
-                });
-                // Single retry on transient failure
-                if (result && result.error && result.error !== "not_authenticated" && result.error !== "session_expired") {
-                  result = await authenticatedApiFetch("api/ai/score", {
-                    prompt: payload.rawPrompt,
-                  });
-                }
-                if (result && result.data && !result.error) {
-                  chrome.tabs.sendMessage(sender.tab.id, {
-                    type: "AI_SCORE_RESULT",
-                    aiScore: result.data,
-                    timestamp: payload.timestamp,
-                  });
-                }
-              } catch (e) { /* silent degradation */ }
-            })();
-          }
-        }
       })();
       return true; // async response
     }
@@ -870,17 +865,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     case "GET_AUTH_STATUS": {
-      (async () => {
-        const { auth_token, auth_email } = await getFromStorage([
-          AUTH_TOKEN_KEY,
-          AUTH_EMAIL_KEY,
-        ]);
-        sendResponse({
-          authenticated: !!auth_token,
-          email: auth_email || null,
-        });
-      })();
-      return true;
+      sendResponse({ authenticated: false, email: null, error: "secure_pairing_required" });
+      return false;
     }
 
     case "GET_SUBSCRIPTION_TIER": {
@@ -892,22 +878,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     case "SET_AUTH": {
-      (async () => {
-        const data = {
-          [AUTH_TOKEN_KEY]: message.token,
-          [AUTH_EMAIL_KEY]: message.email,
-        };
-        if (message.refreshToken) {
-          data[AUTH_REFRESH_TOKEN_KEY] = message.refreshToken;
-        }
-        await setToStorage(data);
-        // Clear any auth-expired badge
-        try { chrome.action.setBadgeText({ text: "" }); } catch (_) {}
-        // Fetch and cache subscription tier on login
-        await fetchSubscriptionTier(message.token);
-        sendResponse({ success: true });
-      })();
-      return true;
+      sendResponse({ success: false, error: "secure_pairing_required" });
+      return false;
     }
 
     case "LOGOUT": {
@@ -1078,11 +1050,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     case "FORCE_SYNC": {
-      syncToBackend().then(() => sendResponse({ success: true })).catch((err) => {
-        console.error(TAG, "FORCE_SYNC error:", err);
-        sendResponse({ success: false, error: err.message });
-      });
-      return true;
+      sendResponse({ success: false, error: "secure_pairing_required" });
+      return false;
     }
 
     case "GET_SYNC_STATUS": {
@@ -1096,7 +1065,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({
           lastSyncTime,
           pendingSyncCount,
-          authenticated: !!auth_token,
+          authenticated: false,
+          syncEnabled: REMOTE_EXTENSION_SERVICES_ENABLED,
         });
       })();
       return true;
@@ -1196,62 +1166,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     // -----------------------------------------------------------------------
 
     case "AI_REWRITE": {
-      (async () => {
-        // Rewrite makes 2 sequential LLM calls (rewrite + score), so needs a longer timeout
-        const result = await authenticatedApiFetch("api/ai/rewrite", {
-          prompt: message.prompt,
-          tool: message.tool || undefined,
-          scoreBefore: typeof message.scoreBefore === "number" ? message.scoreBefore : undefined,
-        }, 25000);
-        if (result.error) {
-          sendResponse({ error: result.error });
-          return;
-        }
-        const data = result.data;
-
-        // Store rewrite event in ring buffer
-        const { rewriteHistory = [] } = await getFromStorage(["rewriteHistory"]);
-        rewriteHistory.push({
-          timestamp: Date.now(),
-          tool: message.tool || null,
-          scoreBefore: message.scoreBefore != null ? message.scoreBefore : null,
-          scoreAfter: data.aiScore?.overall || null,
-          method: "ai",
-          rewritten: data.rewritten,
-        });
-        await setToStorage({
-          rewriteHistory: rewriteHistory.slice(-200),
-          lastRewrite: data.rewritten,
-        });
-
-        sendResponse({ success: true, rewritten: data.rewritten, aiScore: data.aiScore });
-      })();
-      return true;
+      sendResponse({ error: "secure_pairing_required" });
+      return false;
     }
 
     case "AI_SCORE": {
-      (async () => {
-        const result = await authenticatedApiFetch("api/ai/score", {
-          prompt: message.prompt,
-        });
-        if (result.error) {
-          sendResponse({ error: result.error });
-          return;
-        }
-        sendResponse({ success: true, aiScore: result.data });
-      })();
-      return true;
+      sendResponse({ error: "secure_pairing_required" });
+      return false;
     }
 
-    // LLM scoring toggle removed — auto-enabled for all authenticated users
-    // Legacy message handlers kept for backward compatibility with older popup versions
+    // Legacy toggle messages remain fail-closed. AI scoring is only initiated
+    // by an explicit AI_SCORE action from the extension UI.
     case "SET_LLM_SCORING": {
-      sendResponse({ success: true });
+      sendResponse({ success: true, enabled: false });
       return false;
     }
 
     case "GET_LLM_SCORING": {
-      sendResponse({ enabled: true });
+      sendResponse({ enabled: false });
       return false;
     }
 
@@ -1365,80 +1297,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     case "GET_LAST_REWRITE": {
-      (async () => {
-        const { lastRewrite } = await getFromStorage(["lastRewrite"]);
-        if (lastRewrite) {
-          sendResponse({ rewritten: lastRewrite });
-        } else {
-          // Fallback to ring buffer
-          const { rewriteHistory = [] } = await getFromStorage(["rewriteHistory"]);
-          const last = rewriteHistory.length > 0 ? rewriteHistory[rewriteHistory.length - 1] : null;
-          sendResponse({ rewritten: last ? last.rewritten : null });
-        }
-      })();
-      return true;
+      sendResponse({ rewritten: null });
+      return false;
     }
 
     case "INIT_EXTENSION_AUTH": {
-      // Cancel any in-progress auth
+      // The legacy browser-token bridge is retired. A future native pairing
+      // flow must issue server-generated, one-time, device-bound challenges.
       if (_extensionAuthPollInterval) {
         clearInterval(_extensionAuthPollInterval);
         _extensionAuthPollInterval = null;
       }
-
-      const linkingToken = crypto.randomUUID();
-
-      // Open auth tab
-      chrome.tabs.create(
-        { url: `https://measurably.dev/auth/extension?token=${linkingToken}` },
-        (tab) => { _extensionAuthTabId = tab.id; }
-      );
-
-      // Poll /api/extension-auth every 2 seconds, timeout after 5 minutes
-      const startTime = Date.now();
-      const TIMEOUT_MS = 5 * 60 * 1000;
-      const POLL_URL = `https://measurably.dev/api/extension-auth?token=${linkingToken}`;
-
-      _extensionAuthPollInterval = setInterval(async () => {
-        if (Date.now() - startTime > TIMEOUT_MS) {
-          clearInterval(_extensionAuthPollInterval);
-          _extensionAuthPollInterval = null;
-          chrome.runtime.sendMessage({ type: "EXTENSION_AUTH_TIMEOUT" }).catch(() => {});
-          return;
-        }
-        try {
-          const resp = await fetch(POLL_URL);
-          if (resp.status === 202) return; // still pending
-          if (!resp.ok) return;
-          const data = await resp.json();
-          if (!data.access_token) return;
-
-          clearInterval(_extensionAuthPollInterval);
-          _extensionAuthPollInterval = null;
-
-          // Store tokens
-          await setToStorage({
-            [AUTH_TOKEN_KEY]: data.access_token,
-            [AUTH_REFRESH_TOKEN_KEY]: data.refresh_token || "",
-            [AUTH_EMAIL_KEY]: data.email || "",
-          });
-          // Clear any auth-expired badge
-          try { chrome.action.setBadgeText({ text: "" }); } catch (_) {}
-          await fetchSubscriptionTier(data.access_token);
-
-          // Close auth tab
-          if (_extensionAuthTabId) {
-            chrome.tabs.remove(_extensionAuthTabId).catch(() => {});
-            _extensionAuthTabId = null;
-          }
-
-          // Notify popup
-          chrome.runtime.sendMessage({ type: "EXTENSION_AUTH_COMPLETE", email: data.email }).catch(() => {});
-        } catch (_) { /* network error, retry next tick */ }
-      }, 2000);
-
-      sendResponse({ started: true, token: linkingToken });
-      return true;
+      sendResponse({ started: false, error: "secure_pairing_required" });
+      return false;
     }
 
     default:
@@ -1470,6 +1341,7 @@ if (DEBUG) console.log(TAG, "Service worker started.");
 
 // Set default config on startup so auth and sync always work
 (async () => {
+  await scrubLegacyPromptBodies();
   const stored = await getFromStorage([SUPABASE_URL_KEY, SUPABASE_ANON_KEY_KEY, API_BASE_URL_KEY]);
   if (!stored.supabase_url || !stored.supabase_anon_key) {
     await setToStorage({

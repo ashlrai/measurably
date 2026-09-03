@@ -379,6 +379,9 @@ export default function GoalsPage() {
     const supabase = createBrowserClient();
 
     // Fetch daily metrics for today + past 7 days
+    // The generated database type does not yet include the migration-backed
+    // analytics view used by this dashboard query.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (supabase.from("daily_metrics") as any)
       .select("date, total_prompts, avg_pes, tool_breakdown")
       .eq("user_id", user.id)
@@ -390,6 +393,8 @@ export default function GoalsPage() {
       });
 
     // Fetch personal records
+    // The generated database type does not yet include personal_records.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (supabase.from("personal_records") as any)
       .select("dimension, record_score, set_at")
       .eq("user_id", user.id)
@@ -530,7 +535,8 @@ export default function GoalsPage() {
       {isDemo && (
         <FadeIn delay={0.5}>
           <div className="rounded-xl bg-amber-500/10 ring-1 ring-amber-500/20 px-4 py-3 text-sm text-amber-400">
-            Showing demo data. Install the Chrome extension and start scoring prompts to see your real goals.
+            Showing demo data. Browser sync is paused while secure pairing and
+            a verified package are prepared; the local web scorer is available now.
           </div>
         </FadeIn>
       )}

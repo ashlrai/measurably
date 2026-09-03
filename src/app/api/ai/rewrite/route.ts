@@ -145,7 +145,7 @@ export async function POST(request: NextRequest) {
     if (err instanceof Error && err.name === "AbortError") {
       return NextResponse.json({ error: "timeout" }, { status: 504 });
     }
-    console.error("[AI Rewrite] Error:", err instanceof Error ? err.message : err);
+    console.error("[AI Rewrite] request failed");
     return NextResponse.json(
       { error: "api_error", message: "Internal server error" },
       { status: 500 }

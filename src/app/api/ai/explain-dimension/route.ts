@@ -506,8 +506,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       explanation = fallback.explanation;
       improvementPath = fallback.improvementPath;
     }
-  } catch (err: unknown) {
-    console.error('[explain-dimension] LLM error, falling back to heuristic:', err);
+  } catch {
+    console.error('[explain-dimension] provider request failed; using heuristic');
     const fallback = buildHeuristicExplanation(dimension, dimScore, signals);
     explanation = fallback.explanation;
     improvementPath = fallback.improvementPath;

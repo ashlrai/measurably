@@ -229,7 +229,7 @@ function InteractionsTable({
   interactions,
   dimensionScores,
 }: {
-  interactions: { id: string; time: string; tool: string; pesScore: number; topDimension: string; tip: string; rawPrompt?: string | null; scoringMethod?: "heuristic" | "llm" }[];
+  interactions: { id: string; time: string; tool: string; pesScore: number; topDimension: string; tip: string; scoringMethod?: "heuristic" | "llm" }[];
   dimensionScores: Record<string, number>;
 }) {
   const [sortKey, setSortKey] = useState<SortKey>("time");
@@ -349,23 +349,10 @@ function InteractionsTable({
             className="border-t border-[var(--border)]/30 px-4 py-4 bg-[var(--secondary)]/10"
           >
             <div className="space-y-4">
-              {/* Raw prompt preview */}
-              {interaction.rawPrompt && (
-                <div>
-                  <div className="flex items-center gap-2 mb-1.5">
-                    <p className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)] font-semibold">
-                      Prompt
-                    </p>
-                    {interaction.scoringMethod === "llm" && (
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-teal-500/10 text-teal-400 ring-1 ring-teal-500/20">
-                        AI scored
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-[var(--foreground)] leading-relaxed font-mono bg-[var(--secondary)]/30 rounded-lg p-3 border border-[var(--border)]/40 whitespace-pre-wrap break-words">
-                    {interaction.rawPrompt}
-                  </p>
-                </div>
+              {interaction.scoringMethod === "llm" && (
+                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-teal-500/10 text-teal-400 ring-1 ring-teal-500/20">
+                  AI scored
+                </span>
               )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -702,12 +689,9 @@ export default function DashboardOverview() {
                 );
                 const complete = challenge.current >= challenge.target;
                 const deadline = new Date(challenge.deadline);
-                const daysLeft = Math.max(
-                  0,
-                  Math.ceil(
-                    (deadline.getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-                  )
-                );
+                const deadlineLabel = deadline.toLocaleDateString(undefined, {
+                  weekday: "short",
+                });
                 return (
                   <div
                     key={challenge.id}
@@ -737,7 +721,7 @@ export default function DashboardOverview() {
                           {challenge.current} / {challenge.target}
                         </span>
                         <span className={complete ? "text-emerald-400" : ""}>
-                          {complete ? "Complete!" : `${daysLeft}d left`}
+                          {complete ? "Complete!" : `Ends ${deadlineLabel}`}
                         </span>
                       </div>
                       <div className="h-1.5 rounded-full bg-[var(--secondary)] overflow-hidden">

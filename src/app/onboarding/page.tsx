@@ -548,7 +548,7 @@ export default function OnboardingPage() {
                   {
                     icon: BarChart3,
                     title: "Score Every Prompt",
-                    desc: "6 research-backed dimensions analyzed in real time",
+                    desc: "6 product-defined dimensions analyzed in real time",
                   },
                   {
                     icon: TrendingUp,
@@ -592,8 +592,9 @@ export default function OnboardingPage() {
                   <span className="text-gradient">AI Tools</span>
                 </h1>
                 <p className="text-[var(--muted-foreground)] max-w-lg mx-auto leading-relaxed">
-                  Select the AI tools you use. Our Chrome extension tracks your
-                  interactions privately, scoring each prompt on-device.
+                  Select the AI tools you plan to use. Automatic browser
+                  capture is paused while secure pairing and a verified package
+                  are prepared; the local web scorer is available now.
                 </p>
               </div>
 
@@ -660,18 +661,18 @@ export default function OnboardingPage() {
                   </div>
                   <div className="flex-1 text-center sm:text-left">
                     <h3 className="text-sm font-semibold mb-1">
-                      Download the Chrome Extension
+                      Browser security release in progress
                     </h3>
                     <p className="text-xs text-[var(--muted-foreground)] leading-relaxed">
-                      Required to track your AI interactions. Works silently in
-                      the background. Privacy-first: prompts never leave your
-                      device.
+                      Automatic scoring is local by default. Account pairing
+                      and packaged browser distribution remain gated on the
+                      security upgrade.
                     </p>
                   </div>
-                  <button className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--primary)] text-white text-sm font-medium hover:brightness-110 transition-all animate-pulse-glow flex-shrink-0">
+                  <a href="mailto:support@ashlr.ai?subject=Measurably%20browser%20release" className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--primary-dark)] text-white text-sm font-medium hover:brightness-110 transition-all flex-shrink-0">
                     <Download className="w-4 h-4" />
-                    Download Extension
-                  </button>
+                    Request access
+                  </a>
                 </div>
               </div>
 

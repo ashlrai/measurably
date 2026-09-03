@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useEffect, useState } from "react";
+import { useRef, useSyncExternalStore } from "react";
 import { type MotionValue, motion, useScroll, useTransform } from "motion/react";
 import { TypingPhase } from "@/components/workflow/typing-phase";
 import { ScoringPhase } from "@/components/workflow/scoring-phase";
@@ -12,6 +12,18 @@ const PHASE_LABELS = [
   { num: "02", title: "Get AI-Powered Feedback", color: "#06b6d4" },
   { num: "03", title: "Improve & Level Up", color: "#10b981" },
 ];
+
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeToReducedMotion(onChange: () => void) {
+  const media = window.matchMedia(REDUCED_MOTION_QUERY);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
+function getReducedMotionSnapshot() {
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
 
 function PhaseIndicator({
   label,
@@ -46,16 +58,11 @@ function PhaseIndicator({
 
 export function WorkflowAnimation() {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setPrefersReducedMotion(mq.matches);
-    const handler = (e: MediaQueryListEvent) =>
-      setPrefersReducedMotion(e.matches);
-    mq.addEventListener("change", handler);
-    return () => mq.removeEventListener("change", handler);
-  }, []);
+  const prefersReducedMotion = useSyncExternalStore(
+    subscribeToReducedMotion,
+    getReducedMotionSnapshot,
+    () => true
+  );
 
   const { scrollYProgress } = useScroll({
     target: containerRef,
@@ -166,8 +173,8 @@ function StaticFallback() {
   const steps = [
     {
       num: "01",
-      title: "Install the extension",
-      desc: "One click in the Chrome Web Store. Works silently alongside ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, Copilot, and more.",
+      title: "Score a prompt locally",
+      desc: "Use the web scorer today. Browser capture is a security-hardening source candidate and does not yet have a verified public package.",
       color: "#0d9488",
     },
     {

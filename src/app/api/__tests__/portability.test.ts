@@ -681,10 +681,10 @@ describe("6. POST tool_strength_matrix", () => {
 });
 
 // ---------------------------------------------------------------------------
-// 7. POST — DB upsert
+// 7. POST — transient privacy boundary
 // ---------------------------------------------------------------------------
 
-describe("7. POST DB upsert", () => {
+describe("7. POST transient privacy boundary", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(rateLimitDb).mockResolvedValue({ success: true, remaining: 9 });
@@ -692,65 +692,23 @@ describe("7. POST DB upsert", () => {
     mockUpsert.mockResolvedValue({ data: null, error: null });
   });
 
-  it("calls supabase upsert on prompt_portability", async () => {
+  it("does not persist a prompt-derived record", async () => {
     await POST(makePostRequest({
       raw_prompt: RICH_PROMPT,
       tool_scores: PERFECT_SCORES,
     }));
-    expect(mockFrom).toHaveBeenCalledWith("prompt_portability");
-    expect(mockUpsert).toHaveBeenCalled();
+    expect(mockFrom).not.toHaveBeenCalled();
+    expect(mockUpsert).not.toHaveBeenCalled();
   });
 
-  it("upsert payload contains raw_prompt_hash", async () => {
-    await POST(makePostRequest({
-      raw_prompt: RICH_PROMPT,
-      tool_scores: PERFECT_SCORES,
-    }));
-    const payload = mockUpsert.mock.calls[0][0];
-    expect(typeof payload.raw_prompt_hash).toBe("string");
-    expect(payload.raw_prompt_hash).toMatch(/^[0-9a-f]{64}$/);
-  });
-
-  it("upsert payload contains tools_tested array", async () => {
-    await POST(makePostRequest({
-      raw_prompt: RICH_PROMPT,
-      tool_scores: PERFECT_SCORES,
-    }));
-    const payload = mockUpsert.mock.calls[0][0];
-    expect(Array.isArray(payload.tools_tested)).toBe(true);
-    expect(payload.tools_tested).toContain("ChatGPT");
-    expect(payload.tools_tested).toContain("Claude");
-  });
-
-  it("upsert payload contains tool_scores object", async () => {
-    await POST(makePostRequest({
-      raw_prompt: RICH_PROMPT,
-      tool_scores: PERFECT_SCORES,
-    }));
-    const payload = mockUpsert.mock.calls[0][0];
-    expect(typeof payload.tool_scores).toBe("object");
-    expect(payload.tool_scores["ChatGPT"]).toBe(82);
-  });
-
-  it("upsert payload contains portability_score", async () => {
-    await POST(makePostRequest({
-      raw_prompt: RICH_PROMPT,
-      tool_scores: PERFECT_SCORES,
-    }));
-    const payload = mockUpsert.mock.calls[0][0];
-    expect(typeof payload.portability_score).toBe("number");
-    expect(payload.portability_score).toBe(100);
-  });
-
-  it("does not fail when DB upsert throws", async () => {
-    mockUpsert.mockRejectedValueOnce(new Error("DB unavailable"));
+  it("does not return a prompt-derived hash", async () => {
     const res = await POST(makePostRequest({
       raw_prompt: RICH_PROMPT,
       tool_scores: PERFECT_SCORES,
     }));
     expect(res.status).toBe(200);
     const json = await res.json();
-    expect(typeof json.portability_score).toBe("number");
+    expect(json).not.toHaveProperty("raw_prompt_hash");
   });
 });
 
@@ -808,7 +766,6 @@ describe("9. POST response shape", () => {
     }));
     expect(res.status).toBe(200);
     const json = await res.json();
-    expect(typeof json.raw_prompt_hash).toBe("string");
     expect(typeof json.tool_scores).toBe("object");
     expect(typeof json.portability_score).toBe("number");
     expect(Array.isArray(json.tool_strength_matrix)).toBe(true);
@@ -817,13 +774,13 @@ describe("9. POST response shape", () => {
     expect(typeof json.summary).toBe("string");
   });
 
-  it("raw_prompt_hash in response is a 64-char hex string", async () => {
+  it("omits raw_prompt_hash from the response", async () => {
     const res = await POST(makePostRequest({
       raw_prompt: RICH_PROMPT,
       tool_scores: PERFECT_SCORES,
     }));
     const json = await res.json();
-    expect(json.raw_prompt_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(json).not.toHaveProperty("raw_prompt_hash");
   });
 
   it("tools_tested length matches number of supplied tools", async () => {
@@ -996,7 +953,7 @@ describe("13. Edge cases", () => {
     expect(j1.raw_prompt_hash).toBe(j2.raw_prompt_hash);
   });
 
-  it("raw_prompt_hash differs for different prompts", async () => {
+  it("does not expose hashes for different prompts", async () => {
     const res1 = await POST(makePostRequest({
       raw_prompt: RICH_PROMPT,
       tool_scores: PERFECT_SCORES,
@@ -1007,7 +964,8 @@ describe("13. Edge cases", () => {
     }));
     const j1 = await res1.json();
     const j2 = await res2.json();
-    expect(j1.raw_prompt_hash).not.toBe(j2.raw_prompt_hash);
+    expect(j1).not.toHaveProperty("raw_prompt_hash");
+    expect(j2).not.toHaveProperty("raw_prompt_hash");
   });
 
   it("accepts exactly 10 tools (max)", async () => {
