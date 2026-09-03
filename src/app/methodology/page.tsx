@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Target, Layers, RefreshCw, Coins, FileOutput } from "lucide-react";
 
 export const metadata: Metadata = {
@@ -117,7 +118,8 @@ const dimensions = [
   },
 ];
 
-export default function MethodologyPage() {
+export default async function MethodologyPage() {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -141,6 +143,7 @@ export default function MethodologyPage() {
   return (
     <div className="min-h-screen bg-[var(--background)] relative overflow-hidden">
       <script
+        nonce={nonce}
         type="application/ld+json"
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
