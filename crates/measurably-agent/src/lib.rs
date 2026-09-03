@@ -959,6 +959,37 @@ mod tests {
     static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
     const CONTENT_CANARY: &str = "private.prompt.canary.must-not-appear";
 
+    #[cfg(target_os = "windows")]
+    const WINDOWS_DATABASE_TEST_STACK_BYTES: usize = 32 * 1024 * 1024;
+
+    #[cfg(target_os = "windows")]
+    fn run_database_test(test_name: &'static str, test: impl FnOnce() + Send + 'static) {
+        let thread_name = format!("measurably-agent-db-{test_name}");
+        let result = std::thread::Builder::new()
+            .name(thread_name)
+            .stack_size(WINDOWS_DATABASE_TEST_STACK_BYTES)
+            .spawn(test)
+            .expect("Windows database test thread should start")
+            .join();
+        if let Err(payload) = result {
+            std::panic::resume_unwind(payload);
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn run_database_test(_test_name: &'static str, test: impl FnOnce()) {
+        test();
+    }
+
+    macro_rules! database_test {
+        ($name:ident, $body:ident) => {
+            #[test]
+            fn $name() {
+                run_database_test(stringify!($name), || $body());
+            }
+        };
+    }
+
     struct TestDirectory(PathBuf);
 
     impl TestDirectory {
@@ -1214,8 +1245,12 @@ mod tests {
         assert_eq!(fs::read_dir(&runtime.0).unwrap().count(), 0);
     }
 
-    #[test]
-    fn encrypted_persistence_reopens_and_health_is_content_free() {
+    database_test!(
+        encrypted_persistence_reopens_and_health_is_content_free,
+        encrypted_persistence_reopens_and_health_is_content_free_body
+    );
+
+    fn encrypted_persistence_reopens_and_health_is_content_free_body() {
         let directory = TestDirectory::new();
         let path = directory.database();
         let key_store = MemoryKeyStore::default();
@@ -1265,8 +1300,12 @@ mod tests {
         }
     }
 
-    #[test]
-    fn append_is_idempotent_and_history_is_bounded() {
+    database_test!(
+        append_is_idempotent_and_history_is_bounded,
+        append_is_idempotent_and_history_is_bounded_body
+    );
+
+    fn append_is_idempotent_and_history_is_bounded_body() {
         let directory = TestDirectory::new();
         let key_store = MemoryKeyStore::default();
         provision(SecretPurpose::SqlCipher, &key_store);
@@ -1307,8 +1346,12 @@ mod tests {
         assert_eq!(agent.history(1_000).unwrap().len(), 100);
     }
 
-    #[test]
-    fn v2_desktop_evaluates_retries_and_reads_content_free_history() {
+    database_test!(
+        v2_desktop_evaluates_retries_and_reads_content_free_history,
+        v2_desktop_evaluates_retries_and_reads_content_free_history_body
+    );
+
+    fn v2_desktop_evaluates_retries_and_reads_content_free_history_body() {
         let directory = TestDirectory::new();
         let (mut agent, secret) = provision_agent_for_role(&directory, AdapterIdentity::Desktop);
         let (mut session, mut client, _connection_id) =
@@ -1381,8 +1424,12 @@ mod tests {
         assert_eq!(page.events()[0].event_id(), event_id);
     }
 
-    #[test]
-    fn v2_replayed_sealed_evaluate_is_rejected_before_a_second_open() {
+    database_test!(
+        v2_replayed_sealed_evaluate_is_rejected_before_a_second_open,
+        v2_replayed_sealed_evaluate_is_rejected_before_a_second_open_body
+    );
+
+    fn v2_replayed_sealed_evaluate_is_rejected_before_a_second_open_body() {
         let directory = TestDirectory::new();
         let (mut agent, secret) = provision_agent_for_role(&directory, AdapterIdentity::Desktop);
         let (mut session, mut client, _connection_id) =
@@ -1424,8 +1471,12 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn v2_hook_role_is_denied_history_server_side() {
+    database_test!(
+        v2_hook_role_is_denied_history_server_side,
+        v2_hook_role_is_denied_history_server_side_body
+    );
+
+    fn v2_hook_role_is_denied_history_server_side_body() {
         let directory = TestDirectory::new();
         let (mut agent, secret) = provision_agent_for_role(&directory, AdapterIdentity::CodexHook);
         let (mut session, _client, connection_id) =
@@ -1448,8 +1499,12 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn v2_hook_role_fails_before_prototype_scoring_or_persistence() {
+    database_test!(
+        v2_hook_role_fails_before_prototype_scoring_or_persistence,
+        v2_hook_role_fails_before_prototype_scoring_or_persistence_body
+    );
+
+    fn v2_hook_role_fails_before_prototype_scoring_or_persistence_body() {
         let directory = TestDirectory::new();
         let (mut agent, secret) = provision_agent_for_role(&directory, AdapterIdentity::CodexHook);
         let (mut session, mut client, _connection_id) =
@@ -1483,8 +1538,12 @@ mod tests {
         assert!(agent.history(10).unwrap().is_empty());
     }
 
-    #[test]
-    fn authenticated_health_consumes_sequence_and_replay_closes_session() {
+    database_test!(
+        authenticated_health_consumes_sequence_and_replay_closes_session,
+        authenticated_health_consumes_sequence_and_replay_closes_session_body
+    );
+
+    fn authenticated_health_consumes_sequence_and_replay_closes_session_body() {
         let directory = TestDirectory::new();
         let (mut agent, secret) = provision_agent_with_known_adapter_secret(&directory);
         let (mut session, connection_id) = authenticate(&mut agent, &secret);
@@ -1514,8 +1573,12 @@ mod tests {
         );
     }
 
-    #[test]
-    fn authenticated_session_has_a_hard_request_cap() {
+    database_test!(
+        authenticated_session_has_a_hard_request_cap,
+        authenticated_session_has_a_hard_request_cap_body
+    );
+
+    fn authenticated_session_has_a_hard_request_cap_body() {
         let directory = TestDirectory::new();
         let (mut agent, secret) = provision_agent_with_known_adapter_secret(&directory);
         let (mut session, connection_id) = authenticate(&mut agent, &secret);
@@ -1543,8 +1606,12 @@ mod tests {
         );
     }
 
-    #[test]
-    fn rejects_wrong_proof_and_consumes_challenge() {
+    database_test!(
+        rejects_wrong_proof_and_consumes_challenge,
+        rejects_wrong_proof_and_consumes_challenge_body
+    );
+
+    fn rejects_wrong_proof_and_consumes_challenge_body() {
         let directory = TestDirectory::new();
         let (mut agent, _) = provision_agent_with_known_adapter_secret(&directory);
         let nonce = URL_SAFE_NO_PAD.encode([3_u8; AUTH_VALUE_BYTES]);
@@ -1578,8 +1645,12 @@ mod tests {
         );
     }
 
-    #[test]
-    fn hello_requires_an_allowlisted_and_provisioned_adapter_before_challenge() {
+    database_test!(
+        hello_requires_an_allowlisted_and_provisioned_adapter_before_challenge,
+        hello_requires_an_allowlisted_and_provisioned_adapter_before_challenge_body
+    );
+
+    fn hello_requires_an_allowlisted_and_provisioned_adapter_before_challenge_body() {
         let directory = TestDirectory::new();
         let key_store = MemoryKeyStore::default();
         provision(SecretPurpose::SqlCipher, &key_store);
@@ -1618,8 +1689,12 @@ mod tests {
         );
     }
 
-    #[test]
-    fn one_adapters_key_cannot_impersonate_another_adapter() {
+    database_test!(
+        one_adapters_key_cannot_impersonate_another_adapter,
+        one_adapters_key_cannot_impersonate_another_adapter_body
+    );
+
+    fn one_adapters_key_cannot_impersonate_another_adapter_body() {
         let directory = TestDirectory::new();
         let key_store = MemoryKeyStore::default();
         provision(SecretPurpose::SqlCipher, &key_store);
@@ -1698,8 +1773,12 @@ mod tests {
         );
     }
 
-    #[test]
-    fn expired_challenge_is_single_use() {
+    database_test!(
+        expired_challenge_is_single_use,
+        expired_challenge_is_single_use_body
+    );
+
+    fn expired_challenge_is_single_use_body() {
         let directory = TestDirectory::new();
         let (mut agent, _) = provision_agent_with_known_adapter_secret(&directory);
         let nonce = URL_SAFE_NO_PAD.encode([3_u8; AUTH_VALUE_BYTES]);

@@ -12,6 +12,12 @@ const workflow = readFileSync(
   ),
   "utf8",
 );
+const agentSource = readFileSync(
+  fileURLToPath(
+    new URL("../../crates/measurably-agent/src/lib.rs", import.meta.url),
+  ),
+  "utf8",
+);
 const manifest = JSON.parse(
   readFileSync(
     fileURLToPath(
@@ -137,6 +143,20 @@ test("workflow tests the release profile and proves release main-thread storage"
   );
   assert.doesNotMatch(workflow, /RUST_MIN_STACK/u);
   assert.doesNotMatch(workflow, /--test-threads/u);
+});
+
+test("Windows database tests use an explicit bounded test-thread stack", () => {
+  assert.match(
+    agentSource,
+    /WINDOWS_DATABASE_TEST_STACK_BYTES: usize = 32 \* 1024 \* 1024/u,
+  );
+  assert.match(agentSource, /\.stack_size\(WINDOWS_DATABASE_TEST_STACK_BYTES\)/u);
+  assert.match(agentSource, /std::panic::resume_unwind\(payload\)/u);
+  assert.equal((agentSource.match(/database_test!\(/gu) ?? []).length, 12);
+  assert.match(
+    agentSource,
+    /#\[test\]\s+fn unknown_submit_command_is_rejected_before_session_handling/u,
+  );
 });
 
 test("workflow fails closed when the native source closure is incomplete", () => {
