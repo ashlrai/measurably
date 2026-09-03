@@ -20,11 +20,11 @@ export function appendLocalSpeechTranscript(
   transcript: string,
   maxCharacters: number
 ): LocalSpeechAppendResult {
-  const current = safeSlice(currentText.trim(), maxCharacters);
+  const current = safeSlice(currentText, maxCharacters);
   const spoken = transcript.trim();
   if (!spoken) return { text: current, outcome: "full" };
 
-  const separator = current ? " " : "";
+  const separator = current && !/\s$/u.test(current) ? " " : "";
   const remaining = maxCharacters - current.length - separator.length;
   if (remaining <= 0) return { text: current, outcome: "full" };
 

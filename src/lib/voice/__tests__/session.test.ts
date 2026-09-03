@@ -103,6 +103,25 @@ describe("local speech session", () => {
     expect(engine.abort).not.toHaveBeenCalled();
   });
 
+  it("accepts the browser's final result while a user-requested stop is finishing", () => {
+    const engine = recognition();
+    const events = callbacks();
+    const session = createLocalSpeechSession(engine, events);
+
+    session.start();
+    engine.onstart?.();
+    session.finish();
+    expect(events.onFinishing).toHaveBeenCalledWith("user");
+
+    const finalResult = { results: [] } as unknown as LocalSpeechResultEvent;
+    engine.onresult?.(finalResult);
+    engine.onend?.();
+
+    expect(events.onResult).toHaveBeenCalledWith(finalResult);
+    expect(events.onStopped).toHaveBeenCalledWith("finished");
+    expect(engine.abort).not.toHaveBeenCalled();
+  });
+
   it("aborts when a browser never ends after stop", () => {
     const engine = recognition();
     const events = callbacks();
@@ -154,16 +173,22 @@ describe("local speech session", () => {
     expect(events.onStopped).toHaveBeenCalledOnce();
   });
 
-  it("cleans up without notifying React after disposal", () => {
+  it("cleans up during pending preparation without accepting late browser events", () => {
     const engine = recognition();
     const events = callbacks();
     const session = createLocalSpeechSession(engine, events, { startTimeoutMs: 25 });
 
     session.start();
+    const lateStart = engine.onstart;
+    const lateResult = engine.onresult;
     session.dispose();
+    lateStart?.();
+    lateResult?.({ results: [] } as unknown as LocalSpeechResultEvent);
     vi.runAllTimers();
 
     expect(engine.abort).toHaveBeenCalledOnce();
+    expect(events.onStarted).not.toHaveBeenCalled();
+    expect(events.onResult).not.toHaveBeenCalled();
     expect(events.onStopped).not.toHaveBeenCalled();
     expect(engine.onstart).toBeNull();
     expect(engine.onresult).toBeNull();
@@ -194,7 +219,7 @@ describe("local speech session", () => {
 
   it("normalizes browser errors without retaining event details", () => {
     expect(classifyLocalSpeechError("not-allowed")).toBe("permission_denied");
-    expect(classifyLocalSpeechError("service-not-allowed")).toBe("permission_denied");
+    expect(classifyLocalSpeechError("service-not-allowed")).toBe("local_service_unavailable");
     expect(classifyLocalSpeechError("audio-capture")).toBe("microphone_unavailable");
     expect(classifyLocalSpeechError("no-speech")).toBe("no_speech");
     expect(classifyLocalSpeechError("language-not-supported")).toBe("language_unsupported");

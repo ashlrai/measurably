@@ -56,8 +56,9 @@ interface LocalSpeechSessionOptions {
 export function classifyLocalSpeechError(error?: string): LocalSpeechRuntimeError {
   switch (error) {
     case "not-allowed":
-    case "service-not-allowed":
       return "permission_denied";
+    case "service-not-allowed":
+      return "local_service_unavailable";
     case "audio-capture":
       return "microphone_unavailable";
     case "no-speech":
