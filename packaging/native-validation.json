@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "artifactClass": "unsigned_validation",
+  "artifactClass": "non_release_validation",
   "releaseAuthorized": false,
   "installable": false,
   "retentionDays": 7,

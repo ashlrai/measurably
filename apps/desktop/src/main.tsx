@@ -7,6 +7,7 @@ import {
   type DerivedHistoryEvent,
   type DesktopSnapshot,
 } from "./desktop-api";
+import { getEmptyHistoryState } from "./history-empty-state";
 import "./styles.css";
 
 const stateLabels: Record<ComponentState, string> = {
@@ -66,6 +67,20 @@ function EventRow({ event }: { event: DerivedHistoryEvent }) {
         <span>{event.confidence}% confidence</span>
       </div>
     </li>
+  );
+}
+
+function EmptyHistory({ snapshot }: { snapshot: DesktopSnapshot }) {
+  const state = getEmptyHistoryState(snapshot);
+
+  return (
+    <div className="empty-history">
+      <div className="empty-mark" aria-hidden="true"><span /><span /><span /></div>
+      <div>
+        <h3>{state.title}</h3>
+        <p>{state.detail}</p>
+      </div>
+    </div>
   );
 }
 
@@ -177,13 +192,7 @@ function App() {
                     {snapshot.history.events.map((event) => <EventRow event={event} key={event.eventId} />)}
                   </ol>
                 ) : (
-                  <div className="empty-history">
-                    <div className="empty-mark" aria-hidden="true"><span /><span /><span /></div>
-                    <div>
-                      <h3>No local history available</h3>
-                      <p>The encrypted agent is not connected to this shell. Activity will stay empty until authenticated local transport and secure keys are implemented.</p>
-                    </div>
-                  </div>
+                  <EmptyHistory snapshot={snapshot} />
                 )}
               </section>
             </>

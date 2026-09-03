@@ -53,7 +53,7 @@ const surfaces = [
     icon: Laptop,
     status: "Engineering preview",
     statusClass: "text-[#6d28d9] bg-[#8b5cf6]/10",
-    description: "The cross-platform shell is not yet a signed public download.",
+    description: "The cross-platform shell is not yet available as a trusted publisher-signed public download.",
   },
 ] as const;
 
@@ -87,7 +87,7 @@ const capabilities = [
 const roadmap = [
   ["Now", "Local web scoring, prompt actions, current-prompt follow-ups, on-device voice where supported, dashboards, and reports."],
   ["In validation", "Authenticated local agent, encrypted local history, Codex and Claude Code hooks, and browser native pairing."],
-  ["Release gate", "Signed installers and physical acceptance on macOS, Windows, Linux, x64, and ARM64."],
+  ["Release gate", "Trusted publisher-signed installers, macOS notarization, and physical acceptance on macOS, Windows, Linux, x64, and ARM64."],
 ] as const;
 
 const jsonLd = {
@@ -133,7 +133,7 @@ const jsonLd = {
           name: "Is the desktop app available?",
           acceptedAnswer: {
             "@type": "Answer",
-            text: "The desktop and terminal foundations are in an engineering preview. Signed public installers for macOS, Windows, and Linux are not yet available.",
+            text: "The desktop and terminal foundations are in an engineering preview. Trusted publisher-signed public installers for macOS, Windows, and Linux are not yet available.",
           },
         },
         {
@@ -256,7 +256,7 @@ export default function LandingPage() {
                 <p className="text-sm font-medium text-[var(--primary-dark)]">Release truth, not roadmap theater</p>
                 <h2 className="mt-2 text-2xl font-semibold tracking-tight">What you can use—and what we are still proving.</h2>
               </div>
-              <p className="max-w-lg text-sm leading-6 text-[var(--muted-foreground)]">Cross-platform source is not the same as a signed, installed, physically accepted product. We show the difference.</p>
+              <p className="max-w-lg text-sm leading-6 text-[var(--muted-foreground)]">Cross-platform source is not the same as a trusted publisher-signed, installed, physically accepted product. We show the difference.</p>
             </div>
             <div className="grid gap-px overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--border)] sm:grid-cols-2 lg:grid-cols-4">
               {surfaces.map((surface) => {
@@ -410,7 +410,7 @@ export default function LandingPage() {
               {[
                 ["What is the AI Effectiveness Score?", "AES is a 0–100 composite of six prompt-quality dimensions: specificity, context, structure, iteration, efficiency, and output definition."],
                 ["Does Measurably collect my prompts?", "Raw prompt text is not treated as analytics. Local scoring can run on-device. If you explicitly request an AI rewrite or deeper model analysis, the prompt is processed for that request under a separate boundary."],
-                ["Can I download the desktop app today?", "Not yet. The macOS, Windows, and Linux architecture is in active engineering validation. We will not call it released until signed packages and physical platform acceptance are complete."],
+                ["Can I download the desktop app today?", "Not yet. The macOS, Windows, and Linux architecture is in active engineering validation. We will not call it released until trusted publisher-signed packages, macOS notarization, and physical platform acceptance are complete."],
                 ["Is the project open source?", "The public community release is in preparation. The source, license notice, contribution policy, and verified release artifacts will be published together after the repository audit."],
                 ["Do you offer enterprise or government licensing?", "We are accepting design-partner conversations for commercial support, controlled deployments, and public-sector evaluations. Scope and terms are agreed per engagement; no compliance certification is implied."],
               ].map(([question, answer]) => (

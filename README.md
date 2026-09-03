@@ -16,7 +16,7 @@ structure across six dimensions without sending the prompt to a model provider.
 | Web dashboard | Available | Account features are live; browser-device pairing and sync are paused. |
 | Browser extension | Source candidate | Security hardening is implemented in source. No verified public package is currently offered. |
 | Terminal and agent hooks | Engineering preview | Contract and adapter work is underway; no generally available installer is offered. |
-| Native desktop | Engineering preview | macOS, Windows, and Linux foundations are under development; signed installers have not shipped. |
+| Native desktop | Engineering preview | macOS, Windows, and Linux foundations are under development; trusted publisher-signed installers have not shipped, and macOS notarization remains open. |
 | Community source release | In preparation | This repository is private and has no approved root license yet. |
 | Enterprise and public sector | Design-partner pilots | Deployment, identity, support, and evidence needs are scoped per engagement; this is not a certification claim. |
 
@@ -148,10 +148,11 @@ Get-Content -Raw -Encoding utf8 .\context.json | node .\cli\bin\measurably.js ne
 
 ## Open-source release and contributions
 
-Measurably is being prepared for a public open-source release, but this private
-repository does not yet contain the approved root `LICENSE`, contribution
-policy, security policy, code of conduct, trademark policy, or reproducible
-package evidence. Repository access alone does not grant redistribution rights.
+Measurably is being prepared for a public open-source release. This private
+repository already includes security reporting, support, issue, and pull-request
+guidance, but it does not yet contain the approved root `LICENSE`, contribution
+policy, code of conduct, governance, trademark policy, or reproducible package
+evidence. Repository access alone does not grant redistribution rights.
 
 Public contributions and redistribution will open only after the license and
 governance package is published together. Apache-2.0 and MIT are under review;

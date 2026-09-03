@@ -68,7 +68,7 @@ test("workflow is manual, read-only, and covers exactly the six native targets",
     manifest.targets.map(({ runner, rustTarget }) => [runner, rustTarget]),
     matrix,
   );
-  assert.equal(manifest.artifactClass, "unsigned_validation");
+  assert.equal(manifest.artifactClass, "non_release_validation");
   assert.equal(manifest.releaseAuthorized, false);
   assert.equal(manifest.installable, false);
   assert.equal(manifest.retentionDays, 7);
@@ -87,7 +87,7 @@ test("workflow is manual, read-only, and covers exactly the six native targets",
 test("workflow validates pull requests and aggregates every matrix cell", () => {
   assert.match(workflow, /^  pull_request:\n    paths:/mu);
   assert.match(workflow, /require-all-native-targets:/u);
-  assert.match(workflow, /needs: build-unsigned-validation/u);
+  assert.match(workflow, /needs: build-non-release-validation/u);
   assert.match(workflow, /if: always\(\)/u);
   assert.match(workflow, /test "\$MATRIX_RESULT" = "success"/u);
 });
@@ -275,6 +275,15 @@ test("workflow fails closed when the native source closure is incomplete", () =>
 });
 
 test("workflow cannot publish, release, tag, sign, notarize, or install product artifacts", () => {
+  assert.match(
+    workflow,
+    /Native validation artifacts \(no trusted publisher signature\)/u,
+  );
+  assert.match(
+    workflow,
+    /an ad-hoc signature may be present and is not release signing/u,
+  );
+  assert.doesNotMatch(workflow, /unsigned/iu);
   assert.doesNotMatch(
     workflow,
     /actions\/(?:attest|create-release)|softprops\/action-gh-release/u,

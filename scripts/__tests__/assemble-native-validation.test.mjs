@@ -101,7 +101,7 @@ function fixture(target = "x86_64-unknown-linux-gnu") {
   };
 }
 
-test("assembles a closed unsigned artifact with sorted hashes and no host paths", () => {
+test("assembles a closed non-release artifact with sorted hashes and no host paths", () => {
   const first = fixture();
   const second = fixture();
   try {
@@ -126,13 +126,22 @@ test("assembles a closed unsigned artifact with sorted hashes and no host paths"
 
     const provenance = JSON.parse(
       readFileSync(
-        join(first.options.outputDir, "provenance.unsigned.json"),
+        join(first.options.outputDir, "provenance.validation.json"),
         "utf8",
       ),
     );
-    assert.equal(provenance.artifactClass, "unsigned_validation");
+    assert.equal(provenance.artifactClass, "non_release_validation");
     assert.equal(provenance.releaseAuthorized, false);
     assert.equal(provenance.installable, false);
+    const notice = readFileSync(
+      join(first.options.outputDir, "NON-RELEASE-VALIDATION-ONLY.md"),
+      "utf8",
+    );
+    assert.match(notice, /class prohibits a trusted publisher signature/u);
+    assert.match(
+      notice,
+      /may add an ad-hoc signature without a publisher identity/u,
+    );
     assert.equal(provenance.build.tauriBundle, false);
     assert.equal(provenance.build.insecureDevBootstrap, false);
     assert.deepEqual(provenance.build.commands, [

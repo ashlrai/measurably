@@ -595,6 +595,15 @@ mod tests {
     }
 
     #[test]
+    fn ready_projection_can_have_no_derived_activity() {
+        let snapshot = ready_snapshot(Vec::new());
+
+        assert_eq!(snapshot.agent.state, ComponentState::Ready);
+        assert_eq!(snapshot.history.state, ComponentState::Ready);
+        assert!(snapshot.history.events.is_empty());
+    }
+
+    #[test]
     fn stable_failure_codes_never_include_underlying_details() {
         let mut failures = vec![
             SnapshotFailure::CredentialMissing,

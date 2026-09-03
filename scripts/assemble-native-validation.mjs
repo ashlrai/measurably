@@ -24,7 +24,7 @@ const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 const targetNames = manifest.targets?.map((target) => target.rustTarget) ?? [];
 if (
   manifest.schemaVersion !== 1 ||
-  manifest.artifactClass !== "unsigned_validation" ||
+  manifest.artifactClass !== "non_release_validation" ||
   manifest.releaseAuthorized !== false ||
   manifest.installable !== false ||
   manifest.targets?.length !== 6 ||
@@ -65,10 +65,13 @@ const TARGETS = Object.freeze(
 const BINARIES = Object.freeze(manifest.payload.binaries);
 const RUST_SBOMS = Object.freeze(manifest.payload.rustSboms);
 
-const NOTICE = `# UNSIGNED VALIDATION ARTIFACT ONLY
+const NOTICE = `# NON-RELEASE VALIDATION ARTIFACT ONLY
 
 This archive is an internal build-validation artifact, not a production release.
 
+- The \`non_release_validation\` class prohibits a trusted publisher signature.
+  Platform toolchains may add an ad-hoc signature without a publisher identity;
+  the target-specific result is recorded in \`signature-inspection.txt\`.
 - No trusted publisher signature, notarization, release authorization, installer,
   updater metadata, service registration, or package publication is included.
 - Do not distribute to users or treat successful compilation as native runtime,
@@ -209,7 +212,7 @@ export function assembleValidationArtifact(options) {
         mode: 0o600,
       },
     );
-    writeFileSync(join(stagingDir, "UNSIGNED-VALIDATION-ONLY.md"), NOTICE, {
+    writeFileSync(join(stagingDir, "NON-RELEASE-VALIDATION-ONLY.md"), NOTICE, {
       encoding: "utf8",
       flag: "wx",
       mode: 0o600,
@@ -217,7 +220,7 @@ export function assembleValidationArtifact(options) {
 
     const provenance = {
       schemaVersion: 1,
-      artifactClass: "unsigned_validation",
+      artifactClass: "non_release_validation",
       releaseAuthorized: false,
       installable: false,
       publisherCodeSignature: "none_trusted",
@@ -283,7 +286,7 @@ export function assembleValidationArtifact(options) {
       },
     };
     writeFileSync(
-      join(stagingDir, "provenance.unsigned.json"),
+      join(stagingDir, "provenance.validation.json"),
       `${JSON.stringify(provenance, null, 2)}\n`,
       {
         encoding: "utf8",
