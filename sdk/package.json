@@ -1,6 +1,7 @@
 {
   "name": "@measurably/sdk",
   "version": "1.0.0",
+  "private": true,
   "description": "Type-safe TypeScript HTTP client for the Measurably REST API",
   "keywords": [
     "measurably",
@@ -11,7 +12,7 @@
     "typescript"
   ],
   "author": "Measurably",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "type": "module",
   "exports": {
     ".": {
@@ -43,9 +44,6 @@
     "@types/node": "^22.20.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.9"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "repository": {
     "type": "git",
