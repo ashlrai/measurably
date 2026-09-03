@@ -146,17 +146,72 @@ test("workflow tests the release profile and proves release main-thread storage"
 });
 
 test("Windows database tests use an explicit bounded test-thread stack", () => {
+  const expectedDatabaseTests = [
+    [
+      "encrypted_persistence_reopens_and_health_is_content_free",
+      "encrypted_persistence_reopens_and_health_is_content_free_body",
+    ],
+    [
+      "append_is_idempotent_and_history_is_bounded",
+      "append_is_idempotent_and_history_is_bounded_body",
+    ],
+    [
+      "v2_desktop_evaluates_retries_and_reads_content_free_history",
+      "v2_desktop_evaluates_retries_and_reads_content_free_history_body",
+    ],
+    [
+      "v2_replayed_sealed_evaluate_is_rejected_before_a_second_open",
+      "v2_replayed_sealed_evaluate_is_rejected_before_a_second_open_body",
+    ],
+    [
+      "v2_hook_role_is_denied_history_server_side",
+      "v2_hook_role_is_denied_history_server_side_body",
+    ],
+    [
+      "v2_hook_role_fails_before_prototype_scoring_or_persistence",
+      "v2_hook_role_fails_before_prototype_scoring_or_persistence_body",
+    ],
+    [
+      "authenticated_health_consumes_sequence_and_replay_closes_session",
+      "authenticated_health_consumes_sequence_and_replay_closes_session_body",
+    ],
+    [
+      "authenticated_session_has_a_hard_request_cap",
+      "authenticated_session_has_a_hard_request_cap_body",
+    ],
+    [
+      "rejects_wrong_proof_and_consumes_challenge",
+      "rejects_wrong_proof_and_consumes_challenge_body",
+    ],
+    [
+      "hello_requires_an_allowlisted_and_provisioned_adapter_before_challenge",
+      "hello_requires_an_allowlisted_and_provisioned_adapter_before_challenge_body",
+    ],
+    [
+      "one_adapters_key_cannot_impersonate_another_adapter",
+      "one_adapters_key_cannot_impersonate_another_adapter_body",
+    ],
+    ["expired_challenge_is_single_use", "expired_challenge_is_single_use_body"],
+  ];
+  const wrappedDatabaseTests = [
+    ...agentSource.matchAll(
+      /database_test!\(\s*([a-z0-9_]+),\s*([a-z0-9_]+)\s*\);/gu,
+    ),
+  ].map((match) => [match[1], match[2]]);
+
   assert.match(
     agentSource,
     /WINDOWS_DATABASE_TEST_STACK_BYTES: usize = 32 \* 1024 \* 1024/u,
   );
   assert.match(agentSource, /\.stack_size\(WINDOWS_DATABASE_TEST_STACK_BYTES\)/u);
   assert.match(agentSource, /std::panic::resume_unwind\(payload\)/u);
-  assert.equal((agentSource.match(/database_test!\(/gu) ?? []).length, 12);
-  assert.match(
-    agentSource,
-    /#\[test\]\s+fn unknown_submit_command_is_rejected_before_session_handling/u,
-  );
+  assert.deepEqual(wrappedDatabaseTests, expectedDatabaseTests);
+  for (const plainTest of [
+    "missing_keys_fail_closed_without_creating_a_database",
+    "unknown_submit_command_is_rejected_before_session_handling",
+  ]) {
+    assert.match(agentSource, new RegExp(`#\\[test\\]\\s+fn ${plainTest}`, "u"));
+  }
 });
 
 test("workflow fails closed when the native source closure is incomplete", () => {

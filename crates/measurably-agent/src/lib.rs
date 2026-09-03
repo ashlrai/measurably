@@ -959,6 +959,8 @@ mod tests {
     static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
     const CONTENT_CANARY: &str = "private.prompt.canary.must-not-appear";
 
+    // Conservative, test-only headroom for SQLCipher-backed cases on Windows.
+    // This does not configure or establish acceptance of any production runtime stack.
     #[cfg(target_os = "windows")]
     const WINDOWS_DATABASE_TEST_STACK_BYTES: usize = 32 * 1024 * 1024;
 

@@ -238,9 +238,9 @@ jobs:
 
       - name: Test release Rust workspace on native target
         shell: bash
-        # Validate the optimized release-profile call stack on every target. In
-        # particular, bundled SQLCipher's unoptimized MSVC frames exceed Windows
-        # libtest stacks.
+        # Exercise the optimized artifacts built for every target. SQLCipher-backed
+        # Windows unit tests use an explicit bounded test-only stack; this step is
+        # validation evidence, not production runtime acceptance.
         run: cargo test --workspace --release --locked --target "${{ matrix.target }}"
 
       - name: Exercise encrypted store on a release main thread
