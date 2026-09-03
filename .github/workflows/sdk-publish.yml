@@ -3,7 +3,7 @@ name: Publish @measurably/sdk to npm
 on:
   push:
     tags:
-      - "sdk-v*"   # e.g. sdk-v1.0.0, sdk-v1.2.3
+      - "sdk-v*" # e.g. sdk-v1.0.0, sdk-v1.2.3
 
 jobs:
   publish:
@@ -11,19 +11,29 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write   # for npm provenance
+      id-token: write # for npm provenance
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: "20"
+          node-version: "22"
           registry-url: "https://registry.npmjs.org"
           cache: "npm"
           cache-dependency-path: sdk/package-lock.json
+
+      - name: Verify tag commit belongs to main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Refusing to publish: tag commit is not on origin/main" >&2
+            exit 1
+          fi
 
       - name: Install SDK dependencies
         working-directory: sdk

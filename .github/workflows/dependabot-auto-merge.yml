@@ -9,8 +9,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
 
 concurrency:
-  group: dependabot-verified-merge-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  # Serialize merges against a base branch. The exact-base check below then
+  # fails closed for later PRs after an earlier dependency update changes main.
+  group: dependabot-verified-merge-${{ github.event.pull_request.base.ref }}
+  cancel-in-progress: false
 
 jobs:
   verified-merge:
@@ -80,16 +82,21 @@ jobs:
       - name: Revalidate and squash merge
         if: steps.metadata.outputs.update-type != 'version-update:semver-major'
         env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: |
           current_head="$(gh pr view "$PR_URL" --json headRefOid --jq .headRefOid)"
+          current_base="$(gh api \
+            "repos/$GITHUB_REPOSITORY/git/ref/heads/$BASE_REF" \
+            --jq .object.sha)"
           state="$(gh pr view "$PR_URL" --json state --jq .state)"
 
-          if [[ "$state" != "OPEN" || "$current_head" != "$HEAD_SHA" ]]; then
-            echo "Refusing to merge: pull request state or head commit changed" >&2
+          if [[ "$state" != "OPEN" || "$current_head" != "$HEAD_SHA" || "$current_base" != "$BASE_SHA" ]]; then
+            echo "Refusing to merge: pull request state, head, or tested base changed" >&2
             exit 1
           fi
 
-          gh pr merge --squash "$PR_URL"
+          gh pr merge --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
