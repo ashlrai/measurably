@@ -24,7 +24,7 @@ export default function PrivacyPage() {
           Privacy Policy
         </h1>
         <p className="text-sm text-[var(--muted-foreground)] mb-10">
-          Last updated: September 2, 2026
+          Last updated: September 3, 2026
         </p>
 
         <div className="space-y-8 text-sm text-[var(--muted-foreground)] leading-relaxed">
@@ -88,6 +88,15 @@ export default function PrivacyPage() {
             </h2>
             <p>
               When you explicitly invoke an AI rewrite or other model-powered analysis, the prompt text is sent to Measurably&apos;s server and then to xAI for processing. We do not persist that prompt text as analytics or history. Provider processing is governed by the applicable provider configuration and terms; we do not make a blanket claim here about provider retention.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-semibold text-[var(--foreground)] mb-3">
+              Local Web Coach and Voice
+            </h2>
+            <p>
+              The public prompt coach&apos;s scoring, action-based rewrites, recommendations, and current-prompt follow-up templates run in your browser and are not sent to or saved by Measurably. The Copy action writes the current prompt to your system clipboard, which your operating system or clipboard tools may retain or sync. Local voice is requested only when you press its control and is enabled only when the browser reports that dictation-quality speech recognition can run on device. The browser may offer to download a language pack. Measurably does not silently fall back to cloud speech recognition, retain audio or transcripts, or submit a prompt automatically.
             </p>
           </section>
 

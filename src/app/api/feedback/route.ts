@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { rateLimitDb } from "@/lib/rate-limit-db";
-
-const GITHUB_REPO = "ashlrai/prompt-trackr";
+import {
+  buildFeedbackIssuePayload,
+  isValidPrivateFeedbackRepo,
+} from "@/lib/feedback/github-issue";
 
 export async function POST(req: NextRequest) {
   // Authenticate user
@@ -73,38 +75,26 @@ export async function POST(req: NextRequest) {
 
   const sideEffects: Promise<unknown>[] = [];
 
-  // Create GitHub issue
+  // GitHub issue creation is opt-in because the submitted description can
+  // contain sensitive content. GITHUB_FEEDBACK_REPO must name a private repo.
   const githubToken = process.env.GITHUB_TOKEN;
-  if (githubToken && /^(ghp_|github_pat_)[A-Za-z0-9_]+$/.test(githubToken)) {
-    const titlePrefix = type === "bug" ? "[Bug]" : "[Feature Request]";
-    const titleText = Array.from(description).slice(0, 70).join("");
-    const titleSuffix = description.length > 70 ? "..." : "";
-    const labels =
-      type === "bug"
-        ? ["bug", "user-reported"]
-        : ["enhancement", "user-reported"];
+  const githubRepo = process.env.GITHUB_FEEDBACK_REPO;
+  if (
+    githubToken &&
+    /^(ghp_|github_pat_)[A-Za-z0-9_]+$/.test(githubToken) &&
+    isValidPrivateFeedbackRepo(githubRepo)
+  ) {
+    const issue = buildFeedbackIssuePayload(type, description, new Date());
 
     sideEffects.push(
-      fetch(`https://api.github.com/repos/${GITHUB_REPO}/issues`, {
+      fetch(`https://api.github.com/repos/${githubRepo}/issues`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${githubToken}`,
           "Content-Type": "application/json",
           Accept: "application/vnd.github.v3+json",
         },
-        body: JSON.stringify({
-          title: `${titlePrefix} ${titleText}${titleSuffix}`,
-          body: [
-            `**Type:** ${type === "bug" ? "Bug Report" : "Feature Request"}`,
-            `**User:** ${userEmail}`,
-            `**Submitted:** ${new Date().toISOString()}`,
-            "",
-            "---",
-            "",
-            description,
-          ].join("\n"),
-          labels,
-        }),
+        body: JSON.stringify(issue),
       })
         .then((res) => {
           if (!res.ok) {
@@ -113,9 +103,7 @@ export async function POST(req: NextRequest) {
             );
           }
         })
-        .catch((err) =>
-          console.error("Failed to create GitHub issue:", err)
-        )
+        .catch(() => console.error("Failed to create GitHub issue: network error"))
     );
   }
 
@@ -139,9 +127,7 @@ export async function POST(req: NextRequest) {
             },
           ],
         }),
-      }).catch((err) =>
-        console.error("Failed to send feedback email:", err)
-      )
+      }).catch(() => console.error("Failed to send feedback email: network error"))
     );
   }
 

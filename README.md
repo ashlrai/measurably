@@ -12,7 +12,7 @@ structure across six dimensions without sending the prompt to a model provider.
 
 | Surface | Status | What that means |
 | --- | --- | --- |
-| Web scorer | Available | Deterministic scoring runs locally in the page. |
+| Web prompt coach | Available | Local scoring, action-based enhancement, recommendations, current-prompt follow-ups, and on-device voice on supported browsers. |
 | Web dashboard | Available | Account features are live; browser-device pairing and sync are paused. |
 | Browser extension | Source candidate | Security hardening is implemented in source. No verified public package is currently offered. |
 | Terminal and agent hooks | Engineering preview | Contract and adapter work is underway; no generally available installer is offered. |
@@ -45,6 +45,9 @@ details.
 
 - New automatic measurement events exclude raw prompt text.
 - Baseline scoring does not call an external model provider.
+- Web prompt actions and current-prompt follow-ups use deterministic local rules.
+- Web voice fails closed unless the browser can guarantee on-device recognition;
+  it never silently falls back to cloud speech recognition.
 - Prompt text is not written to analytics logs or measurement history.
 - Explicitly saved templates or versions are separate, user-invoked content
   features.
@@ -64,6 +67,8 @@ The canonical policy is the [Privacy Policy](https://measurably.dev/privacy).
 | `src/app/` | Next.js pages, dashboard, and API routes |
 | `src/components/` | Shared product UI and local scorer experience |
 | `src/lib/scoring/` | Deterministic AES engine and tests |
+| `src/lib/prompt-intelligence/` | Local prompt actions, recommendations, and follow-up logic |
+| `src/lib/voice/` | Fail-closed on-device voice capability boundary |
 | `src/lib/ai/` | Explicit AI feature gates and provider prompts |
 | `src/lib/supabase/` | Database clients, queries, middleware, and types |
 | `extension/` | Browser capture source candidate |

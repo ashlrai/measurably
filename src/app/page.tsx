@@ -28,11 +28,11 @@ import { PromptPathVisual } from "@/components/prompt-path-visual";
 
 const surfaces = [
   {
-    name: "Web scorer",
+    name: "Web prompt coach",
     icon: Globe2,
     status: "Available now",
     statusClass: "text-[var(--primary-dark)] bg-[#10b981]/10",
-    description: "Try the six-dimension score without installing anything.",
+    description: "Score, reshape, copy, and continue a prompt locally without installing anything.",
   },
   {
     name: "Browser workflow",
@@ -68,7 +68,7 @@ const capabilities = [
     icon: Brain,
     title: "Coaching at the point of work",
     description:
-      "See the missing context or constraint before you send. Optional AI assistance can help rewrite a prompt when you explicitly ask for it.",
+      "See the missing context before you send, reshape a prompt in one click, dictate on device where supported, and prepare the next prompt with one shortcut.",
   },
   {
     icon: BarChart3,
@@ -85,7 +85,7 @@ const capabilities = [
 ] as const;
 
 const roadmap = [
-  ["Now", "Web scoring, personal dashboards, coaching, reports, and opt-in AI features."],
+  ["Now", "Local web scoring, prompt actions, current-prompt follow-ups, on-device voice where supported, dashboards, and reports."],
   ["In validation", "Authenticated local agent, encrypted local history, Codex and Claude Code hooks, and browser native pairing."],
   ["Release gate", "Signed installers and physical acceptance on macOS, Windows, Linux, x64, and ARM64."],
 ] as const;
@@ -195,7 +195,7 @@ export default function LandingPage() {
           <div className="flex items-center gap-3">
             <Link href="/auth/login" className="hidden text-[13px] text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)] sm:inline-flex">Sign in</Link>
             <a href="#try-it" className="hidden min-[360px]:inline-flex items-center gap-1.5 rounded-lg bg-[var(--foreground)] px-4 py-2 text-[13px] font-medium text-[var(--background)] transition-transform hover:-translate-y-0.5">
-              Try the scorer <ArrowRight className="h-3.5 w-3.5" />
+              Try the coach <ArrowRight className="h-3.5 w-3.5" />
             </a>
             <MobileNavToggle />
           </div>
@@ -231,7 +231,7 @@ export default function LandingPage() {
                 </p>
                 <div className="mt-9 flex flex-wrap gap-3">
                   <a href="#try-it" className="inline-flex items-center gap-2 rounded-xl bg-[#0f766e] px-5 py-3 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]">
-                    Score a prompt now <ArrowRight className="h-4 w-4" />
+                    Coach a prompt now <ArrowRight className="h-4 w-4" />
                   </a>
                   <a href="#availability" className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-5 py-3 text-sm font-medium transition-colors hover:border-[#0d9488]/50">
                     See what ships today <ChevronRight className="h-4 w-4" />
@@ -239,7 +239,8 @@ export default function LandingPage() {
                 </div>
                 <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-xs text-[var(--muted-foreground)]">
                   <span className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-[var(--primary-dark)]" />Six-dimension scoring</span>
-                  <span className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-[var(--primary-dark)]" />Local baseline</span>
+                  <span className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-[var(--primary-dark)]" />One-click local enhancement</span>
+                  <span className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-[var(--primary-dark)]" />On-device voice where supported</span>
                   <span className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-[var(--primary-dark)]" />Derived-only analytics</span>
                 </div>
               </div>
@@ -278,9 +279,9 @@ export default function LandingPage() {
         <section id="try-it" className="relative py-24 md:py-32">
           <div className="mx-auto max-w-6xl px-5">
             <div className="mx-auto mb-12 max-w-2xl text-center">
-              <p className="text-sm font-medium text-[var(--primary-dark)]">Try the measurement model</p>
-              <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Paste a prompt. Find the next improvement.</h2>
-              <p className="mt-4 text-base leading-7 text-[var(--muted-foreground)]">The live scorer gives you a fast baseline across all six AES dimensions.</p>
+              <p className="text-sm font-medium text-[var(--primary-dark)]">Try the local prompt coach</p>
+              <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Rate it. Rewrite it. Keep moving.</h2>
+              <p className="mt-4 text-base leading-7 text-[var(--muted-foreground)]">Score all six AES dimensions, enhance or reshape the prompt, dictate on supported browsers, and prepare a current-prompt follow-up—all without sending prompt text to us.</p>
             </div>
             <LivePromptScorer />
           </div>

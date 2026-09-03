@@ -1,114 +1,52 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check, Copy, Mic, RotateCcw, Sparkles, Square } from "lucide-react";
 import Link from "next/link";
+import { scorePrompt as scoreSharedPrompt } from "@/lib/scoring/engine";
+import type { DimensionKey } from "@/lib/scoring/types";
+import {
+  PROMPT_ACTION_DEFINITIONS,
+  MAX_PROMPT_CHARACTERS,
+  type PromptAction,
+  type PromptTransformation,
+} from "@/lib/prompt-intelligence/contracts";
+import {
+  getPromptRecommendations,
+  shouldAcceptFollowUpShortcut,
+  suggestFollowUp,
+  transformPromptLocally,
+} from "@/lib/prompt-intelligence/engine";
+import {
+  prepareLocalSpeech,
+  type LocalSpeechEnvironment,
+  type LocalSpeechRecognition,
+} from "@/lib/voice/local-speech";
 
 /* ──────────────────────────────────────────
-   Inline scoring engine (mirrors extension)
+   Canonical scoring projection for this UI
    ────────────────────────────────────────── */
 
 const WORD_RE = /\S+/g;
 function wc(t: string) { const m = t.match(WORD_RE); return m ? m.length : 0; }
-function estimateTokens(t: string) { return Math.ceil(wc(t) / 0.75); }
-function containsAny(t: string, kw: string[]) { const l = t.toLowerCase(); return kw.some(k => l.includes(k.toLowerCase())); }
-function countMatches(t: string, kw: string[]) { const l = t.toLowerCase(); return kw.reduce((n, k) => n + (l.includes(k.toLowerCase()) ? 1 : 0), 0); }
-function clamp(v: number, lo: number, hi: number) { return Math.max(lo, Math.min(hi, v)); }
 
-const WEIGHTS: Record<string, number> = { specificity: 0.2, contextEngineering: 0.2, taskDecomposition: 0.15, iterationQuality: 0.1, tokenEfficiency: 0.15, outputSpecification: 0.2 };
+const DIMENSION_ORDER: readonly DimensionKey[] = [
+  "specificity",
+  "contextEngineering",
+  "taskDecomposition",
+  "iterationQuality",
+  "tokenEfficiency",
+  "outputSpecification",
+];
 
-function analyzeSpecificity(text: string) {
-  const words = wc(text);
-  let score = 30;
-  if (words >= 10) score += 5;
-  if (words >= 20) score += 5;
-  if (words >= 40) score += 5;
-  const nums = text.match(/\b\d+(\.\d+)?(%|px|em|rem|ms|s|mb|gb|kb)?\b/gi);
-  if (nums) score += Math.min(nums.length * 4, 15);
-  const techKw = ["api","function","class","component","database","table","query","endpoint","schema","interface","module","algorithm","framework","library","typescript","javascript","python","react","node","css","html","sql","json","xml","yaml","docker","kubernetes","aws","gcp","azure","supabase","firebase","graphql","rest"];
-  score += Math.min(countMatches(text, techKw) * 3, 12);
-  const quoted = text.match(/"[^"]+"|'[^']+'/g);
-  if (quoted) score += Math.min(quoted.length * 3, 9);
-  const vague = ["something","stuff","things","maybe","probably","sort of","kind of","whatever","somehow","etc","and so on"];
-  score -= countMatches(text, vague) * 5;
-  const actions = ["create","build","write","implement","design","generate","analyze","compare","list","explain","convert","transform","refactor","optimize","debug","fix","add","remove","update","migrate","test","validate","parse","format","calculate"];
-  if (countMatches(text, actions) > 0) score += Math.min(countMatches(text, actions) * 3, 12);
-  return clamp(score, 0, 100);
-}
-
-function analyzeContext(text: string) {
-  let score = 20;
-  const role = ["you are","act as","as a","your role","pretend you","imagine you","you're a","behave as","role:","persona:"];
-  if (containsAny(text, role)) score += 15;
-  const ctx = ["background:","context:","given that","assuming","the situation is","here is the context","for context","currently","we have","our system","the project","the codebase","the requirements","the goal is","the objective","the problem is","for a","that uses","that handles","that processes","that manages","that connects","that integrates"];
-  score += Math.min(countMatches(text, ctx) * 8, 20);
-  const constr = ["must","must not","should","should not","do not","don't","avoid","only","ensure","make sure","constraint","requirement","limit","restriction","within","no more than","at least","at most","exactly","between","without","per user","per request","per minute","per second","rate limit","algorithm","pattern","approach","strategy","error handling","validation","logging","keep it simple","keep it clean","keep it minimal","keep it readable"];
-  score += Math.min(countMatches(text, constr) * 4, 16);
-  if (containsAny(text, ["for example","e.g.","such as","like this","example:","sample:"])) score += 10;
-  if (text.includes("```") || text.includes("    ")) score += 8;
-  if (containsAny(text, ["audience","target user","beginner","expert","non-technical","technical","developer"])) score += 8;
-  const mdHeaders = text.match(/^#{1,4}\s+.+/gm);
-  if (mdHeaders && mdHeaders.length >= 2) score += 8;
-  const lines = text.split("\n").filter(l => l.trim().length > 0).length;
-  if (lines >= 3) score += 5;
-  if (lines >= 6) score += 5;
-  return clamp(score, 0, 100);
-}
-
-function analyzeDecomposition(text: string) {
-  let score = 35;
-  const words = wc(text);
-  const numbered = text.match(/(?:^|\n)\s*\d+[.)]\s/g);
-  const bullets = text.match(/(?:^|\n)\s*[-*]\s/g);
-  const listCount = (numbered?.length || 0) + (bullets?.length || 0);
-  if (listCount >= 2) score += Math.min(listCount * 6, 25);
-  const steps = ["step 1","step 2","first,","second,","third,","then,","next,","finally,","after that","followed by","phase","stage","part 1","part 2","lastly"];
-  score += Math.min(countMatches(text, steps) * 6, 20);
-  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0).length;
-  score += Math.min(15, Math.max(0, (sentences - 1) * 5));
-  const headings = text.match(/(?:^|\n)#+\s|(?:^|\n)[A-Z][A-Za-z\s]+:/gm);
-  if (headings && headings.length >= 2) score += 10;
-  if (words > 80 && text.split(/\n\s*\n/).filter(p => p.trim().length > 0).length === 1 && listCount === 0) score -= 10;
-  if (words < 15) score = Math.max(score, 50);
-  return clamp(score, 0, 100);
-}
-
-function analyzeIteration(text: string) {
-  let score = 40;
-  const iter = ["previous","earlier","above","last response","you said","you mentioned","your output","your answer","the result","based on","building on","refine","revise","improve","modify","adjust","change","update this","tweak","instead of","rather than","not quite","close but","almost","keep the","but change","also add","now"];
-  score += Math.min(countMatches(text, iter) * 6, 30);
-  const fb = ["good but","this works but","i like","i don't like","the issue is","the problem with","too verbose","too short","not enough","too much","missing","incorrect","wrong","error in","bug in","doesn't work","broken"];
-  score += Math.min(countMatches(text, fb) * 5, 15);
-  if (text.includes("```") || (text.match(/"/g) || []).length >= 4) score += 8;
-  if (containsAny(text, ["keep","maintain","preserve","same style","same format","more","less","shorter","longer","simpler","more detailed","expand on","elaborate"])) score += 8;
-  return clamp(score, 0, 100);
-}
-
-function analyzeEfficiency(text: string) {
-  const words = wc(text);
-  let score = 60;
-  if (words >= 10 && words <= 200) score += 15;
-  else if (words < 10) score -= 10;
-  else if (words > 200 && words <= 400) score += 5;
-  else if (words > 400) score -= 10;
-  const filler = ["basically","actually","really","very","just","simply","literally","honestly","obviously","clearly","definitely","absolutely","totally","certainly","i was wondering if","i would like you to","could you please","would it be possible","i think maybe"];
-  const fc = countMatches(text, filler);
-  if (fc > 2) score -= fc * 3;
-  return clamp(score, 0, 100);
-}
-
-function analyzeOutput(text: string) {
-  let score = 15;
-  const fmt = ["format:","output format","return as","respond with","give me","provide","in the form of","as a","output:","result should","response should","formatted as","structured as"];
-  score += Math.min(countMatches(text, fmt) * 8, 20);
-  if (containsAny(text, ["json","csv","markdown","table","list","bullet","numbered","paragraph","code block","yaml","xml","html","array","object","dictionary"])) score += 12;
-  if (containsAny(text, ["words","sentences","paragraphs","lines","brief","concise","detailed","comprehensive","summary","short","long"])) score += 10;
-  if (containsAny(text, ["tone:","style:","formal","informal","professional","casual","technical","simple","academic","friendly"])) score += 10;
-  if (containsAny(text, ["example output","expected output","should look like","sample output"])) score += 12;
-  if (containsAny(text, ["include","exclude","omit","skip","leave out","make sure to include","don't include","without"])) score += 8;
-  if (containsAny(text, ["section","header","title","introduction","conclusion","summary","overview","breakdown","outline","schema"])) score += 8;
-  return clamp(score, 0, 100);
-}
+const DIMENSION_META: Record<DimensionKey, { name: string; color: string }> = {
+  specificity: { name: "Specificity", color: "#0d9488" },
+  contextEngineering: { name: "Context", color: "#14b8a6" },
+  taskDecomposition: { name: "Structure", color: "#06b6d4" },
+  iterationQuality: { name: "Iteration", color: "#22d3ee" },
+  tokenEfficiency: { name: "Efficiency", color: "#10b981" },
+  outputSpecification: { name: "Output Spec", color: "#f59e0b" },
+};
 
 interface ScoreResult {
   overall: number;
@@ -117,18 +55,17 @@ interface ScoreResult {
 }
 
 function scorePrompt(text: string): ScoreResult {
-  const t = (text || "").trim();
-  const dims = [
-    { key: "specificity", name: "Specificity", score: analyzeSpecificity(t), color: "#0d9488" },
-    { key: "contextEngineering", name: "Context", score: analyzeContext(t), color: "#14b8a6" },
-    { key: "taskDecomposition", name: "Structure", score: analyzeDecomposition(t), color: "#06b6d4" },
-    { key: "iterationQuality", name: "Iteration", score: analyzeIteration(t), color: "#22d3ee" },
-    { key: "tokenEfficiency", name: "Efficiency", score: analyzeEfficiency(t), color: "#10b981" },
-    { key: "outputSpecification", name: "Output Spec", score: analyzeOutput(t), color: "#f59e0b" },
-  ];
-  let overall = 0;
-  for (const d of dims) overall += d.score * (WEIGHTS[d.key] || 0);
-  return { overall: Math.round(clamp(overall, 0, 100)), dimensions: dims, tokens: estimateTokens(t) };
+  const score = scoreSharedPrompt(text.trim());
+  return {
+    overall: score.overall,
+    dimensions: DIMENSION_ORDER.map((key) => ({
+      key,
+      name: DIMENSION_META[key].name,
+      score: score.dimensions[key].score,
+      color: DIMENSION_META[key].color,
+    })),
+    tokens: score.estimatedTokens,
+  };
 }
 
 /* ──────────────────────────────────────────
@@ -256,11 +193,26 @@ const EXAMPLE_PROMPTS = [
 export function LivePromptScorer() {
   const [text, setText] = useState("");
   const [result, setResult] = useState<ScoreResult | null>(null);
+  const [previousText, setPreviousText] = useState<string | null>(null);
+  const [transformation, setTransformation] = useState<PromptTransformation | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [isComposing, setIsComposing] = useState(false);
+  const [voiceState, setVoiceState] = useState<"idle" | "preparing" | "listening" | "finishing">("idle");
+  const [voiceMessage, setVoiceMessage] = useState("");
+  const [interimTranscript, setInterimTranscript] = useState("");
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const recognitionRef = useRef<LocalSpeechRecognition | null>(null);
+  const textRef = useRef("");
+  const voiceSessionRef = useRef(0);
+  const processedFinalResultIndexesRef = useRef(new Set<number>());
 
   const handleChange = useCallback((value: string) => {
+    textRef.current = value;
     setText(value);
+    setTransformation(null);
+    setPreviousText(null);
+    setCopied(false);
     clearTimeout(debounceRef.current);
     if (value.trim().length < 2) {
       setResult(null);
@@ -271,12 +223,217 @@ export function LivePromptScorer() {
     }, 150);
   }, []);
 
+  const applyText = useCallback((value: string) => {
+    clearTimeout(debounceRef.current);
+    textRef.current = value;
+    setText(value);
+    setResult(scorePrompt(value));
+    setCopied(false);
+    textareaRef.current?.focus();
+  }, []);
+
+  const handleTransform = useCallback((action: PromptAction) => {
+    if (!text.trim()) return;
+
+    try {
+      const next = transformPromptLocally(text, action);
+      const displayedBefore = scorePrompt(text).overall;
+      const displayedAfter = scorePrompt(next.prompt).overall;
+      setPreviousText(text);
+      setTransformation({
+        ...next,
+        scoreBefore: displayedBefore,
+        scoreAfter: displayedAfter,
+      });
+      if (next.changed) applyText(next.prompt);
+    } catch {
+      setTransformation(null);
+    }
+  }, [applyText, text]);
+
+  const handleUndo = useCallback(() => {
+    if (previousText === null) return;
+    const current = text;
+    applyText(previousText);
+    setPreviousText(current);
+    setTransformation(null);
+  }, [applyText, previousText, text]);
+
+  const handleCopy = useCallback(async () => {
+    if (!text.trim() || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  }, [text]);
+
+  const stopVoice = useCallback((cancel = false) => {
+    const recognition = recognitionRef.current;
+    if (cancel) {
+      voiceSessionRef.current += 1;
+      recognition?.abort();
+      recognitionRef.current = null;
+      processedFinalResultIndexesRef.current.clear();
+      setVoiceState("idle");
+      setInterimTranscript("");
+      setVoiceMessage("Recording cancelled. Your prompt was not changed.");
+      return;
+    }
+
+    if (recognition) {
+      setVoiceState("finishing");
+      setVoiceMessage("Finishing local transcription…");
+      recognition.stop();
+    }
+  }, []);
+
+  const startVoice = useCallback(async () => {
+    if (voiceState !== "idle") {
+      stopVoice(voiceState !== "listening");
+      return;
+    }
+
+    const sessionId = voiceSessionRef.current + 1;
+    voiceSessionRef.current = sessionId;
+    setVoiceState("preparing");
+    setVoiceMessage("Checking for on-device speech recognition…");
+
+    const prepared = await prepareLocalSpeech(
+      window as unknown as LocalSpeechEnvironment,
+      navigator.language || "en-US"
+    );
+
+    if (voiceSessionRef.current !== sessionId) {
+      if (prepared.ok) prepared.recognition.abort();
+      return;
+    }
+
+    if (!prepared.ok) {
+      setVoiceState("idle");
+      const messages: Record<typeof prepared.code, string> = {
+        local_speech_unsupported: "Local voice is unavailable in this browser. Cloud recognition was not used.",
+        local_speech_unavailable: "This language is unavailable for local voice. Cloud recognition was not used.",
+        language_pack_downloading: "The local language pack is still downloading. Try again when it finishes.",
+        language_pack_required: "The browser could not install the local language pack.",
+      };
+      setVoiceMessage(messages[prepared.code]);
+      return;
+    }
+
+    const recognition = prepared.recognition;
+    recognitionRef.current = recognition;
+    processedFinalResultIndexesRef.current.clear();
+    recognition.onstart = () => {
+      if (voiceSessionRef.current !== sessionId) return;
+      setVoiceState("listening");
+      setVoiceMessage("Listening on device. Stop to finish; Escape cancels.");
+    };
+    recognition.onresult = (event) => {
+      if (voiceSessionRef.current !== sessionId) return;
+      let finalText = "";
+      let interimText = "";
+      for (let index = event.resultIndex ?? 0; index < event.results.length; index += 1) {
+        const item = event.results[index];
+        const transcript = item?.[0]?.transcript?.trim() ?? "";
+        if (!transcript) continue;
+        if (item.isFinal) {
+          if (!processedFinalResultIndexesRef.current.has(index)) {
+            processedFinalResultIndexesRef.current.add(index);
+            finalText += `${finalText ? " " : ""}${transcript}`;
+          }
+        } else {
+          interimText += `${interimText ? " " : ""}${transcript}`;
+        }
+      }
+
+      setInterimTranscript(interimText);
+      if (finalText) {
+        const currentText = textRef.current;
+        const combined = `${currentText.trim()}${currentText.trim() ? " " : ""}${finalText}`.slice(0, MAX_PROMPT_CHARACTERS);
+        setPreviousText(currentText);
+        applyText(combined);
+        setVoiceMessage("Local transcript added. Review it before enhancing or copying.");
+      }
+    };
+    recognition.onerror = () => {
+      if (voiceSessionRef.current !== sessionId) return;
+      recognitionRef.current = null;
+      processedFinalResultIndexesRef.current.clear();
+      setVoiceState("idle");
+      setInterimTranscript("");
+      setVoiceMessage("Local voice stopped before a transcript was added.");
+    };
+    recognition.onend = () => {
+      if (voiceSessionRef.current !== sessionId) return;
+      recognitionRef.current = null;
+      processedFinalResultIndexesRef.current.clear();
+      setVoiceState("idle");
+      setInterimTranscript("");
+      setVoiceMessage((message) =>
+        message === "Finishing local transcription…"
+          ? "Local transcription finished. Review it before using it."
+          : message
+      );
+    };
+
+    try {
+      recognition.start();
+      if (prepared.installedLanguagePack) {
+        setVoiceMessage("Local language pack installed. Starting the microphone…");
+      }
+    } catch {
+      if (voiceSessionRef.current !== sessionId) return;
+      recognitionRef.current = null;
+      setVoiceState("idle");
+      setVoiceMessage("Local voice could not start. No cloud recognition was used.");
+    }
+  }, [applyText, stopVoice, voiceState]);
+
   const tryExample = useCallback((idx: number) => {
     const prompt = EXAMPLE_PROMPTS[idx];
+    clearTimeout(debounceRef.current);
+    textRef.current = prompt;
+    setPreviousText(null);
+    setTransformation(null);
     setText(prompt);
     setResult(scorePrompt(prompt));
     textareaRef.current?.focus();
   }, []);
+
+  const followUp = text.trim().length >= 5 ? suggestFollowUp(text) : "";
+  const recommendations = text.trim().length >= 2
+    ? getPromptRecommendations(scoreSharedPrompt(text), 2)
+    : [];
+
+  const acceptFollowUp = useCallback(() => {
+    if (!followUp) return;
+    setPreviousText(text);
+    applyText(followUp);
+    setTransformation(null);
+  }, [applyText, followUp, text]);
+
+  const handleTextareaKeyDown = useCallback((event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Escape" && voiceState !== "idle") {
+      event.preventDefault();
+      stopVoice(true);
+      return;
+    }
+
+    if (shouldAcceptFollowUpShortcut({
+      key: event.key,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      altKey: event.altKey,
+      isComposing: isComposing || event.nativeEvent.isComposing,
+      hasSuggestion: Boolean(followUp),
+    })) {
+      event.preventDefault();
+      acceptFollowUp();
+    }
+  }, [acceptFollowUp, followUp, isComposing, stopVoice, voiceState]);
 
   // Auto-resize textarea
   useEffect(() => {
@@ -285,6 +442,12 @@ export function LivePromptScorer() {
       textareaRef.current.style.height = Math.min(textareaRef.current.scrollHeight, 200) + "px";
     }
   }, [text]);
+
+  useEffect(() => () => {
+    voiceSessionRef.current += 1;
+    recognitionRef.current?.abort();
+    clearTimeout(debounceRef.current);
+  }, []);
 
   return (
     <div className="scorer-container">
@@ -298,17 +461,82 @@ export function LivePromptScorer() {
               <span className="scorer-dot" style={{ background: "#34d399" }} />
             </div>
             <span className="scorer-input-label">prompt_scorer.live</span>
+            <button
+              type="button"
+              className={`scorer-voice-btn ${voiceState === "listening" ? "is-listening" : ""}`}
+              onClick={startVoice}
+              aria-pressed={voiceState === "listening"}
+              aria-label={voiceState === "idle" ? "Start local voice input" : voiceState === "listening" ? "Stop local voice input" : "Cancel local voice input"}
+              title="On-device voice input (supported browsers only)"
+            >
+              {voiceState === "listening" ? <Square className="h-3 w-3" /> : <Mic className="h-3.5 w-3.5" />}
+              {voiceState === "idle" ? "Local voice" : voiceState === "listening" ? "Stop" : "Cancel"}
+            </button>
           </div>
           <textarea
             ref={textareaRef}
             value={text}
             aria-label="Prompt to score locally"
             onChange={e => handleChange(e.target.value)}
+            onKeyDown={handleTextareaKeyDown}
+            onCompositionStart={() => setIsComposing(true)}
+            onCompositionEnd={() => setIsComposing(false)}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
             placeholder="Type any AI prompt to see your score..."
             className="scorer-textarea"
             rows={4}
+            maxLength={MAX_PROMPT_CHARACTERS}
             spellCheck={false}
           />
+          {(voiceMessage || interimTranscript) && (
+            <div className="scorer-voice-status" role="status" aria-live="polite">
+              {voiceState === "listening" && <span className="scorer-recording-dot" aria-hidden="true" />}
+              <span>{voiceMessage}</span>
+              {interimTranscript && <span className="scorer-interim" aria-hidden="true">“{interimTranscript}”</span>}
+            </div>
+          )}
+          {text.trim() && (
+            <div className="scorer-actions" aria-label="Local prompt actions">
+              <div className="scorer-action-row">
+                {PROMPT_ACTION_DEFINITIONS.map((action) => (
+                  <button
+                    key={action.id}
+                    type="button"
+                    className={`scorer-action-btn ${action.id === "enhance" ? "is-primary" : ""}`}
+                    onClick={() => handleTransform(action.id)}
+                    title={action.description}
+                  >
+                    {action.id === "enhance" && <Sparkles className="h-3 w-3" />}
+                    {action.label}
+                  </button>
+                ))}
+              </div>
+              <div className="scorer-utility-row">
+                <button type="button" className="scorer-utility-btn" onClick={handleUndo} disabled={previousText === null}>
+                  <RotateCcw className="h-3 w-3" /> Undo
+                </button>
+                <button type="button" className="scorer-utility-btn" onClick={handleCopy}>
+                  {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                  {copied ? "Copied" : "Copy"}
+                </button>
+                <span className="scorer-local-note">Not sent to or stored by Measurably. Copy uses your system clipboard.</span>
+              </div>
+              {transformation && (
+                <div className="scorer-transform-result" role="status">
+                  {transformation.changed ? (
+                    <>
+                      <span>{transformation.scoreBefore}</span>
+                      <ArrowRight className="h-3 w-3" />
+                      <strong>{transformation.scoreAfter}</strong>
+                      <span>estimated AES · review before use</span>
+                    </>
+                  ) : (
+                    <span>{transformation.notices.at(-1)}</span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
           <div className="scorer-examples">
             <span className="scorer-examples-label">Try:</span>
             <button onClick={() => tryExample(0)} className="scorer-example-btn">Vague prompt</button>
@@ -358,6 +586,14 @@ export function LivePromptScorer() {
                   </div>
                 ))}
               </div>
+              <div className="scorer-recommendations" aria-label="Recommended prompt improvements">
+                {recommendations.map((recommendation) => (
+                  <div key={recommendation.dimension} className="scorer-recommendation">
+                    <span>{recommendation.dimension}</span>
+                    <p>{recommendation.message}</p>
+                  </div>
+                ))}
+              </div>
               <Link href="/auth/signup" className="scorer-cta">
                 Track over time — free <ArrowRight className="w-3.5 h-3.5" />
               </Link>
@@ -377,6 +613,20 @@ export function LivePromptScorer() {
           )}
         </div>
       </div>
+      {followUp && (
+        <div className="scorer-follow-up">
+          <div>
+            <div className="scorer-follow-up-label">
+              After your AI responds <span>derived from this prompt only</span>
+            </div>
+            <p>{followUp}</p>
+          </div>
+          <button type="button" onClick={acceptFollowUp} className="scorer-follow-up-action">
+            <kbd>⌘/Ctrl ↵</kbd>
+            Use prompt
+          </button>
+        </div>
+      )}
     </div>
   );
 }

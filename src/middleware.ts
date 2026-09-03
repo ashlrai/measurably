@@ -1,5 +1,6 @@
 import { updateSession } from '@/lib/supabase/middleware';
 import { type NextRequest, NextResponse } from 'next/server';
+import { permissionsPolicyForPath } from '@/lib/security/permissions-policy';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': process.env.NODE_ENV === 'production'
@@ -39,7 +40,7 @@ export async function middleware(request: NextRequest) {
       ? 'no-referrer'
       : 'strict-origin-when-cross-origin'
   );
-  response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  response.headers.set('Permissions-Policy', permissionsPolicyForPath(request.nextUrl.pathname));
 
   // Attach CORS headers to all API responses
   if (request.nextUrl.pathname.startsWith('/api/')) {
