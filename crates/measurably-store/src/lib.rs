@@ -87,14 +87,13 @@ impl Store {
         .map_err(|_| StoreError::Database)?;
         apply_key_first(&connection, key)?;
         disable_extension_loading(&connection)?;
-        connection
-            .execute_batch("PRAGMA cipher_memory_security=ON;")
-            .map_err(|_| StoreError::HardeningUnavailable)?;
+        configure_cipher_runtime(&connection)?;
         assert_cipher_available(&connection)?;
         verify_key_or_new_database(&connection)?;
         refuse_newer_schema(&connection)?;
         configure_connection(&connection)?;
         migrate(&mut connection)?;
+        assert_cipher_memory_security_enabled(&connection)?;
         Ok(Self { connection })
     }
 
@@ -433,6 +432,48 @@ fn disable_extension_loading(connection: &Connection) -> Result<(), StoreError> 
     Ok(())
 }
 
+fn configure_cipher_runtime(connection: &Connection) -> Result<(), StoreError> {
+    #[cfg(target_os = "windows")]
+    disable_default_cipher_logging(connection)?;
+
+    enable_cipher_memory_security(connection)
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn disable_default_cipher_logging(connection: &Connection) -> Result<(), StoreError> {
+    // SQLCipher 4.14's default Windows WARN sink can recursively log a failed
+    // VirtualLock while secure memory is initialized (sqlcipher/sqlcipher#602,
+    // fixed upstream by afbb132d in 4.18). Disable the level before enabling
+    // secure memory; memory locking/wiping remains enabled, and callers can
+    // still explicitly configure SQLCipher logging after initialization.
+    connection
+        .execute_batch("PRAGMA cipher_log_level=NONE;")
+        .map_err(|_| StoreError::HardeningUnavailable)?;
+    let log_level: String = connection
+        .pragma_query_value(None, "cipher_log_level", |row| row.get(0))
+        .map_err(|_| StoreError::HardeningUnavailable)?;
+    if !log_level.eq_ignore_ascii_case("none") {
+        return Err(StoreError::HardeningUnavailable);
+    }
+    Ok(())
+}
+
+fn enable_cipher_memory_security(connection: &Connection) -> Result<(), StoreError> {
+    connection
+        .execute_batch("PRAGMA cipher_memory_security=ON;")
+        .map_err(|_| StoreError::HardeningUnavailable)
+}
+
+fn assert_cipher_memory_security_enabled(connection: &Connection) -> Result<(), StoreError> {
+    let enabled: String = connection
+        .pragma_query_value(None, "cipher_memory_security", |row| row.get(0))
+        .map_err(|_| StoreError::HardeningUnavailable)?;
+    if enabled != "1" {
+        return Err(StoreError::HardeningUnavailable);
+    }
+    Ok(())
+}
+
 fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
     let current: i64 = connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
@@ -595,6 +636,27 @@ mod tests {
         let store = Store::open(&path, KEY).unwrap();
         assert_eq!(store.history(10).unwrap().len(), 1);
         store.cipher_integrity_check().unwrap();
+    }
+
+    #[test]
+    fn windows_logging_workaround_preserves_secure_memory() {
+        let directory = TestDirectory::new();
+        let mut connection = Connection::open_with_flags(
+            directory.database(),
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .unwrap();
+        apply_key_first(&connection, &KEY).unwrap();
+        disable_extension_loading(&connection).unwrap();
+        disable_default_cipher_logging(&connection).unwrap();
+        enable_cipher_memory_security(&connection).unwrap();
+        assert_cipher_available(&connection).unwrap();
+        verify_key_or_new_database(&connection).unwrap();
+        configure_connection(&connection).unwrap();
+        migrate(&mut connection).unwrap();
+        assert_cipher_memory_security_enabled(&connection).unwrap();
     }
 
     #[test]

@@ -18,6 +18,12 @@ const agentSource = readFileSync(
   ),
   "utf8",
 );
+const storeSource = readFileSync(
+  fileURLToPath(
+    new URL("../../crates/measurably-store/src/lib.rs", import.meta.url),
+  ),
+  "utf8",
+);
 const manifest = JSON.parse(
   readFileSync(
     fileURLToPath(
@@ -153,102 +159,59 @@ test("workflow tests the release profile and proves release main-thread storage"
   assert.doesNotMatch(workflow, /--test-threads/u);
 });
 
-test("Windows database tests mirror the single-writer stack boundary", () => {
-  const expectedDatabaseTests = [
-    [
-      "encrypted_persistence_reopens_and_health_is_content_free",
-      "encrypted_persistence_reopens_and_health_is_content_free_body",
-    ],
-    [
-      "append_is_idempotent_and_history_is_bounded",
-      "append_is_idempotent_and_history_is_bounded_body",
-    ],
-    [
-      "v2_desktop_evaluates_retries_and_reads_content_free_history",
-      "v2_desktop_evaluates_retries_and_reads_content_free_history_body",
-    ],
-    [
-      "v2_replayed_sealed_evaluate_is_rejected_before_a_second_open",
-      "v2_replayed_sealed_evaluate_is_rejected_before_a_second_open_body",
-    ],
-    [
-      "v2_hook_role_is_denied_history_server_side",
-      "v2_hook_role_is_denied_history_server_side_body",
-    ],
-    [
-      "v2_hook_role_fails_before_prototype_scoring_or_persistence",
-      "v2_hook_role_fails_before_prototype_scoring_or_persistence_body",
-    ],
-    [
-      "authenticated_health_consumes_sequence_and_replay_closes_session",
-      "authenticated_health_consumes_sequence_and_replay_closes_session_body",
-    ],
-    [
-      "authenticated_session_has_a_hard_request_cap",
-      "authenticated_session_has_a_hard_request_cap_body",
-    ],
-    [
-      "rejects_wrong_proof_and_consumes_challenge",
-      "rejects_wrong_proof_and_consumes_challenge_body",
-    ],
-    [
-      "hello_requires_an_allowlisted_and_provisioned_adapter_before_challenge",
-      "hello_requires_an_allowlisted_and_provisioned_adapter_before_challenge_body",
-    ],
-    [
-      "one_adapters_key_cannot_impersonate_another_adapter",
-      "one_adapters_key_cannot_impersonate_another_adapter_body",
-    ],
-    ["expired_challenge_is_single_use", "expired_challenge_is_single_use_body"],
-  ];
-  const wrappedDatabaseTests = [
-    ...agentSource.matchAll(
-      /database_test!\(\s*([a-z0-9_]+),\s*([a-z0-9_]+)\s*\);/gu,
-    ),
-  ].map((match) => [match[1], match[2]]);
+test("Windows SQLCipher mitigation precedes secure memory without weakening it", () => {
+  const key = storeSource.indexOf("apply_key_first(&connection, key)?;");
+  const runtime = storeSource.indexOf("configure_cipher_runtime(&connection)?;");
+  const cipher = storeSource.indexOf("assert_cipher_available(&connection)?;");
+  assert.ok(key >= 0 && key < runtime && runtime < cipher);
 
-  assert.match(
-    agentSource,
-    /WINDOWS_DATABASE_TEST_STACK_BYTES: usize = 32 \* 1024 \* 1024/u,
+  const runtimeStart = storeSource.indexOf("fn configure_cipher_runtime(");
+  const logging = storeSource.indexOf(
+    "disable_default_cipher_logging(connection)?;",
+    runtimeStart,
   );
-  assert.match(
-    agentSource,
-    /static WINDOWS_DATABASE_TEST_LOCK: std::sync::Mutex<\(\)>/u,
+  const memory = storeSource.indexOf(
+    "enable_cipher_memory_security(connection)",
+    runtimeStart,
   );
-  assert.match(agentSource, /WINDOWS_DATABASE_TEST_LOCK\s+\.lock\(\)/u);
+  assert.ok(runtimeStart >= 0 && runtimeStart < logging && logging < memory);
   assert.match(
-    agentSource,
-    /\.unwrap_or_else\(std::sync::PoisonError::into_inner\)/u,
+    storeSource,
+    /#\[cfg\(target_os = "windows"\)\]\s+disable_default_cipher_logging\(connection\)\?;/u,
   );
-  assert.match(agentSource, /\.stack_size\(WINDOWS_DATABASE_TEST_STACK_BYTES\)/u);
-  assert.match(agentSource, /std::panic::resume_unwind\(payload\)/u);
+  assert.match(storeSource, /PRAGMA cipher_log_level=NONE/u);
+  assert.match(storeSource, /eq_ignore_ascii_case\("none"\)/u);
+  assert.match(storeSource, /PRAGMA cipher_memory_security=ON/u);
+  assert.match(storeSource, /assert_cipher_memory_security_enabled/u);
   assert.match(
-    agentSource,
-    /measurably-agent-db-diagnostic test=append_is_idempotent_and_history_is_bounded phase=\{phase\}/u,
+    storeSource,
+    /fn windows_logging_workaround_preserves_secure_memory\(\)/u,
   );
-  assert.match(
-    agentSource,
-    /measurably-agent-db-diagnostic test=append_is_idempotent_and_history_is_bounded append_index=\{index\} phase=\{phase\}/u,
-  );
-  assert.match(agentSource, /std::io::stderr\(\)\.lock\(\)/u);
-  assert.doesNotMatch(agentSource, /eprintln!\([\s\S]{0,120}measurably-agent-db-diagnostic/u);
-  for (const checkpoint of [
-    'append_test_checkpoint("open:start")',
-    'append_test_checkpoint("open:complete")',
-    'append_test_checkpoint("bounded_history:start")',
-    'append_test_checkpoint("bounded_history:complete")',
-    'append_iteration_checkpoint(index, "start")',
-    'append_iteration_checkpoint(index, "complete")',
-  ]) {
-    assert.match(agentSource, new RegExp(checkpoint.replace(/[()]/gu, "\\$&"), "u"));
+  assert.doesNotMatch(storeSource, /OMIT_MEMLOCK|cipher_memory_security=OFF/u);
+});
+
+test("agent database tests use the default test runtime", () => {
+  const expectedDatabaseTests = [
+    "encrypted_persistence_reopens_and_health_is_content_free",
+    "append_is_idempotent_and_history_is_bounded",
+    "v2_desktop_evaluates_retries_and_reads_content_free_history",
+    "v2_replayed_sealed_evaluate_is_rejected_before_a_second_open",
+    "v2_hook_role_is_denied_history_server_side",
+    "v2_hook_role_fails_before_prototype_scoring_or_persistence",
+    "authenticated_health_consumes_sequence_and_replay_closes_session",
+    "authenticated_session_has_a_hard_request_cap",
+    "rejects_wrong_proof_and_consumes_challenge",
+    "hello_requires_an_allowlisted_and_provisioned_adapter_before_challenge",
+    "one_adapters_key_cannot_impersonate_another_adapter",
+    "expired_challenge_is_single_use",
+  ];
+  for (const databaseTest of expectedDatabaseTests) {
+    assert.match(agentSource, new RegExp(`#\\[test\\]\\s+fn ${databaseTest}`, "u"));
   }
-  assert.deepEqual(wrappedDatabaseTests, expectedDatabaseTests);
-  for (const plainTest of [
-    "missing_keys_fail_closed_without_creating_a_database",
-    "unknown_submit_command_is_rejected_before_session_handling",
-  ]) {
-    assert.match(agentSource, new RegExp(`#\\[test\\]\\s+fn ${plainTest}`, "u"));
-  }
+  assert.doesNotMatch(
+    agentSource,
+    /WINDOWS_DATABASE_TEST|run_database_test|database_test!|\.stack_size\(/u,
+  );
 });
 
 test("workflow fails closed when the native source closure is incomplete", () => {
