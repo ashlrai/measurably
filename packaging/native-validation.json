@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "artifactClass": "unsigned_validation",
+  "releaseAuthorized": false,
+  "installable": false,
+  "retentionDays": 7,
+  "targets": [
+    {
+      "name": "macOS arm64",
+      "runner": "macos-15",
+      "rustTarget": "aarch64-apple-darwin",
+      "runnerOs": "macOS",
+      "runnerArch": "ARM64",
+      "extension": "",
+      "archive": "tar.gz"
+    },
+    {
+      "name": "macOS x64",
+      "runner": "macos-15-intel",
+      "rustTarget": "x86_64-apple-darwin",
+      "runnerOs": "macOS",
+      "runnerArch": "X64",
+      "extension": "",
+      "archive": "tar.gz"
+    },
+    {
+      "name": "Windows arm64",
+      "runner": "windows-11-arm",
+      "rustTarget": "aarch64-pc-windows-msvc",
+      "runnerOs": "Windows",
+      "runnerArch": "ARM64",
+      "extension": ".exe",
+      "archive": "zip"
+    },
+    {
+      "name": "Windows x64",
+      "runner": "windows-2025",
+      "rustTarget": "x86_64-pc-windows-msvc",
+      "runnerOs": "Windows",
+      "runnerArch": "X64",
+      "extension": ".exe",
+      "archive": "zip"
+    },
+    {
+      "name": "Linux arm64",
+      "runner": "ubuntu-24.04-arm",
+      "rustTarget": "aarch64-unknown-linux-gnu",
+      "runnerOs": "Linux",
+      "runnerArch": "ARM64",
+      "extension": "",
+      "archive": "tar.gz"
+    },
+    {
+      "name": "Linux x64",
+      "runner": "ubuntu-24.04",
+      "rustTarget": "x86_64-unknown-linux-gnu",
+      "runnerOs": "Linux",
+      "runnerArch": "X64",
+      "extension": "",
+      "archive": "tar.gz"
+    }
+  ],
+  "payload": {
+    "binaries": [
+      "measurably-agent",
+      "measurably-desktop",
+      "measurably-native-host",
+      "measurably-next"
+    ],
+    "rustSboms": [
+      ["crates/measurably-agent/native-validation.cdx.json", "measurably-agent.cdx.json"],
+      ["crates/measurably-cli/native-validation.cdx.json", "measurably-cli-next.cdx.json"],
+      ["crates/measurably-contracts/native-validation.cdx.json", "measurably-contracts.cdx.json"],
+      ["crates/measurably-core/native-validation.cdx.json", "measurably-core.cdx.json"],
+      ["crates/measurably-ipc/native-validation.cdx.json", "measurably-ipc.cdx.json"],
+      ["crates/measurably-keystore/native-validation.cdx.json", "measurably-keystore.cdx.json"],
+      ["crates/measurably-native-host/native-validation.cdx.json", "measurably-native-host.cdx.json"],
+      ["crates/measurably-platform/native-validation.cdx.json", "measurably-platform.cdx.json"],
+      ["crates/measurably-store/native-validation.cdx.json", "measurably-store.cdx.json"],
+      ["apps/desktop/src-tauri/native-validation.cdx.json", "measurably-desktop.cdx.json"]
+    ]
+  },
+  "forbiddenProductionCapabilities": [
+    "trusted-signing",
+    "notarization",
+    "installer",
+    "updater",
+    "publication",
+    "release-attestation"
+  ]
+}
