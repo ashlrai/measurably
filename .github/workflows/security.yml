@@ -4,7 +4,7 @@ name: Security
 # Source of truth: https://github.com/ashlrai/.github/blob/main/.github/workflows/reusable-security.yml
 on:
   schedule:
-    - cron: '0 9 * * 1'
+    - cron: "0 9 * * 1"
   workflow_dispatch:
 
 jobs:
@@ -12,6 +12,6 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: ashlrai/.github/.github/workflows/reusable-security.yml@main
+    uses: ashlrai/.github/.github/workflows/reusable-security.yml@87c315a2196c606789fac28f0c9a54a98037e4da
     with:
       public: false

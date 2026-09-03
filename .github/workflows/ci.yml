@@ -1,7 +1,8 @@
 name: CI
 
-# Whole-repo green gate: typecheck + tests must pass on every push / PR.
-# Build is run separately (it requires env/secrets) — typecheck covers type safety.
+# Web app and publishable SDK gates run on every push and pull request.
+# The production web build runs on Vercel because it requires linked environment
+# configuration; this workflow covers root type safety/tests and the SDK package.
 
 on:
   push:
@@ -18,12 +19,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
-          node-version: '22'
-          cache: 'npm'
+          node-version: "22"
+          cache: "npm"
 
       - name: Install dependencies
         run: npm ci
@@ -33,3 +34,28 @@ jobs:
 
       - name: Test
         run: npm test
+
+  sdk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: sdk/package-lock.json
+
+      - name: Install SDK dependencies
+        working-directory: sdk
+        run: npm ci
+
+      - name: Test SDK
+        working-directory: sdk
+        run: npm test
+
+      - name: Build SDK
+        working-directory: sdk
+        run: npm run build
