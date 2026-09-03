@@ -133,6 +133,14 @@ test("workflow builds raw production-feature binaries without hook clients or bu
 });
 
 test("workflow tests the release profile and proves release main-thread storage", () => {
+  const windowsStoreSmoke =
+    "Exercise encrypted store before Windows workspace tests";
+  const workspaceTest = "Test release Rust workspace on native target";
+  assert.ok(workflow.indexOf(windowsStoreSmoke) < workflow.indexOf(workspaceTest));
+  assert.match(
+    workflow,
+    /Exercise encrypted store before Windows workspace tests[\s\S]*if: runner\.os == 'Windows'[\s\S]*--package measurably-store --test release_store_smoke/u,
+  );
   assert.match(
     workflow,
     /cargo test --workspace --release --locked --target/u,
@@ -214,6 +222,26 @@ test("Windows database tests mirror the single-writer stack boundary", () => {
   );
   assert.match(agentSource, /\.stack_size\(WINDOWS_DATABASE_TEST_STACK_BYTES\)/u);
   assert.match(agentSource, /std::panic::resume_unwind\(payload\)/u);
+  assert.match(
+    agentSource,
+    /measurably-agent-db-diagnostic test=append_is_idempotent_and_history_is_bounded phase=\{phase\}/u,
+  );
+  assert.match(
+    agentSource,
+    /measurably-agent-db-diagnostic test=append_is_idempotent_and_history_is_bounded append_index=\{index\} phase=\{phase\}/u,
+  );
+  assert.match(agentSource, /std::io::stderr\(\)\.lock\(\)/u);
+  assert.doesNotMatch(agentSource, /eprintln!\([\s\S]{0,120}measurably-agent-db-diagnostic/u);
+  for (const checkpoint of [
+    'append_test_checkpoint("open:start")',
+    'append_test_checkpoint("open:complete")',
+    'append_test_checkpoint("bounded_history:start")',
+    'append_test_checkpoint("bounded_history:complete")',
+    'append_iteration_checkpoint(index, "start")',
+    'append_iteration_checkpoint(index, "complete")',
+  ]) {
+    assert.match(agentSource, new RegExp(checkpoint.replace(/[()]/gu, "\\$&"), "u"));
+  }
   assert.deepEqual(wrappedDatabaseTests, expectedDatabaseTests);
   for (const plainTest of [
     "missing_keys_fail_closed_without_creating_a_database",

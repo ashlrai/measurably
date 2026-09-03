@@ -236,6 +236,14 @@ jobs:
         shell: bash
         run: npm ci --prefix apps/desktop
 
+      - name: Exercise encrypted store before Windows workspace tests
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --release --locked --target "${{ matrix.target }}" \
+            --package measurably-store --test release_store_smoke
+
       - name: Test release Rust workspace on native target
         shell: bash
         # Exercise the optimized artifacts built for every target. SQLCipher-backed
@@ -244,6 +252,7 @@ jobs:
         run: cargo test --workspace --release --locked --target "${{ matrix.target }}"
 
       - name: Exercise encrypted store on a release main thread
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           set -euo pipefail
