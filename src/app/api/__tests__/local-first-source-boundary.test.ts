@@ -41,4 +41,23 @@ describe("local-first capture boundaries", () => {
     expect(syncCall).not.toContain("promptText");
     expect(syncCall).not.toContain("scoredPrompt.text");
   });
+
+  it("keeps local voice fail-closed and content-free", () => {
+    const preparation = source("src/lib/voice/local-speech.ts");
+    const session = source("src/lib/voice/session.ts");
+    const transcript = source("src/lib/voice/transcript.ts");
+    const scorer = source("src/components/live-prompt-scorer.tsx");
+    const voiceSources = `${preparation}\n${session}\n${transcript}\n${scorer}`;
+
+    expect(preparation).toContain("processLocally: true");
+    expect(preparation).toContain("recognition.processLocally = true");
+    expect(voiceSources).not.toContain("processLocally = false");
+    expect(voiceSources).not.toMatch(/\bfetch\s*\(/);
+    expect(voiceSources).not.toMatch(/\bXMLHttpRequest\b/);
+    expect(voiceSources).not.toMatch(/\bsendBeacon\s*\(/);
+    expect(voiceSources).not.toMatch(/\b(?:localStorage|sessionStorage|indexedDB)\b/);
+    expect(scorer).toContain('document.addEventListener("visibilitychange", cancelWhenHidden)');
+    expect(scorer).toContain('window.addEventListener("pagehide", cancelOnPageHide)');
+    expect(scorer).toContain('stopVoice(true, "page_hidden")');
+  });
 });

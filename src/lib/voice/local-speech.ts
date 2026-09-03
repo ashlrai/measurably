@@ -124,15 +124,23 @@ export async function prepareLocalSpeech(
     return { ok: false, code: "local_speech_unavailable" };
   }
 
-  const recognition = new Recognition();
-  if (!("processLocally" in recognition)) {
-    return { ok: false, code: "local_speech_unsupported" };
-  }
+  let recognition: LocalSpeechRecognition;
+  try {
+    recognition = new Recognition();
+    if (!("processLocally" in recognition)) {
+      return { ok: false, code: "local_speech_unsupported" };
+    }
 
-  recognition.lang = locale;
-  recognition.continuous = true;
-  recognition.interimResults = true;
-  recognition.processLocally = true;
+    recognition.lang = locale;
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.processLocally = true;
+    if (recognition.processLocally !== true) {
+      return { ok: false, code: "local_speech_unsupported" };
+    }
+  } catch {
+    return { ok: false, code: "local_speech_unavailable" };
+  }
 
   return { ok: true, recognition, installedLanguagePack };
 }
