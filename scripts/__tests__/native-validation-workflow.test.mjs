@@ -80,6 +80,15 @@ test("workflow validates pull requests and aggregates every matrix cell", () => 
   assert.match(workflow, /test "\$MATRIX_RESULT" = "success"/u);
 });
 
+test("workflow installs and verifies required native runner tools", () => {
+  assert.match(workflow, /apt-get install -y --no-install-recommends/u);
+  assert.match(
+    workflow,
+    /choco install nasm --yes --no-progress --limit-output/u,
+  );
+  assert.match(workflow, /Get-Command \$tool -ErrorAction SilentlyContinue/u);
+});
+
 test("workflow builds raw production-feature binaries without hook clients or bundles", () => {
   assert.match(workflow, /tauri -- build --no-bundle --target/u);
   assert.match(workflow, /--package measurably-agent --bin measurably-agent/u);
