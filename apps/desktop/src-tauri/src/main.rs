@@ -639,7 +639,7 @@ mod tests {
         );
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn injected_stream_completes_authenticated_health_and_bounded_history() {
         use std::{os::unix::net::UnixStream, thread};
