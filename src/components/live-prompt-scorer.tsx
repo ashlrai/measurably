@@ -20,8 +20,17 @@ import {
 import {
   prepareLocalSpeech,
   type LocalSpeechEnvironment,
-  type LocalSpeechRecognition,
 } from "@/lib/voice/local-speech";
+import {
+  createLocalSpeechSession,
+  type LocalSpeechSession,
+  type LocalSpeechStopReason,
+} from "@/lib/voice/session";
+import {
+  appendLocalSpeechTranscript,
+  previewLocalSpeechTranscript,
+  withLocalSpeechOmissionWarning,
+} from "@/lib/voice/transcript";
 
 /* ──────────────────────────────────────────
    Canonical scoring projection for this UI
@@ -190,6 +199,34 @@ const EXAMPLE_PROMPTS = [
   "You are a senior React developer. Refactor this component to use the compound component pattern:\n\n```tsx\n// current: monolithic Dropdown with 12 props\n<Dropdown items={items} onSelect={fn} ... />\n```\n\nRequirements:\n1. Split into Dropdown.Root, Dropdown.Trigger, Dropdown.Menu, Dropdown.Item\n2. Use React context for shared state\n3. Keep the same external API as a convenience wrapper\n4. Add keyboard navigation (arrow keys + enter)\n\nReturn the refactored code with brief inline comments explaining each piece.",
 ];
 
+function localSpeechStopMessage(reason: LocalSpeechStopReason): string {
+  if (typeof reason === "object") {
+    const messages = {
+      permission_denied: "Microphone access was blocked. Allow it in browser settings to use local voice.",
+      microphone_unavailable: "No microphone was available for local voice.",
+      no_speech: "No speech was detected. Try again when you are ready.",
+      language_unsupported: "This language is not available for local voice.",
+      local_service_unavailable: "The browser's local speech service was unavailable.",
+      aborted: "Local voice was interrupted before it finished.",
+      unknown: "Local voice stopped before it finished.",
+    } satisfies Record<typeof reason.runtimeError, string>;
+    return `${messages[reason.runtimeError]} Cloud recognition was not used.`;
+  }
+
+  const messages: Record<Exclude<LocalSpeechStopReason, object>, string> = {
+    finished: "Local transcription finished. Review it before using it.",
+    duration_limit: "Local voice reached the 90-second limit. Review the transcript before using it.",
+    cancelled: "Local voice was cancelled. Any finalized transcript remains available to review.",
+    page_hidden: "Local voice stopped when this page left the foreground. Review any finalized transcript.",
+    start_timeout: "Local voice did not start in time. Cloud recognition was not used.",
+    finish_timeout: "Local voice took too long to finish and was stopped.",
+    start_failed: "Local voice could not start. Cloud recognition was not used.",
+    stop_failed: "Local voice could not finish normally and was stopped.",
+    ended: "Local voice ended. Review any finalized transcript before using it.",
+  };
+  return messages[reason];
+}
+
 export function LivePromptScorer() {
   const [text, setText] = useState("");
   const [result, setResult] = useState<ScoreResult | null>(null);
@@ -202,9 +239,11 @@ export function LivePromptScorer() {
   const [interimTranscript, setInterimTranscript] = useState("");
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const recognitionRef = useRef<LocalSpeechRecognition | null>(null);
+  const voiceControllerRef = useRef<LocalSpeechSession | null>(null);
   const textRef = useRef("");
   const voiceSessionRef = useRef(0);
+  const voiceActiveRef = useRef(false);
+  const voiceTranscriptOmittedRef = useRef(false);
   const processedFinalResultIndexesRef = useRef(new Set<number>());
 
   const handleChange = useCallback((value: string) => {
@@ -270,24 +309,26 @@ export function LivePromptScorer() {
     }
   }, [text]);
 
-  const stopVoice = useCallback((cancel = false) => {
-    const recognition = recognitionRef.current;
+  const stopVoice = useCallback((cancel = false, cancelReason: "cancelled" | "page_hidden" = "cancelled") => {
     if (cancel) {
       voiceSessionRef.current += 1;
-      recognition?.abort();
-      recognitionRef.current = null;
+      voiceActiveRef.current = false;
+      voiceControllerRef.current?.cancel(cancelReason);
+      voiceControllerRef.current = null;
       processedFinalResultIndexesRef.current.clear();
       setVoiceState("idle");
       setInterimTranscript("");
-      setVoiceMessage("Recording cancelled. Your prompt was not changed.");
+      setVoiceMessage(
+        withLocalSpeechOmissionWarning(
+          localSpeechStopMessage(cancelReason),
+          voiceTranscriptOmittedRef.current
+        )
+      );
+      voiceTranscriptOmittedRef.current = false;
       return;
     }
 
-    if (recognition) {
-      setVoiceState("finishing");
-      setVoiceMessage("Finishing local transcription…");
-      recognition.stop();
-    }
+    voiceControllerRef.current?.finish();
   }, []);
 
   const startVoice = useCallback(async () => {
@@ -298,6 +339,8 @@ export function LivePromptScorer() {
 
     const sessionId = voiceSessionRef.current + 1;
     voiceSessionRef.current = sessionId;
+    voiceActiveRef.current = true;
+    voiceTranscriptOmittedRef.current = false;
     setVoiceState("preparing");
     setVoiceMessage("Checking for on-device speech recognition…");
 
@@ -307,11 +350,18 @@ export function LivePromptScorer() {
     );
 
     if (voiceSessionRef.current !== sessionId) {
-      if (prepared.ok) prepared.recognition.abort();
+      if (prepared.ok) {
+        try {
+          prepared.recognition.abort();
+        } catch {
+          // Cancellation already invalidated this preparation attempt.
+        }
+      }
       return;
     }
 
     if (!prepared.ok) {
+      voiceActiveRef.current = false;
       setVoiceState("idle");
       const messages: Record<typeof prepared.code, string> = {
         local_speech_unsupported: "Local voice is unavailable in this browser. Cloud recognition was not used.",
@@ -324,72 +374,85 @@ export function LivePromptScorer() {
     }
 
     const recognition = prepared.recognition;
-    recognitionRef.current = recognition;
     processedFinalResultIndexesRef.current.clear();
-    recognition.onstart = () => {
-      if (voiceSessionRef.current !== sessionId) return;
-      setVoiceState("listening");
-      setVoiceMessage("Listening on device. Stop to finish; Escape cancels.");
-    };
-    recognition.onresult = (event) => {
-      if (voiceSessionRef.current !== sessionId) return;
-      let finalText = "";
-      let interimText = "";
-      for (let index = event.resultIndex ?? 0; index < event.results.length; index += 1) {
-        const item = event.results[index];
-        const transcript = item?.[0]?.transcript?.trim() ?? "";
-        if (!transcript) continue;
-        if (item.isFinal) {
-          if (!processedFinalResultIndexesRef.current.has(index)) {
-            processedFinalResultIndexesRef.current.add(index);
-            finalText += `${finalText ? " " : ""}${transcript}`;
+    const controller = createLocalSpeechSession(recognition, {
+      onStarted: () => {
+        if (voiceSessionRef.current !== sessionId) return;
+        setVoiceState("listening");
+        setVoiceMessage("Listening on device. Stop to finish; Escape cancels.");
+      },
+      onFinishing: (reason) => {
+        if (voiceSessionRef.current !== sessionId) return;
+        setVoiceState("finishing");
+        setVoiceMessage(
+          reason === "duration_limit"
+            ? "The 90-second local voice limit was reached. Finishing transcription…"
+            : "Finishing local transcription…"
+        );
+      },
+      onResult: (event) => {
+        if (voiceSessionRef.current !== sessionId) return;
+        let finalText = "";
+        let interimText = "";
+        for (let index = event.resultIndex ?? 0; index < event.results.length; index += 1) {
+          const item = event.results[index];
+          const transcript = item?.[0]?.transcript?.trim() ?? "";
+          if (!transcript) continue;
+          if (item.isFinal) {
+            if (!processedFinalResultIndexesRef.current.has(index)) {
+              processedFinalResultIndexesRef.current.add(index);
+              finalText += `${finalText ? " " : ""}${transcript}`;
+            }
+          } else {
+            interimText += `${interimText ? " " : ""}${transcript}`;
           }
-        } else {
-          interimText += `${interimText ? " " : ""}${transcript}`;
         }
-      }
 
-      setInterimTranscript(interimText);
-      if (finalText) {
-        const currentText = textRef.current;
-        const combined = `${currentText.trim()}${currentText.trim() ? " " : ""}${finalText}`.slice(0, MAX_PROMPT_CHARACTERS);
-        setPreviousText(currentText);
-        applyText(combined);
-        setVoiceMessage("Local transcript added. Review it before enhancing or copying.");
-      }
-    };
-    recognition.onerror = () => {
-      if (voiceSessionRef.current !== sessionId) return;
-      recognitionRef.current = null;
-      processedFinalResultIndexesRef.current.clear();
-      setVoiceState("idle");
-      setInterimTranscript("");
-      setVoiceMessage("Local voice stopped before a transcript was added.");
-    };
-    recognition.onend = () => {
-      if (voiceSessionRef.current !== sessionId) return;
-      recognitionRef.current = null;
-      processedFinalResultIndexesRef.current.clear();
-      setVoiceState("idle");
-      setInterimTranscript("");
-      setVoiceMessage((message) =>
-        message === "Finishing local transcription…"
-          ? "Local transcription finished. Review it before using it."
-          : message
-      );
-    };
-
-    try {
-      recognition.start();
-      if (prepared.installedLanguagePack) {
-        setVoiceMessage("Local language pack installed. Starting the microphone…");
-      }
-    } catch {
-      if (voiceSessionRef.current !== sessionId) return;
-      recognitionRef.current = null;
-      setVoiceState("idle");
-      setVoiceMessage("Local voice could not start. No cloud recognition was used.");
+        setInterimTranscript(previewLocalSpeechTranscript(interimText));
+        if (finalText) {
+          const currentText = textRef.current;
+          const appended = appendLocalSpeechTranscript(
+            currentText,
+            finalText,
+            MAX_PROMPT_CHARACTERS
+          );
+          if (appended.outcome !== "full") {
+            setPreviousText(currentText);
+            applyText(appended.text);
+          }
+          if (appended.outcome !== "appended") {
+            voiceTranscriptOmittedRef.current = true;
+          }
+          setVoiceMessage(
+            appended.outcome === "truncated"
+              ? "The local transcript reached the prompt limit and was shortened. Review it before use."
+              : appended.outcome === "full"
+                ? "The prompt is full, so no local transcript was added."
+                : "Local transcript added. Review it before enhancing or copying."
+          );
+        }
+      },
+      onStopped: (reason) => {
+        if (voiceSessionRef.current !== sessionId) return;
+        voiceActiveRef.current = false;
+        voiceControllerRef.current = null;
+        processedFinalResultIndexesRef.current.clear();
+        setVoiceState("idle");
+        setInterimTranscript("");
+        setVoiceMessage(
+          withLocalSpeechOmissionWarning(
+            localSpeechStopMessage(reason),
+            voiceTranscriptOmittedRef.current
+          )
+        );
+        voiceTranscriptOmittedRef.current = false;
+      },
+    });
+    voiceControllerRef.current = controller;
+    if (prepared.installedLanguagePack) {
+      setVoiceMessage("Local language pack installed. Starting the microphone…");
     }
+    controller.start();
   }, [applyText, stopVoice, voiceState]);
 
   const tryExample = useCallback((idx: number) => {
@@ -443,11 +506,29 @@ export function LivePromptScorer() {
     }
   }, [text]);
 
-  useEffect(() => () => {
-    voiceSessionRef.current += 1;
-    recognitionRef.current?.abort();
-    clearTimeout(debounceRef.current);
-  }, []);
+  useEffect(() => {
+    const cancelWhenHidden = () => {
+      if (document.visibilityState === "hidden" && voiceActiveRef.current) {
+        stopVoice(true, "page_hidden");
+      }
+    };
+    const cancelOnPageHide = () => {
+      if (voiceActiveRef.current) stopVoice(true, "page_hidden");
+    };
+
+    document.addEventListener("visibilitychange", cancelWhenHidden);
+    window.addEventListener("pagehide", cancelOnPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", cancelWhenHidden);
+      window.removeEventListener("pagehide", cancelOnPageHide);
+      voiceSessionRef.current += 1;
+      voiceActiveRef.current = false;
+      voiceTranscriptOmittedRef.current = false;
+      voiceControllerRef.current?.dispose();
+      voiceControllerRef.current = null;
+      clearTimeout(debounceRef.current);
+    };
+  }, [stopVoice]);
 
   return (
     <div className="scorer-container">
