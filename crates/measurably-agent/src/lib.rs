@@ -959,8 +959,12 @@ mod tests {
     static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
     const CONTENT_CANARY: &str = "private.prompt.canary.must-not-appear";
 
-    // Conservative, test-only headroom for SQLCipher-backed cases on Windows.
-    // This does not configure or establish acceptance of any production runtime stack.
+    // Windows tests mirror the production single-writer topology instead of opening
+    // many SQLCipher stores concurrently, and use conservative test-only stack headroom.
+    // Neither setting configures or establishes acceptance of a production runtime.
+    #[cfg(target_os = "windows")]
+    static WINDOWS_DATABASE_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[cfg(target_os = "windows")]
     const WINDOWS_DATABASE_TEST_STACK_BYTES: usize = 32 * 1024 * 1024;
 
@@ -970,7 +974,12 @@ mod tests {
         let result = std::thread::Builder::new()
             .name(thread_name)
             .stack_size(WINDOWS_DATABASE_TEST_STACK_BYTES)
-            .spawn(test)
+            .spawn(move || {
+                let _single_writer = WINDOWS_DATABASE_TEST_LOCK
+                    .lock()
+                    .expect("Windows database test lock should be available");
+                test();
+            })
             .expect("Windows database test thread should start")
             .join();
         if let Err(payload) = result {

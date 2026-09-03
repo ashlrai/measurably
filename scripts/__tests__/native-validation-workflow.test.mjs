@@ -145,7 +145,7 @@ test("workflow tests the release profile and proves release main-thread storage"
   assert.doesNotMatch(workflow, /--test-threads/u);
 });
 
-test("Windows database tests use an explicit bounded test-thread stack", () => {
+test("Windows database tests mirror the single-writer stack boundary", () => {
   const expectedDatabaseTests = [
     [
       "encrypted_persistence_reopens_and_health_is_content_free",
@@ -203,6 +203,11 @@ test("Windows database tests use an explicit bounded test-thread stack", () => {
     agentSource,
     /WINDOWS_DATABASE_TEST_STACK_BYTES: usize = 32 \* 1024 \* 1024/u,
   );
+  assert.match(
+    agentSource,
+    /static WINDOWS_DATABASE_TEST_LOCK: std::sync::Mutex<\(\)>/u,
+  );
+  assert.match(agentSource, /WINDOWS_DATABASE_TEST_LOCK\s+\.lock\(\)/u);
   assert.match(agentSource, /\.stack_size\(WINDOWS_DATABASE_TEST_STACK_BYTES\)/u);
   assert.match(agentSource, /std::panic::resume_unwind\(payload\)/u);
   assert.deepEqual(wrappedDatabaseTests, expectedDatabaseTests);
