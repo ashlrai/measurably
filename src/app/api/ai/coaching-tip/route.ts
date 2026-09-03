@@ -161,9 +161,9 @@ Context for this dimension:
     });
 
     return NextResponse.json(aiLesson);
-  } catch (err: unknown) {
+  } catch {
     // Any LLM error falls back gracefully to the heuristic
-    console.error("[coaching-tip] LLM error, falling back to heuristic:", err);
+    console.error("[coaching-tip] provider request failed; using heuristic");
     return NextResponse.json(heuristicLesson);
   }
 }

@@ -23,11 +23,11 @@ const outfit = Outfit({
 
 export const metadata: Metadata = {
   title: {
-    default: "Measurably — Track & Improve Your AI Effectiveness",
+    default: "Measurably — Local-first prompt intelligence",
     template: "%s | Measurably",
   },
   description:
-    "Measurably uses AI to score every prompt across 6 dimensions, rewrite weak prompts, and gamify your improvement. Track your AI Effectiveness Score (AES), earn achievements, and prove your fluency with data.",
+    "Measure and improve prompt quality with local-first scoring, private-by-design history, and a cross-platform path for browser, terminal, and desktop workflows.",
   keywords: [
     "AI effectiveness score",
     "AI productivity tracking",
@@ -39,15 +39,18 @@ export const metadata: Metadata = {
     "AI skill assessment",
     "measure AI usage",
     "prompt quality score",
+    "local AI tools",
+    "AI prompt privacy",
+    "AI fluency analytics",
   ],
   metadataBase: new URL("https://measurably.dev"),
   alternates: {
     canonical: "https://measurably.dev",
   },
   openGraph: {
-    title: "Measurably — Track & Improve Your AI Effectiveness",
+    title: "Measurably — Local-first prompt intelligence",
     description:
-      "AI that makes you measurably better. Score every prompt across 6 dimensions with AI-powered analysis, get intelligent rewrites, and level up with gamified tracking.",
+      "Measure and improve prompt quality without turning prompt text into analytics.",
     url: "https://measurably.dev",
     siteName: "Measurably",
     type: "website",
@@ -57,15 +60,15 @@ export const metadata: Metadata = {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "Measurably — Track your AI Effectiveness Score across 6 dimensions",
+        alt: "Measurably AI Effectiveness Score across six prompt-quality dimensions",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Measurably — Track & Improve Your AI Effectiveness",
+    title: "Measurably — Local-first prompt intelligence",
     description:
-      "AI-powered prompt scoring across 6 dimensions. Intelligent rewriting. Gamified skill tracking.",
+      "Six-dimension prompt measurement with a local-first privacy architecture.",
     images: ["/og-image.png"],
   },
   robots: {

@@ -3,8 +3,6 @@ import { createClient } from "@supabase/supabase-js";
 import { Database } from "@/lib/supabase/types";
 import { insertInteraction, batchCheckPersonalRecords } from "@/lib/supabase/queries";
 import { rateLimitDb } from "@/lib/rate-limit-db";
-import { chatCompletion, extractContent } from "@/lib/ai/client";
-import { SCORER_SYSTEM_PROMPT, MODEL, SCORER_TEMPERATURE, toolContext } from "@/lib/ai/prompts";
 
 /**
  * POST /api/sync
@@ -89,9 +87,6 @@ export async function POST(request: NextRequest) {
     const suggestionDimension = body.suggestionDimension as string | undefined;
     const scoreBeforeSuggestion = body.scoreBeforeSuggestion as number | undefined;
     const scoreAfterSuggestion = body.scoreAfterSuggestion as number | undefined;
-    const rawPrompt = typeof body.rawPrompt === "string" && body.rawPrompt.length <= 10_000
-      ? body.rawPrompt
-      : undefined;
     const userTimezone = typeof body.userTimezone === "string" ? body.userTimezone : undefined;
 
     if (!sessionId || typeof promptScore !== "number" || !dimensionsJson) {
@@ -137,14 +132,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // ---------- LLM Scoring (Pro/Team users with rawPrompt) ----------
-    let finalPromptScore = promptScore;
-    let finalDimensionsJson = dimensionsJson;
-    const scoringMethodFromClient = typeof body.scoringMethod === 'string' ? body.scoringMethod : 'heuristic';
-    // Server controls scoring_method — never elevate to 'llm' based solely on a client claim.
-    // The client flag is only used to skip redundant server re-scoring when the client
-    // already received an AI score from /api/ai/rewrite.
-    let scoringMethod: 'heuristic' | 'llm' = 'heuristic';
+    // Sync persists only the already-derived measurement. It never consumes,
+    // re-scores, logs, or stores a prompt body.
+    const finalPromptScore = promptScore;
+    const finalDimensionsJson = dimensionsJson;
+    const scoringMethod = "heuristic" as const;
     let todayStr: string;
     if (userTimezone) {
       try {
@@ -159,79 +151,6 @@ export async function POST(request: NextRequest) {
       todayStr = new Date().toISOString().split("T")[0];
     }
 
-    /** Clamp a score to 0-100, falling back to the heuristic value */
-    function clampDim(llmVal: unknown, fallback: number): number {
-      return Math.max(0, Math.min(100, Math.round(typeof llmVal === 'number' ? llmVal : fallback)));
-    }
-
-    /** Build a clamped dimensions object from LLM output, falling back to heuristic per-dimension */
-    function buildClampedDimensions(
-      source: Record<string, unknown>,
-      fallback: NonNullable<typeof dimensionsJson>
-    ): NonNullable<typeof dimensionsJson> {
-      return Object.fromEntries(
-        DIMENSION_KEYS.map(k => [k, clampDim(source[k], fallback[k])])
-      ) as NonNullable<typeof dimensionsJson>;
-    }
-
-    if (rawPrompt && rawPrompt.length >= 10 && scoringMethodFromClient !== 'ai') {
-      // Check if user is Pro/Team
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data: userProfile } = await (supabase.from('users') as any)
-        .select('subscription_tier')
-        .eq('id', user.id)
-        .maybeSingle();
-
-      const tier = (userProfile?.subscription_tier as string) ?? 'free';
-      if (tier !== 'free') {
-        // Check daily LLM limit
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { count: llmCount } = await (supabase.from('interactions') as any)
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', user.id)
-          .eq('scoring_method', 'llm')
-          .gte('timestamp', `${todayStr}T00:00:00.000Z`);
-
-        const dailyLimit = tier === 'team' ? 300 : 100;
-        if ((llmCount ?? 0) < dailyLimit) {
-          try {
-            const toolHint = toolContext(validTool);
-            const userMessage = `Tool: ${validTool}\n${toolHint ? `Context: ${toolHint}\n` : ''}Prompt to evaluate:\n${rawPrompt}`;
-
-            const response = await chatCompletion({
-              model: MODEL,
-              messages: [
-                { role: 'system', content: SCORER_SYSTEM_PROMPT },
-                { role: 'user', content: userMessage },
-              ],
-              temperature: SCORER_TEMPERATURE,
-              max_tokens: 500,
-            });
-
-            const content = extractContent(response);
-            if (content) {
-              const jsonMatch = content.match(/\{[\s\S]*\}/);
-              if (jsonMatch) {
-                const parsed = JSON.parse(jsonMatch[0]);
-                if (typeof parsed.overall === 'number' && parsed.overall >= 0 && parsed.overall <= 100) {
-                  finalPromptScore = Math.max(0, Math.min(100, Math.round(parsed.overall)));
-                  scoringMethod = 'llm';
-                  // Only use LLM dimensions when overall is also valid (keep scores in sync)
-                  const dimSource = parsed.dimensions ?? parsed;
-                  const hasAnyDim = DIMENSION_KEYS.some(k => typeof dimSource[k] === 'number');
-                  if (hasAnyDim) {
-                    finalDimensionsJson = buildClampedDimensions(dimSource, dimensionsJson!);
-                  }
-                }
-              }
-            }
-          } catch (llmErr) {
-            console.error("[Sync] LLM scoring failed, falling back to heuristic:", llmErr);
-          }
-        }
-      }
-    }
-
     // ---------- Insert interaction ----------
     const interaction = await insertInteraction(supabase, {
       session_id: sessionId,
@@ -240,7 +159,7 @@ export async function POST(request: NextRequest) {
       prompt_score: finalPromptScore,
       token_count: tokenCount ?? 0,
       dimensions_json: finalDimensionsJson,
-      raw_prompt: rawPrompt ?? null,
+      raw_prompt: null,
       scoring_method: scoringMethod,
     });
 

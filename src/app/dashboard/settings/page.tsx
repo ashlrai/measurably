@@ -463,9 +463,10 @@ function SettingsPageInner() {
               <div className="flex items-start gap-3">
                 <Shield className="w-4 h-4 text-emerald-400 mt-0.5 flex-shrink-0" />
                 <p className="text-sm text-emerald-600 dark:text-emerald-400">
-                  Your prompts are analyzed locally in your browser. Only numeric
-                  scores and anonymized metadata are sent to our servers. Raw prompt
-                  text never leaves your device.
+                  Automatic measurement is analyzed locally. New sync writes
+                  contain scores and derived metadata, not prompt bodies.
+                  Explicitly saved content and invoked AI features use the
+                  boundaries described in the Privacy Policy.
                 </p>
               </div>
             </div>

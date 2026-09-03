@@ -58,6 +58,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { createHmac, randomUUID } from 'node:crypto';
 import { rateLimitDb } from '@/lib/rate-limit-db';
 import { createServerClient } from '@/lib/supabase/server';
 import { scorePrompt } from '@/lib/scoring/engine';
@@ -89,14 +90,17 @@ type DimensionKey = (typeof DIMENSION_KEYS)[number];
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Stable prompt_id: SHA-256 of the prompt text (hex, first 32 chars). */
-async function derivePromptId(text: string): Promise<string> {
-  const encoded = new TextEncoder().encode(text.trim().toLowerCase());
-  const hashBuffer = await crypto.subtle.digest('SHA-256', encoded);
-  const hex = Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-  return hex.slice(0, 32);
+/** Tenant-scoped opaque ID; never a portable, dictionary-testable prompt hash. */
+function derivePromptId(text: string, userId: string): string {
+  const secret =
+    process.env.PROMPT_ID_HMAC_SECRET ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!secret) return randomUUID().replaceAll('-', '').slice(0, 32);
+  return createHmac('sha256', secret)
+    .update(userId)
+    .update('\0')
+    .update(text.trim().toLowerCase())
+    .digest('hex')
+    .slice(0, 32);
 }
 
 // ---------------------------------------------------------------------------
@@ -260,8 +264,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const overallBase =
     DIMENSION_KEYS.reduce((s, d) => s + baseScores[d], 0) / DIMENSION_KEYS.length;
 
-  // --- Derive stable prompt_id ---
-  const promptId = await derivePromptId(prompt);
+  // --- Derive a tenant-scoped opaque prompt ID ---
+  const promptId = derivePromptId(prompt, userId);
 
   // --- If free tier: skip writes, only return aggregated public votes ---
   if (isReadOnly) {

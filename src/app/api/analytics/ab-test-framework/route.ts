@@ -143,7 +143,6 @@ export async function POST(request: NextRequest) {
     // --- Persist experiment run ---
     const variantsMeta = rawVariants.map((v) => ({
       label: v.label,
-      prompt: v.prompt.slice(0, 500), // truncate for storage
       n: v.observations.length,
     }));
 

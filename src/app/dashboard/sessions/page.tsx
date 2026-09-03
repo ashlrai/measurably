@@ -247,21 +247,9 @@ export default function SessionsPage() {
                                 </span>
                               )}
                               <span className="text-xs font-medium text-[var(--foreground)] truncate flex-1">
-                                {interaction.rawPrompt
-                                  ? interaction.rawPrompt.slice(0, 80) + (interaction.rawPrompt.length > 80 ? "…" : "")
-                                  : interaction.topDimension}
+                                {interaction.topDimension}
                               </span>
-                              {interaction.rawPrompt && (
-                                <ChevronRight className="h-3 w-3 text-[var(--muted-foreground)] shrink-0 transition-transform group-open:rotate-90" />
-                              )}
                             </summary>
-                            {interaction.rawPrompt && (
-                              <div className="px-3 pb-3 pt-1">
-                                <p className="text-xs text-[var(--foreground)] font-mono bg-[var(--secondary)]/30 rounded-lg p-3 border border-[var(--border)]/40 whitespace-pre-wrap break-words leading-relaxed">
-                                  {interaction.rawPrompt}
-                                </p>
-                              </div>
-                            )}
                           </details>
                         ))}
                       </div>

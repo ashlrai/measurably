@@ -1,103 +1,94 @@
 import {
-  Shield,
-  Zap,
-  TrendingUp,
-  BarChart3,
   ArrowRight,
-  ChevronRight,
-  Activity,
-  Layers,
-  MessageSquare,
-  Code2,
-  Sparkles,
   ArrowUpRight,
-  Terminal,
-  Target,
-  Wand2,
-  Swords,
+  BarChart3,
   Brain,
-  RefreshCw,
-  Flame,
+  Building2,
+  Check,
+  ChevronRight,
+  CircleDot,
+  Code2,
+  Database,
+  Gauge,
+  Globe2,
+  Landmark,
+  Laptop,
+  LockKeyhole,
+  MessageSquare,
+  Network,
+  ShieldCheck,
+  Sparkles,
+  Terminal,
 } from "lucide-react";
 import Link from "next/link";
-import { PricingSection } from "@/components/pricing-section";
-import { MobileNavToggle } from "@/components/mobile-nav";
 import { LivePromptScorer } from "@/components/live-prompt-scorer";
-import { HeroScoreDisplay } from "@/components/hero-score-display";
-import { toolIconMap } from "@/components/tool-icons";
-import { WorkflowAnimation } from "@/components/workflow-animation";
+import { MobileNavToggle } from "@/components/mobile-nav";
+import { PricingSection } from "@/components/pricing-section";
+import { PromptPathVisual } from "@/components/prompt-path-visual";
 
-/* ────────────────────────────────────────────
-   DATA
-   ──────────────────────────────────────────── */
-
-const features = [
+const surfaces = [
   {
-    icon: Brain,
-    title: "AI-Powered Scoring",
-    desc: "Go beyond heuristics. Pro users get deep AI analysis that scores every prompt across 6 dimensions with nuanced, context-aware feedback.",
-    accent: "#0d9488",
+    name: "Web scorer",
+    icon: Globe2,
+    status: "Available now",
+    statusClass: "text-[var(--primary-dark)] bg-[#10b981]/10",
+    description: "Try the six-dimension score without installing anything.",
   },
   {
-    icon: RefreshCw,
-    title: "AI Prompt Rewriting",
-    desc: "Paste a weak prompt, get a strong one back. Three rewrite tiers — aggressive restructuring, surgical edits, or light polish — with before/after scores.",
-    accent: "#8b5cf6",
+    name: "Browser workflow",
+    icon: Gauge,
+    status: "Security upgrade",
+    statusClass: "text-[#b45309] bg-[#f59e0b]/10",
+    description: "Local scoring works; secure account pairing is being rebuilt.",
+  },
+  {
+    name: "Terminal agents",
+    icon: Terminal,
+    status: "Engineering preview",
+    statusClass: "text-[#6d28d9] bg-[#8b5cf6]/10",
+    description: "Codex and Claude Code hook foundations are under validation.",
+  },
+  {
+    name: "Desktop app",
+    icon: Laptop,
+    status: "Engineering preview",
+    statusClass: "text-[#6d28d9] bg-[#8b5cf6]/10",
+    description: "The cross-platform shell is not yet a signed public download.",
+  },
+] as const;
+
+const capabilities = [
+  {
+    icon: Gauge,
+    title: "A score you can act on",
+    description:
+      "One AES score, backed by six dimensions that explain what to improve: specificity, context, structure, iteration, efficiency, and output definition.",
+  },
+  {
+    icon: Brain,
+    title: "Coaching at the point of work",
+    description:
+      "See the missing context or constraint before you send. Optional AI assistance can help rewrite a prompt when you explicitly ask for it.",
   },
   {
     icon: BarChart3,
-    title: "6-Dimension Analysis",
-    desc: "Specificity, Context, Structure, Iteration, Efficiency, and Output Spec — see exactly where you excel and where you\u2019re leaving performance on the table.",
-    accent: "#06b6d4",
+    title: "Progress without prompt surveillance",
+    description:
+      "Build useful trends from derived scores, tool names, and timestamps. Raw prompt text is not an analytics event.",
   },
   {
-    icon: Layers,
-    title: "9 AI Tools, One Dashboard",
-    desc: "ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, GitHub Copilot, Microsoft Copilot, and Codex — all tracked in one place.",
-    accent: "#22d3ee",
+    icon: Network,
+    title: "One model across every surface",
+    description:
+      "Browser, terminal, and desktop adapters converge on the same versioned scoring contract instead of inventing a different metric for every tool.",
   },
-  {
-    icon: Wand2,
-    title: "Smart Suggestions",
-    desc: "Get Grammarly-style improvement tips as you type. Accept suggestions inline to instantly boost your prompt before you send it.",
-    accent: "#f59e0b",
-  },
-  {
-    icon: Flame,
-    title: "Streaks, Levels & Achievements",
-    desc: "35+ achievements across 4 tiers, 10 XP levels, daily challenges, streak freezes, and personal records. Skill-building that feels like a game.",
-    accent: "#ec4899",
-  },
-  {
-    icon: Swords,
-    title: "Leaderboard & Duels",
-    desc: "Compete on anonymous weekly rankings, give boosts to top prompters, or challenge someone to a head-to-head dimension duel.",
-    accent: "#eab308",
-  },
-  {
-    icon: MessageSquare,
-    title: "120 Coaching Tips",
-    desc: "Personalized advice across 5 skill tiers per dimension. Each tip targets your weakest area with specific, actionable guidance.",
-    accent: "#10b981",
-  },
-  {
-    icon: Code2,
-    title: "CLI for Terminal Tools",
-    desc: "Track Claude Code, Cursor, and Codex sessions from your terminal. Score prompts locally and sync to your dashboard.",
-    accent: "#0f766e",
-  },
-];
+] as const;
 
-const stats = [
-  { value: "6", label: "Dimensions", color: "#0d9488" },
-  { value: "AI", label: "Powered", color: "#8b5cf6" },
-  { value: "9", label: "AI Tools", color: "#10b981" },
-  { value: "35+", label: "Achievements", color: "#f59e0b" },
-];
-
-/* ────────────────────────────────────────────
-   JSON-LD
-   ──────────────────────────────────────────── */
+const roadmap = [
+  ["Now", "Web scoring, personal dashboards, coaching, reports, and opt-in AI features."],
+  ["In validation", "Authenticated local agent, encrypted local history, Codex and Claude Code hooks, and browser native pairing."],
+  ["Release gate", "Signed installers and physical acceptance on macOS, Windows, Linux, x64, and ARM64."],
+] as const;
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -107,11 +98,15 @@ const jsonLd = {
       "@id": "https://measurably.dev/#application",
       name: "Measurably",
       url: "https://measurably.dev",
-      description: "AI-powered prompt mastery platform. Scores every AI interaction across 6 dimensions with AI analysis, rewrites weak prompts, and gamifies your improvement.",
+      description:
+        "Local-first prompt measurement and coaching with a six-dimension AI Effectiveness Score.",
       applicationCategory: "ProductivityApplication",
-      operatingSystem: "Web, Chrome",
+      operatingSystem: "Web",
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
-      creator: { "@type": "Organization", "@id": "https://measurably.dev/#organization" },
+      creator: {
+        "@type": "Organization",
+        "@id": "https://measurably.dev/#organization",
+      },
     },
     {
       "@type": "Organization",
@@ -125,653 +120,337 @@ const jsonLd = {
       "@type": "FAQPage",
       "@id": "https://measurably.dev/#faq",
       mainEntity: [
-        { "@type": "Question", name: "What is an AI Effectiveness Score (AES)?", acceptedAnswer: { "@type": "Answer", text: "The AES is a composite metric from 0-100 that measures how effectively you interact with AI tools across 6 research-backed dimensions: Specificity, Context Engineering, Task Decomposition, Iteration Quality, Token Efficiency, and Output Specification." } },
-        { "@type": "Question", name: "Is my prompt data private?", acceptedAnswer: { "@type": "Answer", text: "Free-tier scoring runs entirely on-device — your prompts never leave your machine. Pro AI features process prompts securely on our servers for deeper analysis but never store raw prompt text. Only numeric scores and anonymized metadata are persisted." } },
-        { "@type": "Question", name: "Which AI tools does Measurably support?", acceptedAnswer: { "@type": "Answer", text: "Measurably tracks interactions with ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, GitHub Copilot, Microsoft Copilot, and OpenAI Codex. The CLI also supports Claude Code and Cursor." } },
-        { "@type": "Question", name: "Is Measurably free?", acceptedAnswer: { "@type": "Answer", text: "Yes — the free tier includes real-time scoring, dimension breakdown, 7-day history, limited AI rewrites, and the Chrome extension. Pro plans unlock unlimited AI scoring and rewriting, full coaching, data export, and more." } },
+        {
+          "@type": "Question",
+          name: "What does Measurably store?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "Measurably is designed to retain derived measurements such as scores, dimensions, timestamps, and tool names. Raw prompt text is not treated as analytics data.",
+          },
+        },
+        {
+          "@type": "Question",
+          name: "Is the desktop app available?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "The desktop and terminal foundations are in an engineering preview. Signed public installers for macOS, Windows, and Linux are not yet available.",
+          },
+        },
+        {
+          "@type": "Question",
+          name: "Is Measurably open source?",
+          acceptedAnswer: {
+            "@type": "Answer",
+            text: "Measurably is preparing its community source release. The public repository, contribution policy, release artifacts, and license notice will launch together after the release audit is complete.",
+          },
+        },
       ],
     },
   ],
 };
 
-/* ────────────────────────────────────────────
-   TOOL LOGOS — AI Platform Icons
-   ──────────────────────────────────────────── */
-
-const tools = [
-  { name: "ChatGPT", color: "#10b981" },
-  { name: "Claude", color: "#f59e0b" },
-  { name: "Gemini", color: "#4285f4" },
-  { name: "Grok", color: "#1d9bf0" },
-  { name: "DeepSeek", color: "#0066ff" },
-  { name: "Perplexity", color: "#20b2aa" },
-  { name: "Copilot", color: "#0f766e" },
-  { name: "Codex", color: "#10b981" },
-  { name: "Cursor", color: "#0d9488", cli: true },
-];
-
-/* ────────────────────────────────────────────
-   PAGE
-   ──────────────────────────────────────────── */
+function Mark({ size = 28 }: { size?: number }) {
+  const gradientId = size === 24 ? "measurably-footer-mark" : "measurably-nav-mark";
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <rect width="32" height="32" rx="8" fill={`url(#${gradientId})`} />
+      <path d="M8 22V14l4-4 4 6 4-8 4 6v8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="32" y2="32">
+          <stop stopColor="#0d9488" />
+          <stop offset="1" stopColor="#06b6d4" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
 
 export default function LandingPage() {
   return (
-    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)]"
-      style={{ overflowX: "clip" }}>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
-      />
+    <div className="landing-shell min-h-screen bg-[var(--background)] text-[var(--foreground)]" style={{ overflowX: "clip" }}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
 
-      {/* ═══════════════════════════════════════════
-          NAV
-         ═══════════════════════════════════════════ */}
       <nav
         aria-label="Main navigation"
-        className="fixed top-0 inset-x-0 z-50"
+        className="fixed inset-x-0 top-0 z-50 border-b border-[var(--border)]"
         style={{
-          background: "color-mix(in srgb, var(--background) 70%, transparent)",
-          backdropFilter: "blur(20px) saturate(1.4)",
-          WebkitBackdropFilter: "blur(20px) saturate(1.4)",
-          borderBottom: "1px solid color-mix(in srgb, var(--border) 50%, transparent)",
+          background: "color-mix(in srgb, var(--background) 86%, transparent)",
+          backdropFilter: "blur(18px) saturate(1.25)",
+          WebkitBackdropFilter: "blur(18px) saturate(1.25)",
         }}
       >
-        <div className="max-w-6xl mx-auto flex items-center justify-between px-5 h-14">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
-              <rect width="32" height="32" rx="8" fill="url(#mg)" />
-              <path d="M8 22V14l4-4 4 6 4-8 4 6v8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-              <defs><linearGradient id="mg" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#0d9488" /><stop offset="1" stopColor="#06b6d4" /></linearGradient></defs>
-            </svg>
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 lg:px-8">
+          <Link href="/" className="flex items-center gap-2.5" aria-label="Measurably home">
+            <Mark />
             <span className="text-base font-semibold tracking-tight">Measurably</span>
+            <span className="hidden rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] text-[var(--muted-foreground)] sm:inline-flex">Everywhere preview</span>
           </Link>
-          <div className="hidden md:flex items-center gap-7 text-[13px] text-[var(--muted-foreground)]">
-            <a href="#try-it" className="hover:text-[var(--foreground)] transition-colors duration-200">Try It</a>
-            <a href="#how-it-works" className="hover:text-[var(--foreground)] transition-colors duration-200">How It Works</a>
-            <a href="#features" className="hover:text-[var(--foreground)] transition-colors duration-200">Features</a>
-            <a href="#pricing" className="hover:text-[var(--foreground)] transition-colors duration-200">Pricing</a>
-            <Link href="/blog" className="hover:text-[var(--foreground)] transition-colors duration-200">Blog</Link>
+          <div className="hidden items-center gap-7 text-[13px] text-[var(--muted-foreground)] md:flex">
+            <a href="#product" className="transition-colors hover:text-[var(--foreground)]">Product</a>
+            <a href="#privacy" className="transition-colors hover:text-[var(--foreground)]">Privacy</a>
+            <a href="#open-source" className="transition-colors hover:text-[var(--foreground)]">Open source</a>
+            <a href="#organizations" className="transition-colors hover:text-[var(--foreground)]">Organizations</a>
+            <a href="#pricing" className="transition-colors hover:text-[var(--foreground)]">Plans</a>
           </div>
           <div className="flex items-center gap-3">
-            <Link href="/auth/login" className="hidden sm:inline-flex text-[13px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors">
-              Sign in
-            </Link>
-            <Link
-              href="/auth/signup"
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-[13px] font-medium text-white transition-all hover:shadow-lg hover:shadow-[#0d9488]/20"
-              style={{ background: "linear-gradient(135deg, #0d9488, #06b6d4)" }}
-            >
-              Get Started <ArrowRight className="w-3 h-3" />
-            </Link>
+            <Link href="/auth/login" className="hidden text-[13px] text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)] sm:inline-flex">Sign in</Link>
+            <a href="#try-it" className="hidden min-[360px]:inline-flex items-center gap-1.5 rounded-lg bg-[var(--foreground)] px-4 py-2 text-[13px] font-medium text-[var(--background)] transition-transform hover:-translate-y-0.5">
+              Try the scorer <ArrowRight className="h-3.5 w-3.5" />
+            </a>
             <MobileNavToggle />
           </div>
         </div>
       </nav>
 
-      {/* ═══════════════════════════════════════════
-          HERO — Immersive depth with layered atmosphere
-         ═══════════════════════════════════════════ */}
-      <section className="relative pt-28 pb-20 md:pt-40 md:pb-32 overflow-hidden">
-        {/* Deep atmospheric layers */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-          {/* Primary nebula */}
-          <div className="absolute top-[-30%] left-[5%] w-[800px] h-[800px] rounded-full bg-[#0d9488]/[0.07] blur-[160px]" />
-          <div className="absolute top-[-15%] right-[10%] w-[600px] h-[600px] rounded-full bg-[#06b6d4]/[0.05] blur-[140px]" />
-          <div className="absolute top-[20%] left-[40%] w-[500px] h-[500px] rounded-full bg-[#10b981]/[0.04] blur-[120px]" />
-          {/* Deep background glow */}
-          <div className="absolute bottom-0 left-[20%] w-[700px] h-[400px] rounded-full bg-[#0d9488]/[0.03] blur-[100px]" />
-          {/* Subtle grid lines */}
-          <div className="absolute inset-0 opacity-[0.03]" style={{ backgroundImage: "linear-gradient(var(--muted-foreground) 1px, transparent 1px), linear-gradient(90deg, var(--muted-foreground) 1px, transparent 1px)", backgroundSize: "80px 80px" }} />
-          {/* Radial vignette */}
-          <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse at 50% 30%, transparent 0%, var(--background) 75%)" }} />
-        </div>
-        <div className="noise-overlay" />
-
-        <div className="relative z-10 max-w-6xl mx-auto px-5">
-          <div className="flex flex-col items-center text-center">
-            {/* Badge */}
+      <main>
+        <section className="relative overflow-hidden pb-24 pt-32 md:pb-32 md:pt-44">
+          <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+            <div className="absolute left-1/2 top-[-28rem] h-[54rem] w-[54rem] -translate-x-1/2 rounded-full bg-[#0d9488]/10 blur-[150px]" />
             <div
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] tracking-wide text-[var(--muted-foreground)] mb-8 animate-reveal-up"
+              className="absolute inset-0 opacity-[0.035]"
               style={{
-                background: "color-mix(in srgb, var(--card) 60%, transparent)",
-                border: "1px solid color-mix(in srgb, var(--border) 60%, transparent)",
-                backdropFilter: "blur(8px)",
+                backgroundImage: "linear-gradient(var(--muted-foreground) 1px, transparent 1px), linear-gradient(90deg, var(--muted-foreground) 1px, transparent 1px)",
+                backgroundSize: "64px 64px",
+                maskImage: "linear-gradient(to bottom, black, transparent 78%)",
               }}
-            >
-              <Brain className="w-3.5 h-3.5 text-[#8b5cf6]" />
-              AI-powered Chrome extension — scores &amp; enhances every prompt
-            </div>
+            />
+          </div>
 
-            {/* Headline */}
-            <h1 className="text-4xl sm:text-5xl lg:text-6xl xl:text-7xl font-extrabold tracking-tight leading-[1.05] mb-6">
-              <span className="animate-reveal-up inline-block" style={{ animationDelay: "100ms" }}>AI that makes</span>
-              <br />
-              <span className="animate-reveal-up inline-block" style={{ animationDelay: "150ms" }}>you{" "}</span>
-              <span
-                className="animate-reveal-shimmer inline-block bg-clip-text text-transparent"
-                style={{
-                  animationDelay: "200ms",
-                  backgroundImage: "linear-gradient(90deg, #0d9488, #06b6d4, #8b5cf6, #06b6d4, #0d9488)",
-                }}
-              >
-                measurably
-              </span>
-              {" "}
-              <span className="animate-reveal-up inline-block" style={{ animationDelay: "250ms" }}>better.</span>
-            </h1>
-
-            {/* Subhead */}
-            <p className="text-lg sm:text-xl text-[var(--muted-foreground)] leading-relaxed max-w-xl mb-10 animate-reveal-up" style={{ animationDelay: "400ms" }}>
-              AI-powered scoring across 6 dimensions. Intelligent prompt rewriting. Gamified skill tracking. Every prompt is a chance to level up.
-            </p>
-
-            {/* CTAs */}
-            <div className="flex flex-wrap items-center justify-center gap-4 mb-14">
-              <Link
-                href="/auth/signup"
-                className="inline-flex items-center gap-2.5 px-6 py-3 rounded-xl text-white font-semibold text-sm transition-all hover:shadow-xl hover:shadow-[#0d9488]/25 hover:-translate-y-0.5 animate-pulse-glow animate-reveal-up"
-                style={{ background: "linear-gradient(135deg, #0d9488, #06b6d4)", animationDelay: "500ms" }}
-              >
-                Start Tracking — Free <ArrowRight className="w-4 h-4" />
-              </Link>
-              <a
-                href="#try-it"
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-all text-sm font-medium hover:-translate-y-0.5 animate-reveal-up"
-                style={{
-                  animationDelay: "600ms",
-                  border: "1px solid var(--border)",
-                  background: "color-mix(in srgb, var(--card) 40%, transparent)",
-                  backdropFilter: "blur(8px)",
-                }}
-              >
-                Try it right now <ChevronRight className="w-4 h-4" />
-              </a>
-            </div>
-
-            {/* Hero Visual Card */}
-            <div className="w-full mb-14">
-              <HeroScoreDisplay />
-            </div>
-
-            {/* Stats strip — centered */}
-            <div className="flex flex-wrap justify-center gap-8 sm:gap-12">
-              {stats.map((s, i) => (
-                <div key={s.label} className="animate-reveal-up" style={{ animationDelay: `${700 + i * 100}ms` }}>
-                  <div className="readout text-2xl font-extrabold" style={{ color: s.color }}>{s.value}</div>
-                  <div className="text-[10px] readout uppercase tracking-[0.2em] text-[var(--muted-foreground)] mt-1">{s.label}</div>
+          <div className="relative mx-auto max-w-7xl px-5 lg:px-8">
+            <div className="grid items-center gap-14 lg:grid-cols-[0.82fr_1.18fr] lg:gap-12">
+              <div>
+                <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--card)] px-3 py-1.5 text-xs text-[var(--muted-foreground)]">
+                  <CircleDot className="h-3.5 w-3.5 text-[var(--primary-dark)]" />
+                  Local-first prompt intelligence
                 </div>
+                <h1 className="max-w-3xl font-display text-5xl font-semibold leading-[0.98] tracking-[-0.055em] sm:text-6xl lg:text-7xl">
+                  Your prompts get better. Your private work stays yours.
+                </h1>
+                <p className="mt-7 max-w-2xl text-lg leading-8 text-[var(--muted-foreground)]">
+                  Measurably turns prompt quality into a skill you can see and improve—across the web today, and across browser, terminal, and desktop workflows as the Everywhere release clears platform validation.
+                </p>
+                <div className="mt-9 flex flex-wrap gap-3">
+                  <a href="#try-it" className="inline-flex items-center gap-2 rounded-xl bg-[#0f766e] px-5 py-3 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]">
+                    Score a prompt now <ArrowRight className="h-4 w-4" />
+                  </a>
+                  <a href="#availability" className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-5 py-3 text-sm font-medium transition-colors hover:border-[#0d9488]/50">
+                    See what ships today <ChevronRight className="h-4 w-4" />
+                  </a>
+                </div>
+                <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-xs text-[var(--muted-foreground)]">
+                  <span className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-[var(--primary-dark)]" />Six-dimension scoring</span>
+                  <span className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-[var(--primary-dark)]" />Local baseline</span>
+                  <span className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-[var(--primary-dark)]" />Derived-only analytics</span>
+                </div>
+              </div>
+              <PromptPathVisual />
+            </div>
+          </div>
+        </section>
+
+        <section id="availability" className="border-y border-[var(--border)] bg-[var(--card)]">
+          <div className="mx-auto max-w-7xl px-5 py-10 lg:px-8">
+            <div className="mb-7 flex flex-col justify-between gap-3 md:flex-row md:items-end">
+              <div>
+                <p className="text-sm font-medium text-[var(--primary-dark)]">Release truth, not roadmap theater</p>
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight">What you can use—and what we are still proving.</h2>
+              </div>
+              <p className="max-w-lg text-sm leading-6 text-[var(--muted-foreground)]">Cross-platform source is not the same as a signed, installed, physically accepted product. We show the difference.</p>
+            </div>
+            <div className="grid gap-px overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--border)] sm:grid-cols-2 lg:grid-cols-4">
+              {surfaces.map((surface) => {
+                const Icon = surface.icon;
+                return (
+                  <article key={surface.name} className="bg-[var(--background)] p-5">
+                    <div className="mb-6 flex items-center justify-between gap-3">
+                      <Icon className="h-5 w-5 text-[var(--foreground)]" />
+                      <span className={`rounded-full px-2 py-1 text-[10px] font-medium ${surface.statusClass}`}>{surface.status}</span>
+                    </div>
+                    <h3 className="font-medium">{surface.name}</h3>
+                    <p className="mt-2 text-sm leading-6 text-[var(--muted-foreground)]">{surface.description}</p>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        <section id="try-it" className="relative py-24 md:py-32">
+          <div className="mx-auto max-w-6xl px-5">
+            <div className="mx-auto mb-12 max-w-2xl text-center">
+              <p className="text-sm font-medium text-[var(--primary-dark)]">Try the measurement model</p>
+              <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Paste a prompt. Find the next improvement.</h2>
+              <p className="mt-4 text-base leading-7 text-[var(--muted-foreground)]">The live scorer gives you a fast baseline across all six AES dimensions.</p>
+            </div>
+            <LivePromptScorer />
+          </div>
+        </section>
+
+        <section id="product" className="border-y border-[var(--border)] bg-[var(--card)] py-24 md:py-32">
+          <div className="mx-auto max-w-7xl px-5 lg:px-8">
+            <div className="grid gap-12 lg:grid-cols-[0.72fr_1.28fr]">
+              <div>
+                <p className="text-sm font-medium text-[var(--primary-dark)]">A measurement layer, not another chatbot</p>
+                <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Improve the operator, not just the output.</h2>
+                <p className="mt-5 max-w-xl text-base leading-7 text-[var(--muted-foreground)]">The model, IDE, and interface will keep changing. Your ability to give precise context, constraints, and acceptance criteria compounds across all of them.</p>
+                <Link href="/methodology" className="mt-7 inline-flex items-center gap-2 text-sm font-medium text-[var(--primary-dark)] hover:underline">Read the scoring methodology <ArrowUpRight className="h-4 w-4" /></Link>
+              </div>
+              <div className="grid gap-px overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--border)] sm:grid-cols-2">
+                {capabilities.map((capability) => {
+                  const Icon = capability.icon;
+                  return (
+                    <article key={capability.title} className="bg-[var(--background)] p-7">
+                      <Icon className="h-5 w-5 text-[var(--primary-dark)]" />
+                      <h3 className="mt-8 text-lg font-semibold">{capability.title}</h3>
+                      <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">{capability.description}</p>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="privacy" className="py-24 md:py-32">
+          <div className="mx-auto max-w-7xl px-5 lg:px-8">
+            <div className="grid items-center gap-14 lg:grid-cols-2">
+              <div>
+                <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0d9488]/10 text-[var(--primary-dark)]"><ShieldCheck className="h-6 w-6" /></div>
+                <h2 className="mt-7 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Useful measurement without prompt surveillance.</h2>
+                <p className="mt-5 max-w-xl text-base leading-7 text-[var(--muted-foreground)]">The privacy boundary is architectural: local scoring is the default path, and prompt bodies are excluded from persisted measurement analytics, logs, and dashboards.</p>
+              </div>
+              <div className="space-y-3">
+                {[
+                  [LockKeyhole, "Local by default", "Deterministic scoring can run without sending the prompt to a model provider."],
+                  [Database, "Derived history", "Store the score, dimensions, source tool, and time—not the sentence that produced them."],
+                  [Sparkles, "AI only when invoked", "A rewrite or deeper model analysis is a separate, explicit action with its own processing boundary."],
+                  [Code2, "Inspectable contracts", "Versioned schemas and privacy tests make the intended data boundary reviewable."],
+                ].map(([Icon, title, description]) => (
+                  <div key={String(title)} className="flex gap-4 rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5">
+                    <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[var(--primary-dark)]" />
+                    <div><h3 className="font-medium">{String(title)}</h3><p className="mt-1 text-sm leading-6 text-[var(--muted-foreground)]">{String(description)}</p></div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="open-source" className="relative overflow-hidden bg-[#07121d] py-24 text-slate-100 md:py-32">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_20%,rgba(20,184,166,0.18),transparent_36%)]" aria-hidden="true" />
+          <div className="relative mx-auto max-w-7xl px-5 lg:px-8">
+            <div className="grid gap-14 lg:grid-cols-[0.9fr_1.1fr]">
+              <div>
+                <p className="text-sm font-medium text-teal-300">Community release in preparation</p>
+                <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Trust belongs in the source, the tests, and the release evidence.</h2>
+                <p className="mt-5 max-w-xl text-base leading-7 text-slate-400">We are preparing Measurably’s local core for a public open-source release. The repository, contribution policy, license notice, and reproducible release evidence will ship together after the audit—not as a premature badge.</p>
+                <a href="mailto:support@ashlr.ai?subject=Measurably%20community%20release" className="mt-8 inline-flex items-center gap-2 rounded-xl bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-950 transition-transform hover:-translate-y-0.5">Request a launch notice <ArrowRight className="h-4 w-4" /></a>
+              </div>
+              <div className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[0.035]">
+                {roadmap.map(([label, description]) => (
+                  <div key={label} className="grid gap-2 p-6 sm:grid-cols-[120px_1fr] sm:gap-5">
+                    <span className="text-sm font-medium text-teal-300">{label}</span>
+                    <p className="text-sm leading-6 text-slate-400">{description}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="organizations" className="py-24 md:py-32">
+          <div className="mx-auto max-w-7xl px-5 lg:px-8">
+            <div className="mx-auto max-w-3xl text-center">
+              <p className="text-sm font-medium text-[var(--primary-dark)]">Enterprise and public-sector design partners</p>
+              <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Measure AI fluency without collecting the work itself.</h2>
+              <p className="mt-5 text-base leading-7 text-[var(--muted-foreground)]">We are scoping controlled pilots for organizations that need local processing, reviewable data boundaries, and deployment evidence. These are design-partner engagements, not compliance certifications.</p>
+            </div>
+            <div className="mt-12 grid gap-5 lg:grid-cols-2">
+              <article className="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-7 sm:p-9">
+                <Building2 className="h-6 w-6 text-[var(--primary-dark)]" />
+                <h3 className="mt-8 text-2xl font-semibold">Enterprise</h3>
+                <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">Define the measurement policy, retention boundary, rollout plan, and support model your teams require.</p>
+                <ul className="mt-7 space-y-3 text-sm text-[var(--muted-foreground)]">
+                  <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary-dark)]" />Organization-level derived metrics and controls</li>
+                  <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary-dark)]" />Deployment and identity architecture review</li>
+                  <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary-dark)]" />Commercial support and pilot terms</li>
+                </ul>
+              </article>
+              <article className="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-7 sm:p-9">
+                <Landmark className="h-6 w-6 text-[#8b5cf6]" />
+                <h3 className="mt-8 text-2xl font-semibold">Government</h3>
+                <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">Scope a public-sector evaluation around mission constraints, local operation, auditability, and evidence needs.</p>
+                <ul className="mt-7 space-y-3 text-sm text-[var(--muted-foreground)]">
+                  <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#8b5cf6]" />Local-first and disconnected-use architecture review</li>
+                  <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#8b5cf6]" />Data-flow, threat-model, and release evidence package</li>
+                  <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#8b5cf6]" />Procurement and support terms scoped per engagement</li>
+                </ul>
+              </article>
+            </div>
+            <div className="mt-8 text-center"><a href="mailto:support@ashlr.ai?subject=Measurably%20design%20partner" className="inline-flex items-center gap-2 text-sm font-medium text-[var(--primary-dark)] hover:underline">Discuss a design-partner pilot <ArrowUpRight className="h-4 w-4" /></a></div>
+          </div>
+        </section>
+
+        <section id="pricing" className="border-y border-[var(--border)] bg-[var(--card)] py-24 md:py-32">
+          <div className="mx-auto max-w-7xl px-5 lg:px-8">
+            <div className="mx-auto mb-14 max-w-2xl text-center">
+              <p className="text-sm font-medium text-[var(--primary-dark)]">Plans</p>
+              <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Start with your own prompts. Scale with evidence.</h2>
+              <p className="mt-4 text-base text-[var(--muted-foreground)]">No credit card is required for the free plan.</p>
+            </div>
+            <PricingSection />
+          </div>
+        </section>
+
+        <section id="faq" className="py-24 md:py-32">
+          <div className="mx-auto max-w-3xl px-5">
+            <h2 className="font-display text-4xl font-semibold tracking-[-0.035em]">Questions worth asking.</h2>
+            <div className="mt-10 space-y-3">
+              {[
+                ["What is the AI Effectiveness Score?", "AES is a 0–100 composite of six prompt-quality dimensions: specificity, context, structure, iteration, efficiency, and output definition."],
+                ["Does Measurably collect my prompts?", "Raw prompt text is not treated as analytics. Local scoring can run on-device. If you explicitly request an AI rewrite or deeper model analysis, the prompt is processed for that request under a separate boundary."],
+                ["Can I download the desktop app today?", "Not yet. The macOS, Windows, and Linux architecture is in active engineering validation. We will not call it released until signed packages and physical platform acceptance are complete."],
+                ["Is the project open source?", "The public community release is in preparation. The source, license notice, contribution policy, and verified release artifacts will be published together after the repository audit."],
+                ["Do you offer enterprise or government licensing?", "We are accepting design-partner conversations for commercial support, controlled deployments, and public-sector evaluations. Scope and terms are agreed per engagement; no compliance certification is implied."],
+              ].map(([question, answer]) => (
+                <details key={question} className="group overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)]">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 text-sm font-medium transition-colors hover:text-[var(--primary-dark)]">
+                    {question}<ChevronRight className="h-4 w-4 shrink-0 text-[var(--muted-foreground)] transition-transform group-open:rotate-90" />
+                  </summary>
+                  <p className="border-t border-[var(--border)] px-5 py-5 text-sm leading-6 text-[var(--muted-foreground)]">{answer}</p>
+                </details>
               ))}
             </div>
           </div>
-        </div>
+        </section>
 
-        {/* Section transition — gradient fade */}
-        <div className="absolute bottom-0 left-0 right-0 h-32 pointer-events-none" style={{ background: "linear-gradient(180deg, transparent, var(--background))" }} />
-      </section>
-
-      {/* ═══════════════════════════════════════════
-          TOOLS STRIP — Supported platforms
-         ═══════════════════════════════════════════ */}
-      <section className="py-10 relative">
-        <div className="max-w-6xl mx-auto px-5">
-          <div className="text-center mb-6">
-            <p className="text-[11px] readout uppercase tracking-[0.25em] text-[var(--muted-foreground)]">Works with every major AI platform</p>
-          </div>
-          <div className="flex flex-wrap justify-center gap-3">
-            {tools.map((t, i) => {
-              const Icon = toolIconMap[t.name];
-              return (
-                <div
-                  key={t.name}
-                  className="group flex items-center gap-2 px-4 py-2 rounded-xl text-xs readout text-[var(--muted-foreground)] transition-all hover:text-[var(--foreground)] hover:-translate-y-0.5 animate-reveal-up"
-                  style={{
-                    animationDelay: `${i * 60}ms`,
-                    background: "var(--card)",
-                    border: "1px solid var(--border)",
-                  }}
-                >
-                  {Icon ? (
-                    <span className="transition-transform duration-200 group-hover:scale-110">
-                      <Icon color={t.color} size={18} />
-                    </span>
-                  ) : (
-                    <span className="w-2 h-2 rounded-full" style={{ background: t.color }} />
-                  )}
-                  {t.name}
-                  {"cli" in t && t.cli && <span className="text-[9px] readout text-[var(--muted-foreground)] opacity-60 ml-0.5">CLI</span>}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════
-          DEMO VIDEO
-         ═══════════════════════════════════════════ */}
-      <section className="py-16 px-4">
-        <div className="max-w-4xl mx-auto">
-          <video
-            autoPlay
-            muted
-            loop
-            playsInline
-            aria-hidden="true"
-            poster="/og-image.png"
-            className="w-full rounded-2xl shadow-2xl border border-[var(--border)]"
-          >
-            <source src="/video/measurably-demo.webm" type="video/webm" />
-            <source src="/video/measurably-demo.mp4" type="video/mp4" />
-          </video>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════
-          LIVE SCORER
-         ═══════════════════════════════════════════ */}
-      <section id="try-it" className="py-24 md:py-32 relative">
-        {/* Background atmosphere */}
-        <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[600px] rounded-full bg-[#0d9488]/[0.03] blur-[120px]" />
-        </div>
-
-        <div className="relative max-w-6xl mx-auto px-5">
-          <div className="text-center max-w-2xl mx-auto mb-14 animate-reveal-up">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] readout uppercase tracking-[0.2em] text-[#0d9488] mb-4" style={{ background: "rgba(13,148,136,0.06)", border: "1px solid rgba(13,148,136,0.1)" }}>
-              <Terminal className="w-3 h-3" />
-              Interactive Demo
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-4">
-              Score any prompt.{" "}
-              <span className="bg-clip-text text-transparent" style={{ backgroundImage: "linear-gradient(135deg, #0d9488, #06b6d4)" }}>
-                Instantly.
-              </span>
-            </h2>
-            <p className="text-base text-[var(--muted-foreground)] max-w-lg mx-auto">
-              Type or paste any AI prompt below for a quick heuristic score. The full extension adds AI-powered analysis across all your tools.
-            </p>
-          </div>
-          <LivePromptScorer />
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════
-          PROBLEM
-         ═══════════════════════════════════════════ */}
-      <section className="py-24 md:py-32 relative">
-        {/* Layered background */}
-        <div className="absolute inset-0 pointer-events-none">
-          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 0%, var(--card) 15%, var(--card) 85%, transparent 100%)", opacity: 0.5 }} />
-          <div className="absolute top-0 left-0 right-0 h-px" style={{ background: "linear-gradient(90deg, transparent, var(--border), transparent)" }} />
-          <div className="absolute bottom-0 left-0 right-0 h-px" style={{ background: "linear-gradient(90deg, transparent, var(--border), transparent)" }} />
-        </div>
-
-        <div className="relative max-w-6xl mx-auto px-5">
-          <div className="text-center max-w-2xl mx-auto mb-16 animate-reveal-up">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] readout uppercase tracking-[0.2em] text-[#f59e0b] mb-4" style={{ background: "rgba(245,158,11,0.06)", border: "1px solid rgba(245,158,11,0.1)" }}>
-              <Target className="w-3 h-3" />
-              The Problem
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-5">
-              Everyone uses AI. Nobody measures{" "}
-              <span className="bg-clip-text text-transparent" style={{ backgroundImage: "linear-gradient(135deg, #0d9488, #06b6d4)" }}>
-                effectiveness.
-              </span>
-            </h2>
-            <p className="text-base text-[var(--muted-foreground)]">
-              Without metrics, you can&apos;t improve. Without proof, you can&apos;t demonstrate fluency.
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-6">
-            {[
-              {
-                icon: Zap,
-                title: "Invisible skill gaps",
-                desc: "You write hundreds of prompts a week but have zero visibility into what separates your best from your worst.",
-                accent: "#0d9488",
-              },
-              {
-                icon: BarChart3,
-                title: "No way to prove fluency",
-                desc: "Hiring managers ask about AI skills. You have anecdotes, not data. Try quantifying \u2018I\u2019m good at ChatGPT.\u2019",
-                accent: "#06b6d4",
-              },
-              {
-                icon: TrendingUp,
-                title: "No feedback loop",
-                desc: "Every other professional skill has coaching and metrics. Prompting? You\u2019re repeating the same mistakes.",
-                accent: "#10b981",
-              },
-            ].map((p, i) => (
-              <div
-                key={p.title}
-                className="group relative rounded-2xl p-7 animate-reveal-up transition-all duration-300 hover:-translate-y-1.5"
-                style={{
-                  animationDelay: `${i * 120}ms`,
-                  background: "var(--card)",
-                  border: "1px solid var(--border)",
-                  boxShadow: "0 4px 24px rgba(0,0,0,0.06)",
-                }}
-              >
-                {/* Top accent line */}
-                <div className="absolute top-0 left-8 right-8 h-px" style={{ background: `linear-gradient(90deg, transparent, ${p.accent}50, transparent)` }} />
-
-                {/* Hover glow */}
-                <div
-                  className="absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
-                  style={{ boxShadow: `inset 0 1px 0 ${p.accent}15, 0 12px 40px ${p.accent}08` }}
-                />
-
-                <div className="relative">
-                  <div
-                    className="w-12 h-12 rounded-xl flex items-center justify-center mb-5 transition-all duration-300 group-hover:scale-110 group-hover:shadow-lg"
-                    style={{ background: `${p.accent}10`, boxShadow: `0 0 0 1px ${p.accent}10` }}
-                  >
-                    <p.icon className="w-5 h-5" style={{ color: p.accent }} />
-                  </div>
-                  <h3 className="text-lg font-semibold mb-2.5">{p.title}</h3>
-                  <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">{p.desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════
-          HOW IT WORKS — Scroll-driven animation
-         ═══════════════════════════════════════════ */}
-      <WorkflowAnimation />
-
-      {/* ═══════════════════════════════════════════
-          FEATURES — Premium glass cards
-         ═══════════════════════════════════════════ */}
-      <section id="features" className="py-24 md:py-32 relative">
-        {/* Background layers */}
-        <div className="absolute inset-0 pointer-events-none">
-          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 0%, var(--card) 10%, var(--card) 90%, transparent 100%)", opacity: 0.4 }} />
-          <div className="absolute top-0 left-0 right-0 h-px" style={{ background: "linear-gradient(90deg, transparent, var(--border), transparent)" }} />
-        </div>
-
-        <div className="relative max-w-6xl mx-auto px-5">
-          <div className="text-center max-w-2xl mx-auto mb-16 animate-reveal-up">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] readout uppercase tracking-[0.2em] text-[var(--primary)] mb-4" style={{ background: "rgba(13,148,136,0.06)", border: "1px solid rgba(13,148,136,0.1)" }}>
-              <Layers className="w-3 h-3" />
-              Features
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-4">
-              AI-powered tools to{" "}
-              <span className="bg-clip-text text-transparent" style={{ backgroundImage: "linear-gradient(135deg, #0d9488, #8b5cf6)" }}>
-                master prompting.
-              </span>
-            </h2>
-            <p className="text-base text-[var(--muted-foreground)] max-w-lg mx-auto">
-              From AI scoring and rewriting to gamified skill tracking — built for people who take AI seriously.
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {features.map((f, i) => (
-              <div
-                key={f.title}
-                className="group relative rounded-2xl p-7 transition-all duration-300 hover:-translate-y-1.5 animate-reveal-up"
-                style={{
-                  animationDelay: `${i * 80}ms`,
-                  background: "var(--card)",
-                  border: "1px solid var(--border)",
-                  boxShadow: "0 4px 24px rgba(0,0,0,0.04)",
-                }}
-              >
-                {/* Top accent line */}
-                <div className="absolute top-0 left-8 right-8 h-px opacity-0 group-hover:opacity-100 transition-opacity duration-500" style={{ background: `linear-gradient(90deg, transparent, ${f.accent}, transparent)` }} />
-
-                {/* Hover glow */}
-                <div
-                  className="absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none"
-                  style={{ boxShadow: `inset 0 0 80px ${f.accent}06, 0 12px 40px ${f.accent}08` }}
-                />
-
-                <div className="relative">
-                  <div
-                    className="w-12 h-12 rounded-xl flex items-center justify-center mb-5 transition-all duration-300 group-hover:scale-110 group-hover:shadow-lg"
-                    style={{
-                      background: `${f.accent}10`,
-                      boxShadow: `0 0 0 1px ${f.accent}10`,
-                    }}
-                  >
-                    <f.icon className="w-5 h-5" style={{ color: f.accent }} />
-                  </div>
-                  <h3 className="text-base font-semibold mb-2.5">{f.title}</h3>
-                  <p className="text-sm text-[var(--muted-foreground)] leading-relaxed">{f.desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════
-          PRIVACY — Full-width accent section
-         ═══════════════════════════════════════════ */}
-      <section className="py-24 md:py-32 relative">
-        <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
-          <div className="absolute top-1/2 left-1/3 -translate-y-1/2 w-[600px] h-[400px] rounded-full bg-[#10b981]/[0.04] blur-[120px]" />
-        </div>
-
-        <div className="relative max-w-4xl mx-auto px-5">
-          <div
-            className="relative rounded-2xl p-8 md:p-14 overflow-hidden animate-reveal-up"
-            style={{
-              background: "var(--card)",
-              border: "1px solid rgba(16,185,129,0.15)",
-              boxShadow: "0 0 80px rgba(16,185,129,0.04), 0 20px 60px rgba(0,0,0,0.08)",
-            }}
-          >
-            {/* Gradient top border */}
-            <div className="absolute top-0 left-0 right-0 h-px" style={{ background: "linear-gradient(90deg, transparent 10%, #10b981, #06b6d4, transparent 90%)" }} />
-            {/* Corner accent */}
-            <div className="absolute top-0 right-0 w-32 h-32 pointer-events-none" style={{ background: "radial-gradient(circle at 100% 0%, rgba(16,185,129,0.06) 0%, transparent 70%)" }} />
-
-            <div className="flex flex-col md:flex-row items-start gap-8">
-              {/* Icon */}
-              <div className="flex-shrink-0">
-                <div
-                  className="w-16 h-16 rounded-2xl flex items-center justify-center"
-                  style={{ background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.12)", boxShadow: "0 8px 24px rgba(16,185,129,0.08)" }}
-                >
-                  <Shield className="w-8 h-8 text-[#10b981]" style={{ filter: "drop-shadow(0 0 12px rgba(16,185,129,0.5))" }} />
-                </div>
-              </div>
-
-              {/* Content */}
-              <div className="flex-1">
-                <h3 className="text-xl font-bold mb-3">Privacy you can trust.</h3>
-                <p className="text-[var(--muted-foreground)] text-sm leading-relaxed mb-8 max-w-2xl">
-                  Free-tier scoring runs entirely on-device — your prompts never leave your machine.
-                  Pro AI features process prompts securely for deeper analysis, but raw text is never stored.
-                  Only numeric scores and anonymized metadata are persisted.
-                </p>
-
-                {/* Privacy flow diagram — dual path */}
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#10b981]/[0.06] border border-[#10b981]/10">
-                      <Shield className="w-3.5 h-3.5 text-[#10b981]" />
-                      <span className="text-xs readout text-[var(--muted-foreground)]">Free: On-device scoring</span>
-                    </div>
-                    <ArrowRight className="w-3.5 h-3.5 text-[var(--muted-foreground)] opacity-30 hidden sm:block" />
-                    <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#10b981]/[0.06] border border-[#10b981]/10">
-                      <Activity className="w-3.5 h-3.5 text-[#10b981]" />
-                      <span className="text-xs readout text-[var(--muted-foreground)]">Only scores sync</span>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#8b5cf6]/[0.06] border border-[#8b5cf6]/10">
-                      <Brain className="w-3.5 h-3.5 text-[#8b5cf6]" />
-                      <span className="text-xs readout text-[var(--muted-foreground)]">Pro: AI-powered analysis</span>
-                    </div>
-                    <ArrowRight className="w-3.5 h-3.5 text-[var(--muted-foreground)] opacity-30 hidden sm:block" />
-                    <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#8b5cf6]/[0.06] border border-[#8b5cf6]/10">
-                      <Activity className="w-3.5 h-3.5 text-[#8b5cf6]" />
-                      <span className="text-xs readout text-[var(--muted-foreground)]">Processed securely, never stored</span>
-                    </div>
-                  </div>
-                </div>
+        <section className="px-5 pb-24 md:pb-32">
+          <div className="relative mx-auto max-w-7xl overflow-hidden rounded-[2rem] bg-[#0f766e] px-6 py-14 text-white sm:px-12 md:py-20">
+            <div className="pointer-events-none absolute -right-24 -top-36 h-96 w-96 rounded-full border-[80px] border-white/10" aria-hidden="true" />
+            <div className="relative max-w-3xl">
+              <MessageSquare className="h-6 w-6" />
+              <h2 className="mt-7 font-display text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">Make better prompting a measurable practice.</h2>
+              <p className="mt-5 max-w-2xl text-base leading-7 text-white/90">Try the live score now, or talk with us about shaping the cross-platform community and organization releases.</p>
+              <div className="mt-8 flex flex-wrap gap-3">
+                <a href="#try-it" className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#075e56]">Try Measurably <ArrowRight className="h-4 w-4" /></a>
+                <a href="mailto:support@ashlr.ai?subject=Measurably%20Everywhere" className="inline-flex items-center gap-2 rounded-xl border border-white/30 px-5 py-3 text-sm font-medium text-white hover:bg-white/10">Talk to the team</a>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </main>
 
-      {/* ═══════════════════════════════════════════
-          FAQ
-         ═══════════════════════════════════════════ */}
-      <section id="faq" className="py-24 md:py-32">
-        <div className="max-w-3xl mx-auto px-5">
-          <div className="text-center mb-14 animate-reveal-up">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] readout uppercase tracking-[0.2em] text-[var(--primary)] mb-4" style={{ background: "rgba(13,148,136,0.06)", border: "1px solid rgba(13,148,136,0.1)" }}>
-              <MessageSquare className="w-3 h-3" />
-              FAQ
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight">Common questions</h2>
+      <footer className="border-t border-[var(--border)] py-12">
+        <div className="mx-auto flex max-w-7xl flex-col gap-8 px-5 md:flex-row md:items-center md:justify-between lg:px-8">
+          <div className="flex items-center gap-2.5"><Mark size={24} /><span className="text-sm font-semibold">Measurably</span><span className="text-xs text-[var(--muted-foreground)]">by AshlrAI</span></div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-xs text-[var(--muted-foreground)]">
+            <Link href="/privacy" className="hover:text-[var(--foreground)]">Privacy</Link>
+            <Link href="/terms" className="hover:text-[var(--foreground)]">Terms</Link>
+            <Link href="/methodology" className="hover:text-[var(--foreground)]">Methodology</Link>
+            <Link href="/blog" className="hover:text-[var(--foreground)]">Blog</Link>
+            <a href="#open-source" className="hover:text-[var(--foreground)]">Community release</a>
           </div>
-          <div className="space-y-3 animate-reveal-up" style={{ animationDelay: "100ms" }}>
-            {[
-              { q: "What is an AI Effectiveness Score (AES)?", a: "The AES is a composite metric from 0\u2013100 that measures how effectively you interact with AI tools across 6 research-backed dimensions: Specificity, Context Engineering, Task Decomposition, Iteration Quality, Token Efficiency, and Output Specification." },
-              { q: "How does AI scoring work?", a: "Free-tier scoring uses fast on-device heuristics for instant feedback. Pro unlocks AI-powered scoring that deeply analyzes your prompt\u2019s context, structure, and intent \u2014 catching nuances that pattern matching can\u2019t. Pro also includes AI prompt rewriting that restructures weak prompts and shows you the score improvement." },
-              { q: "Is my prompt data private?", a: "Free-tier scoring runs entirely on-device \u2014 your prompts never leave your machine. Pro AI features securely process prompts on our servers for deeper analysis, but raw prompt text is never stored. Only numeric scores and anonymized metadata are persisted." },
-              { q: "Which AI tools does Measurably support?", a: "ChatGPT, Claude, Gemini, Grok, DeepSeek, Perplexity, GitHub Copilot, Microsoft Copilot, and OpenAI Codex via the Chrome extension. The CLI also supports Claude Code and Cursor." },
-              { q: "Is Measurably free?", a: "Yes \u2014 the free tier includes real-time scoring, dimension breakdown, 7-day history, limited AI rewrites, and the Chrome extension. Pro plans unlock unlimited AI scoring and rewriting, full coaching, data export, goals, achievements, and more." },
-            ].map((item, i) => (
-              <details
-                key={i}
-                className="group rounded-xl overflow-hidden transition-all"
-                style={{ background: "var(--card)", border: "1px solid var(--border)", boxShadow: "0 2px 12px rgba(0,0,0,0.03)" }}
-              >
-                <summary className="flex items-center justify-between p-5 cursor-pointer list-none select-none text-sm font-medium text-[var(--foreground)] hover:text-[var(--primary)] transition-colors">
-                  {item.q}
-                  <ChevronRight aria-hidden="true" className="h-4 w-4 text-[var(--muted-foreground)] transition-transform duration-200 group-open:rotate-90 shrink-0 ml-3" />
-                </summary>
-                <div className="px-5 pb-5 pt-0">
-                  <p className="text-sm text-[var(--muted-foreground)] leading-relaxed border-t border-[var(--border)] pt-4">
-                    {item.a}
-                  </p>
-                </div>
-              </details>
-            ))}
-          </div>
-          <div className="text-center mt-8">
-            <Link href="/methodology" className="inline-flex items-center gap-1.5 text-sm text-[var(--primary)] hover:underline">
-              Learn more about our scoring methodology <ArrowUpRight className="w-3.5 h-3.5" />
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════
-          PRICING
-         ═══════════════════════════════════════════ */}
-      <section id="pricing" className="py-24 md:py-32 relative">
-        <div className="absolute inset-0 pointer-events-none">
-          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, transparent 0%, var(--card) 10%, var(--card) 90%, transparent 100%)", opacity: 0.3 }} />
-          <div className="absolute top-0 left-0 right-0 h-px" style={{ background: "linear-gradient(90deg, transparent, var(--border), transparent)" }} />
-        </div>
-
-        <div className="relative max-w-6xl mx-auto px-5">
-          <div className="text-center max-w-2xl mx-auto mb-16 animate-reveal-up">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] readout uppercase tracking-[0.2em] text-[var(--primary)] mb-4" style={{ background: "rgba(13,148,136,0.06)", border: "1px solid rgba(13,148,136,0.1)" }}>
-              <Sparkles className="w-3 h-3" />
-              Pricing
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mb-4">
-              Start free. Scale when you&apos;re ready.
-            </h2>
-            <p className="text-base text-[var(--muted-foreground)]">No credit card required.</p>
-          </div>
-          <PricingSection />
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════
-          FINAL CTA — Dramatic close
-         ═══════════════════════════════════════════ */}
-      <section className="relative py-28 md:py-36 overflow-hidden">
-        {/* Deep atmospheric glow */}
-        <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
-          <div className="absolute bottom-[-20%] left-[25%] w-[600px] h-[600px] rounded-full bg-[#0d9488]/[0.08] blur-[140px]" />
-          <div className="absolute top-[10%] right-[15%] w-[400px] h-[400px] rounded-full bg-[#06b6d4]/[0.05] blur-[100px]" />
-          <div className="absolute top-[40%] left-[60%] w-[300px] h-[300px] rounded-full bg-[#10b981]/[0.04] blur-[80px]" />
-        </div>
-
-        <div className="relative z-10 max-w-3xl mx-auto px-5 text-center animate-reveal-up">
-          <div
-            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] readout uppercase tracking-[0.2em] text-[var(--muted-foreground)] mb-8"
-            style={{
-              background: "color-mix(in srgb, var(--card) 60%, transparent)",
-              border: "1px solid var(--border)",
-            }}
-          >
-            <Sparkles className="w-3.5 h-3.5 text-[#8b5cf6]" />
-            Free to start — no credit card required
-          </div>
-          <h2 className="text-4xl md:text-5xl font-extrabold tracking-tight mb-5">
-            Stop guessing.{" "}
-            <span className="bg-clip-text text-transparent" style={{ backgroundImage: "linear-gradient(135deg, #0d9488, #06b6d4, #10b981)" }}>
-              Start measuring.
-            </span>
-          </h2>
-          <p className="text-lg text-[var(--muted-foreground)] mb-10 max-w-xl mx-auto">
-            AI-powered scoring, intelligent rewriting, and gamified tracking — one prompt at a time.
-          </p>
-          <div className="flex flex-wrap justify-center gap-4">
-            <Link
-              href="/auth/signup"
-              className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-xl text-white font-semibold transition-all hover:shadow-xl hover:shadow-[#0d9488]/25 hover:-translate-y-0.5 animate-pulse-glow"
-              style={{ background: "linear-gradient(135deg, #0d9488, #06b6d4)" }}
-            >
-              Get Started Free <ArrowRight className="w-4 h-4" />
-            </Link>
-            <Link
-              href="/demo"
-              className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl text-[var(--foreground)] font-medium transition-all hover:-translate-y-0.5"
-              style={{
-                border: "1px solid var(--border)",
-                background: "color-mix(in srgb, var(--card) 40%, transparent)",
-                backdropFilter: "blur(8px)",
-              }}
-            >
-              Explore Demo
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* ═══════════════════════════════════════════
-          FOOTER
-         ═══════════════════════════════════════════ */}
-      <footer className="border-t border-[var(--border)] py-14">
-        <div className="max-w-6xl mx-auto px-5">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="flex items-center gap-2.5">
-              <svg width="22" height="22" viewBox="0 0 32 32" fill="none">
-                <rect width="32" height="32" rx="8" fill="url(#mg-f)" />
-                <path d="M8 22V14l4-4 4 6 4-8 4 6v8" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                <defs><linearGradient id="mg-f" x1="0" y1="0" x2="32" y2="32"><stop stopColor="#0d9488" /><stop offset="1" stopColor="#06b6d4" /></linearGradient></defs>
-              </svg>
-              <span className="text-sm font-semibold">Measurably</span>
-            </div>
-            <div className="flex items-center gap-5 text-xs text-[var(--muted-foreground)]">
-              <Link href="/privacy" className="hover:text-[var(--foreground)] transition-colors">Privacy</Link>
-              <Link href="/terms" className="hover:text-[var(--foreground)] transition-colors">Terms</Link>
-              <Link href="/methodology" className="hover:text-[var(--foreground)] transition-colors">Methodology</Link>
-              <Link href="/blog" className="hover:text-[var(--foreground)] transition-colors">Blog</Link>
-              <a href="https://github.com/ashlrai/prompt-trackr" target="_blank" rel="noopener noreferrer" className="hover:text-[var(--foreground)] transition-colors">GitHub</a>
-            </div>
-            <div className="text-xs text-[var(--muted-foreground)]">
-              &copy; 2026 Measurably by AshlrAI
-            </div>
-          </div>
+          <p className="text-xs text-[var(--muted-foreground)]">© 2026 AshlrAI</p>
         </div>
       </footer>
     </div>

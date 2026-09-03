@@ -21,7 +21,7 @@ export default function TermsPage() {
           Terms of Service
         </h1>
         <p className="text-sm text-[var(--muted-foreground)] mb-10">
-          Last updated: March 8, 2026
+          Last updated: September 2, 2026
         </p>
 
         <div className="space-y-8 text-sm text-[var(--muted-foreground)] leading-relaxed">
@@ -39,7 +39,7 @@ export default function TermsPage() {
               2. Description of Service
             </h2>
             <p>
-              Measurably is an AI effectiveness tracking platform that scores your prompts locally in the browser, tracks skill progression over time, and provides coaching insights. The Service includes a web dashboard and a Chrome browser extension.
+              Measurably is a prompt-measurement service with a web scorer, personal dashboard, coaching features, and a browser extension. Desktop and terminal components described as previews are not generally available products.
             </p>
           </section>
 
@@ -48,7 +48,7 @@ export default function TermsPage() {
               3. Privacy &amp; Data
             </h2>
             <p>
-              Your raw prompts are scored locally on your device and are never transmitted to our servers. We only store aggregated scores, metadata (tool used, token counts, dimension scores), and session information. See our{" "}
+              Baseline scoring can run locally. We store derived scores, dimensions, tool metadata, and session information. If you explicitly invoke an AI-powered feature, prompt text is processed by our service and the named model provider for that request, but is not persisted as prompt history or analytics. See our{" "}
               <Link href="/privacy" className="text-[var(--primary)] hover:underline">
                 Privacy Policy
               </Link>{" "}
@@ -79,7 +79,7 @@ export default function TermsPage() {
               6. Acceptable Use
             </h2>
             <p>
-              You agree not to misuse the Service, including but not limited to: reverse engineering the scoring algorithms, attempting to access other users&apos; data, using the Service for illegal purposes, or circumventing subscription restrictions.
+              You agree not to misuse the hosted Service, including attempting to access other users&apos; data, using the Service for illegal purposes, or circumventing access controls or subscription restrictions. Software released under an open-source license may be used under that license.
             </p>
           </section>
 
@@ -88,7 +88,7 @@ export default function TermsPage() {
               7. Intellectual Property
             </h2>
             <p>
-              All content, branding, and code within Measurably are the property of AshlrAI. You retain ownership of your data. By using the Service, you grant us a limited license to process your aggregated, anonymized data for community benchmarking features.
+              AshlrAI retains its rights in Measurably branding, hosted-service materials, and software except where software is separately offered under an open-source license. You retain ownership of your data. You grant us a limited license to process account-associated derived measurements to provide the Service and aggregate benchmarks, subject to the Privacy Policy.
             </p>
           </section>
 

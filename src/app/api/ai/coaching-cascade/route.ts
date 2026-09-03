@@ -174,8 +174,8 @@ export async function POST(request: NextRequest) {
         } else {
           finalLesson = heuristicLesson;
         }
-      } catch (err) {
-        console.error("[coaching-cascade] LLM error for", dim, "— falling back:", err);
+      } catch {
+        console.error("[coaching-cascade] provider request failed for", dim);
         finalLesson = heuristicLesson;
       }
     } else {

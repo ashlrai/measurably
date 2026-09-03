@@ -384,7 +384,7 @@ export async function POST(request: NextRequest) {
   }
 
   // --- is_public ---
-  const isPublic = body.is_public !== false; // default true
+  const isPublic = body.is_public === true; // private unless explicitly published
 
   // Score the prompt
   const score = scorePrompt(rawPrompt, { weights: dwResult.value as Record<DimensionKey, number> });

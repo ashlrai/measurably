@@ -216,9 +216,9 @@ Current feedback: ${dimScore.feedback}`;
           totalChunks: chunkIndex,
         });
         controller.close();
-      } catch (err: unknown) {
+      } catch {
         // Stream heuristic on any error
-        console.error("[dimension-insights-stream] LLM error, streaming heuristic:", err);
+        console.error("[dimension-insights-stream] provider request failed; using heuristic");
         await streamText(heuristic.lesson, send, controller);
         send("tips", {
           tips: heuristic.actionItems,

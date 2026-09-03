@@ -2748,6 +2748,10 @@
       return;
     }
 
+    _signInError = "Account pairing is temporarily unavailable while secure device pairing is rebuilt.";
+    render();
+    return;
+
     _signInLoading = true;
     _signInError = null;
     render();

@@ -10,7 +10,6 @@ import {
   ClusterResult,
   AntiPatternFlag,
 } from "@/lib/scoring/types";
-import { createServerClient } from "@/lib/supabase/server";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -637,31 +636,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     clusters,
     antiPatterns,
   };
-
-  // --- Persist clustering results to analytics_comparisons (best-effort, non-blocking) ---
-  try {
-    const supabase = createServerClient();
-    const ip =
-      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-      request.headers.get("x-real-ip") ??
-      null;
-
-    // Cast through unknown to bypass strict Supabase generic — analytics_comparisons
-    // is a new table added in migration 015 and not yet reflected in the generated
-    // Database type at design time (it will be once supabase gen types runs).
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const db = supabase as any;
-    await db.from("analytics_comparisons").insert({
-      prompt_count: deduped.length,
-      prompts: deduped,
-      overall_scores: overallScores,
-      clusters: clusters,
-      duplicates_removed: duplicatesRemoved,
-      request_ip: ip,
-    });
-  } catch {
-    // Non-critical — don't fail the request if DB write fails
-  }
 
   return NextResponse.json(result, { status: 200 });
 }

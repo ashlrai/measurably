@@ -3,11 +3,6 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import {
-  StreamingDimensionRadar,
-  type StreamingInsight,
-} from "@/components/streaming-dimension-radar";
-import type { DimensionKey } from "@/lib/scoring/types";
 
 /* ──────────────────────────────────────────
    Inline scoring engine (mirrors extension)
@@ -264,23 +259,9 @@ export function LivePromptScorer() {
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Streaming radar state
-  const [authToken, setAuthToken] = useState<string | undefined>(undefined);
-  const [focusedDimension, setFocusedDimension] = useState<DimensionKey>("specificity");
-  const [streamTrigger, setStreamTrigger] = useState(0);
-  const [_lastInsight, setLastInsight] = useState<StreamingInsight | null>(null);
-  const streamDebounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-
-  // Try to pick up auth token from session storage (set by auth provider)
-  useEffect(() => {
-    const stored = sessionStorage.getItem("pt_access_token");
-    if (stored) setAuthToken(stored);
-  }, []);
-
   const handleChange = useCallback((value: string) => {
     setText(value);
     clearTimeout(debounceRef.current);
-    clearTimeout(streamDebounceRef.current);
     if (value.trim().length < 2) {
       setResult(null);
       return;
@@ -288,21 +269,14 @@ export function LivePromptScorer() {
     debounceRef.current = setTimeout(() => {
       setResult(scorePrompt(value));
     }, 150);
-    // Debounce stream trigger at 800ms so we don't blast the API on every keystroke
-    if (authToken) {
-      streamDebounceRef.current = setTimeout(() => {
-        setStreamTrigger((n) => n + 1);
-      }, 800);
-    }
-  }, [authToken]);
+  }, []);
 
   const tryExample = useCallback((idx: number) => {
     const prompt = EXAMPLE_PROMPTS[idx];
     setText(prompt);
     setResult(scorePrompt(prompt));
     textareaRef.current?.focus();
-    if (authToken) setStreamTrigger((n) => n + 1);
-  }, [authToken]);
+  }, []);
 
   // Auto-resize textarea
   useEffect(() => {
@@ -328,6 +302,7 @@ export function LivePromptScorer() {
           <textarea
             ref={textareaRef}
             value={text}
+            aria-label="Prompt to score locally"
             onChange={e => handleChange(e.target.value)}
             placeholder="Type any AI prompt to see your score..."
             className="scorer-textarea"
@@ -359,7 +334,7 @@ export function LivePromptScorer() {
                   </div>
                   <div className="scorer-meta-row">
                     <span className="scorer-meta-label">Grade</span>
-                    <span className="scorer-meta-value" style={{ color: result.overall >= 75 ? "#34d399" : result.overall >= 50 ? "#fbbf24" : "#f87171" }}>
+                    <span className="scorer-meta-value">
                       {result.overall >= 80 ? "Expert" : result.overall >= 65 ? "Strong" : result.overall >= 50 ? "Average" : result.overall >= 35 ? "Weak" : "Novice"}
                     </span>
                   </div>
@@ -373,32 +348,16 @@ export function LivePromptScorer() {
                   <div
                     key={d.key}
                     className="scorer-dim-row"
-                    onClick={() => {
-                      setFocusedDimension(d.key as DimensionKey);
-                      if (authToken) setStreamTrigger((n) => n + 1);
-                    }}
-                    style={{ cursor: authToken ? "pointer" : "default", borderRadius: "6px", padding: "2px 4px", transition: "background 0.15s", background: focusedDimension === d.key && authToken ? "rgba(13,148,136,0.08)" : "transparent" }}
+                    style={{ borderRadius: "6px", padding: "2px 4px" }}
                   >
                     <span className="scorer-dim-name">{d.name}</span>
                     <div className="scorer-dim-bar-track">
                       <div className="scorer-dim-bar-fill" style={{ width: `${d.score}%`, background: d.color }} />
                     </div>
-                    <span className="scorer-dim-score" style={{ color: d.color }}>{d.score}</span>
+                    <span className="scorer-dim-score">{d.score}</span>
                   </div>
                 ))}
               </div>
-              {/* Live streaming dimension coaching — only shown when authenticated */}
-              {authToken && result && (
-                <div style={{ marginTop: "12px" }}>
-                  <StreamingDimensionRadar
-                    prompt={text}
-                    dimension={focusedDimension}
-                    authToken={authToken}
-                    onInsightReady={setLastInsight}
-                    trigger={streamTrigger}
-                  />
-                </div>
-              )}
               <Link href="/auth/signup" className="scorer-cta">
                 Track over time — free <ArrowRight className="w-3.5 h-3.5" />
               </Link>

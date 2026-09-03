@@ -52,6 +52,7 @@ vi.mock("@/lib/stripe/gates", () => ({
 
 const fakeAuth = { getUser: vi.fn() };
 const fakeFrom = vi.fn();
+let insertedPayloads: Array<Record<string, unknown>> = [];
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: vi.fn(() => ({
@@ -145,11 +146,15 @@ function setupFromChain(opts: { tier?: string; insertError?: boolean } = {}) {
 
     if (table === "interactions") {
       return {
-        insert: () =>
+        insert: (payload: Record<string, unknown>) => {
+          insertedPayloads.push(payload);
+          return (
           Promise.resolve({
             data: insertError ? null : [{ id: "int-" + Math.random() }],
             error: insertError ? { message: "DB error" } : null,
-          }),
+          })
+          );
+        },
       };
     }
 
@@ -214,6 +219,7 @@ const SAMPLE_CLAUDE_JSONL = [
 describe("POST /api/batch-import-prompts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    insertedPayloads = [];
     (rateLimitDb as ReturnType<typeof vi.fn>).mockResolvedValue({ success: true, remaining: 4 });
     vi.mocked(hasAccess).mockReturnValue(true);
   });
@@ -463,11 +469,10 @@ describe("POST /api/batch-import-prompts", () => {
 
   // --- 16. Metadata: tags / categories / source preserved ------------------
 
-  it("16: metadata tags and categories are preserved in the import", async () => {
+  it("16: imported prompt text and caller metadata are not persisted", async () => {
     setupAuthSuccess();
     setupFromChain();
 
-    // We verify the insert payload carries metadata by checking no errors occur
     const content = JSON.stringify([
       {
         prompt: "Optimise this SQL query",
@@ -480,6 +485,12 @@ describe("POST /api/batch-import-prompts", () => {
     const json = await res.json();
     expect(json.imported).toBe(1);
     expect(json.errors).toHaveLength(0);
+    expect(insertedPayloads).toHaveLength(1);
+    expect(insertedPayloads[0].raw_prompt).toBeNull();
+    expect(insertedPayloads[0].metadata).toEqual({
+      imported: true,
+      import_format: "json",
+    });
   });
 
   // --- 17. Timestamp: valid ISO string normalised ---------------------------

@@ -247,7 +247,7 @@ export async function POST(request: NextRequest) {
     if (err instanceof Error && err.name === "AbortError") {
       return NextResponse.json({ error: "timeout" }, { status: 504 });
     }
-    console.error("[AI Score] Error:", err);
+    console.error("[AI Score] request failed");
     return NextResponse.json(
       { error: "api_error", message: "Internal server error" },
       { status: 500 }

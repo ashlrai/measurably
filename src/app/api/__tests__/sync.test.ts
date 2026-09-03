@@ -88,6 +88,7 @@ vi.mock("@/lib/supabase/queries", () => ({
 import { POST } from "../sync/route";
 import { insertInteraction, batchCheckPersonalRecords } from "@/lib/supabase/queries";
 import { rateLimitDb } from "@/lib/rate-limit-db";
+import { chatCompletion } from "@/lib/ai/client";
 
 // ---------------------------------------------------------------------------
 // Reusable mock setup helpers
@@ -190,6 +191,18 @@ describe("POST /api/sync", () => {
     expect(payload.prompt_score).toBe(75);
     expect(payload.token_count).toBe(120);
     expect(payload.scoring_method).toBe("heuristic");
+    expect(payload.raw_prompt).toBeNull();
+  });
+
+  it("ignores a supplied prompt body instead of sending or persisting it", async () => {
+    setupAuthSuccess("user-42");
+    setupFromChain({ subscriptionTier: "pro" });
+
+    await POST(makeRequest({ ...VALID_BODY, rawPrompt: "PROMPT_SENTINEL_private" }));
+
+    const [, payload] = (insertInteraction as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(payload.raw_prompt).toBeNull();
+    expect(chatCompletion).not.toHaveBeenCalled();
   });
 
   it("coerces unknown tool to 'other'", async () => {

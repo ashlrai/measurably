@@ -2,7 +2,7 @@
  * Claude Code Hook Handler
  *
  * This module reads JSON from stdin (provided by Claude Code hooks),
- * scores the user's prompt, and sends metrics to the Measurably backend.
+ * scores the user's prompt locally, and sends derived metrics to Measurably.
  *
  * Register in ~/.claude/settings.json under hooks.PostToolUse or hooks.Notification:
  *   { "command": "node /path/to/measurably/dist/cli/claude-code-hook.js" }
@@ -135,7 +135,6 @@ async function syncToBackend(
           {
             sessionId,
             tool: 'claude-code',
-            promptText: scoredPrompt.text.substring(0, 500), // Truncate for privacy
             promptScore: scoredPrompt.score.overall,
             tokenCount: scoredPrompt.score.estimatedTokens,
             dimensionsJson: {

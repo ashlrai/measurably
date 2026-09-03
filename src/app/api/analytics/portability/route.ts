@@ -11,12 +11,10 @@ import type { ToolScoreInput } from "@/lib/scoring/portability-engine";
 // ---------------------------------------------------------------------------
 // POST /api/analytics/portability
 //
-// Ingests one or more {tool_name, score} pairs for the same raw_prompt, then:
-//   1. Hashes the raw prompt (SHA-256) for deduplication
-//   2. Runs portability analysis (variance-based score + tool strength matrix)
-//   3. Upserts results into prompt_portability table
-//   4. Returns portability_score, tool_scores map, tool_strength_matrix,
+// Transiently analyzes one or more {tool_name, score} pairs for the same
+// prompt, then returns portability_score, tool_scores map, tool_strength_matrix,
 //      patterns_found, and a human-readable summary
+// No prompt or prompt-derived identifier is persisted.
 //
 // Body:
 //   {
@@ -208,31 +206,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // --- Run portability analysis ---
   const result = analyzePortability(rawPrompt, toolInputs);
 
-  // --- Upsert to prompt_portability table (best-effort) ---
-  try {
-    const supabase = createServerClient();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const db = supabase as any;
-
-    await db.from("prompt_portability").upsert(
-      {
-        raw_prompt_hash: result.raw_prompt_hash,
-        tools_tested: result.tools_tested,
-        tool_scores: result.tool_scores,
-        portability_score: result.portability_score,
-        patterns_found: result.patterns_found,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "raw_prompt_hash" }
-    );
-  } catch {
-    // Non-critical — don't fail the request if DB write fails
-  }
+  // Analysis is transient. Do not persist a prompt-derived identifier.
 
   // --- Return analysis result ---
   return NextResponse.json(
     {
-      raw_prompt_hash: result.raw_prompt_hash,
       tool_scores: result.tool_scores,
       portability_score: result.portability_score,
       tool_strength_matrix: result.tool_strength_matrix,

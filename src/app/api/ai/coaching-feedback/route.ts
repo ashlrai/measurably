@@ -145,7 +145,9 @@ export async function POST(request: NextRequest) {
     user_id: auth.userId,
     action: action as FeedbackAction,
     created_at: new Date().toISOString(),
-    applied_prompt_snapshot: action === "applied" ? (applied_to_prompt as string | null) ?? null : null,
+    // The prompt is accepted for backward-compatible clients but processed
+    // transiently. Feedback analytics store only the action metadata.
+    applied_prompt_snapshot: null,
   };
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
