@@ -362,7 +362,7 @@ export default function LandingPage() {
           <div className="mx-auto max-w-7xl px-5 lg:px-8">
             <div className="mx-auto max-w-3xl text-center">
               <p className="text-sm font-medium text-[var(--primary-dark)]">Enterprise and public-sector design partners</p>
-              <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Measure AI fluency without collecting the work itself.</h2>
+              <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Measure prompt structure with explicit data boundaries.</h2>
               <p className="mt-5 text-base leading-7 text-[var(--muted-foreground)]">We are scoping controlled pilots for organizations that need local processing, reviewable data boundaries, and deployment evidence. These are design-partner engagements, not compliance certifications.</p>
             </div>
             <div className="mt-12 grid gap-5 lg:grid-cols-2">

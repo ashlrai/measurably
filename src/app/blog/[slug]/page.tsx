@@ -89,9 +89,9 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
         {/* CTA */}
         <div className="mt-12 glass-card rounded-xl p-8 text-center">
           <h3 className="text-lg font-bold text-[var(--foreground)] mb-2">Ready to measure your AI effectiveness?</h3>
-          <p className="text-sm text-[var(--muted-foreground)] mb-4">Install the free Chrome extension and start tracking.</p>
-          <Link href="/auth/signup" className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--primary)] text-white font-medium text-sm hover:brightness-110 transition-all">
-            Get Started Free
+          <p className="text-sm text-[var(--muted-foreground)] mb-4">Try the deterministic scorer locally in your browser.</p>
+          <Link href="/#try-it" className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--primary)] text-white font-medium text-sm hover:brightness-110 transition-all">
+            Score a Prompt
           </Link>
         </div>
       </article>

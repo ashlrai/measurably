@@ -34,9 +34,11 @@ export default function ExtensionPrivacyPage() {
             <p>
               The Measurably Chrome extension tracks and scores your AI prompt
               effectiveness across supported tools.{" "}
-              Baseline scoring runs on your device. Raw prompt text is not part
-              of analytics sync or stored history. Account pairing and remote
-              AI features are disabled in the hardened browser release.
+              The browser extension is being security-hardened and is not yet
+              offered as a verified public package. In the current source
+              candidate, baseline scoring runs on your device, raw prompt text
+              is excluded from analytics sync and stored history, and account
+              pairing plus remote AI features are disabled.
             </p>
           </section>
 
@@ -116,7 +118,10 @@ export default function ExtensionPrivacyPage() {
             <h2 className="text-lg font-semibold text-[var(--foreground)] mb-3">
               Supported Tools
             </h2>
-            <p>The extension activates on these built-in AI tool websites:</p>
+            <p>
+              The current source candidate includes integrations for these AI
+              tool websites:
+            </p>
             <ul className="list-disc list-inside space-y-1 ml-2 mt-2">
               <li>ChatGPT (chatgpt.com, chat.openai.com)</li>
               <li>Claude (claude.ai)</li>
@@ -169,9 +174,9 @@ export default function ExtensionPrivacyPage() {
             </h2>
             <p>
               Account pairing and remote AI improvement are disabled in the
-              hardened browser release while secure, device-bound pairing is
-              rebuilt. Automatic baseline scoring remains local and does not
-              call a model provider.
+              current browser source candidate while secure, device-bound
+              pairing is rebuilt. Automatic baseline scoring remains local and
+              does not call a model provider.
             </p>
           </section>
 
@@ -180,10 +185,10 @@ export default function ExtensionPrivacyPage() {
               Third-Party Data Sharing
             </h2>
             <p>
-              We do not sell or rent your data. The hardened browser release
-              does not sync or send prompt bodies to an AI provider. The web
-              product&apos;s separately invoked AI features are governed by the
-              main Measurably Privacy Policy.
+              We do not sell or rent your data. The current browser source
+              candidate does not sync or send prompt bodies to an AI provider.
+              The web product&apos;s separately invoked AI features are governed by
+              the main Measurably Privacy Policy.
             </p>
           </section>
 
@@ -194,17 +199,19 @@ export default function ExtensionPrivacyPage() {
             <ul className="list-disc list-inside space-y-2 ml-2">
               <li>
                 <strong className="text-[var(--foreground)]">
-                  Use without an account:
+                  Local source-candidate use:
                 </strong>{" "}
-                The extension works fully offline. Scores are computed and
-                displayed locally without signing in.
+                Once installed for evaluation, baseline scores can be computed
+                and displayed locally without signing in. A verified public
+                browser package is not yet available.
               </li>
               <li>
                 <strong className="text-[var(--foreground)]">
                   Local use without an account:
                 </strong>{" "}
                 Account authentication and cloud sync are disabled in the
-                hardened release. Local derived measurements remain on your device.
+                current source candidate. Local derived measurements remain on
+                your device.
               </li>
               <li>
                 <strong className="text-[var(--foreground)]">

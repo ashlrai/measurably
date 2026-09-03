@@ -23,7 +23,7 @@ function element() {
   };
 }
 
-function loadPopupAuth(initResponse, timers = { setTimeout, clearTimeout }) {
+function loadPopupAuth(initResponse, timers = { setTimeout, clearTimeout }, fetchImpl = fetch) {
   const ids = [
     "login-form", "login-email", "login-password", "login-error",
     "logged-in-state", "auth-email-display", "logout-btn",
@@ -58,7 +58,7 @@ function loadPopupAuth(initResponse, timers = { setTimeout, clearTimeout }) {
     chrome,
     console,
     document: { getElementById(id) { return elements[id] ?? null; } },
-    fetch,
+    fetch: fetchImpl,
     setTimeout: timers.setTimeout,
     clearTimeout: timers.clearTimeout,
     window: {},
@@ -67,6 +67,24 @@ function loadPopupAuth(initResponse, timers = { setTimeout, clearTimeout }) {
 }
 
 describe("extension popup authentication", () => {
+  it("never transmits email or password while secure pairing is unavailable", async () => {
+    const fetchSpy = vi.fn();
+    const harness = loadPopupAuth(
+      { started: false, error: "secure_pairing_required" },
+      { setTimeout, clearTimeout },
+      fetchSpy
+    );
+    harness.elements["login-email"].value = "smoke@example.com";
+    harness.elements["login-password"].value = "not-a-real-password";
+
+    await harness.elements["login-form"].dispatch("submit");
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(harness.messages).not.toContainEqual(expect.objectContaining({ type: "SET_AUTH" }));
+    expect(harness.elements["login-password"].value).toBe("");
+    expect(harness.elements["login-error"].textContent).toContain("temporarily unavailable");
+  });
+
   it("recovers immediately when the retired bridge requires secure pairing", async () => {
     const harness = loadPopupAuth({
       started: false,

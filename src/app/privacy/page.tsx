@@ -93,7 +93,12 @@ export default function PrivacyPage() {
               Data Storage &amp; Security
             </h2>
             <p>
-              Data is stored in Supabase (PostgreSQL) with row-level security policies. All data is encrypted in transit (TLS) and at rest. Our infrastructure is hosted in AWS us-east-2.
+              Account and application data is stored in Supabase (PostgreSQL),
+              and the web application is hosted on Vercel. Connections use
+              TLS in transit, and each provider applies its configured
+              at-rest protections. Deployment regions and additional controls
+              are documented per contracted environment rather than assumed
+              to be identical across every service.
             </p>
           </section>
 
@@ -119,7 +124,11 @@ export default function PrivacyPage() {
               <a href="mailto:support@ashlr.ai" className="text-[var(--primary)] hover:underline">
                 support@ashlr.ai
               </a>
-              . We will delete all your data within 30 days of the request.
+              . After verifying the request, we aim to remove account data from
+              active systems within 30 days. Limited records may remain where
+              required for security, fraud prevention, legal compliance, or
+              time-bounded backup retention; we will explain any applicable
+              exception in the deletion response.
             </p>
           </section>
 
@@ -128,7 +137,7 @@ export default function PrivacyPage() {
               Chrome Extension Permissions
             </h2>
             <p>
-              The Measurably extension activates on listed AI-tool domains and any custom HTTPS site you explicitly authorize. It reads submitted prompt text locally to compute the baseline score. Account pairing, cloud sync, and remote AI improvement are disabled in the hardened browser release while secure device pairing is rebuilt. The extension uses the <code className="text-[var(--foreground)] bg-[var(--secondary)] px-1.5 py-0.5 rounded">alarms</code> permission for local background maintenance and <code className="text-[var(--foreground)] bg-[var(--secondary)] px-1.5 py-0.5 rounded">storage</code> for derived local measurements.
+              The current browser source candidate includes integrations for listed AI-tool domains and any custom HTTPS site you explicitly authorize. It reads submitted prompt text locally to compute the baseline score. Account pairing, cloud sync, and remote AI improvement are disabled in that source candidate while secure device pairing is rebuilt; a verified public browser package is not yet available. The candidate uses the <code className="text-[var(--foreground)] bg-[var(--secondary)] px-1.5 py-0.5 rounded">alarms</code> permission for local background maintenance and <code className="text-[var(--foreground)] bg-[var(--secondary)] px-1.5 py-0.5 rounded">storage</code> for derived local measurements.
             </p>
           </section>
 

@@ -473,11 +473,12 @@ function SettingsPageInner() {
             <div className="flex items-center justify-between p-4 rounded-xl bg-[var(--secondary)]/50 border border-[var(--border)]">
               <div>
                 <div className="text-sm font-medium text-[var(--foreground)]">
-                  Share Anonymized Patterns
+                  Share Derived Benchmark Signals
                 </div>
                 <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                  Help improve community benchmarks by sharing anonymized scoring
-                  patterns
+                  Share eligible score and dimension metadata for thresholded
+                  community benchmarks; account-linked records are treated as
+                  pseudonymous before aggregation
                 </div>
               </div>
               <button
@@ -499,7 +500,7 @@ function SettingsPageInner() {
                   Appear on Weekly Leaderboard
                 </div>
                 <div className="text-xs text-[var(--muted-foreground)] mt-0.5">
-                  Your prompts are always anonymous — only your handle and scores are shown
+                  Leaderboard entries are pseudonymous — only your handle and scores are shown
                 </div>
               </div>
               <button
@@ -603,7 +604,7 @@ function SettingsPageInner() {
                   Browser Extension
                 </h2>
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  Extension status and configuration
+                  Secure pairing and package status
                 </p>
               </div>
             </div>
@@ -614,22 +615,22 @@ function SettingsPageInner() {
                 </div>
                 <div>
                   <div className="text-sm font-medium text-[var(--foreground)]">
-                    Measurably Extension
+                    Browser source candidate
                   </div>
                   <div className="flex items-center gap-2 mt-1">
-                    <span className="flex items-center gap-1.5 text-xs text-emerald-500">
-                      <span className="lumi-dot !bg-emerald-400" style={{ boxShadow: "0 0 8px rgba(52,211,153,0.6), 0 0 24px rgba(52,211,153,0.2)" }} />
-                      Connected
+                    <span className="flex items-center gap-1.5 text-xs text-amber-500">
+                      <span className="lumi-dot !bg-amber-400" />
+                      Pairing paused
                     </span>
                     <span className="text-[var(--muted-foreground)]">&middot;</span>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)]">
-                      v0.1.0
+                      source candidate
                     </span>
                   </div>
                 </div>
               </div>
               <span className="text-xs text-[var(--muted-foreground)]">
-                Tracking active
+                Verified package pending
               </span>
             </div>
           </FadeIn>

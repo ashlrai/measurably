@@ -592,8 +592,9 @@ export default function OnboardingPage() {
                   <span className="text-gradient">AI Tools</span>
                 </h1>
                 <p className="text-[var(--muted-foreground)] max-w-lg mx-auto leading-relaxed">
-                  Select the AI tools you use. Our Chrome extension tracks your
-                  interactions privately, scoring each prompt on-device.
+                  Select the AI tools you plan to use. Automatic browser
+                  capture is paused while secure pairing and a verified package
+                  are prepared; the local web scorer is available now.
                 </p>
               </div>
 

@@ -7,14 +7,14 @@ const configs: Record<Variant, { icon: typeof Chrome; title: string; description
   "no-data": {
     icon: BarChart3,
     title: "No data yet",
-    description: "Start using AI tools with the Measurably extension to see your metrics here.",
-    cta: { label: "Get the Extension", href: "https://chromewebstore.google.com/detail/measurably/egbmhgahgpdkbdmopfepnepjilifidhg" },
+    description: "Browser sync is paused while secure device pairing and a verified package are prepared. The local web scorer is available now.",
+    cta: { label: "Use the Web Scorer", href: "/#try-it" },
   },
   "no-extension": {
     icon: Chrome,
-    title: "Extension not connected",
-    description: "Install the Measurably Chrome extension to start tracking your AI effectiveness.",
-    cta: { label: "Install Extension", href: "https://chromewebstore.google.com/detail/measurably/egbmhgahgpdkbdmopfepnepjilifidhg" },
+    title: "Browser package in preparation",
+    description: "Secure pairing and verified browser distribution are not yet available. You can score prompts locally on the web today.",
+    cta: { label: "Use the Web Scorer", href: "/#try-it" },
   },
   "feature-locked": {
     icon: Lock,

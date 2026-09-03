@@ -82,8 +82,8 @@ function EmptyState() {
         No sessions yet
       </h3>
       <p className="text-sm text-[var(--muted-foreground)] max-w-sm mx-auto">
-        Start using any supported AI tool (ChatGPT, Claude, Gemini, Grok, and more) with the extension installed, and your
-        interaction history will appear here.
+        Browser sync is paused while secure device pairing and a verified
+        package are prepared. Existing synced session history will appear here.
       </p>
     </FadeIn>
   );
