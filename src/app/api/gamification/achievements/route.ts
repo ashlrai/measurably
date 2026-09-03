@@ -134,7 +134,7 @@ export async function POST(request: NextRequest) {
     // Build and return the achievement graph
     // -------------------------------------------------------------------------
     const baseUrl =
-      process.env.NEXT_PUBLIC_APP_URL ?? "https://app.prompttrackr.com";
+      process.env.NEXT_PUBLIC_APP_URL ?? "https://measurably.dev";
     const graph = buildAchievementGraph(
       includeLocked ? evaluated : evaluated.filter((a) => a.isUnlocked || a.progress > 0),
       `${baseUrl}/achievements`,
