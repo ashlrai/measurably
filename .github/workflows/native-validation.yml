@@ -236,18 +236,11 @@ jobs:
         shell: bash
         run: npm ci --prefix apps/desktop
 
-      - name: Test Rust workspace on native target
+      - name: Test release Rust workspace on native target
         shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "$RUNNER_OS" = "Windows" ]]; then
-            # The agent owns one encrypted writer. Preserve that topology while
-            # the test profile optimizes only vendored SQLCipher's native frames;
-            # the release main-thread smoke below remains independently scoped.
-            cargo test --workspace --locked --target "${{ matrix.target }}" -- --test-threads=1
-          else
-            cargo test --workspace --locked --target "${{ matrix.target }}"
-          fi
+        # Validate the optimized call stack that ships. In particular, bundled
+        # SQLCipher's unoptimized MSVC frames exceed Windows libtest stacks.
+        run: cargo test --workspace --release --locked --target "${{ matrix.target }}"
 
       - name: Exercise encrypted store on a release main thread
         shell: bash

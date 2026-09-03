@@ -12,10 +12,6 @@ const workflow = readFileSync(
   ),
   "utf8",
 );
-const cargoManifest = readFileSync(
-  fileURLToPath(new URL("../../Cargo.toml", import.meta.url)),
-  "utf8",
-);
 const manifest = JSON.parse(
   readFileSync(
     fileURLToPath(
@@ -130,20 +126,17 @@ test("workflow builds raw production-feature binaries without hook clients or bu
   assert.match(workflow, /production native host did not fail closed/u);
 });
 
-test("workflow serializes Windows SQLCipher tests and proves release main-thread storage", () => {
+test("workflow tests the shipped profile and proves release main-thread storage", () => {
   assert.match(
     workflow,
-    /cargo test --workspace --locked --target[^\n]+-- --test-threads=1/u,
+    /cargo test --workspace --release --locked --target/u,
   );
   assert.match(
     workflow,
     /cargo test --release --locked --target[\s\S]*--package measurably-store --test release_store_smoke/u,
   );
   assert.doesNotMatch(workflow, /RUST_MIN_STACK/u);
-  assert.match(
-    cargoManifest,
-    /\[profile\.test\.package\.libsqlite3-sys\]\s+opt-level = 1/u,
-  );
+  assert.doesNotMatch(workflow, /--test-threads/u);
 });
 
 test("workflow fails closed when the native source closure is incomplete", () => {
