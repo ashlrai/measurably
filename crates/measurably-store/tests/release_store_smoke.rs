@@ -47,6 +47,13 @@ impl Drop for TestDirectory {
 }
 
 fn event(id: &str) -> measurably_contracts::PromptEvaluatedEventV1 {
+    let architecture = if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else if cfg!(target_arch = "x86_64") {
+        "x86_64"
+    } else {
+        "unknown"
+    };
     let encoded = format!(
         r#"{{
           "schema_version":"1.0",
@@ -67,7 +74,7 @@ fn event(id: &str) -> measurably_contracts::PromptEvaluatedEventV1 {
             "task_class":"implementation",
             "session_context":"current_prompt_only",
             "os_family":"windows",
-            "architecture":"x86_64"
+            "architecture":"{architecture}"
           }},
           "payload":{{
             "length_bucket":"257_512",
