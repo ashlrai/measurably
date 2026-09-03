@@ -1,12 +1,95 @@
-name: Dependabot Auto-Merge
+name: Dependabot Verified Merge
 
-# Thin caller — logic lives in the org-wide reusable workflow.
-# Source of truth: https://github.com/ashlrai/.github/blob/main/.github/workflows/reusable-dependabot-auto-merge.yml
-on: pull_request
+# Private repositories on GitHub Free cannot rely on protected-branch required
+# checks or native auto-merge. This workflow therefore waits for the CI run for
+# the exact Dependabot head commit before issuing a squash merge. It fails
+# closed on missing, cancelled, stale, or unsuccessful CI.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: dependabot-verified-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
-  auto-merge:
+  verified-merge:
+    if: >-
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
+      actions: read
       contents: write
       pull-requests: write
-    uses: ashlrai/.github/.github/workflows/reusable-dependabot-auto-merge.yml@main
+    steps:
+      - name: Classify Dependabot update
+        id: metadata
+        uses: dependabot/fetch-metadata@21025c705c08248db411dc16f3619e6b5f9ea21a # v2
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Wait for CI on the exact head commit
+        if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          deadline=$((SECONDS + 2400))
+
+          while (( SECONDS < deadline )); do
+            runs="$(gh run list \
+              --repo "$GITHUB_REPOSITORY" \
+              --workflow ci.yml \
+              --event pull_request \
+              --branch "$HEAD_REF" \
+              --limit 30 \
+              --json databaseId,headSha,status,conclusion,url)"
+            run="$(jq -c --arg sha "$HEAD_SHA" \
+              '[.[] | select(.headSha == $sha)] | sort_by(.databaseId) | last // empty' \
+              <<<"$runs")"
+
+            if [[ -z "$run" ]]; then
+              echo "Waiting for CI to start for $HEAD_SHA"
+              sleep 15
+              continue
+            fi
+
+            status="$(jq -r '.status' <<<"$run")"
+            conclusion="$(jq -r '.conclusion // ""' <<<"$run")"
+            url="$(jq -r '.url' <<<"$run")"
+            echo "CI status=$status conclusion=${conclusion:-pending} url=$url"
+
+            if [[ "$status" == "completed" ]]; then
+              if [[ "$conclusion" != "success" ]]; then
+                echo "Refusing to merge: CI concluded $conclusion for $HEAD_SHA" >&2
+                exit 1
+              fi
+              exit 0
+            fi
+
+            sleep 15
+          done
+
+          echo "Refusing to merge: CI did not complete within 40 minutes" >&2
+          exit 1
+
+      - name: Revalidate and squash merge
+        if: steps.metadata.outputs.update-type != 'version-update:semver-major'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          current_head="$(gh pr view "$PR_URL" --json headRefOid --jq .headRefOid)"
+          state="$(gh pr view "$PR_URL" --json state --jq .state)"
+
+          if [[ "$state" != "OPEN" || "$current_head" != "$HEAD_SHA" ]]; then
+            echo "Refusing to merge: pull request state or head commit changed" >&2
+            exit 1
+          fi
+
+          gh pr merge --squash "$PR_URL"
