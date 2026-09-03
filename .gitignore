@@ -49,3 +49,14 @@ remotion/out
 
 # Release artifacts (publish via GitHub Releases instead)
 measurably-extension-*.zip
+
+# Native validation outputs are short-lived CI evidence, never source.
+/artifacts/native-validation/
+/crates/*/native-validation.cdx.json
+/apps/desktop/src-tauri/native-validation.cdx.json
+
+# Native workspace build outputs and generated desktop files.
+/target/
+/apps/desktop/node_modules/
+/apps/desktop/dist/
+/apps/desktop/src-tauri/gen/

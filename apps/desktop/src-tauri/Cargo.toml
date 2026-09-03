@@ -1,0 +1,20 @@
+[package]
+name = "measurably-desktop"
+publish = false
+version.workspace = true
+edition.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+measurably-contracts = { path = "../../../crates/measurably-contracts" }
+measurably-ipc = { path = "../../../crates/measurably-ipc" }
+measurably-keystore = { path = "../../../crates/measurably-keystore" }
+measurably-platform = { path = "../../../crates/measurably-platform" }
+serde.workspace = true
+tauri = { version = "2", features = [] }
+zeroize.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

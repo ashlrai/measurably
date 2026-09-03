@@ -1,0 +1,25 @@
+[package]
+name = "measurably-native-host"
+publish = false
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "measurably-native-host"
+path = "src/main.rs"
+
+[features]
+default = []
+# Development-only bootstrap for protocol harnesses. Production packages must
+# load the install secret from an OS credential provider instead of an
+# environment snapshot.
+insecure-dev-bootstrap = []
+
+[dependencies]
+measurably-contracts = { path = "../measurably-contracts" }
+measurably-core = { path = "../measurably-core" }
+measurably-ipc = { path = "../measurably-ipc" }
+measurably-keystore = { path = "../measurably-keystore" }
+measurably-platform = { path = "../measurably-platform" }
+serde_json.workspace = true
+zeroize.workspace = true

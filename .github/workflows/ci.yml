@@ -35,6 +35,9 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Test native validation contracts
+        run: npm run test:native-validation
+
   sdk:
     runs-on: ubuntu-latest
     permissions:

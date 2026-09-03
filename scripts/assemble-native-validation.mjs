@@ -17,7 +17,9 @@ import {
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const manifestPath = fileURLToPath(new URL("../packaging/native-validation.json", import.meta.url));
+const manifestPath = fileURLToPath(
+  new URL("../packaging/native-validation.json", import.meta.url),
+);
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 const targetNames = manifest.targets?.map((target) => target.rustTarget) ?? [];
 if (
@@ -51,10 +53,14 @@ if (
       /^[a-z0-9-]+\.cdx\.json$/u.test(entry[1]),
   )
 ) {
-  throw new Error("native validation packaging manifest is invalid or release-capable");
+  throw new Error(
+    "native validation packaging manifest is invalid or release-capable",
+  );
 }
 const TARGETS = Object.freeze(
-  Object.fromEntries(manifest.targets.map((target) => [target.rustTarget, target])),
+  Object.fromEntries(
+    manifest.targets.map((target) => [target.rustTarget, target]),
+  ),
 );
 const BINARIES = Object.freeze(manifest.payload.binaries);
 const RUST_SBOMS = Object.freeze(manifest.payload.rustSboms);
@@ -77,7 +83,12 @@ function fail(message) {
 }
 
 function assertBoundedText(value, name, pattern = null) {
-  if (typeof value !== "string" || value.length === 0 || value.length > 512 || /[\r\n\0]/u.test(value)) {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > 512 ||
+    /[\r\n\0]/u.test(value)
+  ) {
     fail(`${name} is missing or invalid`);
   }
   if (pattern && !pattern.test(value)) fail(`${name} is invalid`);
@@ -105,9 +116,11 @@ function artifactFiles(root, relative = "") {
   return readdirSync(directory, { withFileTypes: true })
     .flatMap((entry) => {
       const entryPath = relative ? `${relative}/${entry.name}` : entry.name;
-      if (entry.isSymbolicLink()) fail("artifact tree must not contain symbolic links");
+      if (entry.isSymbolicLink())
+        fail("artifact tree must not contain symbolic links");
       if (entry.isDirectory()) return artifactFiles(root, entryPath);
-      if (!entry.isFile()) fail("artifact tree must contain only regular files");
+      if (!entry.isFile())
+        fail("artifact tree must contain only regular files");
       return [entryPath];
     })
     .sort((left, right) => left.localeCompare(right, "en"));
@@ -135,7 +148,9 @@ function copyRequired(source, destination, executable) {
 function sanitizedReceipt(path, workspace) {
   regularNonemptyFile(path, "signature inspection receipt");
   const raw = readFileSync(path, "utf8");
-  const sanitized = workspace ? raw.split(resolve(workspace)).join("$GITHUB_WORKSPACE") : raw;
+  const sanitized = workspace
+    ? raw.split(resolve(workspace)).join("$GITHUB_WORKSPACE")
+    : raw;
   return sanitized.endsWith("\n") ? sanitized : `${sanitized}\n`;
 }
 
@@ -145,12 +160,20 @@ export function assembleValidationArtifact(options) {
   if (!targetPlan) fail("target is not in the closed six-platform matrix");
 
   const runnerOs = assertBoundedText(options.metadata.runnerOs, "runner OS");
-  const runnerArch = assertBoundedText(options.metadata.runnerArch, "runner architecture");
-  if (runnerOs !== targetPlan.runnerOs || runnerArch !== targetPlan.runnerArch) {
+  const runnerArch = assertBoundedText(
+    options.metadata.runnerArch,
+    "runner architecture",
+  );
+  if (
+    runnerOs !== targetPlan.runnerOs ||
+    runnerArch !== targetPlan.runnerArch
+  ) {
     fail("target does not match the runner OS and architecture");
   }
 
-  const workspace = resolve(assertBoundedText(options.workspace, "workspace path"));
+  const workspace = resolve(
+    assertBoundedText(options.workspace, "workspace path"),
+  );
   const sourceDir = resolve(options.sourceDir);
   const outputDir = resolve(options.outputDir);
   if (existsSync(outputDir)) fail("output directory already exists");
@@ -172,7 +195,11 @@ export function assembleValidationArtifact(options) {
       copyRequired(source, join(rustSbomDirectory, destinationName), false);
     }
     validateSbom(options.desktopSbom, "desktop SBOM");
-    copyRequired(options.desktopSbom, join(stagingDir, "sbom-desktop-build.cdx.json"), false);
+    copyRequired(
+      options.desktopSbom,
+      join(stagingDir, "sbom-desktop-build.cdx.json"),
+      false,
+    );
     writeFileSync(
       join(stagingDir, "signature-inspection.txt"),
       sanitizedReceipt(options.signatureReceipt, workspace),
@@ -195,17 +222,28 @@ export function assembleValidationArtifact(options) {
       installable: false,
       publisherCodeSignature: "none_trusted",
       source: {
-        sha: assertBoundedText(options.metadata.sourceSha, "source SHA", /^[0-9a-f]{40}$/u),
+        sha: assertBoundedText(
+          options.metadata.sourceSha,
+          "source SHA",
+          /^[0-9a-f]{40}$/u,
+        ),
         ref: assertBoundedText(options.metadata.sourceRef, "source ref"),
       },
       workflow: {
         runId: assertBoundedText(options.metadata.runId, "run ID", /^[0-9]+$/u),
-        runAttempt: assertBoundedText(options.metadata.runAttempt, "run attempt", /^[0-9]+$/u),
+        runAttempt: assertBoundedText(
+          options.metadata.runAttempt,
+          "run attempt",
+          /^[0-9]+$/u,
+        ),
       },
       builder: {
         runnerOs,
         runnerArch,
-        runnerImage: assertBoundedText(options.metadata.runnerImage, "runner image"),
+        runnerImage: assertBoundedText(
+          options.metadata.runnerImage,
+          "runner image",
+        ),
         runnerImageVersion: assertBoundedText(
           options.metadata.runnerImageVersion,
           "runner image version",
@@ -213,8 +251,14 @@ export function assembleValidationArtifact(options) {
       },
       target,
       toolchain: {
-        rustc: assertBoundedText(options.metadata.rustcVersion, "rustc version"),
-        cargo: assertBoundedText(options.metadata.cargoVersion, "cargo version"),
+        rustc: assertBoundedText(
+          options.metadata.rustcVersion,
+          "rustc version",
+        ),
+        cargo: assertBoundedText(
+          options.metadata.cargoVersion,
+          "cargo version",
+        ),
         node: assertBoundedText(options.metadata.nodeVersion, "Node version"),
         npm: assertBoundedText(options.metadata.npmVersion, "npm version"),
         cargoCyclonedx: assertBoundedText(
@@ -247,8 +291,12 @@ export function assembleValidationArtifact(options) {
       },
     );
 
-    const files = artifactFiles(stagingDir).filter((name) => name !== "SHA256SUMS");
-    const sums = files.map((name) => `${sha256File(join(stagingDir, name))}  ${name}`).join("\n");
+    const files = artifactFiles(stagingDir).filter(
+      (name) => name !== "SHA256SUMS",
+    );
+    const sums = files
+      .map((name) => `${sha256File(join(stagingDir, name))}  ${name}`)
+      .join("\n");
     writeFileSync(join(stagingDir, "SHA256SUMS"), `${sums}\n`, {
       encoding: "utf8",
       flag: "wx",
@@ -267,7 +315,8 @@ function parseArguments(arguments_) {
   for (let index = 0; index < arguments_.length; index += 2) {
     const key = arguments_[index];
     const value = arguments_[index + 1];
-    if (!key?.startsWith("--") || value === undefined) fail("arguments must be --name value pairs");
+    if (!key?.startsWith("--") || value === undefined)
+      fail("arguments must be --name value pairs");
     const name = key.slice(2);
     if (parsed[name] !== undefined) fail(`duplicate argument: ${name}`);
     parsed[name] = value;
@@ -279,8 +328,10 @@ function parseArguments(arguments_) {
     "desktop-sbom",
     "signature-receipt",
   ]);
-  for (const name of Object.keys(parsed)) if (!allowed.has(name)) fail(`unknown argument: ${name}`);
-  for (const name of allowed) if (!parsed[name]) fail(`missing argument: ${name}`);
+  for (const name of Object.keys(parsed))
+    if (!allowed.has(name)) fail(`unknown argument: ${name}`);
+  for (const name of allowed)
+    if (!parsed[name]) fail(`missing argument: ${name}`);
   return parsed;
 }
 
@@ -302,7 +353,9 @@ function metadataFromEnvironment(environment) {
   };
 }
 
-const invokedPath = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : "";
+const invokedPath = process.argv[1]
+  ? pathToFileURL(resolve(process.argv[1])).href
+  : "";
 if (import.meta.url === invokedPath) {
   const arguments_ = parseArguments(process.argv.slice(2));
   assembleValidationArtifact({
@@ -311,7 +364,10 @@ if (import.meta.url === invokedPath) {
     outputDir: arguments_["output-dir"],
     desktopSbom: arguments_["desktop-sbom"],
     signatureReceipt: arguments_["signature-receipt"],
-    cargoLock: join(fileURLToPath(new URL("..", import.meta.url)), "Cargo.lock"),
+    cargoLock: join(
+      fileURLToPath(new URL("..", import.meta.url)),
+      "Cargo.lock",
+    ),
     desktopPackageLock: join(
       fileURLToPath(new URL("..", import.meta.url)),
       "apps",

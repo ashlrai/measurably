@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:cli": "npm --prefix cli run build:check && npm --prefix cli test",
+    "test:native-validation": "node --test scripts/__tests__/*.test.mjs",
     "test:watch": "vitest"
   },
   "dependencies": {

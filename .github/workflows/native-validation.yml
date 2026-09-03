@@ -4,6 +4,18 @@ name: Native validation artifacts (unsigned)
 # It is not a production release, signing, notarization, installer, or publish path.
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/**"
+      - "apps/desktop/**"
+      - "fixtures/everywhere/scoring-golden-v1.json"
+      - ".github/workflows/native-validation.yml"
+      - "packaging/native-validation.json"
+      - "scripts/assemble-native-validation.mjs"
+      - "scripts/__tests__/assemble-native-validation.test.mjs"
+      - "scripts/__tests__/native-validation-workflow.test.mjs"
 
 permissions:
   contents: read
@@ -13,9 +25,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  RUST_VERSION: '1.95.0'
-  NODE_VERSION: '22.22.3'
-  CARGO_CYCLONEDX_VERSION: '0.5.9'
+  RUST_VERSION: "1.95.0"
+  NODE_VERSION: "22.22.3"
+  CARGO_CYCLONEDX_VERSION: "0.5.9"
 
 jobs:
   build-unsigned-validation:
@@ -56,6 +68,34 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+
+      - name: Require complete native source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            Cargo.toml
+            Cargo.lock
+            apps/desktop/package-lock.json
+            apps/desktop/src-tauri/tauri.conf.json
+            apps/desktop/src-tauri/icons/32x32.png
+            apps/desktop/src-tauri/icons/128x128.png
+            apps/desktop/src-tauri/icons/128x128@2x.png
+            apps/desktop/src-tauri/icons/icon.icns
+            apps/desktop/src-tauri/icons/icon.ico
+            fixtures/everywhere/scoring-golden-v1.json
+          )
+          for path in "${required[@]}"; do
+            test -f "$path" || {
+              echo "native validation source is incomplete: missing $path" >&2
+              exit 1
+            }
+          done
+          manifest_count="$(find crates apps/desktop/src-tauri -name Cargo.toml -type f | wc -l | tr -d '[:space:]')"
+          test "$manifest_count" = "10" || {
+            echo "native validation source is incomplete: expected 10 Cargo manifests, found $manifest_count" >&2
+            exit 1
+          }
 
       - name: Set up exact Node.js toolchain
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -160,6 +200,40 @@ jobs:
       - name: Build raw Tauri desktop binary without bundles
         shell: bash
         run: npm --prefix apps/desktop run tauri -- build --no-bundle --target "${{ matrix.target }}"
+
+      - name: Exercise bounded native binary health contracts
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          binary_dir="target/$TARGET/release"
+          suffix=""
+          if [[ "$RUNNER_OS" = "Windows" ]]; then
+            suffix=".exe"
+          fi
+
+          agent_health="$($binary_dir/measurably-agent$suffix health)"
+          cli_health="$($binary_dir/measurably-next$suffix dev-health)"
+          AGENT_HEALTH="$agent_health" CLI_HEALTH="$cli_health" node - <<'NODE'
+          const agent = JSON.parse(process.env.AGENT_HEALTH);
+          const cli = JSON.parse(process.env.CLI_HEALTH);
+          if (agent.status !== "everywhere_source_candidate" || cli.status !== "dev_phase0") {
+            throw new Error("native health contract returned an unexpected state");
+          }
+          NODE
+
+          set +e
+          native_host_error="$($binary_dir/measurably-native-host$suffix 2>&1)"
+          native_host_status=$?
+          set -e
+          test "$native_host_status" = "1"
+          NATIVE_HOST_ERROR="$native_host_error" node - <<'NODE'
+          const error = JSON.parse(process.env.NATIVE_HOST_ERROR);
+          if (error.status !== "error" || error.code !== "unauthenticated_adapter") {
+            throw new Error("production native host did not fail closed");
+          }
+          NODE
 
       - name: Generate CycloneDX SBOMs
         shell: bash
@@ -315,3 +389,17 @@ jobs:
             echo "- Uploaded artifact digest: \`$UPLOAD_DIGEST\`"
             echo "- No production release, trusted signing, notarization, installer, updater, publication, or runtime acceptance occurred."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  require-all-native-targets:
+    name: Require every native target
+    if: always()
+    needs: build-unsigned-validation
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Reject any failed, cancelled, or skipped matrix cell
+        shell: bash
+        env:
+          MATRIX_RESULT: ${{ needs.build-unsigned-validation.result }}
+        run: test "$MATRIX_RESULT" = "success"

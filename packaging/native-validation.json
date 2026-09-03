@@ -68,16 +68,46 @@
       "measurably-next"
     ],
     "rustSboms": [
-      ["crates/measurably-agent/native-validation.cdx.json", "measurably-agent.cdx.json"],
-      ["crates/measurably-cli/native-validation.cdx.json", "measurably-cli-next.cdx.json"],
-      ["crates/measurably-contracts/native-validation.cdx.json", "measurably-contracts.cdx.json"],
-      ["crates/measurably-core/native-validation.cdx.json", "measurably-core.cdx.json"],
-      ["crates/measurably-ipc/native-validation.cdx.json", "measurably-ipc.cdx.json"],
-      ["crates/measurably-keystore/native-validation.cdx.json", "measurably-keystore.cdx.json"],
-      ["crates/measurably-native-host/native-validation.cdx.json", "measurably-native-host.cdx.json"],
-      ["crates/measurably-platform/native-validation.cdx.json", "measurably-platform.cdx.json"],
-      ["crates/measurably-store/native-validation.cdx.json", "measurably-store.cdx.json"],
-      ["apps/desktop/src-tauri/native-validation.cdx.json", "measurably-desktop.cdx.json"]
+      [
+        "crates/measurably-agent/native-validation.cdx.json",
+        "measurably-agent.cdx.json"
+      ],
+      [
+        "crates/measurably-cli/native-validation.cdx.json",
+        "measurably-cli-next.cdx.json"
+      ],
+      [
+        "crates/measurably-contracts/native-validation.cdx.json",
+        "measurably-contracts.cdx.json"
+      ],
+      [
+        "crates/measurably-core/native-validation.cdx.json",
+        "measurably-core.cdx.json"
+      ],
+      [
+        "crates/measurably-ipc/native-validation.cdx.json",
+        "measurably-ipc.cdx.json"
+      ],
+      [
+        "crates/measurably-keystore/native-validation.cdx.json",
+        "measurably-keystore.cdx.json"
+      ],
+      [
+        "crates/measurably-native-host/native-validation.cdx.json",
+        "measurably-native-host.cdx.json"
+      ],
+      [
+        "crates/measurably-platform/native-validation.cdx.json",
+        "measurably-platform.cdx.json"
+      ],
+      [
+        "crates/measurably-store/native-validation.cdx.json",
+        "measurably-store.cdx.json"
+      ],
+      [
+        "apps/desktop/src-tauri/native-validation.cdx.json",
+        "measurably-desktop.cdx.json"
+      ]
     ]
   },
   "forbiddenProductionCapabilities": [

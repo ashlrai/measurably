@@ -1,15 +1,22 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
+const repositoryRoot = fileURLToPath(new URL("../../", import.meta.url));
+
 const workflow = readFileSync(
-  fileURLToPath(new URL("../../.github/workflows/native-validation.yml", import.meta.url)),
+  fileURLToPath(
+    new URL("../../.github/workflows/native-validation.yml", import.meta.url),
+  ),
   "utf8",
 );
 const manifest = JSON.parse(
   readFileSync(
-    fileURLToPath(new URL("../../packaging/native-validation.json", import.meta.url)),
+    fileURLToPath(
+      new URL("../../packaging/native-validation.json", import.meta.url),
+    ),
     "utf8",
   ),
 );
@@ -24,13 +31,24 @@ const matrix = [
 ];
 
 test("workflow is manual, read-only, and covers exactly the six native targets", () => {
-  assert.match(workflow, /^on:\n  workflow_dispatch:\s*$/mu);
+  assert.match(workflow, /^on:\n  workflow_dispatch:\s*\n  pull_request:/mu);
   assert.match(workflow, /^permissions:\n  contents: read\s*$/mu);
-  assert.doesNotMatch(workflow, /^\s+(?:id-token|packages|attestations|deployments|actions): write\s*$/mu);
+  assert.doesNotMatch(
+    workflow,
+    /^\s+(?:id-token|packages|attestations|deployments|actions): write\s*$/mu,
+  );
 
   for (const [runner, target] of matrix) {
-    assert.equal((workflow.match(new RegExp(`^\\s+runner: ${runner}\\s*$`, "gmu")) ?? []).length, 1);
-    assert.equal((workflow.match(new RegExp(`^\\s+target: ${target}\\s*$`, "gmu")) ?? []).length, 1);
+    assert.equal(
+      (workflow.match(new RegExp(`^\\s+runner: ${runner}\\s*$`, "gmu")) ?? [])
+        .length,
+      1,
+    );
+    assert.equal(
+      (workflow.match(new RegExp(`^\\s+target: ${target}\\s*$`, "gmu")) ?? [])
+        .length,
+      1,
+    );
   }
   assert.equal((workflow.match(/^\s+runner: /gmu) ?? []).length, matrix.length);
   assert.equal((workflow.match(/^\s+target: /gmu) ?? []).length, matrix.length);
@@ -54,26 +72,113 @@ test("workflow is manual, read-only, and covers exactly the six native targets",
   );
 });
 
+test("workflow validates pull requests and aggregates every matrix cell", () => {
+  assert.match(workflow, /^  pull_request:\n    paths:/mu);
+  assert.match(workflow, /require-all-native-targets:/u);
+  assert.match(workflow, /needs: build-unsigned-validation/u);
+  assert.match(workflow, /if: always\(\)/u);
+  assert.match(workflow, /test "\$MATRIX_RESULT" = "success"/u);
+});
+
 test("workflow builds raw production-feature binaries without hook clients or bundles", () => {
   assert.match(workflow, /tauri -- build --no-bundle --target/u);
   assert.match(workflow, /--package measurably-agent --bin measurably-agent/u);
-  assert.match(workflow, /--package measurably-cli-next --bin measurably-next/u);
-  assert.match(workflow, /--package measurably-native-host --bin measurably-native-host/u);
+  assert.match(
+    workflow,
+    /--package measurably-cli-next --bin measurably-next/u,
+  );
+  assert.match(
+    workflow,
+    /--package measurably-native-host --bin measurably-native-host/u,
+  );
   assert.doesNotMatch(workflow, /--features\s+insecure-dev-bootstrap/u);
-  assert.doesNotMatch(workflow, /--bin\s+measurably-(?:codex|claude)-hook-client/u);
+  assert.doesNotMatch(
+    workflow,
+    /--bin\s+measurably-(?:codex|claude)-hook-client/u,
+  );
   assert.match(workflow, /--override-filename native-validation\.cdx\s*$/mu);
+  assert.match(workflow, /measurably-agent\$suffix health/u);
+  assert.match(workflow, /measurably-next\$suffix dev-health/u);
+  assert.match(workflow, /production native host did not fail closed/u);
+});
+
+test("workflow fails closed when the native source closure is incomplete", () => {
+  const requiredPaths = [
+    "Cargo.toml",
+    "Cargo.lock",
+    "crates/measurably-agent/Cargo.toml",
+    "crates/measurably-cli/Cargo.toml",
+    "crates/measurably-contracts/Cargo.toml",
+    "crates/measurably-core/Cargo.toml",
+    "crates/measurably-ipc/Cargo.toml",
+    "crates/measurably-keystore/Cargo.toml",
+    "crates/measurably-native-host/Cargo.toml",
+    "crates/measurably-platform/Cargo.toml",
+    "crates/measurably-store/Cargo.toml",
+    "apps/desktop/package-lock.json",
+    "apps/desktop/src-tauri/Cargo.toml",
+    "apps/desktop/src-tauri/tauri.conf.json",
+    "apps/desktop/src-tauri/icons/32x32.png",
+    "apps/desktop/src-tauri/icons/128x128.png",
+    "apps/desktop/src-tauri/icons/128x128@2x.png",
+    "apps/desktop/src-tauri/icons/icon.icns",
+    "apps/desktop/src-tauri/icons/icon.ico",
+    "fixtures/everywhere/scoring-golden-v1.json",
+  ];
+
+  for (const requiredPath of requiredPaths) {
+    assert.equal(
+      existsSync(resolve(repositoryRoot, requiredPath)),
+      true,
+      `missing native source input: ${requiredPath}`,
+    );
+  }
+
+  for (const requiredPath of [
+    "Cargo.toml",
+    "Cargo.lock",
+    "apps/desktop/package-lock.json",
+    "apps/desktop/src-tauri/tauri.conf.json",
+    "apps/desktop/src-tauri/icons/32x32.png",
+    "apps/desktop/src-tauri/icons/128x128.png",
+    "apps/desktop/src-tauri/icons/128x128@2x.png",
+    "apps/desktop/src-tauri/icons/icon.icns",
+    "apps/desktop/src-tauri/icons/icon.ico",
+    "fixtures/everywhere/scoring-golden-v1.json",
+  ]) {
+    assert.match(
+      workflow,
+      new RegExp(requiredPath.replaceAll(".", "\\."), "u"),
+    );
+  }
+  assert.match(workflow, /expected 10 Cargo manifests/u);
+  assert.match(
+    workflow,
+    /find crates apps\/desktop\/src-tauri -name Cargo\.toml/u,
+  );
 });
 
 test("workflow cannot publish, release, tag, sign, notarize, or install product artifacts", () => {
-  assert.doesNotMatch(workflow, /actions\/(?:attest|create-release)|softprops\/action-gh-release/u);
-  assert.doesNotMatch(workflow, /gh\s+release|cargo\s+publish|npm\s+publish|git\s+tag/u);
-  assert.doesNotMatch(workflow, /codesign\s+(?!--display)|notarytool|signtool/u);
+  assert.doesNotMatch(
+    workflow,
+    /actions\/(?:attest|create-release)|softprops\/action-gh-release/u,
+  );
+  assert.doesNotMatch(
+    workflow,
+    /gh\s+release|cargo\s+publish|npm\s+publish|git\s+tag/u,
+  );
+  assert.doesNotMatch(
+    workflow,
+    /codesign\s+(?!--display)|notarytool|signtool/u,
+  );
   assert.doesNotMatch(workflow, /tauri\s+.*(?:--bundles?\b|updater)/u);
   assert.match(workflow, /retention-days: 7/u);
 });
 
 test("third-party actions are pinned to full commit SHAs", () => {
-  const uses = [...workflow.matchAll(/^\s+uses:\s+([^\s#]+)(?:\s+#.*)?$/gmu)].map((match) => match[1]);
+  const uses = [
+    ...workflow.matchAll(/^\s+uses:\s+([^\s#]+)(?:\s+#.*)?$/gmu),
+  ].map((match) => match[1]);
   assert.ok(uses.length > 0);
   for (const action of uses) assert.match(action, /^[^@]+@[0-9a-f]{40}$/u);
 });

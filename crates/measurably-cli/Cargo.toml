@@ -1,0 +1,30 @@
+[package]
+name = "measurably-cli-next"
+publish = false
+version.workspace = true
+edition.workspace = true
+autobins = false
+
+[[bin]]
+name = "measurably-next"
+path = "src/main.rs"
+
+[[bin]]
+name = "measurably-codex-hook-client"
+path = "src/bin/measurably-codex-hook-client.rs"
+
+[[bin]]
+name = "measurably-claude-hook-client"
+path = "src/bin/measurably-claude-hook-client.rs"
+
+[dependencies]
+measurably-contracts = { path = "../measurably-contracts" }
+measurably-core = { path = "../measurably-core" }
+measurably-ipc = { path = "../measurably-ipc" }
+measurably-keystore = { path = "../measurably-keystore" }
+measurably-platform = { path = "../measurably-platform" }
+serde.workspace = true
+serde_json.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+zeroize.workspace = true
