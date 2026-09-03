@@ -149,14 +149,18 @@ test("workflow tests the release profile and proves release main-thread storage"
   );
   assert.match(
     workflow,
-    /cargo test --workspace --release --locked --target/u,
+    /Test release Rust workspace on native target[\s\S]*if: runner\.os != 'Windows'[\s\S]*cargo test --workspace --release --locked --target/u,
+  );
+  assert.match(
+    workflow,
+    /Test release Rust workspace serially on Windows[\s\S]*if: runner\.os == 'Windows'[\s\S]*timeout-minutes: 45[\s\S]*Starting bounded serial Windows workspace tests[\s\S]*cargo test --workspace --release --locked --target[\s\S]*-- --test-threads=1/u,
   );
   assert.match(
     workflow,
     /cargo test --release --locked --target[\s\S]*--package measurably-store --test release_store_smoke/u,
   );
   assert.doesNotMatch(workflow, /RUST_MIN_STACK/u);
-  assert.doesNotMatch(workflow, /--test-threads/u);
+  assert.equal((workflow.match(/--test-threads=1/gu) ?? []).length, 1);
 });
 
 test("Windows SQLCipher mitigation precedes secure memory without weakening it", () => {

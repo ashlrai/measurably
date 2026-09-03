@@ -245,10 +245,23 @@ jobs:
             --package measurably-store --test release_store_smoke
 
       - name: Test release Rust workspace on native target
+        if: runner.os != 'Windows'
         shell: bash
         # Exercise the optimized artifacts built for every target. This is
         # validation evidence, not production runtime acceptance.
         run: cargo test --workspace --release --locked --target "${{ matrix.target }}"
+
+      - name: Test release Rust workspace serially on Windows
+        if: runner.os == 'Windows'
+        timeout-minutes: 45
+        shell: bash
+        # SQLCipher 4.14 runtime configuration is process-global. Keep its
+        # database tests on ordinary stacks but avoid concurrent mutation.
+        run: |
+          set -euo pipefail
+          echo "Starting bounded serial Windows workspace tests"
+          cargo test --workspace --release --locked --target "${{ matrix.target }}" \
+            -- --test-threads=1
 
       - name: Exercise encrypted store on a release main thread
         if: runner.os != 'Windows'
