@@ -11,7 +11,7 @@ The persistent capture service is the separate `measurably-agent` workspace bina
 From the repository root:
 
 ```bash
-cargo test --workspace --locked
+cargo test --workspace --release --locked
 ```
 
 From this directory, after installing its isolated Node dependencies:

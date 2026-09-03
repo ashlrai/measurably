@@ -270,7 +270,8 @@ export function assembleValidationArtifact(options) {
         tauriBundle: false,
         insecureDevBootstrap: false,
         commands: [
-          "cargo test --workspace --locked --target <target>",
+          "cargo test --workspace --release --locked --target <target>",
+          "cargo test --release --locked --target <target> --package measurably-store --test release_store_smoke",
           "cargo build --release --locked --target <target> (three explicit non-hook binaries)",
           "npm --prefix apps/desktop run tauri -- build --no-bundle --target <target>",
         ],

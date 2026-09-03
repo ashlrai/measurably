@@ -135,6 +135,12 @@ test("assembles a closed unsigned artifact with sorted hashes and no host paths"
     assert.equal(provenance.installable, false);
     assert.equal(provenance.build.tauriBundle, false);
     assert.equal(provenance.build.insecureDevBootstrap, false);
+    assert.deepEqual(provenance.build.commands, [
+      "cargo test --workspace --release --locked --target <target>",
+      "cargo test --release --locked --target <target> --package measurably-store --test release_store_smoke",
+      "cargo build --release --locked --target <target> (three explicit non-hook binaries)",
+      "npm --prefix apps/desktop run tauri -- build --no-bundle --target <target>",
+    ]);
     assert.match(
       provenance.materials.packagingManifestSha256,
       /^[0-9a-f]{64}$/u,
