@@ -44,3 +44,10 @@ windows-sys = { version = "0.61.2", features = [
   "Win32_System_SystemServices",
   "Win32_System_Threading",
 ] }
+
+# Vendored SQLCipher's unoptimized MSVC C frames can exceed the Windows
+# libtest stack. Optimize only its sys package in tests; Measurably crates stay
+# in the test profile, and native validation separately runs a release-process
+# encrypted-store smoke on every target.
+[profile.test.package.libsqlite3-sys]
+opt-level = 1

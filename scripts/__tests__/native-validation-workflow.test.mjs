@@ -12,6 +12,10 @@ const workflow = readFileSync(
   ),
   "utf8",
 );
+const cargoManifest = readFileSync(
+  fileURLToPath(new URL("../../Cargo.toml", import.meta.url)),
+  "utf8",
+);
 const manifest = JSON.parse(
   readFileSync(
     fileURLToPath(
@@ -136,6 +140,10 @@ test("workflow serializes Windows SQLCipher tests and proves release main-thread
     /cargo test --release --locked --target[\s\S]*--package measurably-store --test release_store_smoke/u,
   );
   assert.doesNotMatch(workflow, /RUST_MIN_STACK/u);
+  assert.match(
+    cargoManifest,
+    /\[profile\.test\.package\.libsqlite3-sys\]\s+opt-level = 1/u,
+  );
 });
 
 test("workflow fails closed when the native source closure is incomplete", () => {
