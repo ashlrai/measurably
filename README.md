@@ -148,10 +148,11 @@ Get-Content -Raw -Encoding utf8 .\context.json | node .\cli\bin\measurably.js ne
 
 ## Open-source release and contributions
 
-Measurably is being prepared for a public open-source release, but this private
-repository does not yet contain the approved root `LICENSE`, contribution
-policy, security policy, code of conduct, trademark policy, or reproducible
-package evidence. Repository access alone does not grant redistribution rights.
+Measurably is being prepared for a public open-source release. This private
+repository already includes security reporting, support, issue, and pull-request
+guidance, but it does not yet contain the approved root `LICENSE`, contribution
+policy, code of conduct, governance, trademark policy, or reproducible package
+evidence. Repository access alone does not grant redistribution rights.
 
 Public contributions and redistribution will open only after the license and
 governance package is published together. Apache-2.0 and MIT are under review;
