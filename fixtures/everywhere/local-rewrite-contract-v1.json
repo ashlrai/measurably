@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "local-rewrite-fixture.1",
+  "cases": [
+    {
+      "action": "enhance",
+      "input": "Explain the migration.",
+      "expectedOutput": "Explain the migration, its constraints, and how to verify success."
+    },
+    {
+      "action": "polish",
+      "input": "make this clearer and dont change meaning",
+      "expectedOutput": "Make this clearer without changing its meaning."
+    },
+    {
+      "action": "formalize",
+      "input": "tell the team we ship friday",
+      "expectedOutput": "Please inform the team that the release is scheduled for Friday."
+    },
+    {
+      "action": "shorten",
+      "input": "Please provide a concise summary of the important findings in this report.",
+      "expectedOutput": "Summarize the report's key findings."
+    },
+    {
+      "action": "structure",
+      "input": "review the change include risks tests and final recommendation",
+      "expectedOutput": "Review the change and return: 1. Risks; 2. Test evidence; 3. Final recommendation."
+    }
+  ]
+}

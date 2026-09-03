@@ -1,10 +1,18 @@
 //! Privacy-sensitive processing core for Measurably Everywhere.
 
 mod canonical_aes;
+mod local_rewrite;
 
 pub use canonical_aes::{
     CANONICAL_AES_ENGINE_VERSION_V1, CANONICAL_AES_RUBRIC_VERSION_V1, CanonicalAesDimensionsV1,
     CanonicalAesScoreError, CanonicalAesScoreV1, CanonicalAesScorerV1,
+};
+pub use local_rewrite::{
+    LocalPromptRewriteBackend, LocalRewriteProvenance, LocalRewriteRegistry,
+    LocalRewriteRegistryEntry, PromptRewriteAction, PromptRewriteCancellation,
+    PromptRewriteDeadline, PromptRewriteError, PromptRewriteInvocation, PromptRewriteRequest,
+    PromptRewriteResponseWriter, PromptRewriteResult, PromptRewriteSelection,
+    SelectedRewriteBackend, execute_local_prompt_rewrite, select_prompt_rewrite_model,
 };
 
 use std::{
@@ -854,6 +862,7 @@ pub enum LocalModelJobKind {
     MinimalPatchGenerate,
     PlaybookCandidateGenerate,
     WeeklyInsightRank,
+    PromptRewrite,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

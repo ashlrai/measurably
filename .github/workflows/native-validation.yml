@@ -12,6 +12,7 @@ on:
       - "crates/**"
       - "apps/desktop/**"
       - "fixtures/everywhere/scoring-golden-v1.json"
+      - "fixtures/everywhere/local-rewrite-contract-v1.json"
       - ".github/workflows/native-validation.yml"
       - "packaging/native-validation.json"
       - "scripts/assemble-native-validation.mjs"
@@ -85,6 +86,7 @@ jobs:
             apps/desktop/src-tauri/icons/icon.icns
             apps/desktop/src-tauri/icons/icon.ico
             fixtures/everywhere/scoring-golden-v1.json
+            fixtures/everywhere/local-rewrite-contract-v1.json
           )
           for path in "${required[@]}"; do
             test -f "$path" || {
