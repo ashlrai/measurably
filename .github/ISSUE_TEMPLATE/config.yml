@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security and privacy
+    url: https://measurably.dev/privacy
+    about: Review the data boundary, then use the private security-reporting route in this repository.
+  - name: Private product support
+    url: https://measurably.dev/
+    about: Use the support address on the Measurably site for account, billing, or other private requests.
