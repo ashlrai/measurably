@@ -444,9 +444,9 @@ fn disable_default_cipher_logging(connection: &Connection) -> Result<(), StoreEr
     // SQLCipher 4.14's default Windows WARN sink can recursively log a failed
     // VirtualLock while secure memory is initialized (sqlcipher/sqlcipher#602,
     // fixed upstream by afbb132d in 4.18). Disable the level before enabling
-    // secure memory; memory locking/wiping remains enabled. Keep logging at NONE
-    // for the process lifetime while this vulnerable dependency is bundled, and
-    // revisit the workaround only after upgrading SQLCipher to 4.18 or newer.
+    // secure memory; memory-locking attempts and memory wiping remain enabled.
+    // Keep logging at NONE for the process lifetime while this vulnerable
+    // dependency is bundled, and revisit only after upgrading to 4.18 or newer.
     connection
         .execute_batch("PRAGMA cipher_log_level=NONE;")
         .map_err(|_| StoreError::HardeningUnavailable)?;
