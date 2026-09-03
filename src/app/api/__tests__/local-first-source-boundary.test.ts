@@ -9,12 +9,19 @@ function source(relativePath: string): string {
 describe("local-first capture boundaries", () => {
   it("keeps automatic extension scoring local and derived-only", () => {
     const background = source("extension/background.js");
+    const baseCapture = source("extension/content-scripts/_base.js");
+    const universalCapture = source("extension/content-scripts/universal.js");
     const scoredHandler = background.match(
       /case "PROMPT_SCORED":([\s\S]*?)case "GET_TODAY_STATS":/
     )?.[1];
 
     expect(scoredHandler).toBeDefined();
     expect(scoredHandler).not.toContain("api/ai/score");
+    for (const capture of [baseCapture, universalCapture]) {
+      expect(capture).toContain('type: "PROMPT_SCORED"');
+      expect(capture).not.toContain("rawPrompt");
+    }
+    expect(baseCapture).not.toContain("text.slice(0, 40)");
     expect(background).not.toMatch(/rawPrompt:\s*payload\.rawPrompt/);
     expect(background).not.toContain("syncBody.rawPrompt");
     expect(background).toContain("enabled: false");
