@@ -2,18 +2,24 @@ use std::{
     env,
     io::{Read, Write},
     net::{IpAddr, SocketAddr, TcpStream},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use zeroize::Zeroize;
+
+type HmacSha256 = Hmac<Sha256>;
 
 pub(crate) const MAX_AUDIO_BYTES: usize = 4 * 1024 * 1024;
 pub(crate) const MAX_DURATION_MS: u64 = 60_000;
 const MAX_TRANSCRIPT_BYTES: usize = 10_000;
 const MAX_HTTP_RESPONSE_BYTES: usize = 64 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(750);
-const IO_TIMEOUT: Duration = Duration::from_secs(20);
+const STATUS_CALL_TIMEOUT: Duration = Duration::from_secs(5);
+const TRANSCRIPTION_CALL_TIMEOUT: Duration = Duration::from_secs(20);
 
 const ENABLED_ENV: &str = "MEASURABLY_LOCAL_VOICE_ENABLED";
 const ENDPOINT_ENV: &str = "MEASURABLY_LOCAL_VOICE_ENDPOINT";
@@ -130,6 +136,36 @@ enum ConfigState {
 enum RuntimeQueryError {
     Unreachable,
     Incompatible,
+    TimedOut,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TransportError {
+    Unreachable,
+    Incompatible,
+    TimedOut,
+}
+
+struct CallDeadline(Instant);
+
+impl CallDeadline {
+    fn new(duration: Duration) -> Self {
+        Self(Instant::now() + duration)
+    }
+
+    fn remaining(&self) -> Result<Duration, TransportError> {
+        let remaining = self.0.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            Err(TransportError::TimedOut)
+        } else {
+            Ok(remaining)
+        }
+    }
+}
+
+struct HttpResponse {
+    body: Vec<u8>,
+    authentication: String,
 }
 
 fn parse_endpoint(endpoint: &str) -> Result<(SocketAddr, String), ConfigState> {
@@ -227,64 +263,202 @@ fn request_path(config: &VoiceRuntimeConfig, suffix: &str) -> String {
     format!("{}{suffix}", config.path_prefix)
 }
 
-fn connect(config: &VoiceRuntimeConfig) -> Result<TcpStream, ()> {
-    let stream = TcpStream::connect_timeout(&config.address, CONNECT_TIMEOUT).map_err(|_| ())?;
-    stream.set_read_timeout(Some(IO_TIMEOUT)).map_err(|_| ())?;
-    stream.set_write_timeout(Some(IO_TIMEOUT)).map_err(|_| ())?;
-    Ok(stream)
+fn connect(
+    config: &VoiceRuntimeConfig,
+    deadline: &CallDeadline,
+) -> Result<TcpStream, TransportError> {
+    let timeout = deadline.remaining()?.min(CONNECT_TIMEOUT);
+    TcpStream::connect_timeout(&config.address, timeout).map_err(|_| {
+        if deadline.remaining().is_err() {
+            TransportError::TimedOut
+        } else {
+            TransportError::Unreachable
+        }
+    })
 }
 
-fn read_http_response(stream: &mut TcpStream) -> Result<Vec<u8>, ()> {
-    let mut response = Vec::new();
-    stream
-        .take((MAX_HTTP_RESPONSE_BYTES + 1) as u64)
-        .read_to_end(&mut response)
-        .map_err(|_| ())?;
-    let result = (|| {
-        if response.len() > MAX_HTTP_RESPONSE_BYTES {
-            return Err(());
+fn write_before_deadline(
+    stream: &mut TcpStream,
+    mut bytes: &[u8],
+    deadline: &CallDeadline,
+) -> Result<(), TransportError> {
+    while !bytes.is_empty() {
+        let remaining = deadline.remaining()?;
+        stream
+            .set_write_timeout(Some(remaining))
+            .map_err(|_| TransportError::Unreachable)?;
+        match stream.write(bytes) {
+            Ok(0) => return Err(TransportError::Unreachable),
+            Ok(written) => bytes = &bytes[written..],
+            Err(_) if deadline.remaining().is_err() => return Err(TransportError::TimedOut),
+            Err(_) => return Err(TransportError::Unreachable),
         }
+    }
+    Ok(())
+}
+
+fn read_http_response(
+    stream: &mut TcpStream,
+    deadline: &CallDeadline,
+) -> Result<HttpResponse, TransportError> {
+    let mut response = Vec::new();
+    let mut chunk = [0_u8; 8 * 1024];
+    loop {
+        let remaining = match deadline.remaining() {
+            Ok(remaining) => remaining,
+            Err(error) => {
+                response.zeroize();
+                return Err(error);
+            }
+        };
+        if stream.set_read_timeout(Some(remaining)).is_err() {
+            response.zeroize();
+            return Err(TransportError::Unreachable);
+        }
+        let count = match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(count) => count,
+            Err(_) if deadline.remaining().is_err() => {
+                response.zeroize();
+                return Err(TransportError::TimedOut);
+            }
+            Err(_) => {
+                response.zeroize();
+                return Err(TransportError::Unreachable);
+            }
+        };
+        if response.len().saturating_add(count) > MAX_HTTP_RESPONSE_BYTES {
+            response.zeroize();
+            return Err(TransportError::Incompatible);
+        }
+        response.extend_from_slice(&chunk[..count]);
+    }
+    let result = (|| {
         let split = response
             .windows(4)
             .position(|window| window == b"\r\n\r\n")
-            .ok_or(())?;
-        let headers = std::str::from_utf8(&response[..split]).map_err(|_| ())?;
+            .ok_or(TransportError::Incompatible)?;
+        let headers =
+            std::str::from_utf8(&response[..split]).map_err(|_| TransportError::Incompatible)?;
         let mut lines = headers.split("\r\n");
-        let status = lines.next().ok_or(())?;
+        let status = lines.next().ok_or(TransportError::Incompatible)?;
         if status != "HTTP/1.1 200 OK" && status != "HTTP/1.0 200 OK" {
-            return Err(());
+            return Err(TransportError::Incompatible);
         }
         let mut content_length = None;
         let mut content_type = None;
+        let mut authentication = None;
         for line in lines {
-            let (name, value) = line.split_once(':').ok_or(())?;
+            let (name, value) = line.split_once(':').ok_or(TransportError::Incompatible)?;
             if name.eq_ignore_ascii_case("transfer-encoding") {
-                return Err(());
+                return Err(TransportError::Incompatible);
             }
             if name.eq_ignore_ascii_case("content-length") {
                 if content_length.is_some() {
-                    return Err(());
+                    return Err(TransportError::Incompatible);
                 }
-                content_length = Some(value.trim().parse::<usize>().map_err(|_| ())?);
+                content_length = Some(
+                    value
+                        .trim()
+                        .parse::<usize>()
+                        .map_err(|_| TransportError::Incompatible)?,
+                );
             }
             if name.eq_ignore_ascii_case("content-type") {
                 if content_type.is_some() {
-                    return Err(());
+                    return Err(TransportError::Incompatible);
                 }
                 content_type = Some(value.trim());
             }
+            if name.eq_ignore_ascii_case("x-measurably-authentication") {
+                if authentication.is_some() {
+                    return Err(TransportError::Incompatible);
+                }
+                authentication = Some(value.trim());
+            }
         }
         if content_type != Some("application/json") {
-            return Err(());
+            return Err(TransportError::Incompatible);
         }
         let body = &response[split + 4..];
         if content_length != Some(body.len()) {
-            return Err(());
+            return Err(TransportError::Incompatible);
         }
-        Ok(body.to_vec())
+        let authentication = authentication.ok_or(TransportError::Incompatible)?;
+        if authentication.len() > 128
+            || !authentication
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        {
+            return Err(TransportError::Incompatible);
+        }
+        Ok(HttpResponse {
+            body: body.to_vec(),
+            authentication: authentication.to_owned(),
+        })
     })();
     response.zeroize();
     result
+}
+
+fn append_mac_field(mac: &mut HmacSha256, value: &[u8]) {
+    mac.update(&(value.len() as u64).to_be_bytes());
+    mac.update(value);
+}
+
+fn body_digest(body: &[u8]) -> [u8; 32] {
+    Sha256::digest(body).into()
+}
+
+fn request_authentication(
+    token: &str,
+    nonce: &[u8; 32],
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> Result<String, ()> {
+    let mut mac = HmacSha256::new_from_slice(token.as_bytes()).map_err(|_| ())?;
+    append_mac_field(&mut mac, b"measurably-local-voice-request.1");
+    append_mac_field(&mut mac, nonce);
+    append_mac_field(&mut mac, method.as_bytes());
+    append_mac_field(&mut mac, path.as_bytes());
+    for (name, value) in headers {
+        append_mac_field(&mut mac, name.as_bytes());
+        append_mac_field(&mut mac, value.as_bytes());
+    }
+    append_mac_field(&mut mac, &body_digest(body));
+    Ok(URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()))
+}
+
+fn verify_response_authentication(
+    token: &str,
+    nonce: &[u8; 32],
+    response: &mut HttpResponse,
+) -> Result<(), ()> {
+    let result = (|| {
+        let supplied = URL_SAFE_NO_PAD
+            .decode(response.authentication.as_bytes())
+            .map_err(|_| ())?;
+        let mut mac = HmacSha256::new_from_slice(token.as_bytes()).map_err(|_| ())?;
+        append_mac_field(&mut mac, b"measurably-local-voice-response.1");
+        append_mac_field(&mut mac, nonce);
+        append_mac_field(&mut mac, &body_digest(&response.body));
+        mac.verify_slice(&supplied).map_err(|_| ())
+    })();
+    if result.is_err() {
+        response.body.zeroize();
+    }
+    result
+}
+
+#[cfg(test)]
+fn response_authentication(token: &str, nonce: &[u8; 32], body: &[u8]) -> String {
+    let mut mac = HmacSha256::new_from_slice(token.as_bytes()).unwrap();
+    append_mac_field(&mut mac, b"measurably-local-voice-response.1");
+    append_mac_field(&mut mac, nonce);
+    append_mac_field(&mut mac, &body_digest(body));
+    URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
 }
 
 fn write_request(
@@ -294,39 +468,60 @@ fn write_request(
     path: &str,
     headers: &[(&str, &str)],
     body: &[u8],
-) -> Result<(), ()> {
-    write!(
-        stream,
-        "{method} {path} HTTP/1.1\r\nHost: {}\r\nAuthorization: Bearer {}\r\nConnection: close\r\nContent-Length: {}\r\n",
+    deadline: &CallDeadline,
+) -> Result<[u8; 32], TransportError> {
+    let mut nonce = [0_u8; 32];
+    getrandom::fill(&mut nonce).map_err(|_| TransportError::Unreachable)?;
+    let encoded_nonce = URL_SAFE_NO_PAD.encode(nonce);
+    let authentication = request_authentication(&config.token, &nonce, method, path, headers, body)
+        .map_err(|_| TransportError::Unreachable)?;
+    let mut request_headers = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {}\r\nX-Measurably-Nonce: {encoded_nonce}\r\nX-Measurably-Authentication: {authentication}\r\nConnection: close\r\nContent-Length: {}\r\n",
         config.address,
-        config.token,
         body.len()
-    )
-    .map_err(|_| ())?;
+    );
     for (name, value) in headers {
-        write!(stream, "{name}: {value}\r\n").map_err(|_| ())?;
+        request_headers.push_str(name);
+        request_headers.push_str(": ");
+        request_headers.push_str(value);
+        request_headers.push_str("\r\n");
     }
-    stream.write_all(b"\r\n").map_err(|_| ())?;
-    stream.write_all(body).map_err(|_| ())?;
-    stream.flush().map_err(|_| ())
+    request_headers.push_str("\r\n");
+    let header_result = write_before_deadline(stream, request_headers.as_bytes(), deadline);
+    request_headers.zeroize();
+    header_result?;
+    write_before_deadline(stream, body, deadline)?;
+    stream.flush().map_err(|_| {
+        if deadline.remaining().is_err() {
+            TransportError::TimedOut
+        } else {
+            TransportError::Unreachable
+        }
+    })?;
+    Ok(nonce)
 }
 
 fn query_runtime_status(
     config: &VoiceRuntimeConfig,
 ) -> Result<VoiceRuntimeStatus, RuntimeQueryError> {
-    let mut stream = connect(config).map_err(|_| RuntimeQueryError::Unreachable)?;
-    write_request(
+    let deadline = CallDeadline::new(STATUS_CALL_TIMEOUT);
+    let mut stream = connect(config, &deadline).map_err(map_query_transport_error)?;
+    let nonce = write_request(
         &mut stream,
         config,
         "GET",
         &request_path(config, "/v1/measurably/voice/status"),
         &[],
         &[],
+        &deadline,
     )
-    .map_err(|_| RuntimeQueryError::Unreachable)?;
-    let mut body = read_http_response(&mut stream).map_err(|_| RuntimeQueryError::Incompatible)?;
-    let parsed = serde_json::from_slice(&body);
-    body.zeroize();
+    .map_err(map_query_transport_error)?;
+    let mut response =
+        read_http_response(&mut stream, &deadline).map_err(map_query_transport_error)?;
+    verify_response_authentication(&config.token, &nonce, &mut response)
+        .map_err(|_| RuntimeQueryError::Incompatible)?;
+    let parsed = serde_json::from_slice(&response.body);
+    response.body.zeroize();
     let status: RuntimeStatusResponse = parsed.map_err(|_| RuntimeQueryError::Incompatible)?;
     if status.schema_version != "local-voice.runtime.1"
         || status.capability != "transcribe"
@@ -356,6 +551,14 @@ fn query_runtime_status(
     ))
 }
 
+fn map_query_transport_error(error: TransportError) -> RuntimeQueryError {
+    match error {
+        TransportError::Unreachable => RuntimeQueryError::Unreachable,
+        TransportError::Incompatible => RuntimeQueryError::Incompatible,
+        TransportError::TimedOut => RuntimeQueryError::TimedOut,
+    }
+}
+
 pub(crate) fn runtime_status() -> VoiceRuntimeStatus {
     match load_config() {
         Err(ConfigState::Disabled) => VoiceRuntimeStatus::unavailable("disabled"),
@@ -367,6 +570,9 @@ pub(crate) fn runtime_status() -> VoiceRuntimeStatus {
             }
             Err(RuntimeQueryError::Incompatible) => {
                 VoiceRuntimeStatus::unavailable("runtime_incompatible")
+            }
+            Err(RuntimeQueryError::TimedOut) => {
+                VoiceRuntimeStatus::unavailable("runtime_unreachable")
             }
         },
     }
@@ -404,8 +610,9 @@ fn transcribe_with(
     {
         return Err("invalid_voice_request");
     }
-    let mut stream = connect(config).map_err(|_| "runtime_unreachable")?;
-    write_request(
+    let deadline = CallDeadline::new(TRANSCRIPTION_CALL_TIMEOUT);
+    let mut stream = connect(config, &deadline).map_err(transport_error_code)?;
+    let nonce = write_request(
         &mut stream,
         config,
         "POST",
@@ -416,11 +623,14 @@ fn transcribe_with(
             ("X-Measurably-Model", config.model.as_str()),
         ],
         &request.audio,
+        &deadline,
     )
-    .map_err(|_| "runtime_unreachable")?;
-    let mut body = read_http_response(&mut stream).map_err(|_| "runtime_incompatible")?;
-    let parsed = serde_json::from_slice(&body);
-    body.zeroize();
+    .map_err(transport_error_code)?;
+    let mut response = read_http_response(&mut stream, &deadline).map_err(transport_error_code)?;
+    verify_response_authentication(&config.token, &nonce, &mut response)
+        .map_err(|_| "runtime_incompatible")?;
+    let parsed = serde_json::from_slice(&response.body);
+    response.body.zeroize();
     let mut response: RuntimeTranscriptResponse = parsed.map_err(|_| "runtime_incompatible")?;
     if response.schema_version != "local-voice.transcript.1" {
         response.text.zeroize();
@@ -447,6 +657,14 @@ fn transcribe_with(
     })
 }
 
+fn transport_error_code(error: TransportError) -> &'static str {
+    match error {
+        TransportError::Unreachable => "runtime_unreachable",
+        TransportError::Incompatible => "runtime_incompatible",
+        TransportError::TimedOut => "runtime_timeout",
+    }
+}
+
 pub(crate) fn transcribe_from_env(
     mut request: VoiceTranscriptionRequest,
 ) -> Result<VoiceTranscription, String> {
@@ -464,12 +682,14 @@ mod tests {
     use super::*;
     use std::{net::TcpListener, thread};
 
+    const TEST_TOKEN: &str = "a_secure_local_test_token_1234567890";
+
     fn config(address: SocketAddr) -> VoiceRuntimeConfig {
         VoiceRuntimeConfig {
             address,
             path_prefix: "/runtime".to_owned(),
             model: "tiny.en".to_owned(),
-            token: "a_secure_local_test_token_1234567890".to_owned(),
+            token: TEST_TOKEN.to_owned(),
         }
     }
 
@@ -501,9 +721,25 @@ mod tests {
                     }
                 }
             }
+            let headers_end = request
+                .windows(4)
+                .position(|window| window == b"\r\n\r\n")
+                .unwrap();
+            let headers = std::str::from_utf8(&request[..headers_end]).unwrap();
+            let encoded_nonce = headers
+                .lines()
+                .find_map(|line| line.strip_prefix("X-Measurably-Nonce: "))
+                .unwrap();
+            let nonce: [u8; 32] = URL_SAFE_NO_PAD
+                .decode(encoded_nonce)
+                .unwrap()
+                .try_into()
+                .unwrap();
+            let response_authentication =
+                response_authentication(TEST_TOKEN, &nonce, response_body.as_bytes());
             write!(
                 stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Measurably-Authentication: {response_authentication}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 response_body.len(),
                 response_body
             )
@@ -565,7 +801,9 @@ mod tests {
         );
         let request = String::from_utf8(request).unwrap();
         assert!(request.starts_with("GET /runtime/v1/measurably/voice/status HTTP/1.1\r\n"));
-        assert!(request.contains("Authorization: Bearer a_secure_local_test_token_1234567890"));
+        assert!(request.contains("X-Measurably-Nonce: "));
+        assert!(request.contains("X-Measurably-Authentication: "));
+        assert!(!request.contains(TEST_TOKEN));
         assert!(!serde_json::to_string(&status).unwrap().contains("token"));
     }
 
@@ -642,5 +880,54 @@ mod tests {
         for prohibited in [secret, endpoint, "secret", "tiny.en", "transcript"] {
             assert!(!encoded.contains(prohibited));
         }
+    }
+
+    #[test]
+    fn authentication_has_cross_runtime_known_vectors() {
+        let nonce = [0x11; 32];
+        let request = request_authentication(
+            TEST_TOKEN,
+            &nonce,
+            "POST",
+            "/v1/measurably/voice/transcriptions",
+            &[
+                ("Content-Type", "audio/webm"),
+                ("X-Measurably-Locale", "en-US"),
+                ("X-Measurably-Model", "tiny.en"),
+            ],
+            &[1, 2, 3, 4],
+        )
+        .unwrap();
+        assert_eq!(request, "oxV7F_W9Kpf1FfSxF4EI8frowCsIxnFmhU83piaH9dc");
+
+        let body = br#"{"schema_version":"local-voice.transcript.1","text":"hello"}"#;
+        assert_eq!(
+            response_authentication(TEST_TOKEN, &nonce, body),
+            "tFBHYXdh2GtzVWm0oJMwQyGpiMJ-Ge5EsoGSlOObBpI"
+        );
+    }
+
+    #[test]
+    fn response_deadline_is_total_even_when_the_peer_keeps_making_progress() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            for byte in b"HTTP/1.1 200 OK\r\n" {
+                if stream.write_all(&[*byte]).is_err() {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+        });
+
+        let started = Instant::now();
+        let mut stream = TcpStream::connect(address).unwrap();
+        let result = read_http_response(&mut stream, &CallDeadline::new(Duration::from_millis(70)));
+        drop(stream);
+        server.join().unwrap();
+
+        assert!(matches!(result, Err(TransportError::TimedOut)));
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 }

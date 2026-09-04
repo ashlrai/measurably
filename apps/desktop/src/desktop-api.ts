@@ -111,12 +111,17 @@ export const desktopVoiceRuntime: DesktopVoiceRuntime = {
   status() {
     return invoke<LocalVoiceRuntimeStatus>("local_voice_status");
   },
-  transcribe(request) {
-    return invoke<LocalVoiceTranscription>("local_model_transcribe", {
-      request: {
-        ...request,
-        audio: Array.from(request.audio),
-      },
-    });
+  async transcribe(request) {
+    // Tauri serializes this array for IPC. Keep our transport copy named and
+    // clear it as soon as the invoke settles; framework-managed serialization
+    // buffers remain subject to the best-effort limitation documented below.
+    const transportAudio = Array.from(request.audio);
+    try {
+      return await invoke<LocalVoiceTranscription>("local_model_transcribe", {
+        request: { ...request, audio: transportAudio },
+      });
+    } finally {
+      transportAudio.fill(0);
+    }
   },
 };

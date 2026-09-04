@@ -170,7 +170,7 @@ places content on the operating-system clipboard, where clipboard managers or
 device sync may retain it.
 
 Desktop local voice is also source-only. It checks an explicitly enabled,
-bearer-authenticated loopback adapter before requesting microphone permission,
+HMAC-authenticated loopback adapter before requesting microphone permission,
 then bounds transient compressed audio to 4 MiB or 60 seconds and the returned
 transcript to 10,000 UTF-8 bytes. It has no browser speech-recognition or cloud
 fallback and does not auto-send. No model or compatible adapter is bundled or

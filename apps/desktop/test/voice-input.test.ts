@@ -179,6 +179,11 @@ describe("desktop local voice controller", () => {
 
     expect(state.transcripts).toEqual([]);
     expect(request?.audio).toEqual(new Uint8Array([0, 0, 0]));
+    expect(state.views.at(-1)).toEqual({
+      phase: "idle",
+      message:
+        "Voice input was cancelled. The bounded local call may finish in the background; its result will be ignored.",
+    });
   });
 
   it("automatically finishes at the bounded duration", async () => {
@@ -347,6 +352,7 @@ describe("transient MediaRecorder capture", () => {
       "audio_format_unavailable"
     );
     expect(FakeRecorder.instances).toHaveLength(0);
-    expect(stopTrack).toHaveBeenCalledOnce();
+    expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    expect(stopTrack).not.toHaveBeenCalled();
   });
 });

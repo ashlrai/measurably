@@ -12,8 +12,12 @@ measurably-contracts = { path = "../../../crates/measurably-contracts" }
 measurably-ipc = { path = "../../../crates/measurably-ipc" }
 measurably-keystore = { path = "../../../crates/measurably-keystore" }
 measurably-platform = { path = "../../../crates/measurably-platform" }
+base64.workspace = true
+getrandom.workspace = true
+hmac.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tauri = { version = "2", features = [] }
 zeroize.workspace = true
 

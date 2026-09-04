@@ -175,11 +175,19 @@ export function createVoiceInputController({
   };
 
   const cancelActive = (notify: boolean) => {
+    const wasTranscribing = currentPhase === "transcribing";
     generation += 1;
     clearTimer();
     activeCapture?.cancel();
     activeCapture = null;
-    if (notify) setView("idle", "Voice input was cancelled. Recorded audio was discarded.");
+    if (notify) {
+      setView(
+        "idle",
+        wasTranscribing
+          ? "Voice input was cancelled. The bounded local call may finish in the background; its result will be ignored."
+          : "Voice input was cancelled. Recorded audio was discarded."
+      );
+    }
   };
 
   const finish = async () => {
@@ -262,7 +270,9 @@ export function createVoiceInputController({
 
 const preferredMimeTypes = [
   "audio/webm;codecs=opus",
+  "audio/webm",
   "audio/ogg;codecs=opus",
+  "audio/ogg",
   "audio/mp4",
 ] as const;
 
@@ -283,6 +293,11 @@ export const createTransientMediaCapture: VoiceCaptureFactory = async (
     throw new Error("microphone_unavailable");
   }
 
+  const mimeType = preferredMimeTypes.find(
+    (candidate) => supportedMimeTypes.includes(candidate) && MediaRecorder.isTypeSupported(candidate)
+  );
+  if (!mimeType) throw new Error("audio_format_unavailable");
+
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
@@ -293,13 +308,6 @@ export const createTransientMediaCapture: VoiceCaptureFactory = async (
     throw microphoneError(error);
   }
 
-  const mimeType = preferredMimeTypes.find(
-    (candidate) => supportedMimeTypes.includes(candidate) && MediaRecorder.isTypeSupported(candidate)
-  );
-  if (!mimeType) {
-    stream.getTracks().forEach((track) => track.stop());
-    throw new Error("audio_format_unavailable");
-  }
   let recorder: MediaRecorder;
   try {
     recorder = new MediaRecorder(stream, {
@@ -335,6 +343,8 @@ export const createTransientMediaCapture: VoiceCaptureFactory = async (
     if (totalBytes > maximumBytes) {
       failure = new Error("audio_limit_exceeded");
       clearChunks();
+      if (recorder.state !== "inactive") recorder.stop();
+      stopTracks();
       return;
     }
     chunks.push(event.data);

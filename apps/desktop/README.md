@@ -33,7 +33,11 @@ MEASURABLY_LOCAL_VOICE_MODEL=tiny.en
 MEASURABLY_LOCAL_VOICE_TOKEN=at-least-32-url-safe-characters
 ```
 
-The bearer token authenticates both calls. Redirects, proxies, hostnames,
+The token is never sent on the wire. Each request carries a fresh 32-byte nonce
+and an HMAC-SHA-256 proof bound to the method, path, ordered metadata, and audio
+digest; each response must carry a proof bound to that nonce and response body.
+The desktop rejects a runtime that cannot prove possession of the token before
+accepting status or transcript data. Redirects, proxies, hostnames,
 non-loopback addresses, HTTPS, chunked responses, unknown response fields, and
 unbounded bodies are rejected. Responses must have exactly one
 `Content-Length`, exactly one `Content-Type: application/json`, and no
@@ -45,6 +49,9 @@ unbounded bodies are rejected. Responses must have exactly one
 - `POST /v1/measurably/voice/transcriptions`, accepting the compressed audio
   body plus `X-Measurably-Locale` and `X-Measurably-Model`, and returning
   `{ "schema_version": "local-voice.transcript.1", "text": "..." }`.
+
+See `docs/everywhere/local-voice-runtime-v1.md` for the exact HMAC field
+encoding, header order, schemas, validation rules, and failure behavior.
 
 This is a Measurably-specific adapter contract, not native Ollama, LM Studio,
 Whisper, or operating-system speech integration. The repository does not
