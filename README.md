@@ -169,6 +169,14 @@ other applications, auto-sends, or executes a prompt. Copy is explicit and
 places content on the operating-system clipboard, where clipboard managers or
 device sync may retain it.
 
+The desktop source candidate also includes an optional session-only adapter for
+a separately installed Ollama or LM Studio/OpenAI-compatible local runtime. It
+is disabled by default, accepts only numeric loopback HTTP endpoints, follows
+no redirects, ignores environment proxies, sends no credentials, and falls
+back only to Rules. See [the local runtime boundary](docs/local-model-runtime.md).
+This is not a bundled model or a released, cross-platform package; physical
+macOS, Windows, and Linux acceptance remains required.
+
 ## Open-source release and contributions
 
 Measurably is being prepared for a public open-source release. This private

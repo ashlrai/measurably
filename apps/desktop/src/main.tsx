@@ -9,6 +9,16 @@ import {
 } from "./desktop-api";
 import { getEmptyHistoryState } from "./history-empty-state";
 import {
+  attemptLocalModel,
+  createLocalModelRequestLifecycle,
+  defaultLocalModelConfig,
+  localModelStatusLabel,
+  newLocalModelRequestId,
+  resolveLocalModelAttempt,
+  rulesEngineState,
+  type LocalModelConfig,
+} from "./local-model-client";
+import {
   assistantResponseByteLimit,
   contentFreeCoachError,
   promptActions,
@@ -102,38 +112,145 @@ function PromptCoach() {
   const [undoStack, setUndoStack] = React.useState<string[]>([]);
   const [suggestion, setSuggestion] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [localModel, setLocalModel] = React.useState<LocalModelConfig>(defaultLocalModelConfig);
+  const [modelState, setModelState] = React.useState<"rules" | "working" | "local_model" | "fallback">("rules");
+  const [activeRequestId, setActiveRequestId] = React.useState<string | null>(null);
+  const editorRevision = React.useRef(0);
+  const requestLifecycle = React.useMemo(() => createLocalModelRequestLifecycle(), []);
+
+  React.useEffect(() => () => {
+    requestLifecycle.cancelActive();
+  }, [requestLifecycle]);
 
   const replacePrompt = React.useCallback((next: string) => {
     if (prompt !== next) setUndoStack((stack) => [...stack.slice(-19), prompt]);
+    editorRevision.current += 1;
     setPrompt(next);
     setSuggestion(null);
   }, [prompt]);
 
-  const rewrite = (action: PromptAction) => {
+  const rewriteWithRules = (action: PromptAction, fallbackMessage?: string) => {
+    setModelState(rulesEngineState(fallbackMessage));
     try {
       const result = rewriteOwnedPrompt(prompt, action);
       replacePrompt(result.prompt);
-      setNotice(result.changed ? `${action[0].toUpperCase()}${action.slice(1)} applied locally.` : "No local changes were needed.");
+      setNotice(fallbackMessage
+        ? `${fallbackMessage} Rules fallback applied.`
+        : result.changed
+          ? `${action[0].toUpperCase()}${action.slice(1)} applied with Rules.`
+          : "No Rules changes were needed.");
     } catch (error) {
       setNotice(contentFreeCoachError(error));
     }
   };
 
-  const suggest = () => {
+  const rewrite = async (action: PromptAction) => {
+    if (!localModel.enabled) {
+      rewriteWithRules(action);
+      return;
+    }
+    const requestId = newLocalModelRequestId();
+    const revision = editorRevision.current;
+    requestLifecycle.start(requestId);
+    setActiveRequestId(requestId);
+    setModelState("working");
+    setNotice("Using the opted-in loopback runtime…");
+    try {
+      const attempt = resolveLocalModelAttempt(
+        await attemptLocalModel(localModel, requestId, { kind: "rewrite", action, prompt }),
+        revision === editorRevision.current,
+      );
+      if (attempt.kind === "stale") {
+        setModelState("rules");
+        setNotice("The editor changed, so the stale local-model result was discarded.");
+        return;
+      }
+      if (attempt.kind === "cancelled") {
+        setModelState("rules");
+        setNotice(attempt.message);
+        return;
+      }
+      if (attempt.kind === "rules_fallback") {
+        rewriteWithRules(action, attempt.message);
+        return;
+      }
+      replacePrompt(attempt.result.text);
+      setModelState("local_model");
+      setNotice("Rewrite created by the opted-in local model. Review it before use.");
+    } finally {
+      requestLifecycle.finish(requestId);
+      setActiveRequestId((current) => current === requestId ? null : current);
+    }
+  };
+
+  const suggestWithRules = (fallbackMessage?: string) => {
+    setModelState(rulesEngineState(fallbackMessage));
     try {
       const result = suggestFromOwnedContext(prompt, assistantResponse);
       setSuggestion(result.prompt);
-      setNotice("Suggestion created locally. Review it before using it.");
+      setNotice(fallbackMessage
+        ? `${fallbackMessage} Rules fallback created a suggestion.`
+        : "Suggestion created with Rules. Review it before using it.");
     } catch (error) {
       setSuggestion(null);
       setNotice(contentFreeCoachError(error));
     }
   };
 
+  const suggest = async () => {
+    if (!localModel.enabled) {
+      suggestWithRules();
+      return;
+    }
+    const requestId = newLocalModelRequestId();
+    const revision = editorRevision.current;
+    requestLifecycle.start(requestId);
+    setActiveRequestId(requestId);
+    setModelState("working");
+    setNotice("Using the opted-in loopback runtime…");
+    try {
+      const attempt = resolveLocalModelAttempt(
+        await attemptLocalModel(localModel, requestId, {
+          kind: "suggest_next",
+          prompt,
+          assistant_response: assistantResponse,
+        }),
+        revision === editorRevision.current,
+      );
+      if (attempt.kind === "stale") {
+        setModelState("rules");
+        setNotice("The context changed, so the stale local-model suggestion was discarded.");
+        return;
+      }
+      if (attempt.kind === "cancelled") {
+        setModelState("rules");
+        setNotice(attempt.message);
+        return;
+      }
+      if (attempt.kind === "rules_fallback") {
+        suggestWithRules(attempt.message);
+        return;
+      }
+      setSuggestion(attempt.result.text);
+      setModelState("local_model");
+      setNotice("Suggestion created by the opted-in local model. Review it before use.");
+    } finally {
+      requestLifecycle.finish(requestId);
+      setActiveRequestId((current) => current === requestId ? null : current);
+    }
+  };
+
+  const cancel = () => {
+    if (!activeRequestId) return;
+    requestLifecycle.cancelActive();
+    setNotice("Cancel requested. Rules remain available; the local request still has a hard timeout.");
+  };
+
   const undo = () => {
     const previous = undoStack.at(-1);
     if (previous === undefined) return;
     setUndoStack((stack) => stack.slice(0, -1));
+    editorRevision.current += 1;
     setPrompt(previous);
     setSuggestion(null);
     setNotice("Last editor change undone.");
@@ -154,17 +271,85 @@ function PromptCoach() {
         <div>
           <span className="eyebrow">Owned editor</span>
           <h2 id="coach-title">Shape the prompt before it leaves.</h2>
-          <p>Five deterministic actions and a contextual next step, all inside this editor.</p>
+          <p>Five rewrite actions and a contextual next step, all inside this editor.</p>
         </div>
-        <span className="offline-badge"><i aria-hidden="true" />Rules · Offline</span>
+        <span className={`offline-badge model-${modelState}`}><i aria-hidden="true" />{localModelStatusLabel(modelState, localModel.enabled)}</span>
       </div>
+
+      <details className="model-settings">
+        <summary>Optional local model</summary>
+        <div className="model-settings-grid">
+          <label className="model-toggle">
+            <input
+              type="checkbox"
+              checked={localModel.enabled}
+              disabled={activeRequestId !== null}
+              onChange={(event) => {
+                setLocalModel((config) => ({ ...config, enabled: event.target.checked }));
+                setModelState("rules");
+                setNotice(event.target.checked
+                  ? "Local-model use is opted in for this app session. Nothing has been sent yet."
+                  : "Local-model use disabled. Rules remain available offline.");
+              }}
+            />
+            <span><strong>Use a local runtime for explicit actions</strong><small>Off by default · Session only · Rules fallback stays on</small></span>
+          </label>
+          <label>
+            Runtime
+            <select
+              value={localModel.runtime}
+              disabled={!localModel.enabled || activeRequestId !== null}
+              onChange={(event) => {
+                const runtime = event.target.value as LocalModelConfig["runtime"];
+                setLocalModel((config) => ({
+                  ...config,
+                  runtime,
+                  endpoint: runtime === "ollama" ? "http://127.0.0.1:11434" : "http://127.0.0.1:1234",
+                }));
+              }}
+            >
+              <option value="ollama">Ollama</option>
+              <option value="openai_compatible">LM Studio / OpenAI-compatible</option>
+            </select>
+          </label>
+          <label>
+            Numeric loopback endpoint
+            <input
+              type="url"
+              value={localModel.endpoint}
+              disabled={!localModel.enabled || activeRequestId !== null}
+              onChange={(event) => setLocalModel((config) => ({ ...config, endpoint: event.target.value }))}
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </label>
+          <label>
+            Installed model ID
+            <input
+              type="text"
+              value={localModel.model}
+              disabled={!localModel.enabled || activeRequestId !== null}
+              onChange={(event) => setLocalModel((config) => ({ ...config, model: event.target.value }))}
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </label>
+        </div>
+        <p>Measurably accepts only explicit numeric loopback HTTP endpoints. It sends no credentials, follows no redirects, ignores system proxies, and never falls back to a remote provider. Your local runtime may keep its own logs or history; configure that runtime separately.</p>
+      </details>
 
       <label className="editor-label" htmlFor="prompt-editor">Your prompt</label>
       <textarea
         id="prompt-editor"
         className="prompt-editor"
         value={prompt}
-        onChange={(event) => { setPrompt(event.target.value); setSuggestion(null); setNotice(null); }}
+        onChange={(event) => {
+          editorRevision.current += 1;
+          requestLifecycle.cancelActive();
+          setPrompt(event.target.value);
+          setSuggestion(null);
+          setNotice(null);
+        }}
         placeholder="Write or paste a prompt here. Nothing is captured from other apps."
         spellCheck={false}
         autoComplete="off"
@@ -173,12 +358,12 @@ function PromptCoach() {
       />
       <div className="editor-meta">
         <span>{new TextEncoder().encode(prompt).byteLength.toLocaleString()} / {promptByteLimit.toLocaleString()} UTF-8 bytes</span>
-        <span>Not saved · Not sent</span>
+        <span>{localModel.enabled ? "Not saved · Sent only on click" : "Not saved · Not sent"}</span>
       </div>
 
       <div className="action-row" aria-label="Prompt rewrite actions">
         {promptActions.map((action) => (
-          <button key={action.id} type="button" title={action.description} onClick={() => rewrite(action.id)}>
+          <button key={action.id} type="button" title={action.description} disabled={activeRequestId !== null} onClick={() => void rewrite(action.id)}>
             {action.label}
           </button>
         ))}
@@ -192,7 +377,13 @@ function PromptCoach() {
           id="assistant-response"
           className="response-editor"
           value={assistantResponse}
-          onChange={(event) => { setAssistantResponse(event.target.value); setSuggestion(null); setNotice(null); }}
+          onChange={(event) => {
+            editorRevision.current += 1;
+            requestLifecycle.cancelActive();
+            setAssistantResponse(event.target.value);
+            setSuggestion(null);
+            setNotice(null);
+          }}
           placeholder="Paste the latest response here…"
           spellCheck={false}
           autoComplete="off"
@@ -203,25 +394,28 @@ function PromptCoach() {
           <span>{new TextEncoder().encode(assistantResponse).byteLength.toLocaleString()} / {assistantResponseByteLimit.toLocaleString()} UTF-8 bytes</span>
           <span>Used only on Suggest</span>
         </div>
-        <button className="suggest-button" type="button" onClick={suggest}><Mark name="spark" />Suggest locally</button>
+        <div className="suggest-controls">
+          <button className="suggest-button" type="button" disabled={activeRequestId !== null} onClick={() => void suggest()}><Mark name="spark" />Suggest locally</button>
+        </div>
       </details>
 
       {suggestion ? (
         <div className="suggestion-card" aria-live="polite">
           <span>Suggested next prompt</span>
           <p>{suggestion}</p>
-          <button type="button" onClick={() => replacePrompt(suggestion)}>Use in editor</button>
+          <button type="button" disabled={activeRequestId !== null} onClick={() => replacePrompt(suggestion)}>Use in editor</button>
         </div>
       ) : null}
 
       <div className="editor-footer">
         <div className="editor-controls">
-          <button type="button" onClick={undo} disabled={undoStack.length === 0}><Mark name="undo" />Undo</button>
+          <button type="button" onClick={undo} disabled={undoStack.length === 0 || activeRequestId !== null}><Mark name="undo" />Undo</button>
           <button type="button" onClick={() => void copy()} disabled={!prompt}><Mark name="copy" />Copy</button>
+          {activeRequestId ? <button className="cancel-button" type="button" aria-label="Cancel active local model request" onClick={cancel}>Cancel local model</button> : null}
         </div>
         <span className="coach-notice" role="status">{notice ?? "Nothing is auto-sent or executed."}</span>
       </div>
-      <p className="memory-note">JavaScript runtimes cannot guarantee immediate erasure of prompt bytes from memory. Measurably does not persist this editor, but copying places content on the operating-system clipboard, where clipboard tools may retain or sync it.</p>
+      <p className="memory-note">JavaScript, HTTP clients, and local-model runtimes cannot guarantee immediate erasure of every prompt byte from memory. Measurably does not persist this editor or log model traffic. Explicit local-model actions transmit the current editor content only to the configured loopback process. Copying places content on the operating-system clipboard, where clipboard tools may retain or sync it.</p>
     </section>
   );
 }
@@ -318,11 +512,11 @@ function App() {
                   <StatusRow name="Persistent agent" status={snapshot.agent} />
                   <StatusRow name="Encrypted history" status={snapshot.encryptedStore} />
                   <StatusRow name="Capture sources" status={snapshot.adapters} />
-                  <StatusRow name="Network" status={snapshot.network} />
+                  <StatusRow name="Cloud network" status={snapshot.network} />
                 </div>
                 <div className="privacy-rail">
                   <span><i aria-hidden="true" />Prompt content stored<strong>No</strong></span>
-                  <span><i aria-hidden="true" />Prompt content transmitted<strong>No</strong></span>
+                  <span><i aria-hidden="true" />Local model access<strong>Explicit opt-in</strong></span>
                   <span><i aria-hidden="true" />History type<strong>Derived events</strong></span>
                 </div>
               </section>

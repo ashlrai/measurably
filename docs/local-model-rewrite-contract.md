@@ -1,7 +1,8 @@
 # Local prompt rewrite contract
 
-Status: provider-neutral source and test boundary. This is not a working model
-integration and does not download, install, discover, or call a model.
+Status: provider-neutral source and test boundary. The separate opt-in desktop
+loopback adapter described below does not yet instantiate this contract's
+trusted registry, pinned provenance, or closed response envelope.
 
 ## Product actions
 
@@ -18,8 +19,8 @@ derived event history are outside this contract.
   public types do not implement `Debug`, `Clone`, or serialization.
 - Error values contain only stable categories and byte counts, never input,
   output, or provider diagnostic text.
-- This path does not emit analytics, logs, database records, crash annotations,
-  sync payloads, or network requests.
+- This contract does not emit analytics, logs, database records, crash
+  annotations, sync payloads, or network requests.
 - A future backend must not retain prompt text and must poll the supplied
   cancellation token and monotonic deadline while generating.
 
@@ -81,13 +82,45 @@ input and output; tabs and line breaks remain available for structured prompts.
 Validated output is editor/display content only. Callers must never
 automatically execute it as a shell command, code, or privileged action.
 
-## What remains before product use
+## Desktop loopback adapter
 
-- Select and integrate a pinned, hash-verified local runtime and model.
-- Add encrypted asynchronous start/poll/cancel transport across the native IPC
-  boundary; prompt text must remain excluded from persistence and telemetry.
-- Prove behavior, cancellation, memory handling, packaging, and physical-device
-  acceptance on supported macOS, Windows, and Linux targets.
+The desktop source candidate is a distinct, user-managed transport. It supports
+the five rewrite actions and next-prompt suggestions, but it accepts
+provider-native Ollama/OpenAI-compatible JSON rather than the closed
+`prompt-rewrite.1` envelope. Its user-entered model ID is not a verified model
+hash or registry identity. Therefore, loopback enforcement proves where the
+HTTP connection terminates; it does not establish the runtime binary, model,
+revision, or prompt-template provenance required by this contract.
+
+The desktop adapter accepts only `http://127.0.0.0/8:<port>` or
+`http://[::1]:<port>` base URLs. Hostnames (including `localhost`) are rejected
+to avoid DNS ambiguity. URL credentials, queries, fragments, custom paths,
+HTTPS, redirects, environment proxies, and authorization headers are rejected
+or disabled. Ollama is called at `/api/chat`; OpenAI-compatible runtimes are
+called at `/v1/chat/completions`. Responses must be non-streaming JSON and are
+read through a 65,536-byte cap. Raw prompts, responses, runtime settings, and
+errors are excluded from Measurably persistence and analytics.
+
+The UI defaults to Rules and stores opt-in configuration only in volatile React
+state. Each action visibly reports Rules, Local model, or Rules fallback.
+Editing or unmounting cancels active work, stale results are discarded, and a
+hard 30-second timeout remains. A failed local runtime falls back only to the
+deterministic Rules implementation—never to a remote provider.
+
+The adapter zeroizes the application-owned request on drop and bounds the raw
+response with a zeroizing buffer. Serde, reqwest, the webview, operating-system
+network stack, and third-party runtime may create additional copies that the
+app cannot comprehensively locate or erase. This is a weaker memory guarantee
+than the closed decoder and owned response sink specified by this contract.
+
+## What remains before release
+
+- Adapt a release-grade provider through the trusted registry, pinned
+  provenance, and closed response sink above before claiming that the desktop
+  adapter satisfies this contract. Alternatively, release the user-managed
+  adapter only with its weaker trust and memory guarantees clearly disclosed.
+- Prove behavior, cancellation, memory handling, packaging, firewall behavior,
+  and physical-device acceptance on supported macOS, Windows, and Linux targets.
 - Define explicit user consent and model lifecycle UX before any model download.
 
 The shared synthetic fixture at
