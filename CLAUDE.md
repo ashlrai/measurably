@@ -34,7 +34,7 @@ src/
     rate-limit.ts   # In-memory API rate limiter
     rate-limit-db.ts # DB-backed rate limiter (sliding window)
 extension/          # Chrome Extension v0.5.0 (9 content scripts + custom tools, popup, background)
-cli/                # CLI tool (measurably-cli v0.1.0, ESM)
+cli/                # CLI tool (measurably-cli v0.2.0, ESM)
 remotion/           # Standalone Remotion project for 30s demo video (separate tsconfig/package.json)
 supabase/
   functions/        # Edge Functions (weekly-digest, aggregate-daily)

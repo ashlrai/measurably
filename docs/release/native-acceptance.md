@@ -22,6 +22,75 @@ Keep these states separate in every review and announcement:
 No state implies the next one. Validation archives must continue to report
 `releaseAuthorized: false` and `installable: false`.
 
+## Local source-install preview
+
+The macOS/Linux helper at
+`scripts/local-setup/measurably-local-setup.mjs` is a source-development tool,
+not a seventh evidence class and not a package candidate. Running it can support
+only a `source_passed` claim for the exact checkout and host on which it was
+tested. It copies already-built binaries into a private per-user directory,
+provisions credentials through the OS credential store, composes official
+Codex and Claude Code hooks, and registers a LaunchAgent or `systemd --user`
+service. Windows returns `unsupported_platform` before changing files or
+services.
+
+Build and review its plan from the exact source revision:
+
+```bash
+cargo build --release --locked \
+  --package measurably-agent \
+  --package measurably-cli-next \
+  --bins
+
+node scripts/local-setup/measurably-local-setup.mjs \
+  --agent "$PWD/target/release/measurably-agent" \
+  --next-client "$PWD/target/release/measurably-next" \
+  --codex-client "$PWD/target/release/measurably-codex-hook-client" \
+  --claude-client "$PWD/target/release/measurably-claude-hook-client" \
+  --hook-bridge "$PWD/cli/lib/hook-bridge.js" \
+  --hook-manager "$PWD/cli/lib/hook-config.js"
+```
+
+Applying the plan is a real per-user mutation and requires explicit intent:
+
+```bash
+node scripts/local-setup/measurably-local-setup.mjs install --apply \
+  --agent "$PWD/target/release/measurably-agent" \
+  --next-client "$PWD/target/release/measurably-next" \
+  --codex-client "$PWD/target/release/measurably-codex-hook-client" \
+  --claude-client "$PWD/target/release/measurably-claude-hook-client" \
+  --hook-bridge "$PWD/cli/lib/hook-bridge.js" \
+  --hook-manager "$PWD/cli/lib/hook-config.js"
+
+node scripts/local-setup/measurably-local-setup.mjs status
+node scripts/local-setup/measurably-local-setup.mjs uninstall
+node scripts/local-setup/measurably-local-setup.mjs uninstall --apply
+```
+
+For a source-install test, additionally record whether unrelated hook handlers
+were preserved, whether a byte-exact settings backup was created when needed,
+the service lifecycle state, authenticated agent-health result, and the
+content-free hook result. Codex must remain `trust-required` until its own
+project trust UI is accepted; neither that state nor Claude's `configured`
+state is an end-to-end hook result. cmux coexistence means only that existing
+handlers in the same Codex/Claude configuration are preserved. It does not
+prove direct cmux integration or terminal capture.
+
+The hook path may handle prompt text transiently over bounded stdin, but stored
+history and hook responses must contain only derived measurement data and must
+exclude prompt text and raw provider session IDs. A keyed local pseudonym of a
+session ID and an opaque keyed input identity for idempotency may be retained;
+those derived identifiers must not be described as raw prompt or session
+storage. Uninstall must remove only manifest-owned files and hook entries; the
+event database, settings backups, and OS credentials are retained by default
+and must be recorded as retained.
+
+A successful source install does not prove a signed/notarized installer,
+upgrade or repair behavior, uninstallation through an OS package manager,
+browser integration, Claude Desktop or CoWork GUI capture, arbitrary desktop
+application coverage, accessibility, or physical-device acceptance. Those
+claims still require the package and per-device gates below.
+
 ## Verify a hosted validation archive
 
 Download the archive, `.sha256` sidecar, and validation receipt from the same

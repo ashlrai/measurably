@@ -21,6 +21,7 @@ mod local_model;
 mod voice_runtime;
 
 const SNAPSHOT_SCHEMA_VERSION: &str = "desktop.snapshot.1";
+const SETUP_SCHEMA_VERSION: &str = "desktop.setup.1";
 const HISTORY_LIMIT: usize = 50;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 const DESKTOP_ADAPTER_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -95,7 +96,7 @@ struct DerivedHistoryEvent {
     source_surface: HistorySourceSurface,
     task_profile: HistoryTaskProfile,
     readiness_overall: u8,
-    confidence: u8,
+    confidence: Option<u8>,
     engine_version: String,
 }
 
@@ -126,6 +127,128 @@ struct DesktopSnapshot {
     network: ComponentStatus,
     history: HistorySnapshot,
     privacy: PrivacyStatus,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum SetupState {
+    Ready,
+    ActionRequired,
+    Blocked,
+    NotVerified,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct SetupStep {
+    id: &'static str,
+    state: SetupState,
+    label: &'static str,
+    detail: &'static str,
+}
+
+/// Content-free declaration of what this source candidate can actually set up.
+///
+/// This intentionally reports build capabilities rather than inspecting paths,
+/// processes, browser profiles, or other applications. Installation and every
+/// capture authorization remain separate, explicit user actions.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct DesktopSetupStatus {
+    schema_version: &'static str,
+    platform: &'static str,
+    release_stage: &'static str,
+    automatic_capture_enabled: bool,
+    automatic_send_enabled: bool,
+    trusted_installer_available: bool,
+    physical_acceptance: &'static str,
+    package_targets: Vec<&'static str>,
+    steps: Vec<SetupStep>,
+}
+
+fn setup_status_for(platform: &'static str) -> DesktopSetupStatus {
+    let (package_targets, agent_step) = match platform {
+        "macos" => (
+            vec!["app", "dmg"],
+            SetupStep {
+                id: "agent_runtime",
+                state: SetupState::ActionRequired,
+                label: "Manual setup required",
+                detail: "Authenticated agent source is available, but no per-user startup service is installed by this app.",
+            },
+        ),
+        "linux" => (
+            vec!["deb", "rpm", "appimage"],
+            SetupStep {
+                id: "agent_runtime",
+                state: SetupState::ActionRequired,
+                label: "Manual setup required",
+                detail: "Authenticated agent source is available, but no systemd user service or XDG startup entry is installed by this app.",
+            },
+        ),
+        "windows" => (
+            vec!["nsis", "msi"],
+            SetupStep {
+                id: "agent_runtime",
+                state: SetupState::Blocked,
+                label: "Service unavailable",
+                detail: "The desktop named-pipe client exists, but the persistent Windows agent service is not implemented or accepted.",
+            },
+        ),
+        _ => (
+            Vec::new(),
+            SetupStep {
+                id: "agent_runtime",
+                state: SetupState::Blocked,
+                label: "Unsupported platform",
+                detail: "This operating system has no supported local-agent transport.",
+            },
+        ),
+    };
+
+    DesktopSetupStatus {
+        schema_version: SETUP_SCHEMA_VERSION,
+        platform,
+        release_stage: "source_candidate",
+        automatic_capture_enabled: false,
+        automatic_send_enabled: false,
+        trusted_installer_available: false,
+        physical_acceptance: "not_run",
+        package_targets,
+        steps: vec![
+            SetupStep {
+                id: "owned_editor",
+                state: SetupState::Ready,
+                label: "Available",
+                detail: "Prompt coaching works only with text the user enters into Measurably and never auto-sends it.",
+            },
+            agent_step,
+            SetupStep {
+                id: "credentials",
+                state: SetupState::ActionRequired,
+                label: "Not provisioned here",
+                detail: "Credential creation and each adapter authorization require separate explicit commands; this app never creates fallback keys.",
+            },
+            SetupStep {
+                id: "capture_adapters",
+                state: SetupState::Blocked,
+                label: "Not installed by this app",
+                detail: "Codex and Claude Code hooks require the separate source-setup command; browser and other terminal adapters are not enabled here.",
+            },
+            SetupStep {
+                id: "focused_field",
+                state: SetupState::Blocked,
+                label: "Not implemented",
+                detail: "Measurably does not read or replace the focused field in another application.",
+            },
+            SetupStep {
+                id: "package_trust",
+                state: SetupState::NotVerified,
+                label: "Not release verified",
+                detail: "Signing, notarization or publisher trust, upgrade behavior, and physical-device acceptance remain open gates.",
+            },
+        ],
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -222,8 +345,13 @@ fn unavailable_snapshot(failure: SnapshotFailure) -> DesktopSnapshot {
 }
 
 #[cfg(any(test, target_os = "macos", target_os = "windows", target_os = "linux"))]
-fn ready_snapshot(events: Vec<PromptEvaluatedEventV1>) -> DesktopSnapshot {
-    DesktopSnapshot {
+fn ready_snapshot(events: Vec<PromptEvaluatedEventV1>) -> Result<DesktopSnapshot, SnapshotFailure> {
+    let history_events = events
+        .iter()
+        .take(HISTORY_LIMIT)
+        .map(DerivedHistoryEvent::try_from)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(DesktopSnapshot {
         schema_version: SNAPSHOT_SCHEMA_VERSION,
         platform: measurably_platform::current_platform_plan().os,
         agent: ComponentStatus {
@@ -250,20 +378,18 @@ fn ready_snapshot(events: Vec<PromptEvaluatedEventV1>) -> DesktopSnapshot {
         history: HistorySnapshot {
             state: ComponentState::Ready,
             limit: HISTORY_LIMIT,
-            events: events
-                .iter()
-                .take(HISTORY_LIMIT)
-                .map(DerivedHistoryEvent::from)
-                .collect(),
+            events: history_events,
         },
         privacy: privacy_status(),
-    }
+    })
 }
 
 #[cfg(any(test, target_os = "macos", target_os = "windows", target_os = "linux"))]
-impl From<&PromptEvaluatedEventV1> for DerivedHistoryEvent {
-    fn from(event: &PromptEvaluatedEventV1) -> Self {
-        Self {
+impl TryFrom<&PromptEvaluatedEventV1> for DerivedHistoryEvent {
+    type Error = SnapshotFailure;
+
+    fn try_from(event: &PromptEvaluatedEventV1) -> Result<Self, Self::Error> {
+        Ok(Self {
             event_id: event.event_id().to_owned(),
             occurred_at: event.occurred_at().to_owned(),
             source_family: match event.source().family {
@@ -294,10 +420,10 @@ impl From<&PromptEvaluatedEventV1> for DerivedHistoryEvent {
                 TaskProfileV1::Learn => HistoryTaskProfile::Learn,
                 TaskProfileV1::Unknown => HistoryTaskProfile::Unknown,
             },
-            readiness_overall: event.readiness().overall,
-            confidence: event.readiness().confidence,
+            readiness_overall: event.overall().ok_or(SnapshotFailure::ProtocolFailure)?,
+            confidence: event.readiness().map(|readiness| readiness.confidence),
             engine_version: event.engine_version().to_owned(),
-        }
+        })
     }
 }
 
@@ -325,7 +451,7 @@ where
         Err(error) => return unavailable_snapshot(map_key_store_error(error)),
     };
     match key.expose(query) {
-        Ok(events) => ready_snapshot(events),
+        Ok(events) => ready_snapshot(events).unwrap_or_else(unavailable_snapshot),
         Err(failure) => unavailable_snapshot(failure),
     }
 }
@@ -419,6 +545,11 @@ fn desktop_snapshot() -> DesktopSnapshot {
 }
 
 #[tauri::command]
+fn desktop_setup_status() -> DesktopSetupStatus {
+    setup_status_for(measurably_platform::current_platform_plan().os)
+}
+
+#[tauri::command]
 async fn local_voice_status() -> voice_runtime::VoiceRuntimeStatus {
     tauri::async_runtime::spawn_blocking(voice_runtime::runtime_status)
         .await
@@ -461,6 +592,7 @@ fn main() {
         .manage(local_model::LocalModelState::default())
         .invoke_handler(tauri::generate_handler![
             desktop_snapshot,
+            desktop_setup_status,
             local_model::local_model_rewrite,
             local_model::local_model_cancel,
             local_voice_status,
@@ -521,6 +653,46 @@ mod tests {
     }
 
     #[test]
+    fn setup_status_is_explicit_and_non_enabling_on_every_target() {
+        for platform in ["macos", "windows", "linux", "unsupported"] {
+            let status = setup_status_for(platform);
+            assert_eq!(status.schema_version, SETUP_SCHEMA_VERSION);
+            assert_eq!(status.platform, platform);
+            assert_eq!(status.release_stage, "source_candidate");
+            assert!(!status.automatic_capture_enabled);
+            assert!(!status.automatic_send_enabled);
+            assert!(!status.trusted_installer_available);
+            assert_eq!(status.physical_acceptance, "not_run");
+            assert_eq!(status.steps[0].id, "owned_editor");
+            assert_eq!(status.steps[0].state, SetupState::Ready);
+            assert!(
+                status.steps.iter().any(|step| {
+                    step.id == "focused_field" && step.state == SetupState::Blocked
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn setup_status_reports_platform_specific_package_and_service_limits() {
+        let macos = setup_status_for("macos");
+        assert_eq!(macos.package_targets, ["app", "dmg"]);
+        assert_eq!(macos.steps[1].state, SetupState::ActionRequired);
+
+        let linux = setup_status_for("linux");
+        assert_eq!(linux.package_targets, ["deb", "rpm", "appimage"]);
+        assert_eq!(linux.steps[1].state, SetupState::ActionRequired);
+
+        let windows = setup_status_for("windows");
+        assert_eq!(windows.package_targets, ["nsis", "msi"]);
+        assert_eq!(windows.steps[1].state, SetupState::Blocked);
+
+        let unsupported = setup_status_for("unsupported");
+        assert!(unsupported.package_targets.is_empty());
+        assert_eq!(unsupported.steps[1].state, SetupState::Blocked);
+    }
+
+    #[test]
     fn missing_desktop_credential_fails_closed_without_querying_transport() {
         let store = MemoryKeyStore::default();
         let snapshot = snapshot_with(&store, |_| {
@@ -556,7 +728,7 @@ mod tests {
 
     #[test]
     fn ready_projection_exposes_only_the_closed_display_contract() {
-        let value = serde_json::to_value(ready_snapshot(vec![event()])).unwrap();
+        let value = serde_json::to_value(ready_snapshot(vec![event()]).unwrap()).unwrap();
         assert_eq!(
             value,
             serde_json::json!({
@@ -623,7 +795,7 @@ mod tests {
 
     #[test]
     fn ready_projection_can_have_no_derived_activity() {
-        let snapshot = ready_snapshot(Vec::new());
+        let snapshot = ready_snapshot(Vec::new()).unwrap();
 
         assert_eq!(snapshot.agent.state, ComponentState::Ready);
         assert_eq!(snapshot.history.state, ComponentState::Ready);

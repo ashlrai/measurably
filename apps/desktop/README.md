@@ -2,6 +2,16 @@
 
 This is a cross-platform source candidate, not a released desktop product. It provides a responsive local prompt coach plus Overview, System, Privacy, and History surfaces through a closed, non-sensitive `desktop_snapshot` command.
 
+The read-only Device setup surface uses a separate `desktop_setup_status`
+command to distinguish what works in the owned editor from the installation and
+release gates that remain. It does not scan other applications, processes,
+browser profiles, or user files. It reports automatic capture and automatic send
+as off, the trusted installer as unavailable, and physical acceptance as not
+run. Platform-specific Tauri configuration declares candidate package recipes
+for macOS (`app`, `dmg`), Windows (`nsis`, `msi`), and Linux (`deb`, `rpm`,
+`appimage`); those recipes are not signed packages and do not establish
+installability, publisher trust, or device acceptance.
+
 The owned editor exposes Enhance, Polish, Formalize, Shorten, and Structure
 actions, plus a next-prompt recommendation from user-pasted current context.
 Deterministic Rules is the default and always-available fallback. A user may
@@ -104,6 +114,8 @@ From this directory, after installing its isolated Node dependencies:
 npm ci
 npm run build
 npm run tauri -- build --no-bundle
+# Or run both desktop source gates:
+npm run check
 ```
 
 Dependency installation changes only this directory's lockfile. Do not describe a successful macOS build as Windows or Linux runtime acceptance.

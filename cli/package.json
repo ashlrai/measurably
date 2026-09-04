@@ -1,6 +1,6 @@
 {
   "name": "measurably-cli",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Track your AI effectiveness from the terminal. Score prompts, sync data, and monitor Claude Code, Cursor, and Codex sessions.",
   "private": true,
   "bin": {

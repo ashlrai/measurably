@@ -13,7 +13,7 @@ use rusqlite::{
 use thiserror::Error;
 use zeroize::Zeroizing;
 
-const STORE_SCHEMA_VERSION: i64 = 2;
+const STORE_SCHEMA_VERSION: i64 = 3;
 const MAX_HISTORY_EVENTS: usize = 100;
 const MIGRATION_V1: &str = r#"
 CREATE TABLE events (
@@ -30,6 +30,26 @@ CREATE INDEX events_history_order
 const MIGRATION_V2: &str = r#"
 ALTER TABLE events ADD COLUMN input_identity BLOB
  CHECK (input_identity IS NULL OR length(input_identity) = 32);
+"#;
+const MIGRATION_V3: &str = r#"
+DROP INDEX events_history_order;
+CREATE TABLE events_v3 (
+ event_id TEXT PRIMARY KEY NOT NULL,
+ schema_version TEXT NOT NULL CHECK (schema_version IN ('1.0','1.1')),
+ event_type TEXT NOT NULL CHECK (event_type = 'prompt_evaluated'),
+ occurred_at TEXT NOT NULL,
+ recorded_at TEXT NOT NULL,
+ canonical_json BLOB NOT NULL CHECK (length(canonical_json) <= 32768),
+ input_identity BLOB CHECK (input_identity IS NULL OR length(input_identity) = 32)
+) WITHOUT ROWID;
+INSERT INTO events_v3
+ (event_id,schema_version,event_type,occurred_at,recorded_at,canonical_json,input_identity)
+ SELECT event_id,schema_version,event_type,occurred_at,recorded_at,canonical_json,input_identity
+ FROM events;
+DROP TABLE events;
+ALTER TABLE events_v3 RENAME TO events;
+CREATE INDEX events_history_order
+ ON events(occurred_at ASC, recorded_at ASC, event_id ASC);
 "#;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,9 +148,10 @@ impl Store {
             .execute(
                 "INSERT INTO events
                  (event_id,schema_version,event_type,occurred_at,recorded_at,canonical_json)
-                 VALUES (?1,'1.0','prompt_evaluated',?2,?3,?4)",
+                 VALUES (?1,?2,'prompt_evaluated',?3,?4,?5)",
                 params![
                     event.event_id(),
+                    event.schema_version().as_str(),
                     event.occurred_at(),
                     event.recorded_at(),
                     canonical
@@ -186,9 +207,10 @@ impl Store {
             .execute(
                 "INSERT INTO events
                  (event_id,schema_version,event_type,occurred_at,recorded_at,canonical_json,input_identity)
-                 VALUES (?1,'1.0','prompt_evaluated',?2,?3,?4,?5)",
+                 VALUES (?1,?2,'prompt_evaluated',?3,?4,?5,?6)",
                 params![
                     event.event_id(),
+                    event.schema_version().as_str(),
                     event.occurred_at(),
                     event.recorded_at(),
                     canonical,
@@ -498,6 +520,11 @@ fn migrate(connection: &mut Connection) -> Result<(), StoreError> {
             .execute_batch(MIGRATION_V2)
             .map_err(|_| StoreError::Database)?;
     }
+    if current < 3 {
+        transaction
+            .execute_batch(MIGRATION_V3)
+            .map_err(|_| StoreError::Database)?;
+    }
     transaction
         .pragma_update(None, "user_version", STORE_SCHEMA_VERSION)
         .map_err(|_| StoreError::Database)?;
@@ -519,7 +546,10 @@ mod tests {
         ArchitectureV1, CoreRecordedAt, EventContextV1, OsFamilyV1, PromptInput, SessionContextV1,
         TaskClassV1, TaskProfileV1, UnrecordedPromptEvaluatedV1,
     };
-    use measurably_core::{CoreEvaluationError, CorePlatformProvider, OfflineRulesScorerV1};
+    use measurably_core::{
+        CoreCanonicalAesEvaluatorV1, CoreEvaluationError, CorePlatformProvider,
+        OfflineRulesScorerV1,
+    };
 
     const KEY: [u8; 32] = [0x2a; 32];
     const SENTINEL: &str = "build.acceptance.missing_verification";
@@ -760,7 +790,7 @@ mod tests {
             let store = Store::open(&path, KEY).unwrap();
             store
                 .connection
-                .pragma_update(None, "user_version", 3)
+                .pragma_update(None, "user_version", STORE_SCHEMA_VERSION + 1)
                 .unwrap();
         }
         assert!(matches!(
@@ -874,20 +904,146 @@ mod tests {
     }
 
     #[test]
-    fn schema_one_store_migrates_to_input_identity_column() {
+    fn schema_two_fixture_migrates_without_losing_v1_event_or_input_identity() {
         let dir = TestDirectory::new();
         let path = dir.database();
+        let legacy = event(
+            "cf3a1417-dfe4-43fa-8fc0-01bab1728e0f",
+            "2026-09-02T14:31:22.184Z",
+            "2026-09-02T14:31:22.207Z",
+            "build.acceptance.explicit",
+        );
+        let canonical = legacy.canonical_json().unwrap();
+        let expected_identity = [0x5a_u8; 32];
         {
             let connection = Connection::open(&path).unwrap();
             apply_key_first(&connection, &KEY).unwrap();
-            connection.execute_batch(MIGRATION_V1).unwrap();
-            connection.pragma_update(None, "user_version", 1).unwrap();
+            connection
+                .execute_batch(&format!("{MIGRATION_V1}{MIGRATION_V2}"))
+                .unwrap();
+            connection
+                .execute(
+                    "INSERT INTO events
+                     (event_id,schema_version,event_type,occurred_at,recorded_at,canonical_json,input_identity)
+                     VALUES (?1,'1.0','prompt_evaluated',?2,?3,?4,?5)",
+                    params![
+                        legacy.event_id(),
+                        legacy.occurred_at(),
+                        legacy.recorded_at(),
+                        canonical,
+                        expected_identity.as_slice(),
+                    ],
+                )
+                .unwrap();
+            connection.pragma_update(None, "user_version", 2).unwrap();
         }
         let store = Store::open(&path, KEY).unwrap();
-        let has_column = store
+        let version: i64 = store
             .connection
-            .prepare("SELECT input_identity FROM events LIMIT 0")
-            .is_ok();
-        assert!(has_column);
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, STORE_SCHEMA_VERSION);
+        let actual_identity: Vec<u8> = store
+            .connection
+            .query_row(
+                "SELECT input_identity FROM events WHERE event_id=?1",
+                [legacy.event_id()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(actual_identity, expected_identity);
+        assert_eq!(store.history(10).unwrap(), [legacy]);
+    }
+
+    #[test]
+    fn canonical_aes_insert_reopen_and_duplicate_receipt_are_stable() {
+        const PROMPT: &str = "private.store.canary Build a parser and return Rust tests.";
+        let dir = TestDirectory::new();
+        let path = dir.database();
+        let event_id = "b0e1af78-aad1-45ef-a53b-3e4c84c48664";
+        let original = {
+            let evaluator = CoreCanonicalAesEvaluatorV1::new(
+                FixedClock(1_700_000_000_123),
+                FixedPlatform,
+                [0x66_u8; 32],
+            )
+            .unwrap();
+            let evaluation = evaluator.evaluate(&input(event_id, PROMPT)).unwrap();
+            assert_eq!(
+                evaluation.event().schema_version().as_str(),
+                measurably_contracts::EVENT_SCHEMA_CANONICAL_AES_V1
+            );
+            assert!(evaluation.event().readiness().is_none());
+            let original = evaluation.event().clone();
+            let mut store = Store::open(&path, KEY).unwrap();
+            assert_eq!(
+                store
+                    .append_idempotent(evaluation.event(), evaluation.input_identity())
+                    .unwrap(),
+                IdempotentAppendOutcome::Inserted
+            );
+            original
+        };
+
+        let evaluator = CoreCanonicalAesEvaluatorV1::new(
+            FixedClock(1_700_000_009_999),
+            FixedPlatform,
+            [0x66_u8; 32],
+        )
+        .unwrap();
+        let mut retry = input(event_id, PROMPT);
+        retry.occurred_at_ms += 999;
+        let evaluation = evaluator.evaluate(&retry).unwrap();
+        let mut store = Store::open(&path, KEY).unwrap();
+        let IdempotentAppendOutcome::DuplicateAccepted(duplicate) = store
+            .append_idempotent(evaluation.event(), evaluation.input_identity())
+            .unwrap()
+        else {
+            panic!("expected duplicate canonical AES receipt")
+        };
+        assert_eq!(*duplicate, original);
+        assert_eq!(store.history(10).unwrap(), [original]);
+    }
+
+    #[test]
+    fn failed_v3_migration_rolls_back_all_schema_changes() {
+        let dir = TestDirectory::new();
+        let path = dir.database();
+        let mut connection = Connection::open(&path).unwrap();
+        apply_key_first(&connection, &KEY).unwrap();
+        connection.execute_batch(MIGRATION_V1).unwrap();
+        // Simulate a damaged database claiming schema two while missing its
+        // input_identity column. The v3 copy must fail atomically.
+        connection.pragma_update(None, "user_version", 2).unwrap();
+        assert!(matches!(
+            migrate(&mut connection),
+            Err(StoreError::Database)
+        ));
+        let version: i64 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 2);
+        let events_table: i64 = connection
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='events'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let v3_table: i64 = connection
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='events_v3'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let history_index: i64 = connection
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='index' AND name='events_history_order'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!((events_table, v3_table, history_index), (1, 0, 1));
     }
 }

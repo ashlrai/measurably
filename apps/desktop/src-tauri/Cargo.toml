@@ -3,6 +3,10 @@ name = "measurably-desktop"
 publish = false
 version.workspace = true
 edition.workspace = true
+authors = ["Ashlr AI"]
+description = "Local-first prompt coaching and derived-only AI effectiveness history"
+homepage = "https://measurably.dev"
+repository.workspace = true
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

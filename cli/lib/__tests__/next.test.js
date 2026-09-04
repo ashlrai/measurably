@@ -157,7 +157,7 @@ test("next command does not eagerly load cloud or configuration modules", () => 
 });
 
 test("generated scorer remains executable and numerically shaped", () => {
-  const result = run(["score", "Build a TypeScript API with JSON output"]);
+  const result = run(["score", "--stdin"], "Build a TypeScript API with JSON output");
   assert.equal(result.status, 0);
   assert.match(result.stdout, /AES Score:/);
   assert.doesNotMatch(result.stdout, /NaN/);

@@ -31,7 +31,7 @@ use zeroize::Zeroizing;
 const MAX_NATIVE_MESSAGE_BYTES: usize = 64 * 1024;
 const CHALLENGE_TTL: Duration = Duration::from_secs(30);
 const BROWSER_HOST_ADAPTER_ID: &str = "dev.measurably.browser-host";
-const BROWSER_HOST_ADAPTER_VERSION: &str = "0.1.0";
+const BROWSER_HOST_ADAPTER_VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(feature = "insecure-dev-bootstrap")]
 const ALLOWED_ORIGIN_ENV: &str = "MEASURABLY_NATIVE_ALLOWED_ORIGIN";
 #[cfg(feature = "insecure-dev-bootstrap")]
@@ -962,7 +962,7 @@ mod tests {
         let mut session = NativeHostSession::new(configuration(), TestForwarder::new());
         assert_eq!(
             session
-                .handle(hello_as(ORIGIN, ADAPTER_ID, "0.2.0"))
+                .handle(hello_as(ORIGIN, ADAPTER_ID, "0.3.0"))
                 .unwrap_err(),
             NativeHostErrorCode::HandshakeFailed
         );
@@ -1178,11 +1178,11 @@ mod tests {
 
         assert_eq!(
             create_native_client_proof(&secret, &binding).unwrap(),
-            "QjnGRJkfXjWDjmK4PQyS5cmWC4leNL6txR_oysnxzYA"
+            "JmqmoFgmRFfEQVqTI5ENzq26xtwuK51GAoohQyLRTRI"
         );
         assert_eq!(
             create_native_server_proof(&secret, &binding).unwrap(),
-            "_6BgZ1rMm4NSuD1UOiThiA_w8htW1KjHiyIE5SAgPLE"
+            "7idKpVQGmtn1AUIpXBHsolrU6hiAXO__9qbl3SSVnOA"
         );
     }
 }

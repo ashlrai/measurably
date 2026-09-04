@@ -1,0 +1,47 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const backendSource = readFileSync(
+  new URL("../src-tauri/src/main.rs", import.meta.url),
+  "utf8",
+);
+
+const config = JSON.parse(readFileSync(
+  new URL("../src-tauri/tauri.conf.json", import.meta.url),
+  "utf8",
+)) as {
+  app: { security: { csp: string } };
+  bundle: { createUpdaterArtifacts: boolean };
+};
+
+function platformTargets(platform: "macos" | "windows" | "linux") {
+  const platformConfig = JSON.parse(readFileSync(
+    new URL(`../src-tauri/tauri.${platform}.conf.json`, import.meta.url),
+    "utf8",
+  )) as { bundle: { targets: string[] } };
+  return platformConfig.bundle.targets;
+}
+
+describe("desktop setup boundary", () => {
+  it("exposes a read-only setup command with automation disabled", () => {
+    expect(backendSource).toContain('const SETUP_SCHEMA_VERSION: &str = "desktop.setup.1"');
+    expect(backendSource).toContain("fn desktop_setup_status() -> DesktopSetupStatus");
+    expect(backendSource).toContain("desktop_setup_status,");
+    expect(backendSource).toContain("automatic_capture_enabled: false");
+    expect(backendSource).toContain("automatic_send_enabled: false");
+    expect(backendSource).toContain("trusted_installer_available: false");
+    expect(backendSource).toContain('physical_acceptance: "not_run"');
+  });
+
+  it("keeps release updater activation off and network access closed", () => {
+    expect(config.bundle.createUpdaterArtifacts).toBe(false);
+    expect(config.app.security.csp).toContain("connect-src ipc: http://ipc.localhost");
+    expect(config.app.security.csp).not.toMatch(/https:\/\//);
+  });
+
+  it("declares candidate package recipes without claiming package trust", () => {
+    expect(platformTargets("macos")).toEqual(["app", "dmg"]);
+    expect(platformTargets("windows")).toEqual(["nsis", "msi"]);
+    expect(platformTargets("linux")).toEqual(["deb", "rpm", "appimage"]);
+  });
+});
