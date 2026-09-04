@@ -17,6 +17,8 @@ use serde::Serialize;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 use zeroize::Zeroize;
 
+mod local_model;
+
 const SNAPSHOT_SCHEMA_VERSION: &str = "desktop.snapshot.1";
 const HISTORY_LIMIT: usize = 50;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -173,8 +175,8 @@ fn network_status() -> ComponentStatus {
     ComponentStatus {
         state: ComponentState::Disabled,
         code: "network_disabled",
-        label: "Off",
-        detail: "Desktop history uses only the authenticated local agent connection.",
+        label: "Cloud off",
+        detail: "History stays local. Optional model calls require explicit loopback-only opt-in.",
     }
 }
 
@@ -438,7 +440,12 @@ fn connect_live_agent(
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![desktop_snapshot])
+        .manage(local_model::LocalModelState::default())
+        .invoke_handler(tauri::generate_handler![
+            desktop_snapshot,
+            local_model::local_model_rewrite,
+            local_model::local_model_cancel
+        ])
         .run(tauri::generate_context!())
         .expect("failed to run Measurably desktop");
 }
@@ -556,8 +563,8 @@ mod tests {
                 "network": {
                     "state": "disabled",
                     "code": "network_disabled",
-                    "label": "Off",
-                    "detail": "Desktop history uses only the authenticated local agent connection."
+                    "label": "Cloud off",
+                    "detail": "History stays local. Optional model calls require explicit loopback-only opt-in."
                 },
                 "history": {
                     "state": "ready",

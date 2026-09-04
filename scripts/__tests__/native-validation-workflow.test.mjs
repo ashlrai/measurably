@@ -295,6 +295,7 @@ test("workflow fails closed when the native source closure is incomplete", () =>
     "apps/desktop/src-tauri/icons/icon.icns",
     "apps/desktop/src-tauri/icons/icon.ico",
     "fixtures/everywhere/scoring-golden-v1.json",
+    "fixtures/everywhere/local-rewrite-contract-v1.json",
   ];
 
   for (const requiredPath of requiredPaths) {
@@ -321,6 +322,7 @@ test("workflow fails closed when the native source closure is incomplete", () =>
     "apps/desktop/src-tauri/icons/icon.icns",
     "apps/desktop/src-tauri/icons/icon.ico",
     "fixtures/everywhere/scoring-golden-v1.json",
+    "fixtures/everywhere/local-rewrite-contract-v1.json",
   ]) {
     assert.match(
       workflow,
