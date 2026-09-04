@@ -351,7 +351,10 @@ export function StreamingDimensionRadar({
   useEffect(() => {
     if (trigger === lastTrigger.current) return;
     lastTrigger.current = trigger;
-    fetchStream();
+    const timer = setTimeout(() => {
+      void fetchStream();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [trigger, fetchStream]);
 
   // Clean up on unmount

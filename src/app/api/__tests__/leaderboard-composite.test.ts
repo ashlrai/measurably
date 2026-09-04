@@ -482,9 +482,8 @@ function setupFromMock(overrides: Partial<typeof fakeFromChain> = {}) {
   chain.gte = vi.fn().mockReturnValue(chain);
   vi.mocked(createClient).mockReturnValue({
     auth: fakeAuth,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     from: vi.fn().mockReturnValue(chain),
-  } as any);
+  } as unknown as ReturnType<typeof createClient>);
   return chain;
 }
 

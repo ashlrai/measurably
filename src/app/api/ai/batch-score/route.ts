@@ -98,6 +98,14 @@ interface BatchScoreResponse {
   cohortPercentile: CohortPercentile;
 }
 
+function makeSupabase(accessToken: string) {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { global: { headers: { Authorization: `Bearer ${accessToken}` } } }
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Math helpers
 // ---------------------------------------------------------------------------
@@ -302,11 +310,10 @@ function buildAggregates(results: PromptResult[]): AggregateAnalytics {
 // Cohort percentile
 // ---------------------------------------------------------------------------
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function computeCohortPercentile(
   userId: string,
   batchAvg: number,
-  supabase: any
+  supabase: ReturnType<typeof makeSupabase>
 ): Promise<CohortPercentile> {
   try {
     const { data, error } = await supabase
@@ -564,15 +571,7 @@ export async function POST(request: NextRequest) {
   // ---------------------------------------------------------------------------
   const batchId = crypto.randomUUID();
 
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      global: {
-        headers: { Authorization: `Bearer ${auth.accessToken}` },
-      },
-    }
-  );
+  const supabase = makeSupabase(auth.accessToken);
 
   // Store metadata (best-effort — don't fail the response on DB error)
   supabase

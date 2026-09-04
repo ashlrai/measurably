@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
 
-    const { error: updateErr } = await (adminSupabase.from("users") as any)
+    const { error: updateErr } = await adminSupabase.from("users")
       .update({ cli_token_hash: hashedToken })
       .eq("id", user.id);
 
@@ -90,7 +90,7 @@ export async function DELETE(request: NextRequest) {
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
 
-    const { error: revokeErr } = await (adminSupabase.from("users") as any)
+    const { error: revokeErr } = await adminSupabase.from("users")
       .update({ cli_token_hash: null })
       .eq("id", user.id);
 

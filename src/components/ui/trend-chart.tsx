@@ -32,7 +32,6 @@ export default function TrendChart({
 }: TrendChartProps) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
   const uid = useId();
   const reducedMotion = useReducedMotion();
   const [hasAnimated, setHasAnimated] = useState(false);
@@ -41,12 +40,8 @@ export default function TrendChart({
     if (!reducedMotion && animateOnMount) {
       const timer = setTimeout(() => setHasAnimated(true), 50);
       return () => clearTimeout(timer);
-    } else {
-      setHasAnimated(true);
     }
   }, [reducedMotion, animateOnMount]);
-
-  if (data.length === 0) return null;
 
   const width = 600;
   const padTop = 20;
@@ -106,12 +101,14 @@ export default function TrendChart({
     [chartW, data.length, padLeft]
   );
 
+  if (data.length === 0) return null;
+
   const activePoint = activeIndex !== null ? data[activeIndex] : null;
   const prevPoint = activeIndex !== null && activeIndex > 0 ? data[activeIndex - 1] : null;
   const delta = activePoint && prevPoint ? activePoint.value - prevPoint.value : null;
 
   return (
-    <div className="w-full relative" ref={containerRef}>
+    <div className="w-full relative">
       {label && (
         <p className="text-xs font-medium text-[var(--muted-foreground)] mb-2">{label}</p>
       )}
@@ -304,7 +301,7 @@ export default function TrendChart({
       </svg>
 
       {/* HTML tooltip */}
-      {activeIndex !== null && activePoint && containerRef.current && (
+      {activeIndex !== null && activePoint && (
         <div
           className="absolute pointer-events-none z-10"
           style={{

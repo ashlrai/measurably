@@ -92,10 +92,7 @@ export async function POST(request: NextRequest) {
   // profiles. Mirror the RLS policy: team_members row with matching team_id +
   // user_id and an elevated role.
   const supabase = makeSupabase(auth.accessToken);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: membership, error: membershipError } = await (
-    supabase.from("team_members") as any
-  )
+  const { data: membership, error: membershipError } = await supabase.from("team_members")
     .select("role")
     .eq("team_id", teamId)
     .eq("user_id", auth.userId)

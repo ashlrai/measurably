@@ -404,16 +404,6 @@ function ShareSection() {
     );
   }, [personalRecords, selectedPRDimension]);
 
-  useEffect(() => {
-    if (activeTab === "achievement" && !selectedAchievementId && unlockedAchievements.length > 0) {
-      setSelectedAchievementId(unlockedAchievements[0].id);
-    }
-    if (activeTab === "pr" && !selectedPRDimension && personalRecords.length > 0) {
-      const best = personalRecords.reduce((b, r) => (r.recordScore > b.recordScore ? r : b));
-      setSelectedPRDimension(best.dimension);
-    }
-  }, [activeTab, selectedAchievementId, selectedPRDimension, unlockedAchievements, personalRecords]);
-
   return (
     <div className="space-y-8">
       <FadeIn>

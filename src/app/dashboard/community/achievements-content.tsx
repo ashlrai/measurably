@@ -57,6 +57,12 @@ import {
   dimensionScores as mockDimensionScores,
 } from "@/lib/mock-data";
 
+type StreakFreezeUpdateTable = {
+  update(values: { streak_freezes_used: number }): {
+    eq(column: "id", value: string): PromiseLike<{ error: unknown }>;
+  };
+};
+
 // Map icon string names to Lucide components
 const ICON_MAP: Record<string, React.ElementType> = {
   Trophy,
@@ -924,7 +930,8 @@ export function AchievementsContent() {
     try {
       const supabase = createBrowserClient();
       const newUsed = streakFreezesUsed + 1;
-      const { error } = await (supabase.from("users") as any)
+      const users = supabase.from("users") as unknown as StreakFreezeUpdateTable;
+      const { error } = await users
         .update({ streak_freezes_used: newUsed })
         .eq("id", user.id);
 

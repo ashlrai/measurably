@@ -124,12 +124,12 @@ export async function claimFreeAiUse(
 
   // Atomically increment only if count matches what we read (optimistic lock)
   const supabase = makeClient(accessToken);
-  const { data: updated, error } = await (supabase
+  const { data: updated, error } = await supabase
     .from("users")
     .update({ [cols.count]: usesCount + 1 } as Record<string, unknown>)
     .eq("id", userId)
     .eq(cols.count, usesCount) // optimistic lock
-    .select(cols.count) as any);
+    .select(cols.count);
 
   if (error || !updated || updated.length === 0) {
     // Another request beat us — re-check
