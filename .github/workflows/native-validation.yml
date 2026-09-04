@@ -1,0 +1,589 @@
+name: Native validation artifacts (no trusted publisher signature)
+
+# This workflow is intentionally manual and produces short-lived build evidence.
+# Platform toolchains may apply ad-hoc signatures, but this is not a trusted
+# publisher signing, notarization, production release, installer, or publish path.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/**"
+      - "apps/desktop/**"
+      - "fixtures/everywhere/scoring-golden-v1.json"
+      - "fixtures/everywhere/local-rewrite-contract-v1.json"
+      - ".github/workflows/native-validation.yml"
+      - "packaging/native-validation.json"
+      - ".node-version"
+      - "rust-toolchain.toml"
+      - "scripts/assemble-native-validation.mjs"
+      - "scripts/verify-native-validation.mjs"
+      - "scripts/__tests__/assemble-native-validation.test.mjs"
+      - "scripts/__tests__/native-validation-workflow.test.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_VERSION: "1.95.0"
+  NODE_VERSION: "22.22.3"
+  NPM_VERSION: "10.9.8"
+  CARGO_CYCLONEDX_VERSION: "0.5.9"
+
+jobs:
+  build-non-release-validation:
+    name: ${{ matrix.name }} non-release validation
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS arm64
+            runner: macos-15
+            target: aarch64-apple-darwin
+            archive: tar.gz
+          - name: macOS x64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+            archive: tar.gz
+          - name: Windows arm64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            archive: zip
+          - name: Windows x64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            archive: zip
+          - name: Linux arm64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            archive: tar.gz
+          - name: Linux x64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            archive: tar.gz
+
+    steps:
+      - name: Check out exact workflow source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Require complete native source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            Cargo.toml
+            Cargo.lock
+            rust-toolchain.toml
+            .node-version
+            packaging/native-validation.json
+            scripts/assemble-native-validation.mjs
+            scripts/verify-native-validation.mjs
+            apps/desktop/package-lock.json
+            apps/desktop/src-tauri/tauri.conf.json
+            apps/desktop/src-tauri/icons/32x32.png
+            apps/desktop/src-tauri/icons/128x128.png
+            apps/desktop/src-tauri/icons/128x128@2x.png
+            apps/desktop/src-tauri/icons/icon.icns
+            apps/desktop/src-tauri/icons/icon.ico
+            fixtures/everywhere/scoring-golden-v1.json
+            fixtures/everywhere/local-rewrite-contract-v1.json
+          )
+          for path in "${required[@]}"; do
+            test -f "$path" || {
+              echo "native validation source is incomplete: missing $path" >&2
+              exit 1
+            }
+          done
+          manifest_count="$(find crates apps/desktop/src-tauri -name Cargo.toml -type f | wc -l | tr -d '[:space:]')"
+          test "$manifest_count" = "10" || {
+            echo "native validation source is incomplete: expected 10 Cargo manifests, found $manifest_count" >&2
+            exit 1
+          }
+
+      - name: Set up exact Node.js toolchain
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Enforce exact Node.js and npm toolchain contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(tr -d '[:space:]' < .node-version)" = "$NODE_VERSION"
+          npm install --global "npm@$NPM_VERSION" --ignore-scripts --no-audit --no-fund
+          test "$(node --version)" = "v$NODE_VERSION"
+          test "$(npm --version)" = "$NPM_VERSION"
+          node - <<'NODE'
+          const { readFileSync } = require("node:fs");
+          const toolchain = JSON.parse(readFileSync("packaging/native-validation.json", "utf8")).toolchain;
+          const expected = {
+            node: process.env.NODE_VERSION,
+            npm: process.env.NPM_VERSION,
+            rust: process.env.RUST_VERSION,
+            cargoCyclonedx: process.env.CARGO_CYCLONEDX_VERSION,
+          };
+          if (JSON.stringify(toolchain) !== JSON.stringify(expected)) {
+            throw new Error("packaging toolchain does not match the workflow contract");
+          }
+          NODE
+
+      - name: Reject runner and target mismatch
+        shell: bash
+        env:
+          EXPECTED_TARGET: ${{ matrix.target }}
+          EXPECTED_ARCHIVE: ${{ matrix.archive }}
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const expected = {
+            "aarch64-apple-darwin": ["macOS", "ARM64", "tar.gz"],
+            "x86_64-apple-darwin": ["macOS", "X64", "tar.gz"],
+            "aarch64-pc-windows-msvc": ["Windows", "ARM64", "zip"],
+            "x86_64-pc-windows-msvc": ["Windows", "X64", "zip"],
+            "aarch64-unknown-linux-gnu": ["Linux", "ARM64", "tar.gz"],
+            "x86_64-unknown-linux-gnu": ["Linux", "X64", "tar.gz"],
+          };
+          const actual = [process.env.RUNNER_OS, process.env.RUNNER_ARCH, process.env.EXPECTED_ARCHIVE];
+          if (JSON.stringify(expected[process.env.EXPECTED_TARGET]) !== JSON.stringify(actual)) {
+            throw new Error(`runner ${actual.join("/")} cannot build ${process.env.EXPECTED_TARGET}`);
+          }
+          NODE
+
+      - name: Install Linux desktop build prerequisites
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            file \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev
+
+      - name: Install missing Windows native build prerequisites
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $perl = Get-Item -LiteralPath 'C:\Strawberry\perl\bin\perl.exe' -ErrorAction SilentlyContinue
+          if ($null -eq $perl) {
+            choco install strawberryperl --yes --no-progress --limit-output
+            $perl = Get-ChildItem -Path @('C:\Strawberry\perl\bin', (Join-Path $env:ChocolateyInstall 'lib/strawberryperl')) -Filter perl.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          }
+          if ($null -eq $perl) {
+            throw 'Strawberry Perl is unavailable'
+          }
+          & $perl.FullName -MLocale::Maketext::Simple -e 1
+
+          $nasm = $null
+          if ($env:TARGET -eq 'x86_64-pc-windows-msvc') {
+            $nasm = Get-Command nasm.exe -ErrorAction SilentlyContinue
+            if ($null -eq $nasm) {
+              choco install nasm --yes --no-progress --limit-output
+              $nasm = Get-ChildItem -Path @((Join-Path $env:ProgramFiles 'NASM'), (Join-Path $env:ChocolateyInstall 'lib/nasm')) -Filter nasm.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($null -eq $nasm) {
+                throw 'Chocolatey reported success but nasm.exe is unavailable'
+              }
+            }
+          }
+
+          $perlBin = $perl.Directory.FullName
+          $perlBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          if ($null -ne $nasm) {
+            $nasmBin = if ($nasm -is [System.Management.Automation.ApplicationInfo]) {
+              Split-Path -Parent $nasm.Source
+            } else {
+              $nasm.Directory.FullName
+            }
+            $nasmBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          "OPENSSL_SRC_PERL=$($perl.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Verify Windows native build prerequisites
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
+            throw 'Visual Studio discovery tool is unavailable'
+          }
+          $vcComponent = if ($env:TARGET -eq 'aarch64-pc-windows-msvc') {
+            'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
+          } else {
+            'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
+          }
+          $vcInstall = & $vswhere -latest -products '*' -requires $vcComponent -property installationPath
+          if ([string]::IsNullOrWhiteSpace($vcInstall)) {
+            throw 'Visual C++ build tools are unavailable'
+          }
+          $windowsKits = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin'
+          if (-not (Test-Path -LiteralPath $windowsKits -PathType Container)) {
+            throw 'Windows SDK tools are unavailable'
+          }
+          foreach ($tool in @('perl.exe')) {
+            if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
+              throw "required Windows build tool is unavailable: $tool"
+            }
+          }
+          if ($env:TARGET -eq 'x86_64-pc-windows-msvc' -and -not (Get-Command nasm.exe -ErrorAction SilentlyContinue)) {
+            throw 'required Windows x64 build tool is unavailable: nasm.exe'
+          }
+
+      - name: Select exact Rust toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const { readFileSync } = require("node:fs");
+          const source = readFileSync("rust-toolchain.toml", "utf8");
+          if (!source.includes(`channel = "${process.env.RUST_VERSION}"`) ||
+              !source.includes('profile = "minimal"') ||
+              !source.includes('components = ["clippy", "rustfmt"]')) {
+            throw new Error("rust-toolchain.toml does not match the validation contract");
+          }
+          NODE
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+          rustup target add "${{ matrix.target }}"
+
+      - name: Pin deterministic SBOM source epoch
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_epoch="$(git show --no-patch --format=%ct "$GITHUB_SHA")"
+          [[ "$source_epoch" =~ ^[0-9]+$ ]]
+          echo "SOURCE_DATE_EPOCH=$source_epoch" >> "$GITHUB_ENV"
+
+      - name: Install locked desktop dependencies
+        shell: bash
+        run: npm ci --prefix apps/desktop
+
+      - name: Exercise encrypted store before Windows workspace tests
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --release --locked --target "${{ matrix.target }}" \
+            --package measurably-store --test release_store_smoke
+
+      - name: Test release Rust workspace on native target
+        if: runner.os != 'Windows'
+        shell: bash
+        # Exercise the optimized artifacts built for every target. This is
+        # validation evidence, not production runtime acceptance.
+        run: cargo test --workspace --release --locked --target "${{ matrix.target }}"
+
+      - name: Test release Rust workspace serially on Windows
+        if: runner.os == 'Windows'
+        timeout-minutes: 45
+        shell: bash
+        # SQLCipher 4.14 runtime configuration is process-global. Keep its
+        # database tests on ordinary stacks but avoid concurrent mutation.
+        run: |
+          set -euo pipefail
+          echo "Starting bounded serial Windows workspace tests"
+          cargo test --workspace --release --locked --target "${{ matrix.target }}" \
+            -- --test-threads=1
+
+      - name: Exercise encrypted store on a release main thread
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --release --locked --target "${{ matrix.target }}" \
+            --package measurably-store --test release_store_smoke
+
+      - name: Build non-hook native clients
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --release --locked --target "${{ matrix.target }}" \
+            --package measurably-agent --bin measurably-agent \
+            --package measurably-cli-next --bin measurably-next \
+            --package measurably-native-host --bin measurably-native-host
+
+      - name: Build raw Tauri desktop binary without bundles
+        shell: bash
+        run: npm --prefix apps/desktop run tauri -- build --no-bundle --target "${{ matrix.target }}"
+
+      - name: Exercise bounded native binary health contracts
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          binary_dir="target/$TARGET/release"
+          suffix=""
+          if [[ "$RUNNER_OS" = "Windows" ]]; then
+            suffix=".exe"
+          fi
+
+          agent_health="$($binary_dir/measurably-agent$suffix health)"
+          cli_health="$($binary_dir/measurably-next$suffix dev-health)"
+          AGENT_HEALTH="$agent_health" CLI_HEALTH="$cli_health" node - <<'NODE'
+          const agent = JSON.parse(process.env.AGENT_HEALTH);
+          const cli = JSON.parse(process.env.CLI_HEALTH);
+          if (agent.status !== "everywhere_source_candidate" || cli.status !== "dev_phase0") {
+            throw new Error("native health contract returned an unexpected state");
+          }
+          NODE
+
+          set +e
+          native_host_error="$($binary_dir/measurably-native-host$suffix 2>&1)"
+          native_host_status=$?
+          set -e
+          test "$native_host_status" = "1"
+          NATIVE_HOST_ERROR="$native_host_error" node - <<'NODE'
+          const error = JSON.parse(process.env.NATIVE_HOST_ERROR);
+          if (error.status !== "error" || error.code !== "unauthenticated_adapter") {
+            throw new Error("production native host did not fail closed");
+          }
+          NODE
+
+      - name: Generate CycloneDX SBOMs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo install cargo-cyclonedx --version "$CARGO_CYCLONEDX_VERSION" --locked
+          cargo cyclonedx \
+            --manifest-path Cargo.toml \
+            --format json \
+            --spec-version 1.5 \
+            --all \
+            --target "${{ matrix.target }}" \
+            --override-filename native-validation.cdx
+          mkdir -p validation-input
+          npm --prefix apps/desktop sbom \
+            --package-lock-only \
+            --sbom-format cyclonedx \
+            > validation-input/sbom-desktop-build.cdx.json
+
+      - name: Inspect macOS signatures without trusted publisher signing
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          receipt="$RUNNER_TEMP/signature-inspection.txt"
+          echo "POLICY no trusted publisher identity; an ad-hoc signature may be present and is not release signing." > "$receipt"
+          for name in measurably-agent measurably-next measurably-native-host measurably-desktop; do
+            binary="target/${{ matrix.target }}/release/$name"
+            echo "FILE $name" >> "$receipt"
+            file "$binary" >> "$receipt"
+            inspection="$(codesign --display --verbose=4 "$binary" 2>&1 || true)"
+            printf '%s\n' "$inspection" >> "$receipt"
+            if printf '%s\n' "$inspection" | grep -q '^Authority='; then
+              echo "trusted publisher signature is forbidden in validation artifacts" >&2
+              exit 1
+            fi
+          done
+
+      - name: Inspect Linux binaries
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          receipt="$RUNNER_TEMP/signature-inspection.txt"
+          : > "$receipt"
+          for name in measurably-agent measurably-next measurably-native-host measurably-desktop; do
+            binary="target/${{ matrix.target }}/release/$name"
+            echo "FILE $name" >> "$receipt"
+            file "$binary" >> "$receipt"
+            ldd "$binary" >> "$receipt"
+          done
+          echo "Linux has no trusted publisher signature in this raw-binary validation flow." >> "$receipt"
+
+      - name: Inspect Windows publisher signatures without signing
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $receipt = Join-Path $env:RUNNER_TEMP 'signature-inspection.txt'
+          $results = foreach ($name in @('measurably-agent', 'measurably-next', 'measurably-native-host', 'measurably-desktop')) {
+            $binary = Join-Path "target/${{ matrix.target }}/release" "$name.exe"
+            $signature = Get-AuthenticodeSignature -LiteralPath $binary
+            if ($null -ne $signature.SignerCertificate) {
+              throw "trusted publisher signature is forbidden in validation artifacts: $name"
+            }
+            [ordered]@{
+              file = $name
+              status = [string]$signature.Status
+              signerCertificatePresent = $false
+            }
+          }
+          $results | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $receipt -Encoding utf8NoBOM
+
+      - name: Record bounded build metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "VALIDATION_RUSTC_VERSION=$(rustc --version)"
+            echo "VALIDATION_CARGO_VERSION=$(cargo --version)"
+            echo "VALIDATION_NODE_VERSION=$(node --version)"
+            echo "VALIDATION_NPM_VERSION=$(npm --version)"
+            echo "VALIDATION_CARGO_CYCLONEDX_VERSION=$(cargo cyclonedx --version)"
+          } >> "$GITHUB_ENV"
+
+      - name: Assemble content-addressed validation payload
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/assemble-native-validation.mjs \
+            --target "${{ matrix.target }}" \
+            --source-dir "target/${{ matrix.target }}/release" \
+            --output-dir "artifacts/native-validation/${{ matrix.target }}" \
+            --desktop-sbom validation-input/sbom-desktop-build.cdx.json \
+            --signature-receipt "$RUNNER_TEMP/signature-inspection.txt"
+
+      - name: Verify assembled payload independently
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/verify-native-validation.mjs \
+            --artifact-dir "artifacts/native-validation/${{ matrix.target }}" \
+            --target "${{ matrix.target }}" \
+            --source-sha "$GITHUB_SHA" \
+            > "validation-receipt-${{ matrix.target }}.json"
+
+      - name: Archive Unix validation payload
+        if: runner.os != 'Windows'
+        id: archive-unix
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="measurably-non-release-validation-${{ matrix.target }}.tar.gz"
+          tar -czf "$archive" -C artifacts/native-validation "${{ matrix.target }}"
+          echo "path=$archive" >> "$GITHUB_OUTPUT"
+
+      - name: Archive Windows validation payload
+        if: runner.os == 'Windows'
+        id: archive-windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = "measurably-non-release-validation-${{ matrix.target }}.zip"
+          Compress-Archive -Path "artifacts/native-validation/${{ matrix.target }}/*" -DestinationPath $archive -CompressionLevel Optimal
+          "path=$archive" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Select archive path
+        id: archive
+        shell: bash
+        env:
+          UNIX_ARCHIVE: ${{ steps.archive-unix.outputs.path }}
+          WINDOWS_ARCHIVE: ${{ steps.archive-windows.outputs.path }}
+        run: |
+          set -euo pipefail
+          archive="${UNIX_ARCHIVE:-${WINDOWS_ARCHIVE:-}}"
+          test -n "$archive" && test -s "$archive"
+          echo "path=$archive" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke-test archived Unix payload
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          ARCHIVE_PATH: ${{ steps.archive.outputs.path }}
+        run: |
+          set -euo pipefail
+          extracted="$RUNNER_TEMP/native-validation-extracted"
+          mkdir -p "$extracted"
+          tar -xzf "$ARCHIVE_PATH" -C "$extracted"
+          node scripts/verify-native-validation.mjs \
+            --artifact-dir "$extracted/${{ matrix.target }}" \
+            --target "${{ matrix.target }}" \
+            --source-sha "$GITHUB_SHA"
+
+      - name: Smoke-test archived Windows payload
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          ARCHIVE_PATH: ${{ steps.archive.outputs.path }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $extracted = Join-Path $env:RUNNER_TEMP 'native-validation-extracted'
+          Expand-Archive -LiteralPath $env:ARCHIVE_PATH -DestinationPath $extracted
+          node scripts/verify-native-validation.mjs `
+            --artifact-dir $extracted `
+            --target '${{ matrix.target }}' `
+            --source-sha $env:GITHUB_SHA
+
+      - name: Write archive checksum sidecar
+        shell: bash
+        env:
+          ARCHIVE_PATH: ${{ steps.archive.outputs.path }}
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const { createHash } = require("node:crypto");
+          const { basename } = require("node:path");
+          const { readFileSync, writeFileSync } = require("node:fs");
+          const path = process.env.ARCHIVE_PATH;
+          const digest = createHash("sha256").update(readFileSync(path)).digest("hex");
+          writeFileSync(`${path}.sha256`, `${digest}  ${basename(path)}\n`, { flag: "wx" });
+          NODE
+
+      - name: Upload short-lived non-release validation artifact
+        id: upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: measurably-non-release-validation-${{ matrix.target }}
+          path: |
+            ${{ steps.archive.outputs.path }}
+            ${{ steps.archive.outputs.path }}.sha256
+            validation-receipt-${{ matrix.target }}.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Summarize validation evidence
+        shell: bash
+        env:
+          ARCHIVE_PATH: ${{ steps.archive.outputs.path }}
+          UPLOAD_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          local_digest="$(node -e 'const {createHash}=require("node:crypto");const {readFileSync}=require("node:fs");process.stdout.write(createHash("sha256").update(readFileSync(process.argv[1])).digest("hex"))' "$ARCHIVE_PATH")"
+          {
+            echo "### Non-release validation only"
+            echo
+            echo "- Target: \`${{ matrix.target }}\`"
+            echo "- Source: \`$GITHUB_SHA\`"
+            echo "- Archive SHA-256: \`$local_digest\`"
+            echo "- Uploaded artifact digest: \`$UPLOAD_DIGEST\`"
+            echo "- The \`non_release_validation\` class prohibits a trusted publisher signature; a macOS toolchain may add an ad-hoc signature without a publisher identity."
+            echo "- No production release, trusted signing, notarization, installer, updater, publication, or runtime acceptance occurred."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  require-all-native-targets:
+    name: Require every native target
+    if: always()
+    needs: build-non-release-validation
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Reject any failed, cancelled, or skipped matrix cell
+        shell: bash
+        env:
+          MATRIX_RESULT: ${{ needs.build-non-release-validation.result }}
+        run: test "$MATRIX_RESULT" = "success"

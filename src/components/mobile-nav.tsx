@@ -7,7 +7,7 @@ import { Menu, X } from "lucide-react";
 const navLinks = [
   { href: "#product", label: "Product" },
   { href: "#privacy", label: "Privacy" },
-  { href: "#open-source", label: "Open source" },
+  { href: "#community-release", label: "Community release" },
   { href: "#organizations", label: "Organizations" },
   { href: "#pricing", label: "Plans" },
 ];

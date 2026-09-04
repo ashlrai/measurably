@@ -1,0 +1,20 @@
+[package]
+name = "measurably-store"
+publish = false
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+measurably-contracts = { path = "../measurably-contracts" }
+measurably-core = { path = "../measurably-core" }
+rusqlite.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[[test]]
+name = "release_store_smoke"
+path = "tests/release_store_smoke.rs"
+harness = false

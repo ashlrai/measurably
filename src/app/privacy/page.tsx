@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <div className="min-h-screen bg-[var(--background)] relative overflow-hidden">
+    <main className="min-h-screen bg-[var(--background)] relative overflow-hidden">
       <div className="absolute inset-0 hero-atmos opacity-30" />
       <div className="relative max-w-3xl mx-auto px-6 py-20">
         <Link
@@ -175,6 +175,6 @@ export default function PrivacyPage() {
           </section>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

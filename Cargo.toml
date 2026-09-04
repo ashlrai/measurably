@@ -1,0 +1,48 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/measurably-contracts",
+  "crates/measurably-core",
+  "crates/measurably-platform",
+  "crates/measurably-ipc",
+  "crates/measurably-agent",
+  "crates/measurably-cli",
+  "crates/measurably-native-host",
+  "crates/measurably-store",
+  "crates/measurably-keystore",
+  "apps/desktop/src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+repository = "https://github.com/ashlrai/measurably"
+
+[workspace.dependencies]
+base64 = "0.22"
+chacha20poly1305 = "0.10"
+getrandom = "0.3"
+hkdf = "0.12"
+hmac = "0.12"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+rusqlite = { version = "=0.40.2", default-features = false, features = ["bundled-sqlcipher-vendored-openssl"] }
+zeroize = "=1.9.0"
+keyring = { version = "=4.2.0", default-features = false, features = ["v1"] }
+libc = "0.2"
+regex = "=1.13.1"
+reqwest = { version = "=0.13.4", default-features = false, features = ["json"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Storage_FileSystem",
+  "Win32_System_IO",
+  "Win32_System_Pipes",
+  "Win32_System_RemoteDesktop",
+  "Win32_System_SystemServices",
+  "Win32_System_Threading",
+] }

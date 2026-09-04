@@ -1,0 +1,194 @@
+# Native release acceptance
+
+This runbook defines the evidence required before Measurably may claim native
+support. The current GitHub workflow produces **non-release validation** raw
+binaries only. It does not create an installer, trusted signature, notarization,
+service registration, browser registration, or user-facing release.
+
+## Evidence classes
+
+Keep these states separate in every review and announcement:
+
+1. `source_passed` — source checks passed on one checkout.
+2. `hosted_validation_passed` — the exact commit passed all six hosted matrix
+   cells and independently verified downloaded archives.
+3. `package_candidate_passed` — a future release-authorized workflow produced
+   and inspected an installable package.
+4. `device_accepted` — that exact package passed this checklist on clean,
+   physical devices.
+5. `release_approved` — a human approved an immutable digest for publication.
+6. `published` — the approved digest is available through its intended channel.
+
+No state implies the next one. Validation archives must continue to report
+`releaseAuthorized: false` and `installable: false`.
+
+## Verify a hosted validation archive
+
+Download the archive, `.sha256` sidecar, and validation receipt from the same
+Actions artifact. Verify the archive checksum, extract it, then run the verifier
+from the same source revision:
+
+```bash
+# macOS
+shasum -a 256 -c measurably-non-release-validation-<target>.tar.gz.sha256
+tar -xzf measurably-non-release-validation-<target>.tar.gz
+node scripts/verify-native-validation.mjs \
+  --artifact-dir <target> \
+  --target <target> \
+  --source-sha <source-sha>
+```
+
+```bash
+# Linux
+sha256sum -c measurably-non-release-validation-<target>.tar.gz.sha256
+tar -xzf measurably-non-release-validation-<target>.tar.gz
+node scripts/verify-native-validation.mjs \
+  --artifact-dir <target> \
+  --target <target> \
+  --source-sha <source-sha>
+```
+
+```powershell
+# Windows PowerShell
+$archive = 'measurably-non-release-validation-<target>.zip'
+$expected = (Get-Content "$archive.sha256").Split(' ')[0]
+$actual = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+if ($actual -ne $expected) { throw 'archive checksum mismatch' }
+Expand-Archive $archive -DestinationPath validation
+node scripts/verify-native-validation.mjs `
+  --artifact-dir validation `
+  --target <target> `
+  --source-sha <source-sha>
+```
+
+The verifier checks the closed file set, every SHA-256 digest, CycloneDX
+documents, executable format and architecture, exact toolchain receipt,
+signature inspection, and non-release provenance flags. Successful verification
+does not make a validation archive safe to distribute.
+
+## Candidate matrix
+
+Run acceptance on clean, supported OS installations. Record the exact OS build,
+CPU, package digest, source commit, browser versions, locale, display scale, and
+device-management state. Virtual-machine results may supplement but do not
+replace at least one physical device per supported CPU family.
+
+| Platform | Architectures | Minimum package evidence before device testing |
+|---|---|---|
+| macOS | arm64, x64 | Developer ID signature, hardened runtime, successful notarization log, stapled ticket, Gatekeeper assessment |
+| Windows | arm64, x64 | Approved publisher signature, timestamp, trust-chain verification, clean install and uninstall |
+| Linux | arm64, x64 | Distribution-specific package, dependency inventory, package signature where its format or channel supports it |
+
+Apple requires Developer ID signing and hardened runtime for the standard
+outside-the-App-Store notarization flow, and recommends testing the distributed
+container on a different Mac from the build machine. Windows requires a valid,
+device-trusted certificate for installable MSIX packages. Tauri supports several
+Linux formats; a raw runner-linked ELF is not a portable Linux release.
+
+## Per-device acceptance
+
+Record each item as `pass`, `fail`, or `not_run`. `not_run` never counts as a
+pass.
+
+### Install, update, repair, and removal
+
+- Install the exact candidate package as a standard user.
+- Confirm the operating-system trust UI shows the approved publisher identity.
+- Launch from the normal OS surface rather than the build directory.
+- Reboot and confirm the per-user agent lifecycle starts exactly once.
+- Exercise same-version repair, supported upgrade, interrupted-upgrade recovery,
+  and downgrade rejection.
+- Uninstall and confirm removal of binaries, startup registration, native-host
+  registration, and non-user-data caches.
+- Confirm user-data retention or deletion exactly matches UI and policy.
+
+### OS credential store
+
+- Provision a new adapter credential through an explicit authorized flow.
+- Confirm no credential appears in logs, command lines, environment variables,
+  crash reports, receipts, or analytics.
+- Confirm storage in the current user's macOS Keychain, Windows Credential
+  Manager, or an available Linux Secret Service collection.
+- Lock the store and verify fail-closed behavior without plaintext fallback.
+- Rotate and revoke the credential; confirm old adapters cannot authenticate.
+- On Linux without Secret Service or a D-Bus session, confirm setup reports an
+  unsupported state and writes no fallback secret.
+
+### Browser native host
+
+- Install the native-host manifest only through the candidate installer.
+- Confirm `allowed_origins` contains the exact production extension ID and no
+  wildcard.
+- Confirm the path is absolute on macOS/Linux and the expected Windows per-user
+  or system registry key points to the manifest.
+- Connect from the approved extension and exercise a bounded health request.
+- Attempt an unapproved extension ID and verify denial.
+- Send malformed, oversized, truncated, replayed, and unauthenticated frames;
+  verify fail-closed behavior and content-free logs.
+- On Windows, confirm binary standard-I/O mode prevents newline translation from
+  corrupting the length-prefixed protocol.
+- Remove extension and product independently; ensure stale registration cannot
+  launch an orphaned or attacker-replaced executable.
+
+Chrome requires exact `allowed_origins`; Unix host paths are absolute, while
+Windows registration points to the manifest through the registry. Chrome also
+limits host messages to 1 MiB and documents binary standard-I/O on Windows.
+
+### Product behavior and privacy
+
+- Score and apply every prompt-coach action without network access.
+- Exercise contextual next-prompt suggestions and explicit copy/undo.
+- Confirm no automatic send or keystroke injection occurs.
+- Confirm prompts, completions, clipboard contents, screenshots, tokens, and
+  files do not appear in analytics, logs, receipts, crashes, or derived history.
+- Reopen the encrypted database after reboot and reject the wrong key.
+- Confirm adapters cannot exceed roles or impersonate one another.
+- Deny, grant, and revoke microphone permission; confirm denied input fails
+  closed and no unexpected audio is retained.
+
+### Accessibility and resilience
+
+- Complete the primary flow using keyboard only and the platform screen reader.
+- Test 200% scale, high contrast, reduced motion, and a non-English locale.
+- Kill UI, host, and agent separately; confirm bounded recovery without duplicate
+  agents or database corruption.
+- Exhaust disk space and revoke file permissions; confirm content-free errors and
+  no partial plaintext material.
+
+## Required acceptance record
+
+Never store prompt or credential content in a receipt. At minimum record:
+
+```json
+{
+  "schemaVersion": 1,
+  "packageSha256": "<64 lowercase hex>",
+  "sourceSha": "<40 lowercase hex>",
+  "platform": "macos|windows|linux",
+  "architecture": "arm64|x64",
+  "osBuild": "<exact build>",
+  "physicalDevice": true,
+  "installer": "pass|fail|not_run",
+  "publisherTrust": "pass|fail|not_run",
+  "credentialStore": "pass|fail|not_run",
+  "nativeMessaging": "pass|fail|not_run",
+  "privacy": "pass|fail|not_run",
+  "accessibility": "pass|fail|not_run",
+  "acceptedBy": "<reviewer identifier>",
+  "acceptedAt": "<RFC 3339 timestamp>"
+}
+```
+
+Release approval requires all required gates to pass, two-person review of the
+immutable digest, a tested rollback package, and separate explicit authorization
+for signing, notarization, publication, or updater activation.
+
+## Primary references
+
+- [Apple notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+- [Apple distribution-package testing](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)
+- [Microsoft MSIX signing](https://learn.microsoft.com/windows/msix/package/signing-package-overview)
+- [Microsoft Credential Manager](https://learn.microsoft.com/windows/win32/api/wincred/nf-wincred-credwritew)
+- [Chrome native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
+- [freedesktop.org Secret Service](https://specifications.freedesktop.org/secret-service/latest/)
+- [Tauri distribution formats and signing](https://v2.tauri.app/distribute/)

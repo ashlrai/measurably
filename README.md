@@ -16,7 +16,7 @@ structure across six dimensions without sending the prompt to a model provider.
 | Web dashboard | Available | Account features are live; browser-device pairing and sync are paused. |
 | Browser extension | Source candidate | Security hardening is implemented in source. No verified public package is currently offered. |
 | Terminal and agent hooks | Engineering preview | Contract and adapter work is underway; no generally available installer is offered. |
-| Native desktop | Engineering preview | macOS, Windows, and Linux foundations are under development; signed installers have not shipped. |
+| Native desktop | Engineering preview | macOS, Windows, and Linux foundations are under development; trusted publisher-signed installers have not shipped, and macOS notarization remains open. |
 | Community source release | In preparation | This repository is private and has no approved root license yet. |
 | Enterprise and public sector | Design-partner pilots | Deployment, identity, support, and evidence needs are scoped per engagement; this is not a certification claim. |
 
@@ -119,6 +119,10 @@ Some authenticated and infrastructure behaviors require separately authorized
 provider, migration, package, or device acceptance. A local green gate does not
 prove those external states.
 
+Native release candidates must follow the installer, OS credential-store,
+browser-host, privacy, and physical-device gates in
+[`docs/release/native-acceptance.md`](docs/release/native-acceptance.md).
+
 ## Preview the local next-prompt CLI
 
 The source-only CLI preview can recommend a deterministic next prompt from an
@@ -146,12 +150,53 @@ PowerShell 7 uses UTF-8 for native pipelines. The equivalent Windows command is:
 Get-Content -Raw -Encoding utf8 .\context.json | node .\cli\bin\measurably.js next --stdin
 ```
 
+## Preview local prompt rewriting
+
+The same deterministic Rules-tier transformations used by the web coach and
+desktop owned editor are available from the source-only CLI preview:
+
+```bash
+printf '%s' 'could you please tighten this project brief' |
+  node cli/bin/measurably.js rewrite --action polish --stdin
+```
+
+Choose `enhance`, `polish`, `formalize`, `shorten`, or `structure`; add `--json`
+for the closed `prompt-transformation.1` envelope. Rewrite input is accepted
+only as UTF-8 on stdin and is limited to 10,000 bytes. Unsafe terminal control
+and bidirectional-override characters fail with content-free errors. The Rules
+runtime makes no provider or network call and writes no prompt content to
+configuration, analytics, logs, or history. It cannot guarantee immediate
+erasure of JavaScript strings from process memory.
+
+The desktop editor likewise never reads from the system clipboard, captures
+other applications, auto-sends, or executes a prompt. Copy is explicit and
+places content on the operating-system clipboard, where clipboard managers or
+device sync may retain it.
+
+The desktop source candidate also includes an optional session-only adapter for
+a separately installed Ollama or LM Studio/OpenAI-compatible local runtime. It
+is disabled by default, accepts only numeric loopback HTTP endpoints, follows
+no redirects, ignores environment proxies, sends no credentials, and falls
+back only to Rules. See [the local runtime boundary](docs/local-model-runtime.md).
+This is not a bundled model or a released, cross-platform package; physical
+macOS, Windows, and Linux acceptance remains required.
+
+Desktop local voice is also source-only. It checks an explicitly enabled,
+HMAC-authenticated loopback adapter before requesting microphone permission,
+then bounds transient compressed audio to 4 MiB or 60 seconds and the returned
+transcript to 10,000 UTF-8 bytes. It has no browser speech-recognition or cloud
+fallback and does not auto-send. No model or compatible adapter is bundled or
+downloaded, and no physical macOS, Windows, or Linux microphone/package path
+has been accepted. The exact custom protocol and best-effort memory-erasure
+limitations are documented in `apps/desktop/README.md`.
+
 ## Open-source release and contributions
 
-Measurably is being prepared for a public open-source release, but this private
-repository does not yet contain the approved root `LICENSE`, contribution
-policy, security policy, code of conduct, trademark policy, or reproducible
-package evidence. Repository access alone does not grant redistribution rights.
+Measurably is being prepared for a public open-source release. This private
+repository already includes security reporting, support, issue, and pull-request
+guidance, but it does not yet contain the approved root `LICENSE`, contribution
+policy, code of conduct, governance, trademark policy, or reproducible package
+evidence. Repository access alone does not grant redistribution rights.
 
 Public contributions and redistribution will open only after the license and
 governance package is published together. Apache-2.0 and MIT are under review;

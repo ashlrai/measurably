@@ -46,7 +46,7 @@ supabase/
 - Theme toggle: ThemeProvider context + useTheme() hook, persisted in localStorage as `measurably-theme`
 - Primary color: #0d9488 (teal) with #06b6d4 (cyan) gradient accent
 - All dashboard pages fall back to mock data when no real data exists
-- Privacy-first: raw prompts never leave the user's device
+- Privacy-first: baseline scoring and automatic measurement keep raw prompts on-device; explicitly invoked AI features have a separate, disclosed provider boundary
 - Supabase client created fresh per component/function (not singleton)
 - Supabase types: use `as any` cast + `Record<string, unknown>` for tables not in generated types
 - Auth state managed via AuthProvider context + useAuth() hook
@@ -87,7 +87,7 @@ Region: us-east-2
 Tables: users, sessions, interactions, daily_metrics, improvement_trends, email_logs, notification_preferences, achievements, leaderboard_weeks, leaderboard_boosts, personal_records, duels
 
 ## GitHub
-Repo: https://github.com/ashlrai/prompt-trackr
+Repo: https://github.com/ashlrai/measurably
 Org: ashlrai (AshlrAI)
 
 ---
@@ -110,3 +110,13 @@ When working in this repo, update the vault when:
 - **Priority shift** → update `roadmap.md` + `agent-briefing.md` (Current Priorities)
 
 Commit convention: `vault: update measurably/{file} — {reason}`
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

@@ -1,0 +1,173 @@
+{
+  "schemaVersion": "scoring-golden.1",
+  "engineVersion": "2.0.0-alpha.1",
+  "rubricVersion": "build-1.0.0",
+  "dataPolicy": "synthetic_non_user_prompts_only",
+  "cases": [
+    {
+      "id": "empty",
+      "prompt": "",
+      "utf8Bytes": 0,
+      "overall": 0,
+      "dimensions": {
+        "specificity": 0,
+        "contextEngineering": 0,
+        "taskDecomposition": 0,
+        "iterationQuality": 0,
+        "tokenEfficiency": 0,
+        "outputSpecification": 0
+      },
+      "quickTipId": "improve.specificity"
+    },
+    {
+      "id": "vague",
+      "prompt": "Help me write some code",
+      "utf8Bytes": 23,
+      "overall": 34,
+      "dimensions": {
+        "specificity": 0,
+        "contextEngineering": 35,
+        "taskDecomposition": 50,
+        "iterationQuality": 35,
+        "tokenEfficiency": 75,
+        "outputSpecification": 30
+      },
+      "quickTipId": "improve.specificity"
+    },
+    {
+      "id": "short-question",
+      "prompt": "Explain photosynthesis?",
+      "utf8Bytes": 23,
+      "overall": 32,
+      "dimensions": {
+        "specificity": 13,
+        "contextEngineering": 20,
+        "taskDecomposition": 50,
+        "iterationQuality": 35,
+        "tokenEfficiency": 75,
+        "outputSpecification": 20
+      },
+      "quickTipId": "improve.specificity"
+    },
+    {
+      "id": "structured",
+      "prompt": "Build a REST API endpoint in Express.js that accepts POST requests to /api/users. Requirements:\n1. Validate email format\n2. Hash passwords\n3. Return JSON\nUse TypeScript and include tests.",
+      "utf8Bytes": 187,
+      "overall": 54,
+      "dimensions": {
+        "specificity": 89,
+        "contextEngineering": 21,
+        "taskDecomposition": 69,
+        "iterationQuality": 53,
+        "tokenEfficiency": 75,
+        "outputSpecification": 15
+      },
+      "quickTipId": "improve.output_specification"
+    },
+    {
+      "id": "refinement",
+      "prompt": "In the function you wrote above, only change the retry logic on line 42 to use exponential backoff. Leave everything else unchanged. Return a TypeScript diff.",
+      "utf8Bytes": 158,
+      "overall": 41,
+      "dimensions": {
+        "specificity": 56,
+        "contextEngineering": 10,
+        "taskDecomposition": 40,
+        "iterationQuality": 95,
+        "tokenEfficiency": 75,
+        "outputSpecification": 15
+      },
+      "quickTipId": "improve.context_engineering"
+    },
+    {
+      "id": "unicode",
+      "prompt": "Review the café résumé parser for emoji-safe UTF-8 handling. Do not log input. Return a concise patch and tests for 🧪 and 你好.",
+      "utf8Bytes": 135,
+      "overall": 38,
+      "dimensions": {
+        "specificity": 49,
+        "contextEngineering": 21,
+        "taskDecomposition": 40,
+        "iterationQuality": 35,
+        "tokenEfficiency": 75,
+        "outputSpecification": 15
+      },
+      "quickTipId": "improve.output_specification"
+    },
+    {
+      "id": "privacy-verification",
+      "prompt": "Implement a local-only prompt scorer in Rust. Use no network, store only derived scores, reject inputs above 10,000 UTF-8 bytes, and return JSON. Verify unit tests, restart idempotency, and absence of prompt text in SQLite WAL files.",
+      "utf8Bytes": 233,
+      "overall": 41,
+      "dimensions": {
+        "specificity": 66,
+        "contextEngineering": 15,
+        "taskDecomposition": 40,
+        "iterationQuality": 35,
+        "tokenEfficiency": 75,
+        "outputSpecification": 10
+      },
+      "quickTipId": "improve.output_specification"
+    },
+    {
+      "id": "ascii-boundary-accent-prefix",
+      "prompt": "Explain éapi behavior with three tests and return JSON output for the parser implementation.",
+      "utf8Bytes": 93,
+      "overall": 43,
+      "dimensions": {
+        "specificity": 51,
+        "contextEngineering": 35,
+        "taskDecomposition": 50,
+        "iterationQuality": 35,
+        "tokenEfficiency": 75,
+        "outputSpecification": 15
+      },
+      "quickTipId": "improve.output_specification"
+    },
+    {
+      "id": "ascii-word-boundary-cjk-file",
+      "prompt": "Build the 你好.rs parser with three tests, validation, and JSON output for production use.",
+      "utf8Bytes": 92,
+      "overall": 43,
+      "dimensions": {
+        "specificity": 50,
+        "contextEngineering": 35,
+        "taskDecomposition": 50,
+        "iterationQuality": 35,
+        "tokenEfficiency": 75,
+        "outputSpecification": 15
+      },
+      "quickTipId": "improve.output_specification"
+    },
+    {
+      "id": "ecmascript-whitespace-u0085",
+      "prompt": "I am building a parser using\u0085TypeScript with three tests and JSON output.",
+      "utf8Bytes": 74,
+      "overall": 35,
+      "dimensions": {
+        "specificity": 28,
+        "contextEngineering": 35,
+        "taskDecomposition": 30,
+        "iterationQuality": 35,
+        "tokenEfficiency": 75,
+        "outputSpecification": 15
+      },
+      "quickTipId": "improve.output_specification"
+    },
+    {
+      "id": "ecmascript-multiline-u2028",
+      "prompt": "Build parser with tests and constraints.\u20281. Parse input\u20282. Validate output\u20283. Return JSON with fields and examples for production use.",
+      "utf8Bytes": 140,
+      "overall": 52,
+      "dimensions": {
+        "specificity": 73,
+        "contextEngineering": 10,
+        "taskDecomposition": 69,
+        "iterationQuality": 53,
+        "tokenEfficiency": 75,
+        "outputSpecification": 38
+      },
+      "quickTipId": "improve.context_engineering"
+    }
+  ]
+}
