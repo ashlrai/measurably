@@ -16,7 +16,9 @@ use measurably_ipc::{
     AgentIpcV2Client, ErrorCodeV2, EvaluationResponse, IpcError, ServerMessageV2,
     TransientPromptInput, read_server_message_v2, write_encoded_client_request_v2,
 };
-use measurably_keystore::{AdapterIdentity, KeyStore, OsKeyStore, SecretPurpose};
+use measurably_keystore::{AdapterIdentity, OsKeyStore};
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+use measurably_keystore::{KeyStore, SecretPurpose};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::Sha256;
@@ -33,6 +35,19 @@ const MAX_REFERENCE_BYTES: usize = 128;
 const EVENT_ID_DOMAIN: &[u8] = b"measurably.hook-event-id.v1";
 
 pub(super) fn main_for_source(source: HookSource) {
+    #[cfg(target_os = "macos")]
+    if std::env::args_os().count() == 2
+        && std::env::args_os().nth(1).as_deref()
+            == Some(std::ffi::OsStr::new(
+                measurably_keystore::macos_enrollment::INTERNAL_ARGUMENT,
+            ))
+    {
+        std::process::exit(if run_internal_enrollment(source).is_ok() {
+            0
+        } else {
+            1
+        });
+    }
     if std::env::args_os().len() != 1 {
         exit_with_error(HookClientError::InvalidArguments);
     }
@@ -40,6 +55,23 @@ pub(super) fn main_for_source(source: HookSource) {
         Ok(receipt) => println!("{receipt}"),
         Err(error) => exit_with_error(error),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn run_internal_enrollment(source: HookSource) -> Result<(), ()> {
+    use std::{os::fd::FromRawFd, time::Duration};
+
+    let _interaction_lock = OsKeyStore::disable_keychain_user_interaction().map_err(|_| ())?;
+    let mut stream = unsafe {
+        std::os::unix::net::UnixStream::from_raw_fd(
+            measurably_keystore::macos_enrollment::INHERITED_FD,
+        )
+    };
+    let timeout = Some(Duration::from_secs(10));
+    stream.set_read_timeout(timeout).map_err(|_| ())?;
+    stream.set_write_timeout(timeout).map_err(|_| ())?;
+    measurably_keystore::macos_enrollment::enroll_child(&mut stream, source.adapter_identity())
+        .map_err(|_| ())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,6 +199,21 @@ fn run_live(reader: &mut impl Read, source: HookSource) -> Result<Value, HookCli
     let source = input.source;
     let identity = source.adapter_identity();
     let key_store = OsKeyStore::new();
+    #[cfg(target_os = "macos")]
+    let _interaction_lock = OsKeyStore::disable_keychain_user_interaction()
+        .map_err(|_| HookClientError::CredentialUnavailable)?;
+    #[cfg(target_os = "macos")]
+    let key = {
+        let executable =
+            std::env::current_exe().map_err(|_| HookClientError::CredentialUnavailable)?;
+        let artifact = measurably_keystore::trusted_executable_artifact(&executable)
+            .map_err(|_| HookClientError::CredentialUnavailable)?;
+        key_store
+            .load_client_adapter_credential(identity, artifact.sha256())
+            .map_err(|_| HookClientError::CredentialUnavailable)?
+            .ok_or(HookClientError::CredentialUnavailable)?
+    };
+    #[cfg(not(target_os = "macos"))]
     let key = key_store
         .load(SecretPurpose::AdapterAuthentication(identity))
         .map_err(|_| HookClientError::CredentialUnavailable)?

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -21,6 +22,7 @@ import {
   launchdPlist,
   parseArguments,
   pathsFor,
+  runBoundedCommand,
   status,
   systemdUnit,
   uninstall,
@@ -59,6 +61,27 @@ function fixture() {
       hookBridge: realBridge,
       hookManager: realManager,
     },
+  };
+}
+
+function macPreparedOptions(ctx, name = "prepared-source.json") {
+  const digest = (filePath) => createHash("sha256").update(readFileSync(filePath)).digest("hex");
+  const record = (key, path, cdhash) => ({ key, path, sha256: digest(path), cdhash });
+  const preparedSet = join(ctx.root, name);
+  writeFileSync(preparedSet, `${JSON.stringify({
+    schema_version: "measurably-macos-prepared-source.1",
+    platform: "darwin",
+    agent: { key: "agent", path: ctx.options.agent, sha256: digest(ctx.options.agent) },
+    clients: {
+      nextClient: record("nextClient", ctx.options.nextClient, "1".repeat(40)),
+      codexClient: record("codexClient", ctx.options.codexClient, "2".repeat(40)),
+      claudeClient: record("claudeClient", ctx.options.claudeClient, "3".repeat(40)),
+    },
+  }, null, 2)}\n`, { mode: 0o600 });
+  return {
+    preparedSet,
+    hookBridge: ctx.options.hookBridge,
+    hookManager: ctx.options.hookManager,
   };
 }
 
@@ -110,12 +133,283 @@ function fakeRunner(failWhen = () => false) {
     if ((command === "systemctl" && operation === "--user stop measurably-agent.service")
       || (command === "launchctl" && args[0] === "bootout")) active = false;
     if ((command === "systemctl" && operation === "--user enable --now measurably-agent.service")
-      || (command === "launchctl" && new Set(["bootstrap", "kickstart"]).has(args[0]))) active = true;
+      || (command === "launchctl" && args[0] === "bootstrap")) active = true;
     return { status: 0, stderr: "" };
   };
   runner.calls = calls;
   return runner;
 }
+
+function writeNodeExecutable(filePath, body) {
+  writeFileSync(filePath, `#!/usr/bin/env node\n${body}\n`, { mode: 0o700 });
+  chmodSync(filePath, 0o700);
+}
+
+test("bounded command runner forcibly terminates a real hung child", () => {
+  const startedAt = Date.now();
+  const result = runBoundedCommand(
+    process.execPath,
+    ["-e", "setInterval(() => {}, 1_000)"],
+    { timeoutMs: 75 },
+  );
+  assert.equal(result.timedOut, true);
+  assert.equal(result.signal, "SIGKILL");
+  assert.ok(Date.now() - startedAt < 2_000);
+});
+
+test("bounded command runner normalizes a fractional timeout before spawning a real child", () => {
+  assert.doesNotThrow(() => {
+    const result = runBoundedCommand(process.execPath, ["-e", "process.exit(0)"], {
+      timeoutMs: 1_000.75,
+    });
+    assert.equal(result.status, 0);
+    assert.equal(result.error, undefined);
+  });
+});
+
+test("hung credential process is killed and install rolls back", async () => {
+  const ctx = fixture();
+  writeNodeExecutable(ctx.options.agent, "setInterval(() => {}, 1_000);");
+  const serviceRunner = fakeRunner();
+  const runner = (command, args, options) => (
+    command.endsWith("measurably-agent")
+      ? runBoundedCommand(command, args, { ...options, timeoutMs: 75 })
+      : serviceRunner(command, args, options)
+  );
+  const startedAt = Date.now();
+  let failure;
+  try {
+    await install(
+      { ...ctx.options, apply: true },
+      { platform: "linux", homeDirectory: ctx.home, env: {}, runner, manager: fakeManager() },
+    );
+  } catch (error) {
+    failure = error;
+  }
+  assert.equal(failure?.message, "credential_provision_timeout");
+  assert.equal(failure?.rollback?.install_files_restored, true);
+  assert.equal(failure?.rollback?.hook_configs_restored, true);
+  assert.equal(failure?.rollback?.credentials_retained, true);
+  assert.ok(Date.now() - startedAt < 2_000);
+  const paths = pathsFor({ platform: "linux", homeDirectory: ctx.home, env: {} });
+  assert.equal(existsSync(paths.servicePath), false);
+  assert.equal(existsSync(join(paths.installRoot, "install-manifest.json")), false);
+});
+
+test("hung source-role readiness transaction is killed and install rolls back", async () => {
+  const ctx = fixture();
+  const serviceRunner = fakeRunner();
+  const runner = (command, args, options) => {
+    if (command.endsWith("measurably-agent") && args[1] === "enroll-source-clients") {
+      return runBoundedCommand(
+        process.execPath,
+        ["-e", "setInterval(() => {}, 1_000)"],
+        { ...options, timeoutMs: 75 },
+      );
+    }
+    return serviceRunner(command, args, options);
+  };
+  let failure;
+  try {
+    await install(
+      { ...ctx.options, apply: true },
+      { platform: "linux", homeDirectory: ctx.home, env: {}, runner, manager: fakeManager() },
+    );
+  } catch (error) {
+    failure = error;
+  }
+  assert.equal(failure?.message, "source_roles_ready_timeout");
+  assert.equal(failure?.rollback?.install_files_restored, true);
+  assert.equal(failure?.rollback?.hook_configs_restored, true);
+  assert.equal(failure?.rollback?.credentials_retained, true);
+  const paths = pathsFor({ platform: "linux", homeDirectory: ctx.home, env: {} });
+  assert.equal(existsSync(paths.servicePath), false);
+  assert.equal(existsSync(paths.installRoot), false);
+});
+
+test("hung authenticated health process is killed and install rolls back", async () => {
+  const ctx = fixture();
+  writeNodeExecutable(ctx.options.agent, "process.exit(0);");
+  writeNodeExecutable(ctx.options.nextClient, "setInterval(() => {}, 1_000);");
+  const serviceRunner = fakeRunner();
+  const runner = (command, args, options) => {
+    if (command.endsWith("measurably-agent")) {
+      return runBoundedCommand(command, args, { ...options, timeoutMs: 500 });
+    }
+    if (command.endsWith("measurably-next")) {
+      return runBoundedCommand(command, args, { ...options, timeoutMs: 75 });
+    }
+    return serviceRunner(command, args, options);
+  };
+  const startedAt = Date.now();
+  let failure;
+  try {
+    await install(
+      { ...ctx.options, apply: true },
+      { platform: "linux", homeDirectory: ctx.home, env: {}, runner, manager: fakeManager() },
+    );
+  } catch (error) {
+    failure = error;
+  }
+  assert.equal(failure?.message, "agent_health_timeout");
+  assert.equal(failure?.rollback?.install_files_restored, true);
+  assert.equal(failure?.rollback?.hook_configs_restored, true);
+  assert.equal(failure?.rollback?.credentials_retained, true);
+  assert.ok(Date.now() - startedAt < 2_000);
+  const paths = pathsFor({ platform: "linux", homeDirectory: ctx.home, env: {} });
+  assert.equal(existsSync(paths.servicePath), false);
+  assert.equal(existsSync(paths.installRoot), false);
+});
+
+test("authenticated health retries two exact transient endpoint failures then succeeds", async () => {
+  const ctx = fixture();
+  const serviceRunner = fakeRunner();
+  let healthAttempts = 0;
+  let clock = 0.375;
+  const sleeps = [];
+  const probeTimeouts = [];
+  const runner = (command, args, options) => {
+    if (command.endsWith("measurably-next") && args[0] === "agent-health") {
+      healthAttempts += 1;
+      probeTimeouts.push(options.timeoutMs);
+      return healthAttempts <= 2
+        ? { status: 1, stderr: '{"status":"error","code":"agent_unavailable"}\n' }
+        : { status: 0, stderr: "" };
+    }
+    return serviceRunner(command, args, options);
+  };
+  const result = await install(
+    { ...ctx.options, apply: true },
+    {
+      platform: "linux",
+      homeDirectory: ctx.home,
+      env: {},
+      runner,
+      manager: fakeManager(),
+      _healthNow: () => clock,
+      _healthSleep(milliseconds) {
+        sleeps.push(milliseconds);
+        clock += milliseconds;
+      },
+    },
+  );
+  assert.equal(result.mode, "applied");
+  assert.equal(healthAttempts, 3);
+  assert.deepEqual(sleeps, [100, 100]);
+  assert.equal(probeTimeouts.every(Number.isInteger), true);
+  assert.deepEqual(probeTimeouts, [5_000, 4_900, 4_800]);
+});
+
+test("persistent exact agent-unavailable health response exhausts the shared deadline", async () => {
+  const ctx = fixture();
+  const serviceRunner = fakeRunner();
+  let healthAttempts = 0;
+  let clock = 0;
+  const probeTimeouts = [];
+  const runner = (command, args, options) => {
+    if (command.endsWith("measurably-next") && args[0] === "agent-health") {
+      healthAttempts += 1;
+      probeTimeouts.push(options.timeoutMs);
+      assert.ok(options.timeoutMs <= 5_000);
+      return { status: 1, stderr: '{"status":"error","code":"agent_unavailable"}\n' };
+    }
+    return serviceRunner(command, args, options);
+  };
+  let failure;
+  try {
+    await install(
+      { ...ctx.options, apply: true },
+      {
+        platform: "linux",
+        homeDirectory: ctx.home,
+        env: {},
+        runner,
+        manager: fakeManager(),
+        _healthNow: () => clock,
+        _healthSleep(milliseconds) {
+          clock += milliseconds;
+        },
+      },
+    );
+  } catch (error) {
+    failure = error;
+  }
+  assert.equal(failure?.message, "agent_health_timeout");
+  assert.equal(failure?.rollback?.install_files_restored, true);
+  assert.equal(clock, 5_000);
+  assert.equal(healthAttempts, 50);
+  assert.equal(probeTimeouts[0], 5_000);
+  assert.equal(probeTimeouts.at(-1), 100);
+});
+
+test("authenticated health credential or protocol failure is never retried", async () => {
+  const ctx = fixture();
+  const serviceRunner = fakeRunner();
+  let healthAttempts = 0;
+  let sleeps = 0;
+  const runner = (command, args, options) => {
+    if (command.endsWith("measurably-next") && args[0] === "agent-health") {
+      healthAttempts += 1;
+      return { status: 1, stderr: '{"status":"error","code":"authentication_failed"}\n' };
+    }
+    return serviceRunner(command, args, options);
+  };
+  await assert.rejects(
+    install(
+      { ...ctx.options, apply: true },
+      {
+        platform: "linux",
+        homeDirectory: ctx.home,
+        env: {},
+        runner,
+        manager: fakeManager(),
+        _healthNow: () => 0,
+        _healthSleep() {
+          sleeps += 1;
+        },
+      },
+    ),
+    /agent_health_failed/u,
+  );
+  assert.equal(healthAttempts, 1);
+  assert.equal(sleeps, 0);
+});
+
+test("hung service-manager process is killed and install rolls back", async () => {
+  const ctx = fixture();
+  writeNodeExecutable(ctx.options.agent, "process.exit(0);");
+  const serviceRunner = fakeRunner();
+  const runner = (command, args, options) => {
+    if (command.endsWith("measurably-agent")) {
+      return runBoundedCommand(command, args, { ...options, timeoutMs: 500 });
+    }
+    if (command === "systemctl" && args.join(" ") === "--user daemon-reload") {
+      return runBoundedCommand(
+        process.execPath,
+        ["-e", "setInterval(() => {}, 1_000)"],
+        { ...options, timeoutMs: 75 },
+      );
+    }
+    return serviceRunner(command, args, options);
+  };
+  const startedAt = Date.now();
+  let failure;
+  try {
+    await install(
+      { ...ctx.options, apply: true },
+      { platform: "linux", homeDirectory: ctx.home, env: {}, runner, manager: fakeManager() },
+    );
+  } catch (error) {
+    failure = error;
+  }
+  assert.equal(failure?.message, "service_reload_timeout");
+  assert.equal(failure?.rollback?.install_files_restored, true);
+  assert.equal(failure?.rollback?.hook_configs_restored, true);
+  assert.ok(Date.now() - startedAt < 2_000);
+  const paths = pathsFor({ platform: "linux", homeDirectory: ctx.home, env: {} });
+  assert.equal(existsSync(paths.servicePath), false);
+  assert.equal(existsSync(paths.installRoot), false);
+});
 
 test("default invocation is a non-mutating plan and install needs --apply", () => {
   const ctx = fixture();
@@ -168,9 +462,7 @@ test("linux apply copies private files, provisions opaque credentials, installs 
   assert.match(manifest.service_sha256, /^[a-f0-9]{64}$/u);
   assert.deepEqual(runner.calls.filter(([command]) => command === result.files.agent).map(([, args]) => args), [
     ["credentials", "provision", "--apply"],
-    ["credentials", "enable", "cli", "--apply"],
-    ["credentials", "enable", "codex-hook", "--apply"],
-    ["credentials", "enable", "claude-hook", "--apply"],
+    ["credentials", "enroll-source-clients", "--apply"],
   ]);
   assert.deepEqual(manager.calls.filter(([action]) => action === "install").map(([action, input]) => [action, input.provider]), [
     ["install", "codex"],
@@ -236,21 +528,226 @@ test("real hook manager preserves unrelated cmux hooks and makes byte-exact back
 
 test("macOS config uses a per-user LaunchAgent and restrictive umask", async () => {
   const ctx = fixture();
+  const sources = macPreparedOptions(ctx);
   const runner = fakeRunner();
   const macEnvironment = { TMPDIR: join(ctx.home, "Library", "Caches", "TemporaryItems") };
   const result = await install(
-    { ...ctx.options, apply: true },
+    { ...sources, apply: true },
     { platform: "darwin", homeDirectory: ctx.home, env: macEnvironment, runner, manager: fakeManager(), uid: 501 },
   );
   const plist = readFileSync(result.paths.servicePath, "utf8");
   assert.match(plist, /<key>Label<\/key><string>dev\.measurably\.agent<\/string>/u);
   assert.match(plist, /<key>Umask<\/key><integer>63<\/integer>/u);
-  assert.deepEqual(runner.calls.slice(-4), [
+  assert.match(plist, /<key>RunAtLoad<\/key><true\/>/u);
+  assert.match(plist, /<key>KeepAlive<\/key><true\/>/u);
+  assert.deepEqual(runner.calls.slice(-3), [
     ["launchctl", ["bootstrap", "gui/501", result.paths.servicePath]],
-    ["launchctl", ["kickstart", "-k", "gui/501/dev.measurably.agent"]],
     ["launchctl", ["print", "gui/501/dev.measurably.agent"]],
     [result.files.nextClient, ["agent-health"]],
   ]);
+  assert.equal(runner.calls.some(([command, args]) => command === "launchctl" && args[0] === "kickstart"), false);
+});
+
+test("macOS stages the canonical ownership manifest before source-client enrollment", async () => {
+  const ctx = fixture();
+  const sources = macPreparedOptions(ctx);
+  const macEnvironment = { TMPDIR: join(ctx.home, "Library", "Caches", "TemporaryItems") };
+  const paths = pathsFor({ platform: "darwin", homeDirectory: ctx.home, env: macEnvironment });
+  const serviceRunner = fakeRunner();
+  let observedManifest = false;
+  const runner = (command, args, options) => {
+    if (command.endsWith("measurably-agent") && args[1] === "enroll-source-clients") {
+      const manifestPath = join(paths.installRoot, "install-manifest.json");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      assert.equal(manifest.runtime_artifacts.length, 6);
+      assert.match(manifest.service_sha256, /^[a-f0-9]{64}$/u);
+      observedManifest = true;
+    }
+    return serviceRunner(command, args, options);
+  };
+  await install(
+    { ...sources, apply: true },
+    { platform: "darwin", homeDirectory: ctx.home, env: macEnvironment, runner, manager: fakeManager(), uid: 501 },
+  );
+  assert.equal(observedManifest, true);
+});
+
+test("macOS install requires one prepared source set instead of loose binary inputs", async () => {
+  const ctx = fixture();
+  const macEnvironment = { TMPDIR: join(ctx.home, "Library", "Caches", "TemporaryItems") };
+  const runner = fakeRunner();
+  await assert.rejects(
+    install(
+      { ...ctx.options, apply: true },
+      { platform: "darwin", homeDirectory: ctx.home, env: macEnvironment, runner, manager: fakeManager(), uid: 501 },
+    ),
+    /prepared_source_manifest_required/u,
+  );
+  assert.equal(runner.calls.length, 0);
+});
+
+test("macOS refuses a prepared source artifact changed after its manifest was written", async () => {
+  const ctx = fixture();
+  const sources = macPreparedOptions(ctx);
+  writeFileSync(ctx.options.nextClient, "changed after preparation", { mode: 0o700 });
+  const macEnvironment = { TMPDIR: join(ctx.home, "Library", "Caches", "TemporaryItems") };
+  const runner = fakeRunner();
+  await assert.rejects(
+    install(
+      { ...sources, apply: true },
+      { platform: "darwin", homeDirectory: ctx.home, env: macEnvironment, runner, manager: fakeManager(), uid: 501 },
+    ),
+    /prepared_source_artifact_changed/u,
+  );
+  assert.equal(runner.calls.length, 0);
+});
+
+test("macOS rejects a prepared artifact path swap between manifest load and staged copy", async () => {
+  const ctx = fixture();
+  const sources = macPreparedOptions(ctx);
+  const macEnvironment = { TMPDIR: join(ctx.home, "Library", "Caches", "TemporaryItems") };
+  const runner = fakeRunner();
+  let failure;
+  try {
+    await install(
+      { ...sources, apply: true },
+      {
+        platform: "darwin",
+        homeDirectory: ctx.home,
+        env: macEnvironment,
+        runner,
+        manager: fakeManager(),
+        uid: 501,
+        _beforeRuntimeCopy() {
+          writeFileSync(ctx.options.agent, "path swapped after prepared-set load", { mode: 0o700 });
+        },
+      },
+    );
+  } catch (error) {
+    failure = error;
+  }
+  assert.equal(failure?.message, "prepared_source_artifact_changed");
+  assert.equal(failure?.rollback?.install_files_restored, true);
+  const paths = pathsFor({ platform: "darwin", homeDirectory: ctx.home, env: macEnvironment });
+  assert.equal(existsSync(join(paths.installRoot, "bin", "measurably-agent")), false);
+  assert.equal(runner.calls.length, 0);
+});
+
+test("macOS refuses an installed executable changed since its manifest before overwrite", async () => {
+  const ctx = fixture();
+  const sources = macPreparedOptions(ctx);
+  const macEnvironment = { TMPDIR: join(ctx.home, "Library", "Caches", "TemporaryItems") };
+  const installed = await install(
+    { ...sources, apply: true },
+    {
+      platform: "darwin",
+      homeDirectory: ctx.home,
+      env: macEnvironment,
+      runner: fakeRunner(),
+      manager: fakeManager(),
+      uid: 501,
+    },
+  );
+  const externallyChanged = Buffer.from("externally rebuilt ad-hoc client\n");
+  writeFileSync(installed.files.nextClient, externallyChanged, { mode: 0o700 });
+  const runner = fakeRunner();
+  const manager = fakeManager();
+  await assert.rejects(
+    install(
+      { ...sources, apply: true },
+      {
+        platform: "darwin",
+        homeDirectory: ctx.home,
+        env: macEnvironment,
+        runner,
+        manager,
+        uid: 501,
+      },
+    ),
+    /source_rebuild_handoff_required/u,
+  );
+  assert.deepEqual(readFileSync(installed.files.nextClient), externallyChanged);
+  assert.equal(runner.calls.length, 0);
+  assert.equal(manager.calls.length, 0);
+});
+
+test("macOS refuses prospective rebuilt ad-hoc executables before replacing an exact install", async () => {
+  const ctx = fixture();
+  const sources = macPreparedOptions(ctx, "prepared-source-a.json");
+  const macEnvironment = { TMPDIR: join(ctx.home, "Library", "Caches", "TemporaryItems") };
+  const installed = await install(
+    { ...sources, apply: true },
+    {
+      platform: "darwin",
+      homeDirectory: ctx.home,
+      env: macEnvironment,
+      runner: fakeRunner(),
+      manager: fakeManager(),
+      uid: 501,
+    },
+  );
+  const installedAgent = readFileSync(installed.files.agent);
+  writeFileSync(ctx.options.agent, "new ad-hoc source rebuild", { mode: 0o700 });
+  const rebuiltSources = macPreparedOptions(ctx, "prepared-source-b.json");
+  const runner = fakeRunner();
+  const manager = fakeManager();
+  await assert.rejects(
+    install(
+      { ...rebuiltSources, apply: true },
+      {
+        platform: "darwin",
+        homeDirectory: ctx.home,
+        env: macEnvironment,
+        runner,
+        manager,
+        uid: 501,
+      },
+    ),
+    /source_rebuild_handoff_required/u,
+  );
+  assert.deepEqual(readFileSync(installed.files.agent), installedAgent);
+  assert.equal(runner.calls.length, 0);
+  assert.equal(manager.calls.length, 0);
+});
+
+test("macOS stages and rehashes a source executable before replacing an exact install", async () => {
+  const ctx = fixture();
+  const sources = macPreparedOptions(ctx);
+  const macEnvironment = { TMPDIR: join(ctx.home, "Library", "Caches", "TemporaryItems") };
+  const installed = await install(
+    { ...sources, apply: true },
+    {
+      platform: "darwin",
+      homeDirectory: ctx.home,
+      env: macEnvironment,
+      runner: fakeRunner(),
+      manager: fakeManager(),
+      uid: 501,
+    },
+  );
+  const installedAgent = readFileSync(installed.files.agent);
+  let failure;
+  try {
+    await install(
+      { ...sources, apply: true },
+      {
+        platform: "darwin",
+        homeDirectory: ctx.home,
+        env: macEnvironment,
+        runner: fakeRunner(),
+        manager: fakeManager(),
+        uid: 501,
+        _beforeRuntimeCopy() {
+          writeFileSync(ctx.options.agent, "late source replacement", { mode: 0o700 });
+        },
+      },
+    );
+  } catch (error) {
+    failure = error;
+  }
+  assert.equal(failure?.message, "prepared_source_artifact_changed");
+  assert.equal(failure?.rollback?.install_files_restored, true);
+  assert.deepEqual(readFileSync(installed.files.agent), installedAgent);
 });
 
 test("status is read-only and uninstall removes owned runtime while retaining user data", async () => {
@@ -709,6 +1206,7 @@ test("dead old setup-operation lock is atomically quarantined before install", a
 
 test("an unowned pre-existing service file is refused before mutation", async () => {
   const ctx = fixture();
+  const sources = macPreparedOptions(ctx);
   const macEnvironment = { TMPDIR: join(ctx.home, "Library", "Caches", "TemporaryItems") };
   const paths = pathsFor({ platform: "darwin", homeDirectory: ctx.home, env: macEnvironment });
   mkdirSync(join(ctx.home, "Library", "LaunchAgents"), { recursive: true });
@@ -717,7 +1215,7 @@ test("an unowned pre-existing service file is refused before mutation", async ()
   const runner = fakeRunner();
   await assert.rejects(
     install(
-      { ...ctx.options, apply: true },
+      { ...sources, apply: true },
       { platform: "darwin", homeDirectory: ctx.home, env: macEnvironment, runner, manager: fakeManager(), uid: 501 },
     ),
     /service_file_unmanaged/u,

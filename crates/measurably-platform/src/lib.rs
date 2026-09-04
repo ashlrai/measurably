@@ -195,6 +195,13 @@ pub mod local_ipc {
         }
 
         fn verify_stream(&self, stream: UnixStream) -> Result<VerifiedUnixStream, LocalIpcError> {
+            // BSD-derived systems may propagate O_NONBLOCK from the listener
+            // to an accepted socket. The service polls only the listener; each
+            // accepted protocol session is synchronous and bounded by the I/O
+            // deadlines below, so restore blocking mode before frame parsing.
+            stream
+                .set_nonblocking(false)
+                .map_err(|_| LocalIpcError::EndpointUnavailable)?;
             stream
                 .set_read_timeout(Some(CONNECTION_IO_TIMEOUT))
                 .and_then(|_| stream.set_write_timeout(Some(CONNECTION_IO_TIMEOUT)))

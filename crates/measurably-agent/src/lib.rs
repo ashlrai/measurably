@@ -1834,8 +1834,8 @@ mod tests {
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
-    fn unix_service_verifies_peer_then_completes_authenticated_wire_session() {
-        use std::{net::Shutdown, os::unix::net::UnixStream, thread};
+    fn nonblocking_listener_restores_accepted_peer_before_authenticated_wire_session() {
+        use std::{net::Shutdown, os::unix::net::UnixStream, sync::mpsc, thread, time::Duration};
 
         use measurably_ipc::{
             AgentIpcV2Client, read_server_message_v2, write_encoded_client_request_v2,
@@ -1862,10 +1862,17 @@ mod tests {
         let mut service =
             PersistentAgentService::open_in(&directory.0, directory.database(), &key_store)
                 .unwrap();
+        service.set_nonblocking(true).unwrap();
         let socket_path = service.socket_path().to_owned();
+        let (connected_sender, connected_receiver) = mpsc::channel();
 
         let client = thread::spawn(move || {
             let mut stream = UnixStream::connect(socket_path).unwrap();
+            connected_sender.send(()).unwrap();
+            // Ensure the server accepts before a complete Hello exists. On
+            // macOS this deterministically exposed inherited O_NONBLOCK as an
+            // InvalidFrame response before accepted peers were normalized.
+            thread::sleep(Duration::from_millis(25));
             let mut protocol = AgentIpcV2Client::new(
                 "dev.measurably.codex-hook",
                 measurably_ipc::SUPPORTED_ADAPTER_VERSION_V2,
@@ -1887,7 +1894,8 @@ mod tests {
             protocol.phase()
         });
 
-        service.serve_next().unwrap();
+        connected_receiver.recv().unwrap();
+        assert!(service.try_serve_next().unwrap());
         assert_eq!(
             client.join().unwrap(),
             measurably_ipc::AgentIpcV2ClientPhase::Authenticated

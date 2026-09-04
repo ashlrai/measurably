@@ -19,7 +19,9 @@ use measurably_ipc::{
     write_encoded_client_request_v2,
 };
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-use measurably_keystore::{AdapterIdentity, KeyStore, OsKeyStore, SecretPurpose};
+use measurably_keystore::{AdapterIdentity, OsKeyStore};
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+use measurably_keystore::{KeyStore, SecretPurpose};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -31,6 +33,14 @@ const DEV_MAX_STDIN_BYTES: u64 = 65_536;
 
 fn main() {
     let arguments = std::env::args().skip(1).collect::<Vec<_>>();
+    #[cfg(target_os = "macos")]
+    if arguments.as_slice() == [measurably_keystore::macos_enrollment::INTERNAL_ARGUMENT] {
+        std::process::exit(if run_internal_enrollment().is_ok() {
+            0
+        } else {
+            1
+        });
+    }
     let command = match parse_command(&arguments) {
         Ok(command) => command,
         Err(error) => exit_with_error(error),
@@ -59,6 +69,23 @@ fn main() {
         Ok(output) => println!("{output}"),
         Err(error) => exit_with_error(error),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn run_internal_enrollment() -> Result<(), ()> {
+    use std::{os::fd::FromRawFd, time::Duration};
+
+    let _interaction_lock = OsKeyStore::disable_keychain_user_interaction().map_err(|_| ())?;
+    let mut stream = unsafe {
+        std::os::unix::net::UnixStream::from_raw_fd(
+            measurably_keystore::macos_enrollment::INHERITED_FD,
+        )
+    };
+    let timeout = Some(Duration::from_secs(10));
+    stream.set_read_timeout(timeout).map_err(|_| ())?;
+    stream.set_write_timeout(timeout).map_err(|_| ())?;
+    measurably_keystore::macos_enrollment::enroll_child(&mut stream, AdapterIdentity::Cli)
+        .map_err(|_| ())
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -230,6 +257,21 @@ fn authenticate_live_client(
     stream: &mut (impl Read + Write),
 ) -> Result<AgentIpcV2Client, CliErrorCode> {
     let key_store = OsKeyStore::new();
+    #[cfg(target_os = "macos")]
+    let _interaction_lock = OsKeyStore::disable_keychain_user_interaction()
+        .map_err(|_| CliErrorCode::CredentialUnavailable)?;
+    #[cfg(target_os = "macos")]
+    let key = {
+        let executable =
+            std::env::current_exe().map_err(|_| CliErrorCode::CredentialUnavailable)?;
+        let artifact = measurably_keystore::trusted_executable_artifact(&executable)
+            .map_err(|_| CliErrorCode::CredentialUnavailable)?;
+        key_store
+            .load_client_adapter_credential(AdapterIdentity::Cli, artifact.sha256())
+            .map_err(|_| CliErrorCode::CredentialUnavailable)?
+            .ok_or(CliErrorCode::CredentialUnavailable)?
+    };
+    #[cfg(not(target_os = "macos"))]
     let key = key_store
         .load(SecretPurpose::AdapterAuthentication(AdapterIdentity::Cli))
         .map_err(|_| CliErrorCode::CredentialUnavailable)?

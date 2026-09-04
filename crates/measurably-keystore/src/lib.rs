@@ -8,6 +8,653 @@ use std::{collections::HashMap, sync::Mutex};
 use thiserror::Error;
 use zeroize::{Zeroize, Zeroizing};
 
+#[cfg(target_os = "macos")]
+pub mod macos_enrollment {
+    use std::io::{Read, Write};
+
+    use core_foundation::{
+        base::{CFType, TCFType},
+        data::CFData,
+        dictionary::{CFDictionary, CFDictionaryRef},
+        string::{CFString, CFStringRef},
+    };
+    use hmac::{Hmac, Mac};
+    use security_framework::os::macos::code_signing::{Flags, GuestAttributes, SecCode};
+    use security_framework_sys::code_signing::{SecCSFlags, SecCodeCheckValidity, SecCodeRef};
+    use sha2::Sha256;
+    use zeroize::Zeroizing;
+
+    use super::{
+        AdapterIdentity, KEY_MATERIAL_BYTES, KeyMaterial, KeyStoreError, OsKeyStore,
+        trusted_executable_artifact,
+    };
+
+    pub const INTERNAL_ARGUMENT: &str = "__measurably-internal-enroll-v1";
+    // Avoid the low descriptors used by stdio and Rust's process-spawn error
+    // pipe. The descriptor number is fixed in both compiled endpoints.
+    pub const INHERITED_FD: i32 = 198;
+    const HELLO_MAGIC: &[u8; 4] = b"MEN1";
+    const SECRET_MAGIC: &[u8; 4] = b"MEK1";
+    const PROOF_MAGIC: &[u8; 4] = b"MEP1";
+    const COMMIT_MAGIC: &[u8; 4] = b"MEC1";
+    const DOMAIN: &[u8] = b"measurably.client-enrollment.v1";
+    const NONCE_BYTES: usize = 32;
+    const HELLO_BYTES: usize = 4 + 1 + KEY_MATERIAL_BYTES + NONCE_BYTES;
+    const SECRET_BYTES: usize = 4 + NONCE_BYTES + KEY_MATERIAL_BYTES;
+    const PROOF_BYTES: usize = 4 + 1 + 32;
+    type HmacSha256 = Hmac<Sha256>;
+
+    #[link(name = "Security", kind = "framework")]
+    unsafe extern "C" {
+        fn SecCodeCopySigningInformation(
+            code: SecCodeRef,
+            flags: SecCSFlags,
+            information: *mut CFDictionaryRef,
+        ) -> i32;
+        static kSecCodeInfoUnique: CFStringRef;
+    }
+
+    /// Returns the kernel-bound CodeDirectory hash for an already running
+    /// child. Unlike hashing its path, this identity cannot be changed by a
+    /// rename/swap after exec.
+    pub fn running_code_cdhash(pid: u32) -> Result<Vec<u8>, KeyStoreError> {
+        let pid = i32::try_from(pid).map_err(|_| KeyStoreError::Denied)?;
+        let mut attributes = GuestAttributes::new();
+        attributes.set_pid(pid);
+        let code = SecCode::copy_guest_with_attribues(None, &attributes, Flags::NONE)
+            .map_err(|_| KeyStoreError::Denied)?;
+        // A CodeDirectory hash identifies signature metadata; it does not by
+        // itself prove the executable pages still match that metadata. Ask the
+        // kernel-backed dynamic code object to validate first, without network
+        // trust lookups. A patched Mach-O retaining the expected CodeDirectory
+        // must fail here before its hash can authorize secret transfer.
+        let validation_flags = Flags::STRICT_VALIDATE | Flags::NO_NETWORK_ACCESS;
+        let validation_status = unsafe {
+            SecCodeCheckValidity(
+                code.as_concrete_TypeRef(),
+                validation_flags.bits(),
+                std::ptr::null_mut(),
+            )
+        };
+        if validation_status != 0 {
+            return Err(KeyStoreError::Denied);
+        }
+        let mut information = std::ptr::null();
+        let status = unsafe {
+            SecCodeCopySigningInformation(code.as_concrete_TypeRef(), 0, &mut information)
+        };
+        if status != 0 || information.is_null() {
+            return Err(KeyStoreError::Denied);
+        }
+        let information: CFDictionary<CFString, CFType> =
+            unsafe { CFDictionary::wrap_under_create_rule(information) };
+        let key = unsafe { CFString::wrap_under_get_rule(kSecCodeInfoUnique) };
+        let value = information
+            .find(&key)
+            .and_then(|value| value.downcast::<CFData>())
+            .ok_or(KeyStoreError::Denied)?;
+        let bytes = value.bytes();
+        if bytes.len() != 20 {
+            return Err(KeyStoreError::Denied);
+        }
+        Ok(bytes.to_vec())
+    }
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct EnrollmentOutcome {
+        pub created: bool,
+    }
+
+    pub fn enroll_parent(
+        stream: &mut (impl Read + Write),
+        identity: AdapterIdentity,
+        expected_artifact_hash: &[u8; KEY_MATERIAL_BYTES],
+        material: &KeyMaterial,
+    ) -> Result<EnrollmentOutcome, KeyStoreError> {
+        let mut hello = [0_u8; HELLO_BYTES];
+        stream
+            .read_exact(&mut hello)
+            .map_err(|_| KeyStoreError::Unavailable)?;
+        if &hello[..4] != HELLO_MAGIC
+            || hello[4] != role_byte(identity)
+            || !constant_time_equal(&hello[5..5 + KEY_MATERIAL_BYTES], expected_artifact_hash)
+        {
+            return Err(KeyStoreError::Denied);
+        }
+        let child_nonce = &hello[5 + KEY_MATERIAL_BYTES..];
+        let mut parent_nonce = [0_u8; NONCE_BYTES];
+        getrandom::fill(&mut parent_nonce).map_err(|_| KeyStoreError::Unavailable)?;
+        let mut transfer = Zeroizing::new([0_u8; SECRET_BYTES]);
+        transfer[..4].copy_from_slice(SECRET_MAGIC);
+        transfer[4..4 + NONCE_BYTES].copy_from_slice(&parent_nonce);
+        material.expose(|secret| transfer[4 + NONCE_BYTES..].copy_from_slice(secret));
+        stream
+            .write_all(transfer.as_ref())
+            .and_then(|()| stream.flush())
+            .map_err(|_| KeyStoreError::Unavailable)?;
+
+        let mut response = Zeroizing::new([0_u8; PROOF_BYTES]);
+        stream
+            .read_exact(response.as_mut())
+            .map_err(|_| KeyStoreError::Unavailable)?;
+        if &response[..4] != PROOF_MAGIC {
+            return Err(KeyStoreError::Denied);
+        }
+        let created = match response[4] {
+            0 => false,
+            1 => true,
+            _ => return Err(KeyStoreError::Denied),
+        };
+        material.expose(|secret| {
+            verify_proof(
+                secret,
+                identity,
+                expected_artifact_hash,
+                child_nonce,
+                &parent_nonce,
+                created,
+                &response[5..],
+            )
+        })?;
+        stream
+            .write_all(COMMIT_MAGIC)
+            .and_then(|()| stream.flush())
+            .map_err(|_| KeyStoreError::Unavailable)?;
+        Ok(EnrollmentOutcome { created })
+    }
+
+    pub fn enroll_child(
+        stream: &mut (impl Read + Write),
+        identity: AdapterIdentity,
+    ) -> Result<(), KeyStoreError> {
+        let current_executable = std::env::current_exe().map_err(|_| KeyStoreError::Denied)?;
+        validate_enrollment_parent(&current_executable)?;
+        let artifact = trusted_executable_artifact(&current_executable)?;
+        let mut child_nonce = [0_u8; NONCE_BYTES];
+        getrandom::fill(&mut child_nonce).map_err(|_| KeyStoreError::Unavailable)?;
+        let mut hello = [0_u8; HELLO_BYTES];
+        hello[..4].copy_from_slice(HELLO_MAGIC);
+        hello[4] = role_byte(identity);
+        hello[5..5 + KEY_MATERIAL_BYTES].copy_from_slice(artifact.sha256());
+        hello[5 + KEY_MATERIAL_BYTES..].copy_from_slice(&child_nonce);
+        stream
+            .write_all(&hello)
+            .and_then(|()| stream.flush())
+            .map_err(|_| KeyStoreError::Unavailable)?;
+
+        let mut transfer = Zeroizing::new([0_u8; SECRET_BYTES]);
+        stream
+            .read_exact(transfer.as_mut())
+            .map_err(|_| KeyStoreError::Unavailable)?;
+        if &transfer[..4] != SECRET_MAGIC {
+            return Err(KeyStoreError::Denied);
+        }
+        let parent_nonce = &transfer[4..4 + NONCE_BYTES];
+        let mut material = KeyMaterial([0_u8; KEY_MATERIAL_BYTES]);
+        material.0.copy_from_slice(&transfer[4 + NONCE_BYTES..]);
+        let store = OsKeyStore::new();
+        let receipt =
+            store.ensure_client_adapter_credential(identity, artifact.sha256(), &material)?;
+        let stored = store
+            .load_client_adapter_credential(identity, artifact.sha256())?
+            .ok_or(KeyStoreError::Unavailable)?;
+        let proof = stored.expose(|secret| {
+            create_proof(
+                secret,
+                identity,
+                artifact.sha256(),
+                &child_nonce,
+                parent_nonce,
+                receipt.created == 1,
+            )
+        })?;
+        let mut response = Zeroizing::new([0_u8; PROOF_BYTES]);
+        response[..4].copy_from_slice(PROOF_MAGIC);
+        response[4] = receipt.created as u8;
+        response[5..].copy_from_slice(&proof);
+        stream
+            .write_all(response.as_ref())
+            .and_then(|()| stream.flush())
+            .map_err(|_| KeyStoreError::Unavailable)?;
+        let mut commit = [0_u8; 4];
+        let committed = stream.read_exact(&mut commit).is_ok() && &commit == COMMIT_MAGIC;
+        if !committed {
+            if should_delete_uncommitted(receipt.created == 1, committed) {
+                store.delete_client_adapter_credential(identity, artifact.sha256())?;
+            }
+            return Err(KeyStoreError::Unavailable);
+        }
+        Ok(())
+    }
+
+    fn validate_enrollment_parent(
+        current_executable: &std::path::Path,
+    ) -> Result<(), KeyStoreError> {
+        use std::{
+            ffi::{CStr, OsStr},
+            mem::MaybeUninit,
+            os::unix::ffi::OsStrExt,
+            path::PathBuf,
+        };
+
+        let parent_pid = unsafe { libc::getppid() };
+        if parent_pid <= 1 {
+            return Err(KeyStoreError::Denied);
+        }
+        let mut buffer = Zeroizing::new(vec![0_u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize]);
+        let length = unsafe {
+            libc::proc_pidpath(parent_pid, buffer.as_mut_ptr().cast(), buffer.len() as u32)
+        };
+        if length <= 0 {
+            return Err(KeyStoreError::Denied);
+        }
+        let parent_bytes = unsafe { CStr::from_ptr(buffer.as_ptr().cast()) }.to_bytes();
+        let parent_path = PathBuf::from(OsStr::from_bytes(parent_bytes));
+        let parent = trusted_executable_artifact(&parent_path)?;
+        let child = std::fs::canonicalize(current_executable).map_err(|_| KeyStoreError::Denied)?;
+        if !enrollment_parent_path_allowed(parent.path(), &child) {
+            return Err(KeyStoreError::Denied);
+        }
+        let mut passwd = MaybeUninit::<libc::passwd>::uninit();
+        let mut passwd_result = std::ptr::null_mut();
+        let mut passwd_buffer = Zeroizing::new(vec![0_u8; 16 * 1024]);
+        let status = unsafe {
+            libc::getpwuid_r(
+                libc::geteuid(),
+                passwd.as_mut_ptr(),
+                passwd_buffer.as_mut_ptr().cast(),
+                passwd_buffer.len(),
+                &mut passwd_result,
+            )
+        };
+        if status != 0 || passwd_result.is_null() {
+            return Err(KeyStoreError::Denied);
+        }
+        let passwd = unsafe { passwd.assume_init() };
+        if passwd.pw_dir.is_null() {
+            return Err(KeyStoreError::Denied);
+        }
+        let home = PathBuf::from(OsStr::from_bytes(
+            unsafe { CStr::from_ptr(passwd.pw_dir) }.to_bytes(),
+        ));
+        let expected_bin = home.join("Library/Application Support/Measurably/source-install/bin");
+        if child.parent() != Some(expected_bin.as_path()) {
+            return Err(KeyStoreError::Denied);
+        }
+        Ok(())
+    }
+
+    fn enrollment_parent_path_allowed(
+        parent_executable: &std::path::Path,
+        child_executable: &std::path::Path,
+    ) -> bool {
+        parent_executable.file_name() == Some(std::ffi::OsStr::new("measurably-agent"))
+            && parent_executable.parent().is_some()
+            && parent_executable.parent() == child_executable.parent()
+    }
+
+    const fn should_delete_uncommitted(created: bool, committed: bool) -> bool {
+        created && !committed
+    }
+
+    fn create_proof(
+        secret: &[u8; KEY_MATERIAL_BYTES],
+        identity: AdapterIdentity,
+        artifact_hash: &[u8; KEY_MATERIAL_BYTES],
+        child_nonce: &[u8],
+        parent_nonce: &[u8],
+        created: bool,
+    ) -> Result<[u8; 32], KeyStoreError> {
+        let mut mac = HmacSha256::new_from_slice(secret).map_err(|_| KeyStoreError::Corrupt)?;
+        mac.update(DOMAIN);
+        mac.update(&[role_byte(identity)]);
+        mac.update(artifact_hash);
+        mac.update(child_nonce);
+        mac.update(parent_nonce);
+        mac.update(&[created as u8]);
+        Ok(mac.finalize().into_bytes().into())
+    }
+
+    fn verify_proof(
+        secret: &[u8; KEY_MATERIAL_BYTES],
+        identity: AdapterIdentity,
+        artifact_hash: &[u8; KEY_MATERIAL_BYTES],
+        child_nonce: &[u8],
+        parent_nonce: &[u8],
+        created: bool,
+        proof: &[u8],
+    ) -> Result<(), KeyStoreError> {
+        let mut mac = HmacSha256::new_from_slice(secret).map_err(|_| KeyStoreError::Corrupt)?;
+        mac.update(DOMAIN);
+        mac.update(&[role_byte(identity)]);
+        mac.update(artifact_hash);
+        mac.update(child_nonce);
+        mac.update(parent_nonce);
+        mac.update(&[created as u8]);
+        mac.verify_slice(proof).map_err(|_| KeyStoreError::Denied)
+    }
+
+    const fn role_byte(identity: AdapterIdentity) -> u8 {
+        match identity {
+            AdapterIdentity::BrowserHost => 1,
+            AdapterIdentity::ClaudeHook => 2,
+            AdapterIdentity::Cli => 3,
+            AdapterIdentity::CodexHook => 4,
+            AdapterIdentity::Desktop => 5,
+        }
+    }
+
+    fn constant_time_equal(left: &[u8], right: &[u8]) -> bool {
+        left.len() == right.len()
+            && left
+                .iter()
+                .zip(right.iter())
+                .fold(0_u8, |difference, (left, right)| {
+                    difference | (left ^ right)
+                })
+                == 0
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::{io::Cursor, os::unix::net::UnixStream, thread};
+
+        fn hello(identity: AdapterIdentity, hash: &[u8; KEY_MATERIAL_BYTES]) -> Vec<u8> {
+            let mut hello = vec![0_u8; HELLO_BYTES];
+            hello[..4].copy_from_slice(HELLO_MAGIC);
+            hello[4] = role_byte(identity);
+            hello[5..5 + KEY_MATERIAL_BYTES].copy_from_slice(hash);
+            hello[5 + KEY_MATERIAL_BYTES..].fill(0x44);
+            hello
+        }
+
+        #[test]
+        fn parent_accepts_only_a_transcript_bound_proof() {
+            let identity = AdapterIdentity::Cli;
+            let hash = [0x31; KEY_MATERIAL_BYTES];
+            let material = KeyMaterial::from_bytes([0x72; KEY_MATERIAL_BYTES]);
+            let (mut parent, mut child) = UnixStream::pair().unwrap();
+            let worker = thread::spawn(move || {
+                let hello = hello(identity, &hash);
+                child.write_all(&hello).unwrap();
+                let mut transfer = Zeroizing::new([0_u8; SECRET_BYTES]);
+                child.read_exact(transfer.as_mut()).unwrap();
+                let mut response = [0_u8; PROOF_BYTES];
+                response[..4].copy_from_slice(PROOF_MAGIC);
+                let secret: &[u8; KEY_MATERIAL_BYTES] =
+                    transfer[4 + NONCE_BYTES..].try_into().unwrap();
+                let proof = create_proof(
+                    secret,
+                    identity,
+                    &hash,
+                    &hello[5 + KEY_MATERIAL_BYTES..],
+                    &transfer[4..4 + NONCE_BYTES],
+                    true,
+                )
+                .unwrap();
+                response[4] = 1;
+                response[5..].copy_from_slice(&proof);
+                child.write_all(&response).unwrap();
+                let mut commit = [0_u8; 4];
+                child.read_exact(&mut commit).unwrap();
+                assert_eq!(&commit, COMMIT_MAGIC);
+            });
+
+            assert_eq!(
+                enroll_parent(&mut parent, identity, &hash, &material),
+                Ok(EnrollmentOutcome { created: true })
+            );
+            worker.join().unwrap();
+        }
+
+        #[test]
+        fn wrong_role_or_artifact_is_rejected_before_secret_transfer() {
+            let material = KeyMaterial::from_bytes([0x72; KEY_MATERIAL_BYTES]);
+            let expected_hash = [0x31; KEY_MATERIAL_BYTES];
+            let mut wrong_role = Cursor::new(hello(AdapterIdentity::ClaudeHook, &expected_hash));
+            assert_eq!(
+                enroll_parent(
+                    &mut wrong_role,
+                    AdapterIdentity::Cli,
+                    &expected_hash,
+                    &material
+                ),
+                Err(KeyStoreError::Denied)
+            );
+            let mut wrong_hash = Cursor::new(hello(AdapterIdentity::Cli, &[0x32; 32]));
+            assert_eq!(
+                enroll_parent(
+                    &mut wrong_hash,
+                    AdapterIdentity::Cli,
+                    &expected_hash,
+                    &material
+                ),
+                Err(KeyStoreError::Denied)
+            );
+        }
+
+        #[test]
+        fn mismatched_client_secret_cannot_complete_enrollment() {
+            let identity = AdapterIdentity::Cli;
+            let hash = [0x31; KEY_MATERIAL_BYTES];
+            let material = KeyMaterial::from_bytes([0x72; KEY_MATERIAL_BYTES]);
+            let (mut parent, mut child) = UnixStream::pair().unwrap();
+            let worker = thread::spawn(move || {
+                let hello = hello(identity, &hash);
+                child.write_all(&hello).unwrap();
+                let mut transfer = Zeroizing::new([0_u8; SECRET_BYTES]);
+                child.read_exact(transfer.as_mut()).unwrap();
+                let proof = create_proof(
+                    &[0x73; KEY_MATERIAL_BYTES],
+                    identity,
+                    &hash,
+                    &hello[5 + KEY_MATERIAL_BYTES..],
+                    &transfer[4..4 + NONCE_BYTES],
+                    false,
+                )
+                .unwrap();
+                let mut response = [0_u8; PROOF_BYTES];
+                response[..4].copy_from_slice(PROOF_MAGIC);
+                response[4] = 0;
+                response[5..].copy_from_slice(&proof);
+                child.write_all(&response).unwrap();
+            });
+            assert_eq!(
+                enroll_parent(&mut parent, identity, &hash, &material),
+                Err(KeyStoreError::Denied)
+            );
+            worker.join().unwrap();
+        }
+
+        #[test]
+        fn child_exit_before_proof_is_a_closed_failure() {
+            let material = KeyMaterial::from_bytes([0x72; KEY_MATERIAL_BYTES]);
+            let hash = [0x31; KEY_MATERIAL_BYTES];
+            let mut stream = Cursor::new(hello(AdapterIdentity::Cli, &hash));
+            assert_eq!(
+                enroll_parent(&mut stream, AdapterIdentity::Cli, &hash, &material),
+                Err(KeyStoreError::Unavailable)
+            );
+        }
+
+        #[test]
+        fn created_state_is_transcript_bound_and_requires_final_commit() {
+            let identity = AdapterIdentity::Cli;
+            let hash = [0x31; KEY_MATERIAL_BYTES];
+            let material = KeyMaterial::from_bytes([0x72; KEY_MATERIAL_BYTES]);
+            let (mut parent, mut child) = UnixStream::pair().unwrap();
+            let worker = thread::spawn(move || {
+                let hello = hello(identity, &hash);
+                child.write_all(&hello).unwrap();
+                let mut transfer = Zeroizing::new([0_u8; SECRET_BYTES]);
+                child.read_exact(transfer.as_mut()).unwrap();
+                let secret: &[u8; KEY_MATERIAL_BYTES] =
+                    transfer[4 + NONCE_BYTES..].try_into().unwrap();
+                let proof = create_proof(
+                    secret,
+                    identity,
+                    &hash,
+                    &hello[5 + KEY_MATERIAL_BYTES..],
+                    &transfer[4..4 + NONCE_BYTES],
+                    false,
+                )
+                .unwrap();
+                let mut response = [0_u8; PROOF_BYTES];
+                response[..4].copy_from_slice(PROOF_MAGIC);
+                // Tamper with retained -> created without recomputing the
+                // transcript proof. The parent must not send a final commit.
+                response[4] = 1;
+                response[5..].copy_from_slice(&proof);
+                child.write_all(&response).unwrap();
+                child
+                    .set_read_timeout(Some(std::time::Duration::from_millis(250)))
+                    .unwrap();
+                let mut commit = [0_u8; 4];
+                assert!(child.read_exact(&mut commit).is_err());
+            });
+            assert_eq!(
+                enroll_parent(&mut parent, identity, &hash, &material),
+                Err(KeyStoreError::Denied)
+            );
+            drop(parent);
+            worker.join().unwrap();
+
+            assert!(should_delete_uncommitted(true, false));
+            assert!(!should_delete_uncommitted(false, false));
+            assert!(!should_delete_uncommitted(true, true));
+        }
+
+        #[test]
+        fn running_identity_survives_path_swap_and_rejects_corrupted_signed_pages() {
+            use std::{
+                io::{Read as _, Seek, SeekFrom, Write as _},
+                os::unix::fs::PermissionsExt,
+                process::{Command, Stdio},
+                time::{SystemTime, UNIX_EPOCH},
+            };
+
+            let unique = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos();
+            let directory = std::env::temp_dir().join(format!(
+                "measurably-running-code-{}-{unique}",
+                std::process::id()
+            ));
+            std::fs::create_dir(&directory).unwrap();
+            let executable = directory.join("fixed-client");
+            let displaced = directory.join("running-client");
+            std::fs::copy("/bin/sleep", &executable).unwrap();
+            std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let mut running = Command::new(&executable)
+                .arg("5")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            let before = running_code_cdhash(running.id()).unwrap();
+            std::fs::rename(&executable, &displaced).unwrap();
+            std::fs::copy("/usr/bin/yes", &executable).unwrap();
+            std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let mut replacement = Command::new(&executable)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap();
+            let replacement_identity = running_code_cdhash(replacement.id()).unwrap();
+            let after = running_code_cdhash(running.id()).unwrap();
+            assert_eq!(before, after);
+            assert_ne!(before, replacement_identity);
+
+            let _ = running.kill();
+            let _ = running.wait();
+            let _ = replacement.kill();
+            let _ = replacement.wait();
+
+            // Corrupt one byte in the running architecture's signed __TEXT
+            // page. The embedded CodeDirectory/signature blob remains intact,
+            // so extracting its unchanged CDHash without first validating the
+            // dynamic code would incorrectly accept this process.
+            let mut executable_file = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&displaced)
+                .unwrap();
+            let mut fat_header = [0_u8; 48];
+            executable_file.read_exact(&mut fat_header).unwrap();
+            assert_eq!(&fat_header[..4], &[0xca, 0xfe, 0xba, 0xbe]);
+            let wanted_cpu = if std::env::consts::ARCH == "aarch64" {
+                0x0100_000c_u32
+            } else {
+                0x0100_0007_u32
+            };
+            let architecture_count = u32::from_be_bytes(fat_header[4..8].try_into().unwrap());
+            let mut slice_offset = None;
+            for index in 0..architecture_count as usize {
+                let entry = 8 + index * 20;
+                let cpu = u32::from_be_bytes(fat_header[entry..entry + 4].try_into().unwrap());
+                if cpu == wanted_cpu {
+                    slice_offset = Some(u32::from_be_bytes(
+                        fat_header[entry + 8..entry + 12].try_into().unwrap(),
+                    ) as u64);
+                    break;
+                }
+            }
+            let corrupt_offset = slice_offset.unwrap() + 4_096;
+            executable_file
+                .seek(SeekFrom::Start(corrupt_offset))
+                .unwrap();
+            let mut byte = [0_u8; 1];
+            executable_file.read_exact(&mut byte).unwrap();
+            byte[0] ^= 0x01;
+            executable_file
+                .seek(SeekFrom::Start(corrupt_offset))
+                .unwrap();
+            executable_file.write_all(&byte).unwrap();
+            executable_file.sync_all().unwrap();
+            drop(executable_file);
+            // Darwin may reject the invalid Mach-O in posix_spawn itself. If
+            // it returns a PID before the kernel terminates the child, our
+            // explicit dynamic validity gate must reject it.
+            if let Ok(mut corrupted) = Command::new(&displaced)
+                .arg("5")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+            {
+                assert_eq!(
+                    running_code_cdhash(corrupted.id()),
+                    Err(KeyStoreError::Denied)
+                );
+                let _ = corrupted.kill();
+                let _ = corrupted.wait();
+            }
+            std::fs::remove_dir_all(&directory).unwrap();
+        }
+
+        #[test]
+        fn enrollment_parent_must_be_the_fixed_sibling_agent() {
+            let child = std::path::Path::new("/private/install/bin/measurably-next");
+            assert!(enrollment_parent_path_allowed(
+                std::path::Path::new("/private/install/bin/measurably-agent"),
+                child
+            ));
+            assert!(!enrollment_parent_path_allowed(
+                std::path::Path::new("/private/install/bin/not-the-agent"),
+                child
+            ));
+            assert!(!enrollment_parent_path_allowed(
+                std::path::Path::new("/private/other/bin/measurably-agent"),
+                child
+            ));
+        }
+    }
+}
+
 pub const KEY_MATERIAL_BYTES: usize = 32;
 const SERVICE: &str = "dev.measurably.desktop";
 
@@ -132,6 +779,85 @@ pub struct ProvisioningReceipt {
     pub created: u8,
     pub retained: u8,
     required: u8,
+}
+
+#[cfg(target_os = "macos")]
+pub struct TrustedExecutableArtifact {
+    path: std::path::PathBuf,
+    sha256: [u8; KEY_MATERIAL_BYTES],
+}
+
+#[cfg(target_os = "macos")]
+impl TrustedExecutableArtifact {
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
+    pub const fn sha256(&self) -> &[u8; KEY_MATERIAL_BYTES] {
+        &self.sha256
+    }
+}
+
+/// Opens and hashes an exact private, executable, euid-owned artifact. Every
+/// ancestor must be owned by the user or root and must not be group/world
+/// writable, preventing enrollment through a replaceable path.
+#[cfg(target_os = "macos")]
+pub fn trusted_executable_artifact(
+    path: &std::path::Path,
+) -> Result<TrustedExecutableArtifact, KeyStoreError> {
+    use std::{
+        fs::OpenOptions,
+        io::Read,
+        os::unix::{fs::MetadataExt, fs::OpenOptionsExt},
+    };
+
+    use sha2::{Digest, Sha256};
+
+    if !path.is_absolute() {
+        return Err(KeyStoreError::Denied);
+    }
+    let canonical = std::fs::canonicalize(path).map_err(|_| KeyStoreError::Denied)?;
+    let mut file = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&canonical)
+        .map_err(|_| KeyStoreError::Denied)?;
+    let metadata = file.metadata().map_err(|_| KeyStoreError::Denied)?;
+    let effective_uid = unsafe { libc::geteuid() };
+    if !metadata.is_file()
+        || metadata.uid() != effective_uid
+        || metadata.mode() & 0o022 != 0
+        || metadata.mode() & 0o111 == 0
+    {
+        return Err(KeyStoreError::Denied);
+    }
+    for ancestor in canonical.ancestors().skip(1) {
+        let metadata = std::fs::symlink_metadata(ancestor).map_err(|_| KeyStoreError::Denied)?;
+        if metadata.file_type().is_symlink()
+            || !metadata.is_dir()
+            || (metadata.uid() != effective_uid && metadata.uid() != 0)
+            || metadata.mode() & 0o022 != 0
+        {
+            return Err(KeyStoreError::Denied);
+        }
+    }
+
+    let mut hasher = Sha256::new();
+    let mut buffer = Zeroizing::new([0_u8; 64 * 1024]);
+    loop {
+        let read = file
+            .read(buffer.as_mut())
+            .map_err(|_| KeyStoreError::Unavailable)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    let sha256: [u8; KEY_MATERIAL_BYTES] = hasher.finalize().into();
+    Ok(TrustedExecutableArtifact {
+        path: canonical,
+        sha256,
+    })
 }
 
 impl ProvisioningReceipt {
@@ -294,24 +1020,94 @@ impl OsKeyStore {
     fn entry(purpose: SecretPurpose) -> Result<keyring::Entry, KeyStoreError> {
         keyring::Entry::new(SERVICE, purpose.account()).map_err(map_keyring_error)
     }
+
+    #[cfg(target_os = "macos")]
+    fn client_entry(
+        identity: AdapterIdentity,
+        artifact_hash: &[u8; KEY_MATERIAL_BYTES],
+    ) -> Result<keyring::Entry, KeyStoreError> {
+        keyring::Entry::new(SERVICE, &client_credential_account(identity, artifact_hash))
+            .map_err(map_keyring_error)
+    }
+
+    /// Prevents Keychain APIs in this process from opening authentication UI
+    /// for the lifetime of the returned guard. Background agents and source
+    /// installers use this so a creator-scoped legacy item fails closed rather
+    /// than waiting indefinitely for an invisible prompt.
+    #[cfg(target_os = "macos")]
+    pub fn disable_keychain_user_interaction() -> Result<impl Drop, KeyStoreError> {
+        security_framework::os::macos::keychain::SecKeychain::disable_user_interaction()
+            .map_err(|_| KeyStoreError::Unavailable)
+    }
+
+    /// Loads the client-owned copy for this exact executable artifact.
+    #[cfg(target_os = "macos")]
+    pub fn load_client_adapter_credential(
+        &self,
+        identity: AdapterIdentity,
+        artifact_hash: &[u8; KEY_MATERIAL_BYTES],
+    ) -> Result<Option<KeyMaterial>, KeyStoreError> {
+        load_entry(Self::client_entry(identity, artifact_hash)?)
+    }
+
+    /// Stores and re-reads the client-owned copy. Existing mismatched material
+    /// is never overwritten.
+    #[cfg(target_os = "macos")]
+    pub fn ensure_client_adapter_credential(
+        &self,
+        identity: AdapterIdentity,
+        artifact_hash: &[u8; KEY_MATERIAL_BYTES],
+        material: &KeyMaterial,
+    ) -> Result<ProvisioningReceipt, KeyStoreError> {
+        // Creation is the first operation. A separate read-then-write sequence
+        // leaves a predictable-account race where another process can insert
+        // an item between the two calls. The Keychain's atomic duplicate check
+        // decides ownership; a duplicate is only ever read and compared.
+        match create_client_entry_exclusive(identity, artifact_hash, material)? {
+            ClientCreateOutcome::Created => {}
+            ClientCreateOutcome::AlreadyExists => {
+                let existing = self
+                    .load_client_adapter_credential(identity, artifact_hash)?
+                    .ok_or(KeyStoreError::Unavailable)?;
+                if !key_material_matches(&existing, material) {
+                    return Err(KeyStoreError::Corrupt);
+                }
+                return Ok(ProvisioningReceipt {
+                    created: 0,
+                    retained: 1,
+                    required: 1,
+                });
+            }
+        }
+        let stored = self
+            .load_client_adapter_credential(identity, artifact_hash)?
+            .ok_or(KeyStoreError::Unavailable)?;
+        if !key_material_matches(&stored, material) {
+            return Err(KeyStoreError::Corrupt);
+        }
+        Ok(ProvisioningReceipt {
+            created: 1,
+            retained: 0,
+            required: 1,
+        })
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn delete_client_adapter_credential(
+        &self,
+        identity: AdapterIdentity,
+        artifact_hash: &[u8; KEY_MATERIAL_BYTES],
+    ) -> Result<(), KeyStoreError> {
+        match Self::client_entry(identity, artifact_hash)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(error) => Err(map_keyring_error(error)),
+        }
+    }
 }
 
 impl KeyStore for OsKeyStore {
     fn load(&self, purpose: SecretPurpose) -> Result<Option<KeyMaterial>, KeyStoreError> {
-        let entry = Self::entry(purpose)?;
-        let mut secret = match entry.get_secret() {
-            Ok(secret) => secret,
-            Err(keyring::Error::NoEntry) => return Ok(None),
-            Err(error) => return Err(map_keyring_error(error)),
-        };
-        if secret.len() != KEY_MATERIAL_BYTES {
-            secret.zeroize();
-            return Err(KeyStoreError::Corrupt);
-        }
-        let mut bytes = [0_u8; KEY_MATERIAL_BYTES];
-        bytes.copy_from_slice(&secret);
-        secret.zeroize();
-        Ok(Some(KeyMaterial(bytes)))
+        load_entry(Self::entry(purpose)?)
     }
 
     fn store(&self, purpose: SecretPurpose, material: &KeyMaterial) -> Result<(), KeyStoreError> {
@@ -322,9 +1118,101 @@ impl KeyStore for OsKeyStore {
     }
 }
 
+fn load_entry(entry: keyring::Entry) -> Result<Option<KeyMaterial>, KeyStoreError> {
+    let mut secret = match entry.get_secret() {
+        Ok(secret) => secret,
+        Err(keyring::Error::NoEntry) => return Ok(None),
+        Err(error) => return Err(map_keyring_error(error)),
+    };
+    if secret.len() != KEY_MATERIAL_BYTES {
+        secret.zeroize();
+        return Err(KeyStoreError::Corrupt);
+    }
+    let mut bytes = [0_u8; KEY_MATERIAL_BYTES];
+    bytes.copy_from_slice(&secret);
+    secret.zeroize();
+    Ok(Some(KeyMaterial(bytes)))
+}
+
+#[cfg(target_os = "macos")]
+fn key_material_matches(left: &KeyMaterial, right: &KeyMaterial) -> bool {
+    left.expose(|left| {
+        right.expose(|right| {
+            left.iter()
+                .zip(right.iter())
+                .fold(0_u8, |difference, (left, right)| {
+                    difference | (left ^ right)
+                })
+                == 0
+        })
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn client_credential_account(
+    identity: AdapterIdentity,
+    artifact_hash: &[u8; KEY_MATERIAL_BYTES],
+) -> String {
+    use std::fmt::Write as _;
+
+    let mut account = format!("{}-client-", identity.credential_account());
+    for byte in artifact_hash {
+        let _ = write!(account, "{byte:02x}");
+    }
+    account
+}
+
+#[cfg(target_os = "macos")]
+enum ClientCreateOutcome {
+    Created,
+    AlreadyExists,
+}
+
+#[cfg(target_os = "macos")]
+fn create_client_entry_exclusive(
+    identity: AdapterIdentity,
+    artifact_hash: &[u8; KEY_MATERIAL_BYTES],
+    material: &KeyMaterial,
+) -> Result<ClientCreateOutcome, KeyStoreError> {
+    use security_framework_sys::{
+        base::errSecDuplicateItem, keychain::SecKeychainAddGenericPassword,
+    };
+
+    let account = client_credential_account(identity, artifact_hash);
+    let service_length = u32::try_from(SERVICE.len()).map_err(|_| KeyStoreError::Denied)?;
+    let account_length = u32::try_from(account.len()).map_err(|_| KeyStoreError::Denied)?;
+    let status = material.expose(|secret| unsafe {
+        SecKeychainAddGenericPassword(
+            std::ptr::null_mut(),
+            service_length,
+            SERVICE.as_ptr().cast(),
+            account_length,
+            account.as_ptr().cast(),
+            KEY_MATERIAL_BYTES as u32,
+            secret.as_ptr().cast(),
+            std::ptr::null_mut(),
+        )
+    });
+    if status == errSecDuplicateItem {
+        return Ok(ClientCreateOutcome::AlreadyExists);
+    }
+    match status {
+        0 => Ok(ClientCreateOutcome::Created),
+        -25308 | -25291 => Err(KeyStoreError::Locked),
+        -128 | -25293 | -25244 => Err(KeyStoreError::Denied),
+        _ => Err(KeyStoreError::Unavailable),
+    }
+}
+
 fn map_keyring_error(error: keyring::Error) -> KeyStoreError {
     match error {
-        keyring::Error::NoStorageAccess(_) => KeyStoreError::Locked,
+        keyring::Error::NoStorageAccess(error) => {
+            #[cfg(target_os = "macos")]
+            if macos_interaction_required(error.as_ref()) {
+                return KeyStoreError::Locked;
+            }
+            KeyStoreError::Locked
+        }
         keyring::Error::TooLong(_, _) | keyring::Error::Invalid(_, _) => KeyStoreError::Denied,
         keyring::Error::BadEncoding(mut bytes) => {
             bytes.zeroize();
@@ -335,12 +1223,25 @@ fn map_keyring_error(error: keyring::Error) -> KeyStoreError {
             KeyStoreError::Corrupt
         }
         keyring::Error::BadStoreFormat(_) | keyring::Error::Ambiguous(_) => KeyStoreError::Corrupt,
-        keyring::Error::PlatformFailure(_)
-        | keyring::Error::NoDefaultStore
+        keyring::Error::PlatformFailure(error) => {
+            #[cfg(target_os = "macos")]
+            if macos_interaction_required(error.as_ref()) {
+                return KeyStoreError::Locked;
+            }
+            KeyStoreError::Unavailable
+        }
+        keyring::Error::NoDefaultStore
         | keyring::Error::NotSupportedByStore(_)
         | keyring::Error::NoEntry => KeyStoreError::Unavailable,
         _ => KeyStoreError::Unavailable,
     }
+}
+
+#[cfg(target_os = "macos")]
+fn macos_interaction_required(error: &(dyn std::error::Error + 'static)) -> bool {
+    error
+        .downcast_ref::<security_framework::base::Error>()
+        .is_some_and(|error| error.code() == -25308)
 }
 
 /// Deterministic process-memory backend for tests. Stored values and temporary
@@ -379,6 +1280,75 @@ mod tests {
         },
         thread,
     };
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn disabled_keychain_ui_error_maps_to_locked_without_detail() {
+        let platform_error = security_framework::base::Error::from_code(-25308);
+        assert_eq!(
+            map_keyring_error(keyring::Error::PlatformFailure(Box::new(platform_error))),
+            KeyStoreError::Locked
+        );
+        assert_eq!(
+            KeyStoreError::Locked.to_string(),
+            "operating-system credential store is locked"
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn client_accounts_are_role_and_artifact_scoped() {
+        let cli_a = client_credential_account(AdapterIdentity::Cli, &[0x11; KEY_MATERIAL_BYTES]);
+        let cli_b = client_credential_account(AdapterIdentity::Cli, &[0x22; KEY_MATERIAL_BYTES]);
+        let codex_a =
+            client_credential_account(AdapterIdentity::CodexHook, &[0x11; KEY_MATERIAL_BYTES]);
+        assert_ne!(cli_a, cli_b);
+        assert_ne!(cli_a, codex_a);
+        assert_eq!(cli_a.len(), "adapter-auth-v2-cli-client-".len() + 64);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn artifact_validation_rejects_replaceable_ancestor_and_writable_binary() {
+        use std::{fs, os::unix::fs::PermissionsExt};
+
+        let root = std::env::temp_dir().join(format!(
+            "measurably-client-artifact-{}-{}",
+            std::process::id(),
+            thread::current().name().unwrap_or("test")
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+        let binary = root.join("client");
+        fs::write(&binary, b"first artifact").unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+        let first = trusted_executable_artifact(&binary).unwrap();
+        fs::write(&binary, b"second artifact").unwrap();
+        let second = trusted_executable_artifact(&binary).unwrap();
+        assert_ne!(first.sha256(), second.sha256());
+
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o722)).unwrap();
+        assert!(matches!(
+            trusted_executable_artifact(&binary),
+            Err(KeyStoreError::Denied)
+        ));
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+        let unsafe_parent = root.join("unsafe");
+        fs::create_dir(&unsafe_parent).unwrap();
+        fs::set_permissions(&unsafe_parent, fs::Permissions::from_mode(0o777)).unwrap();
+        let private_child = unsafe_parent.join("private");
+        fs::create_dir(&private_child).unwrap();
+        fs::set_permissions(&private_child, fs::Permissions::from_mode(0o700)).unwrap();
+        let nested = private_child.join("client");
+        fs::write(&nested, b"artifact").unwrap();
+        fs::set_permissions(&nested, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(matches!(
+            trusted_executable_artifact(&nested),
+            Err(KeyStoreError::Denied)
+        ));
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn memory_backend_keeps_purposes_separate() {
