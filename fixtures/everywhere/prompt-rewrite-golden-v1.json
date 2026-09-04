@@ -1,0 +1,35 @@
+{
+  "schema_version": "prompt-rewrite-golden.1",
+  "cases": [
+    {
+      "name": "enhance vague implementation request",
+      "action": "enhance",
+      "input": "help me write some code",
+      "output": "## Task\nHelp me write some code\n\n## Context\n- [Add only the background, audience, and current state needed to answer well]\n\n## Success criteria\n- [Define the exact outcome and evidence that will count as complete]\n\n## Output\n- [Specify format, length, tone, and required sections]\n\n## Revision boundary\n- Preserve the stated intent and flag missing information instead of inventing it."
+    },
+    {
+      "name": "polish conversational opening",
+      "action": "polish",
+      "input": "hey, could you please fix this endpoint",
+      "output": "Please fix this endpoint"
+    },
+    {
+      "name": "formalize contractions",
+      "action": "formalize",
+      "input": "i'm kind of stuck and can't finish ASAP",
+      "output": "I am somewhat stuck and cannot finish as soon as practical"
+    },
+    {
+      "name": "shorten filler",
+      "action": "shorten",
+      "input": "I was wondering if you could please basically return JSON",
+      "output": "Return JSON"
+    },
+    {
+      "name": "structure a plain request",
+      "action": "structure",
+      "input": "build the account settings screen",
+      "output": "## Task\nBuild the account settings screen\n\n## Context\n- [Relevant background, current state, and target audience]\n\n## Constraints\n- [Requirements, exclusions, tools, limits, and details that must be preserved]\n\n## Output\n- [Required format, length, tone, and acceptance criteria]"
+    }
+  ]
+}

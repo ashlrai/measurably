@@ -1,6 +1,15 @@
 # Measurably desktop foundation
 
-This is a cross-platform source candidate, not a released desktop product. It provides responsive Overview, System, Privacy, and History surfaces through a closed, non-sensitive `desktop_snapshot` command.
+This is a cross-platform source candidate, not a released desktop product. It provides a responsive local prompt coach plus Overview, System, Privacy, and History surfaces through a closed, non-sensitive `desktop_snapshot` command.
+
+The owned editor exposes deterministic Enhance, Polish, Formalize, Shorten,
+and Structure actions, plus a next-prompt recommendation from user-pasted
+current context. These actions share the canonical Rules runtime with the web
+and source-only CLI previews. They do not call a provider, read other apps,
+read the clipboard, save editor content, emit analytics, auto-send, or execute.
+Undo and Copy are explicit. Copy places prompt text on the operating-system
+clipboard, which clipboard managers or device sync may retain. JavaScript does
+not provide a guarantee that prompt bytes are erased from memory immediately.
 
 The snapshot loads the dedicated `adapter-auth-v2-desktop` key, connects to the local agent, authenticates over `agent-ipc.2`, and requests health plus bounded derived-only history. Missing credentials, a stopped service, or a protocol failure produce closed unavailable states without exposing underlying details. The desktop app never provisions fallback keys, opens the store directly, or substitutes sample activity.
 

@@ -8,6 +8,15 @@ import {
   type DesktopSnapshot,
 } from "./desktop-api";
 import { getEmptyHistoryState } from "./history-empty-state";
+import {
+  assistantResponseByteLimit,
+  contentFreeCoachError,
+  promptActions,
+  promptByteLimit,
+  rewriteOwnedPrompt,
+  suggestFromOwnedContext,
+  type PromptAction,
+} from "./prompt-coach";
 import "./styles.css";
 
 const stateLabels: Record<ComponentState, string> = {
@@ -16,12 +25,15 @@ const stateLabels: Record<ComponentState, string> = {
   disabled: "Disabled",
 };
 
-function Mark({ name }: { name: "pulse" | "history" | "shield" | "refresh" }) {
+function Mark({ name }: { name: "pulse" | "history" | "shield" | "refresh" | "spark" | "copy" | "undo" }) {
   const paths = {
     pulse: <path d="M3 12h4l2.2-5 4 10 2.3-5H21" />,
     history: <><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></>,
     shield: <path d="M12 3 5 6v5c0 4.6 2.8 8.4 7 10 4.2-1.6 7-5.4 7-10V6l-7-3Zm-3 9 2 2 4-4" />,
     refresh: <><path d="M20 7v5h-5" /><path d="M4.8 17A8 8 0 0 0 20 12M4 12A8 8 0 0 1 19.2 7" /></>,
+    spark: <><path d="m12 3 1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3Z" /><path d="m19 15 .7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7L19 15Z" /></>,
+    copy: <><rect x="8" y="8" width="11" height="11" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" /></>,
+    undo: <><path d="M9 7 4 12l5 5" /><path d="M4 12h9a7 7 0 0 1 7 7" /></>,
   };
   return <svg aria-hidden="true" className="icon" viewBox="0 0 24 24">{paths[name]}</svg>;
 }
@@ -84,6 +96,136 @@ function EmptyHistory({ snapshot }: { snapshot: DesktopSnapshot }) {
   );
 }
 
+function PromptCoach() {
+  const [prompt, setPrompt] = React.useState("");
+  const [assistantResponse, setAssistantResponse] = React.useState("");
+  const [undoStack, setUndoStack] = React.useState<string[]>([]);
+  const [suggestion, setSuggestion] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
+
+  const replacePrompt = React.useCallback((next: string) => {
+    if (prompt !== next) setUndoStack((stack) => [...stack.slice(-19), prompt]);
+    setPrompt(next);
+    setSuggestion(null);
+  }, [prompt]);
+
+  const rewrite = (action: PromptAction) => {
+    try {
+      const result = rewriteOwnedPrompt(prompt, action);
+      replacePrompt(result.prompt);
+      setNotice(result.changed ? `${action[0].toUpperCase()}${action.slice(1)} applied locally.` : "No local changes were needed.");
+    } catch (error) {
+      setNotice(contentFreeCoachError(error));
+    }
+  };
+
+  const suggest = () => {
+    try {
+      const result = suggestFromOwnedContext(prompt, assistantResponse);
+      setSuggestion(result.prompt);
+      setNotice("Suggestion created locally. Review it before using it.");
+    } catch (error) {
+      setSuggestion(null);
+      setNotice(contentFreeCoachError(error));
+    }
+  };
+
+  const undo = () => {
+    const previous = undoStack.at(-1);
+    if (previous === undefined) return;
+    setUndoStack((stack) => stack.slice(0, -1));
+    setPrompt(previous);
+    setSuggestion(null);
+    setNotice("Last editor change undone.");
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setNotice("Copied explicitly. Your OS or clipboard tools may retain or sync it.");
+    } catch {
+      setNotice("Copy is unavailable on this device. No content was sent.");
+    }
+  };
+
+  return (
+    <section className="coach-panel" id="coach" aria-labelledby="coach-title">
+      <div className="coach-heading">
+        <div>
+          <span className="eyebrow">Owned editor</span>
+          <h2 id="coach-title">Shape the prompt before it leaves.</h2>
+          <p>Five deterministic actions and a contextual next step, all inside this editor.</p>
+        </div>
+        <span className="offline-badge"><i aria-hidden="true" />Rules · Offline</span>
+      </div>
+
+      <label className="editor-label" htmlFor="prompt-editor">Your prompt</label>
+      <textarea
+        id="prompt-editor"
+        className="prompt-editor"
+        value={prompt}
+        onChange={(event) => { setPrompt(event.target.value); setSuggestion(null); setNotice(null); }}
+        placeholder="Write or paste a prompt here. Nothing is captured from other apps."
+        spellCheck={false}
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+      />
+      <div className="editor-meta">
+        <span>{new TextEncoder().encode(prompt).byteLength.toLocaleString()} / {promptByteLimit.toLocaleString()} UTF-8 bytes</span>
+        <span>Not saved · Not sent</span>
+      </div>
+
+      <div className="action-row" aria-label="Prompt rewrite actions">
+        {promptActions.map((action) => (
+          <button key={action.id} type="button" title={action.description} onClick={() => rewrite(action.id)}>
+            {action.label}
+          </button>
+        ))}
+      </div>
+
+      <details className="next-context">
+        <summary>Recommend my next prompt</summary>
+        <p>Paste the assistant’s latest response. Both fields stay in volatile app memory and are used only when you click Suggest.</p>
+        <label className="editor-label" htmlFor="assistant-response">Latest assistant response</label>
+        <textarea
+          id="assistant-response"
+          className="response-editor"
+          value={assistantResponse}
+          onChange={(event) => { setAssistantResponse(event.target.value); setSuggestion(null); setNotice(null); }}
+          placeholder="Paste the latest response here…"
+          spellCheck={false}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+        />
+        <div className="editor-meta">
+          <span>{new TextEncoder().encode(assistantResponse).byteLength.toLocaleString()} / {assistantResponseByteLimit.toLocaleString()} UTF-8 bytes</span>
+          <span>Used only on Suggest</span>
+        </div>
+        <button className="suggest-button" type="button" onClick={suggest}><Mark name="spark" />Suggest locally</button>
+      </details>
+
+      {suggestion ? (
+        <div className="suggestion-card" aria-live="polite">
+          <span>Suggested next prompt</span>
+          <p>{suggestion}</p>
+          <button type="button" onClick={() => replacePrompt(suggestion)}>Use in editor</button>
+        </div>
+      ) : null}
+
+      <div className="editor-footer">
+        <div className="editor-controls">
+          <button type="button" onClick={undo} disabled={undoStack.length === 0}><Mark name="undo" />Undo</button>
+          <button type="button" onClick={() => void copy()} disabled={!prompt}><Mark name="copy" />Copy</button>
+        </div>
+        <span className="coach-notice" role="status">{notice ?? "Nothing is auto-sent or executed."}</span>
+      </div>
+      <p className="memory-note">JavaScript runtimes cannot guarantee immediate erasure of prompt bytes from memory. Measurably does not persist this editor, but copying places content on the operating-system clipboard, where clipboard tools may retain or sync it.</p>
+    </section>
+  );
+}
+
 function App() {
   const [snapshot, setSnapshot] = React.useState<DesktopSnapshot | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -115,6 +257,7 @@ function App() {
         </a>
         <nav aria-label="Desktop sections">
           <a className="nav-link active" href="#overview"><Mark name="pulse" />Overview</a>
+          <a className="nav-link" href="#coach"><Mark name="spark" />Coach</a>
           <a className="nav-link" href="#history"><Mark name="history" />History</a>
           <a className="nav-link" href="#privacy"><Mark name="shield" />Privacy</a>
         </nav>
@@ -161,6 +304,8 @@ function App() {
               <p>Reading content-free local status…</p>
             </section>
           ) : null}
+
+          <PromptCoach />
 
           {snapshot ? (
             <>

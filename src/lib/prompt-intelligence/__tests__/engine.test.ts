@@ -13,8 +13,18 @@ import {
   type NextPromptReasonId,
 } from "../contracts";
 import golden from "../../../../fixtures/everywhere/next-prompt-golden-v1.json";
+import rewriteGolden from "../../../../fixtures/everywhere/prompt-rewrite-golden-v1.json";
 
 describe("local prompt intelligence", () => {
+  it("preserves exact web outputs across the Rules runtime extraction", () => {
+    for (const testCase of rewriteGolden.cases) {
+      expect(
+        transformPromptLocally(testCase.input, testCase.action as Parameters<typeof transformPromptLocally>[1]).prompt,
+        testCase.name,
+      ).toBe(testCase.output);
+    }
+  });
+
   it("enhances a vague prompt with explicit editable placeholders", () => {
     const result = transformPromptLocally("help me write some code", "enhance");
 
@@ -94,6 +104,8 @@ describe("local prompt intelligence", () => {
   it("rejects empty and oversized input", () => {
     expect(() => transformPromptLocally("  ", "polish")).toThrow("prompt_empty");
     expect(() => transformPromptLocally("x".repeat(10_001), "polish")).toThrow("prompt_too_long");
+    expect(() => transformPromptLocally(`  ${"x".repeat(9_999)}  `, "polish")).toThrow("prompt_too_long");
+    expect(() => transformPromptLocally("🙂".repeat(2_501), "polish")).toThrow("prompt_too_long");
   });
 
   it("never truncates the original when expansion would exceed the limit", () => {

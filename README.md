@@ -146,6 +146,29 @@ PowerShell 7 uses UTF-8 for native pipelines. The equivalent Windows command is:
 Get-Content -Raw -Encoding utf8 .\context.json | node .\cli\bin\measurably.js next --stdin
 ```
 
+## Preview local prompt rewriting
+
+The same deterministic Rules-tier transformations used by the web coach and
+desktop owned editor are available from the source-only CLI preview:
+
+```bash
+printf '%s' 'could you please tighten this project brief' |
+  node cli/bin/measurably.js rewrite --action polish --stdin
+```
+
+Choose `enhance`, `polish`, `formalize`, `shorten`, or `structure`; add `--json`
+for the closed `prompt-transformation.1` envelope. Rewrite input is accepted
+only as UTF-8 on stdin and is limited to 10,000 bytes. Unsafe terminal control
+and bidirectional-override characters fail with content-free errors. The Rules
+runtime makes no provider or network call and writes no prompt content to
+configuration, analytics, logs, or history. It cannot guarantee immediate
+erasure of JavaScript strings from process memory.
+
+The desktop editor likewise never reads from the system clipboard, captures
+other applications, auto-sends, or executes a prompt. Copy is explicit and
+places content on the operating-system clipboard, where clipboard managers or
+device sync may retain it.
+
 ## Open-source release and contributions
 
 Measurably is being prepared for a public open-source release. This private

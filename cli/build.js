@@ -20,6 +20,13 @@ if (unknownFlags.length > 0) {
 // to be byte-identical across web and terminal consumers.
 const targets = [
   {
+    source: join(root, "src", "lib", "prompt-intelligence", "rules-runtime.js"),
+    destination: join(cliDirectory, "lib", "prompt-actions.js"),
+    render(content) {
+      return `// Generated from src/lib/prompt-intelligence/rules-runtime.js.\n${content.trimEnd()}\n`;
+    },
+  },
+  {
     source: join(root, "src", "lib", "prompt-intelligence", "next-runtime.js"),
     destination: join(cliDirectory, "lib", "prompt-intelligence.js"),
     render(content) {
