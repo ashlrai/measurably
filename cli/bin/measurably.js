@@ -5,7 +5,7 @@
  *
  * Commands:
  *   score --stdin   Score a prompt from bounded UTF-8 stdin
- *   rewrite         Rewrite a prompt from bounded stdin with local rules
+ *   rewrite         Rewrite bounded stdin with local rules or an explicit loopback model
  *   next --stdin    Recommend the next prompt from bounded JSON context
  *   track <tool> --stdin  Score from stdin and record metadata for a tool
  *   login --token-stdin   Read and save an auth token from bounded stdin
@@ -144,19 +144,49 @@ function parseNextFlags(args) {
 }
 
 function parseRewriteFlags(args) {
-  const allowed = new Set(["--action", "--stdin", "--json", ...PROMPT_ACTIONS]);
-  if (args.some((arg) => !allowed.has(arg))) throw new Error("invalid_arguments");
-  if (args.filter((arg) => arg === "--stdin").length !== 1) throw new Error("invalid_arguments");
-  if (args.filter((arg) => arg === "--json").length > 1) throw new Error("invalid_arguments");
-  if (args.filter((arg) => arg === "--action").length !== 1) throw new Error("invalid_arguments");
+  const values = {};
+  let stdin = false;
+  let json = false;
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index];
+    if (argument === "--stdin" || argument === "--json") {
+      if ((argument === "--stdin" && stdin) || (argument === "--json" && json)) {
+        throw new Error("invalid_arguments");
+      }
+      if (argument === "--stdin") stdin = true;
+      else json = true;
+      continue;
+    }
+    if (!["--action", "--local-runtime", "--endpoint", "--model"].includes(argument)) {
+      throw new Error("invalid_arguments");
+    }
+    const key = argument.slice(2);
+    const value = args[index + 1];
+    if (!value || value.startsWith("--") || Object.hasOwn(values, key)) {
+      throw new Error("invalid_arguments");
+    }
+    values[key] = value;
+    index += 1;
+  }
 
-  const actionIndex = args.indexOf("--action");
-  const action = args[actionIndex + 1];
+  if (!stdin) throw new Error("invalid_arguments");
+  const action = values.action;
   if (!PROMPT_ACTIONS.includes(action)) throw new Error("invalid_arguments");
-  if (args.filter((arg) => PROMPT_ACTIONS.includes(arg)).length !== 1) {
+  const localKeys = ["local-runtime", "endpoint", "model"];
+  const localCount = localKeys.filter((key) => Object.hasOwn(values, key)).length;
+  if (localCount !== 0 && localCount !== localKeys.length) {
     throw new Error("invalid_arguments");
   }
-  return { action, json: args.includes("--json") };
+  if (localCount && !["ollama", "openai-compatible"].includes(values["local-runtime"])) {
+    throw new Error("invalid_arguments");
+  }
+  return {
+    action,
+    json,
+    localModel: localCount
+      ? { runtime: values["local-runtime"], endpoint: values.endpoint, model: values.model }
+      : null,
+  };
 }
 
 function reportNextError(error) {
@@ -177,6 +207,14 @@ function reportRewriteError(error) {
       ? "invalid_arguments"
       : message === "prompt_empty"
         ? "prompt_empty"
+        : new Set([
+            "invalid_local_model_config",
+            "invalid_local_model_request",
+            "local_model_unavailable",
+            "local_model_timeout",
+            "local_model_invalid_response",
+          ]).has(message)
+          ? message
         : "invalid_input";
   console.error(`measurably_rewrite_error: ${code}`);
   process.exitCode = code === "payload_too_large" ? 3 : 2;
@@ -329,7 +367,11 @@ async function main() {
       try {
         const flags = parseRewriteFlags(args.slice(1));
         const input = await readBoundedUtf8Stdin(MAX_PROMPT_BYTES);
-        const result = transformPromptLocally(input, flags.action);
+        const result = flags.localModel
+          ? await import("../lib/local-model.js").then(({ rewriteWithLocalModel }) =>
+              rewriteWithLocalModel({ ...flags.localModel, action: flags.action, prompt: input })
+            )
+          : transformPromptLocally(input, flags.action);
         process.stdout.write(flags.json ? `${JSON.stringify(result)}\n` : `${result.prompt}\n`);
       } catch (error) {
         reportRewriteError(error);
@@ -414,6 +456,8 @@ async function main() {
       console.log(`    ${TEAL}score --stdin${RESET}         Score a prompt from bounded UTF-8 stdin`);
       console.log(`    ${TEAL}rewrite --action <name> --stdin${RESET}`);
       console.log(`                          Rewrite with enhance, polish, formalize, shorten, or structure`);
+      console.log(`    ${TEAL}rewrite --action <name> --stdin --local-runtime <runtime>${RESET}`);
+      console.log(`                          Use ollama or openai-compatible with --endpoint and --model`);
       console.log(`    ${TEAL}next --stdin${RESET}          Suggest the next prompt from local JSON context`);
       console.log(`    ${TEAL}next --stdin --json${RESET}   Emit a structured local suggestion`);
       console.log(`    ${TEAL}hooks install${RESET}        Add non-destructive Codex and Claude Code hooks`);

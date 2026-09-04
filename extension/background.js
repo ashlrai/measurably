@@ -608,6 +608,7 @@ async function registerCustomToolInjection(tool) {
       js: [
         "scoring-engine.js",
         "suggestion-engine.js",
+        "prompt-actions.js",
         "suggestion-ui.js",
         "content-scripts/_base.js",
         "content-scripts/universal.js",
@@ -644,6 +645,7 @@ async function injectIntoMatchingTabs(tool) {
           files: [
             "scoring-engine.js",
             "suggestion-engine.js",
+            "prompt-actions.js",
             "suggestion-ui.js",
             "content-scripts/_base.js",
             "content-scripts/universal.js",
@@ -910,8 +912,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
 
     case "SUGGESTION_EVENT": {
-      const VALID_ACTIONS = new Set(["shown", "accept", "dismiss", "ai_enhance_used"]);
+      const VALID_ACTIONS = new Set(["shown", "accept", "dismiss", "ai_enhance_used", "local_rewrite_used"]);
+      const VALID_REWRITE_ACTIONS = new Set(["enhance", "polish", "formalize", "shorten", "structure"]);
+      const VALID_DIMENSIONS = new Set(["specificity", "contextEngineering", "taskDecomposition", "iterationQuality", "tokenEfficiency", "outputSpecification"]);
+      const isValidScore = (value) => Number.isInteger(value) && value >= 0 && value <= 100;
       if (!VALID_ACTIONS.has(message.payload?.action)) { sendResponse({ error: "Invalid action" }); return true; }
+      if (message.payload?.action === "local_rewrite_used" && !VALID_REWRITE_ACTIONS.has(message.payload?.rewriteAction)) {
+        sendResponse({ error: "Invalid rewrite action" });
+        return true;
+      }
+      if (message.payload?.action === "local_rewrite_used"
+        && (!isValidScore(message.payload?.scoreBefore) || !isValidScore(message.payload?.scoreAfter))) {
+        sendResponse({ error: "Invalid rewrite scores" });
+        return true;
+      }
       (async () => {
         try {
           const { suggestionEvents = [], suggestionStats = { shown: 0, accepted: 0, dismissed: 0, avgScoreLift: 0 } } =
@@ -919,10 +933,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
           const event = {
             action: message.payload.action,
-            dimension: message.payload.dimension,
-            scoreBefore: message.payload.scoreBefore,
             timestamp: Date.now(),
           };
+          if (VALID_DIMENSIONS.has(message.payload.dimension)) event.dimension = message.payload.dimension;
+          if (message.payload.action === "local_rewrite_used") {
+            event.rewriteAction = message.payload.rewriteAction;
+            event.scoreBefore = message.payload.scoreBefore;
+            event.scoreAfter = message.payload.scoreAfter;
+          } else if (isValidScore(message.payload.scoreBefore)) {
+            event.scoreBefore = message.payload.scoreBefore;
+          }
 
           // Ring buffer: keep last 500 events
           suggestionEvents.push(event);
@@ -936,6 +956,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           } else if (event.action === "shown") {
             suggestionStats.shown += 1;
           }
+
+          // Recompute from the bounded event window so historical malformed
+          // events cannot poison the aggregate and the count never exceeds 500.
+          const rewriteLifts = trimmedEvents
+            .filter((item) => item.action === "local_rewrite_used"
+              && isValidScore(item.scoreBefore) && isValidScore(item.scoreAfter))
+            .map((item) => item.scoreAfter - item.scoreBefore);
+          suggestionStats.scoreLiftCount = rewriteLifts.length;
+          suggestionStats.avgScoreLift = rewriteLifts.length > 0
+            ? Math.round((rewriteLifts.reduce((sum, lift) => sum + lift, 0) / rewriteLifts.length) * 100) / 100
+            : 0;
 
           await setToStorage({ suggestionEvents: trimmedEvents, suggestionStats });
           if (DEBUG) console.log(TAG, "Suggestion event stored:", event.action);

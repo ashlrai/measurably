@@ -8,7 +8,8 @@ prompt coach. It is deliberately narrower than a general OpenAI client.
 | UI choice | Base URL example | Fixed request path |
 | --- | --- | --- |
 | Ollama | `http://127.0.0.1:11434` | `/api/chat` |
-| LM Studio / OpenAI-compatible | `http://127.0.0.1:1234` | `/v1/chat/completions` |
+| LM Studio / OpenAI-compatible desktop | `http://127.0.0.1:1234` | `/v1/chat/completions` |
+| LM Studio / OpenAI-compatible CLI | `http://127.0.0.1:1234/v1` | `/v1/chat/completions` |
 
 The runtime and model must already be installed and started by the user.
 Measurably does not download models, inspect the machine for runtimes, or add
@@ -34,6 +35,27 @@ Config, prompt input, assistant context, and output are not persisted or added
 to analytics by Measurably. A separately managed runtime can have its own logs,
 history, memory behavior, or model-specific policy; users must configure those
 properties in that runtime.
+
+## Terminal use
+
+The Node CLI offers the same opt-in boundary for rewrite actions:
+
+```bash
+measurably rewrite --action enhance --stdin \
+  --local-runtime ollama \
+  --endpoint http://127.0.0.1:11434 \
+  --model qwen2.5:7b < prompt.txt
+```
+
+All three local-model flags are required together. The prompt remains on
+bounded stdin. The endpoint and model identifier are command options because
+they are non-secret routing configuration; endpoints containing credentials,
+queries, fragments, DNS names, non-loopback addresses, or HTTPS are rejected.
+The CLI uses Node's direct HTTP client, never follows redirects, reads no proxy
+environment variables, sends no authorization header, applies a 30-second
+total deadline, and caps the response before parsing. A model failure returns a
+stable content-free error and does not silently fall back. Omitting the three
+model flags keeps the deterministic Rules path with no network module loaded.
 
 This adapter intentionally does not claim the stronger trusted-registry and
 closed-envelope guarantees in `local-model-rewrite-contract.md`. The model ID
