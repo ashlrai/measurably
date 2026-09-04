@@ -1,6 +1,10 @@
 import { updateSession } from '@/lib/supabase/middleware';
 import { type NextRequest, NextResponse } from 'next/server';
 import { permissionsPolicyForPath } from '@/lib/security/permissions-policy';
+import {
+  buildContentSecurityPolicy,
+  createCspNonce,
+} from '@/lib/security/content-security-policy';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': process.env.NODE_ENV === 'production'
@@ -23,31 +27,54 @@ function requiresNoReferrer(pathname: string) {
   );
 }
 
-export async function middleware(request: NextRequest) {
-  // Handle CORS preflight for all API routes
-  if (request.method === 'OPTIONS' && request.nextUrl.pathname.startsWith('/api/')) {
-    return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
-  }
-
-  const response = await updateSession(request);
-
-  // Security headers for all responses
+function applySecurityHeaders(
+  response: NextResponse,
+  pathname: string,
+  contentSecurityPolicy: string
+) {
+  response.headers.set('Content-Security-Policy', contentSecurityPolicy);
   response.headers.set('X-Frame-Options', 'DENY');
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set(
     'Referrer-Policy',
-    requiresNoReferrer(request.nextUrl.pathname)
+    requiresNoReferrer(pathname)
       ? 'no-referrer'
       : 'strict-origin-when-cross-origin'
   );
-  response.headers.set('Permissions-Policy', permissionsPolicyForPath(request.nextUrl.pathname));
+  response.headers.set('Permissions-Policy', permissionsPolicyForPath(pathname));
+  return response;
+}
+
+export async function middleware(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  const nonce = createCspNonce();
+  const contentSecurityPolicy = buildContentSecurityPolicy({
+    nonce,
+    supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
+  });
+
+  // Handle CORS preflight for all API routes
+  if (request.method === 'OPTIONS' && pathname.startsWith('/api/')) {
+    return applySecurityHeaders(
+      new NextResponse(null, { status: 204, headers: CORS_HEADERS }),
+      pathname,
+      contentSecurityPolicy
+    );
+  }
+
+  // Next.js extracts this request-scoped nonce and applies it to framework
+  // scripts and styles during dynamic rendering.
+  const requestHeaderOverrides = new Headers();
+  requestHeaderOverrides.set('x-nonce', nonce);
+  requestHeaderOverrides.set('Content-Security-Policy', contentSecurityPolicy);
+  const response = await updateSession(request, requestHeaderOverrides);
 
   // Attach CORS headers to all API responses
-  if (request.nextUrl.pathname.startsWith('/api/')) {
+  if (pathname.startsWith('/api/')) {
     Object.entries(CORS_HEADERS).forEach(([k, v]) => response.headers.set(k, v));
   }
 
-  return response;
+  return applySecurityHeaders(response, pathname, contentSecurityPolicy);
 }
 
 export const config = {

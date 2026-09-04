@@ -21,6 +21,7 @@ import {
   Terminal,
 } from "lucide-react";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { LivePromptScorer } from "@/components/live-prompt-scorer";
 import { MobileNavToggle } from "@/components/mobile-nav";
 import { PricingSection } from "@/components/pricing-section";
@@ -165,10 +166,12 @@ function Mark({ size = 28 }: { size?: number }) {
   );
 }
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+
   return (
     <div className="landing-shell min-h-screen bg-[var(--background)] text-[var(--foreground)]" style={{ overflowX: "clip" }}>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
+      <script nonce={nonce} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
 
       <nav
         aria-label="Main navigation"
