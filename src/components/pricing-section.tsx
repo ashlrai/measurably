@@ -45,7 +45,7 @@ const pricingPlans = [
     name: "Organizations",
     price: "Custom",
     period: "pilot",
-    desc: "Enterprise and public-sector design partnerships.",
+    desc: "Possible enterprise and public-sector pilot scope; no current certified deployment.",
     features: [
       "Controlled pilot scope",
       "Data-flow and deployment review",

@@ -1,4 +1,5 @@
 import { PromptScore, DimensionKey } from '../scoring/types';
+import { DEFAULT_AES_WEIGHTS } from '../scoring/weights';
 import { CoachingTip, TierDefinition, DimensionTips } from './types';
 
 // ---------------------------------------------------------------------------
@@ -19,19 +20,6 @@ function getTier(score: number): TierDefinition {
   }
   return TIERS[TIERS.length - 1];
 }
-
-// ---------------------------------------------------------------------------
-// AES weights (must match engine.ts defaults for potentialGain calculation)
-// ---------------------------------------------------------------------------
-
-const AES_WEIGHTS: Record<DimensionKey, number> = {
-  specificity: 0.20,
-  contextEngineering: 0.20,
-  taskDecomposition: 0.15,
-  iterationQuality: 0.10,
-  tokenEfficiency: 0.15,
-  outputSpecification: 0.20,
-};
 
 // ---------------------------------------------------------------------------
 // Dimension tip databases
@@ -310,7 +298,7 @@ function calculatePotentialGain(
   if (tier.nextTierMin === null) return 0;
 
   const scoreDelta = tier.nextTierMin - currentScore;
-  const weight = AES_WEIGHTS[dimensionKey];
+  const weight = DEFAULT_AES_WEIGHTS[dimensionKey];
   return Math.round(scoreDelta * weight);
 }
 

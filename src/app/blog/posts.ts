@@ -1,3 +1,5 @@
+import { getDefaultAesWeightPercentage } from "@/lib/scoring/weights";
+
 export interface BlogPost {
   slug: string;
   title: string;
@@ -12,7 +14,7 @@ export const posts: BlogPost[] = [
   {
     slug: "what-is-ai-effectiveness-score",
     title: "What Is an AI Effectiveness Score (AES)?",
-    description: "The AI Effectiveness Score is a composite metric that measures how well you interact with AI tools. Here's how it works, why it matters, and how to improve yours.",
+    description: "The AI Effectiveness Score is a composite metric for structural signals in a prompt. Here's how it works, what it cannot prove, and how to use its feedback.",
     date: "2026-03-08",
     readTime: "5 min",
     category: "Methodology",
@@ -25,23 +27,23 @@ The AI Effectiveness Score (AES) is a product-defined composite metric from 0-10
 
 ## The 6 Dimensions
 
-**1. Specificity (20%)** — How precisely you define what you want. "Help me with code" scores low. "Write a TypeScript function called parseCSV that handles quoted fields" scores high.
+**1. Specificity (${getDefaultAesWeightPercentage("specificity")}%)** — How precisely you define what you want. "Help me with code" scores low. "Write a TypeScript function called parseCSV that handles quoted fields" scores high.
 
-**2. Context Engineering (20%)** — How well you provide background. Error messages, environment details, what you've already tried.
+**2. Context Engineering (${getDefaultAesWeightPercentage("contextEngineering")}%)** — How well you provide background. Error messages, environment details, what you've already tried.
 
-**3. Task Decomposition (15%)** — Whether you break complex problems into steps instead of asking the AI to solve everything at once.
+**3. Task Decomposition (${getDefaultAesWeightPercentage("taskDecomposition")}%)** — Whether you break complex problems into steps instead of asking the AI to solve everything at once.
 
-**4. Iteration Quality (10%)** — How effectively you refine AI responses. "Try again" scores low. "The function works but doesn't handle empty arrays — return an empty object for that case" scores high.
+**4. Iteration Quality (${getDefaultAesWeightPercentage("iterationQuality")}%)** — How effectively you refine AI responses. "Try again" scores low. "The function works but doesn't handle empty arrays — return an empty object for that case" scores high.
 
-**5. Token Efficiency (15%)** — Conciseness without sacrificing clarity. No filler words, no unnecessary preamble.
+**5. Token Efficiency (${getDefaultAesWeightPercentage("tokenEfficiency")}%)** — Conciseness without sacrificing clarity. No filler words, no unnecessary preamble.
 
-**6. Output Specification (20%)** — Whether you define the format, structure, and style of the response you want.
+**6. Output Specification (${getDefaultAesWeightPercentage("outputSpecification")}%)** — Whether you define the format, structure, and style of the response you want.
 
 ## Why Does It Matter?
 
 Clear context, constraints, and output requirements can make an AI request easier to execute. AES makes those structural habits visible; it is not a guarantee of response quality.
 
-But without measurement, you can't improve. That's what AES solves: it gives you a number, a breakdown, and a path to improvement.
+A consistent heuristic can make changes in prompt structure easier to see. AES gives you a number, a breakdown, and coaching cues to consider; the model response remains the real test.
 
 ## How Scoring Works
 
@@ -59,15 +61,15 @@ These bands describe the current scoring model, not validated tiers of human ski
   },
   {
     slug: "context-engineering-guide",
-    title: "Context Engineering: The Most Underrated AI Skill",
-    description: "Context engineering is the difference between 'my app is broken' and getting a working fix in one shot. Here's a practical guide to providing better context in your AI prompts.",
+    title: "Context Engineering: A Practical AI Habit",
+    description: "Context engineering makes relevant background, constraints, and evidence explicit. Here's a practical guide to providing more useful context in your AI prompts.",
     date: "2026-03-06",
     readTime: "7 min",
     category: "Skills",
     content: `
-# Context Engineering: The Most Underrated AI Skill
+# Context Engineering: A Practical AI Habit
 
-Most people think prompt engineering is about clever wording. It's not. The single biggest lever for getting better AI output is **context engineering** — providing the right background information so the AI can actually help you.
+Prompt engineering is not only about wording. **Context engineering** is the practice of providing relevant background information so a model can interpret the request with fewer hidden assumptions.
 
 ## What Is Context Engineering?
 
@@ -105,7 +107,7 @@ Before sending a prompt, ask yourself if you've included:
 
 **Good:** "I'm getting a TypeScript error TS2345 in my Next.js 16 app (React 19, TypeScript 5.7). The error occurs when passing a 'user' prop to my ProfileCard server component. Here's the component [code], the parent [code], and the full error. I've tried adding 'use client' but that breaks the data fetching."
 
-The second prompt gives the AI everything it needs to diagnose the issue in one shot. The first one requires 3-5 follow-up questions before any real work begins.
+The second prompt exposes more of the evidence needed to diagnose the issue. The first leaves important questions unanswered; the exact response still depends on the model, task, and supplied evidence.
 
 ## The ROI of Good Context
 
@@ -128,10 +130,10 @@ We chose a local-first baseline: **automatic measurement runs on your device and
 
 ## How It Works
 
-When you type a prompt in ChatGPT, Claude, or any supported tool, the Measurably Chrome extension:
+In the hardened extension source candidate, the intended per-prompt flow is:
 
 1. **Captures** the prompt text in the browser tab
-2. **Scores** it locally using our heuristic engine (runs in ~2ms)
+2. **Scores** it locally using our deterministic heuristic engine
 3. **Displays** your score in a non-intrusive badge
 4. **Syncs** only numeric scores and metadata to the cloud
 
@@ -144,7 +146,7 @@ It does **not** send: your prompt text, any code you pasted, any error messages,
 We could get more nuanced scores by sending prompts to an AI model for analysis. We deliberately chose not to for three reasons:
 
 1. **Privacy**: Sending prompts to another AI service defeats the purpose
-2. **Speed**: Heuristic scoring runs in <2ms; API calls take 500ms+
+2. **Responsiveness**: Baseline scoring avoids a model-provider network request; actual runtime varies by device, browser, and prompt length
 3. **Cost**: On-device scoring is free; API calls add up fast
 
 Our heuristic engine isn't perfect — it can't understand semantic meaning the way an LLM can. But it evaluates useful structural and syntactic prompt signals without sending the prompt to an LLM for baseline scoring.
@@ -161,22 +163,22 @@ In the hardened browser source candidate, only these derived fields are eligible
 
 ## Verification
 
-We are preparing the extension and local scoring core for a public source release. The repository, license notice, contribution policy, and verified release artifacts will be published together after the release audit.
+The extension and local scoring core remain source candidates in a private, unlicensed repository. Any future community release is gated on an approved license, governance, reproducible packages, and verified release artifacts; none is available today.
     `,
   },
   {
     slug: "prompt-scoring-dimensions-explained",
     title: "The 6 Prompt Scoring Dimensions, Explained",
-    description: "A detailed walkthrough of each AES dimension with examples, scoring criteria, and actionable tips to improve your weakest areas.",
+    description: "A detailed walkthrough of each AES structural-signal dimension with examples, scoring criteria, and coaching cues.",
     date: "2026-03-02",
     readTime: "8 min",
     category: "Methodology",
     content: `
 # The 6 Prompt Scoring Dimensions, Explained
 
-The AI Effectiveness Score isn't a black box. It's built from 6 independently-tracked dimensions, each capturing a distinct skill. Here's what each one measures and how to improve it.
+The AI Effectiveness Score isn't a black box. It's built from 6 independently tracked dimensions, each detecting a defined prompt-structure signal. Here's what each one measures and how to change that signal.
 
-## 1. Specificity (20% weight)
+## 1. Specificity (${getDefaultAesWeightPercentage("specificity")}% weight)
 
 **What it measures:** How precisely you define what you want.
 
@@ -188,7 +190,7 @@ The AI Effectiveness Score isn't a black box. It's built from 6 independently-tr
 
 **Quick win:** Replace every instance of "some" and "stuff" with specific terms.
 
-## 2. Context Engineering (20% weight)
+## 2. Context Engineering (${getDefaultAesWeightPercentage("contextEngineering")}% weight)
 
 **What it measures:** How well you provide background information.
 
@@ -200,7 +202,7 @@ The AI Effectiveness Score isn't a black box. It's built from 6 independently-tr
 
 **Quick win:** Always include the error message, stack trace, or relevant code when debugging.
 
-## 3. Task Decomposition (15% weight)
+## 3. Task Decomposition (${getDefaultAesWeightPercentage("taskDecomposition")}% weight)
 
 **What it measures:** Whether you break complex work into steps.
 
@@ -212,7 +214,7 @@ The AI Effectiveness Score isn't a black box. It's built from 6 independently-tr
 
 **Quick win:** If your prompt is more than 3 sentences, add structure with numbers or bullets.
 
-## 4. Iteration Quality (10% weight)
+## 4. Iteration Quality (${getDefaultAesWeightPercentage("iterationQuality")}% weight)
 
 **What it measures:** How effectively you refine AI responses.
 
@@ -224,7 +226,7 @@ The AI Effectiveness Score isn't a black box. It's built from 6 independently-tr
 
 **Quick win:** Never say "try again." Instead, say exactly what was wrong and what to preserve.
 
-## 5. Token Efficiency (15% weight)
+## 5. Token Efficiency (${getDefaultAesWeightPercentage("tokenEfficiency")}% weight)
 
 **What it measures:** Conciseness without sacrificing clarity.
 
@@ -236,7 +238,7 @@ The AI Effectiveness Score isn't a black box. It's built from 6 independently-tr
 
 **Quick win:** Delete the first sentence of your prompt. If nothing is lost, it was filler.
 
-## 6. Output Specification (20% weight)
+## 6. Output Specification (${getDefaultAesWeightPercentage("outputSpecification")}% weight)
 
 **What it measures:** How clearly you define the response format.
 

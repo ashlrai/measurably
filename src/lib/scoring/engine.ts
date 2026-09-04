@@ -9,17 +9,8 @@ import {
 } from './analyzers';
 import {
   applyCalibrationsToAllDimensions,
-  type DimensionCalibrationVector,
 } from './calibration-engine';
-
-const DEFAULT_WEIGHTS: Record<DimensionKey, number> = {
-  specificity: 0.25,
-  contextEngineering: 0.20,
-  taskDecomposition: 0.15,
-  iterationQuality: 0.05,
-  tokenEfficiency: 0.15,
-  outputSpecification: 0.20,
-};
+import { DEFAULT_AES_WEIGHTS } from './weights';
 
 /**
  * Estimate token count from a string using the ~4 characters per token heuristic.
@@ -45,9 +36,9 @@ export function scorePrompt(prompt: string, config?: Partial<ScoringConfig>): Pr
 
   // Merge weights, ignoring any non-finite or negative caller-supplied values
   // (user-defined scoring profiles can contain garbage). Fall back to defaults.
-  const weights: Record<DimensionKey, number> = { ...DEFAULT_WEIGHTS };
+  const weights: Record<DimensionKey, number> = { ...DEFAULT_AES_WEIGHTS };
   if (config?.weights) {
-    for (const key of Object.keys(DEFAULT_WEIGHTS) as DimensionKey[]) {
+    for (const key of Object.keys(DEFAULT_AES_WEIGHTS) as DimensionKey[]) {
       const w = (config.weights as Partial<Record<DimensionKey, number>>)[key];
       if (typeof w === 'number' && Number.isFinite(w) && w >= 0) {
         weights[key] = w;
@@ -65,7 +56,7 @@ export function scorePrompt(prompt: string, config?: Partial<ScoringConfig>): Pr
     }
   } else {
     // Degenerate weights — fall back to equal weighting across all dimensions.
-    const keys = Object.keys(DEFAULT_WEIGHTS) as DimensionKey[];
+    const keys = Object.keys(DEFAULT_AES_WEIGHTS) as DimensionKey[];
     for (const key of keys) {
       normalizedWeights[key] = 1 / keys.length;
     }
