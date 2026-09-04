@@ -19,12 +19,16 @@ import {
   defaultLocalModelConfig,
   localModelStatusLabel,
   newLocalModelRequestId,
+  probeLocalModel,
   resolveLocalModelAttempt,
+  resolveLocalModelProbe,
   rulesEngineState,
   type LocalModelConfig,
 } from "./local-model-client";
 import {
+  assessOwnedPrompt,
   assistantResponseByteLimit,
+  canClearOwnedWorkbench,
   contentFreeCoachError,
   promptActions,
   promptByteLimit,
@@ -181,6 +185,7 @@ function PromptCoach() {
   const [notice, setNotice] = React.useState<string | null>(null);
   const [localModel, setLocalModel] = React.useState<LocalModelConfig>(defaultLocalModelConfig);
   const [modelState, setModelState] = React.useState<"rules" | "working" | "local_model" | "fallback">("rules");
+  const [modelProbe, setModelProbe] = React.useState<"idle" | "checking" | "ready" | "unavailable">("idle");
   const [activeRequestId, setActiveRequestId] = React.useState<string | null>(null);
   const editorRevision = React.useRef(0);
   const requestLifecycle = React.useMemo(() => createLocalModelRequestLifecycle(), []);
@@ -190,6 +195,16 @@ function PromptCoach() {
   });
   const voiceController = React.useRef<VoiceInputController | null>(null);
   const promptRef = React.useRef(prompt);
+  const assessment = React.useMemo(() => assessOwnedPrompt(prompt), [prompt]);
+  const invalidateActiveRequest = React.useCallback(() => {
+    const invalidated = requestLifecycle.cancelActive();
+    if (invalidated) {
+      setActiveRequestId(null);
+      setModelProbe((current) => current === "checking" ? "idle" : current);
+      setModelState("rules");
+    }
+    return invalidated;
+  }, [requestLifecycle]);
 
   React.useEffect(() => {
     const controller = createVoiceInputController({
@@ -204,7 +219,7 @@ function PromptCoach() {
           setUndoStack((stack) => [...stack.slice(-19), current]);
         }
         editorRevision.current += 1;
-        requestLifecycle.cancelActive();
+        invalidateActiveRequest();
         promptRef.current = appended.text;
         setPrompt(appended.text);
         setSuggestion(null);
@@ -220,7 +235,7 @@ function PromptCoach() {
       controller.dispose();
       voiceController.current = null;
     };
-  }, [requestLifecycle]);
+  }, [invalidateActiveRequest, requestLifecycle]);
 
   React.useEffect(() => {
     const cancelOnEscape = (event: KeyboardEvent) => {
@@ -274,18 +289,16 @@ function PromptCoach() {
     }
     const requestId = newLocalModelRequestId();
     const revision = editorRevision.current;
-    requestLifecycle.start(requestId);
+    const generation = requestLifecycle.start(requestId);
     setActiveRequestId(requestId);
     setModelState("working");
     setNotice("Using the opted-in loopback runtime…");
     try {
       const attempt = resolveLocalModelAttempt(
         await attemptLocalModel(localModel, requestId, { kind: "rewrite", action, prompt }),
-        revision === editorRevision.current,
+        revision === editorRevision.current && requestLifecycle.isCurrent(requestId, generation),
       );
       if (attempt.kind === "stale") {
-        setModelState("rules");
-        setNotice("The editor changed, so the stale local-model result was discarded.");
         return;
       }
       if (attempt.kind === "cancelled") {
@@ -327,7 +340,7 @@ function PromptCoach() {
     }
     const requestId = newLocalModelRequestId();
     const revision = editorRevision.current;
-    requestLifecycle.start(requestId);
+    const generation = requestLifecycle.start(requestId);
     setActiveRequestId(requestId);
     setModelState("working");
     setNotice("Using the opted-in loopback runtime…");
@@ -338,11 +351,9 @@ function PromptCoach() {
           prompt,
           assistant_response: assistantResponse,
         }),
-        revision === editorRevision.current,
+        revision === editorRevision.current && requestLifecycle.isCurrent(requestId, generation),
       );
       if (attempt.kind === "stale") {
-        setModelState("rules");
-        setNotice("The context changed, so the stale local-model suggestion was discarded.");
         return;
       }
       if (attempt.kind === "cancelled") {
@@ -365,8 +376,40 @@ function PromptCoach() {
 
   const cancel = () => {
     if (!activeRequestId) return;
-    requestLifecycle.cancelActive();
+    invalidateActiveRequest();
     setNotice("Cancel requested. Rules remain available; the local request still has a hard timeout.");
+  };
+
+  const checkLocalModel = async () => {
+    const requestId = newLocalModelRequestId();
+    const generation = requestLifecycle.start(requestId);
+    setActiveRequestId(requestId);
+    setModelProbe("checking");
+    setModelState("working");
+    setNotice("Checking the configured runtime with a fixed, non-personal phrase…");
+    try {
+      const result = resolveLocalModelProbe(
+        await probeLocalModel(localModel, requestId),
+        requestLifecycle.isCurrent(requestId, generation),
+      );
+      if (result.kind === "stale") return;
+      if (result.kind === "ready") {
+        setModelProbe("ready");
+        setModelState("local_model");
+        setNotice(`${result.model} is ready on the selected loopback runtime. No editor content was sent.`);
+      } else if (result.kind === "cancelled") {
+        setModelProbe("idle");
+        setModelState("rules");
+        setNotice(result.message);
+      } else {
+        setModelProbe("unavailable");
+        setModelState("fallback");
+        setNotice(`${result.message} Rules remain available offline.`);
+      }
+    } finally {
+      requestLifecycle.finish(requestId);
+      setActiveRequestId((current) => current === requestId ? null : current);
+    }
   };
 
   const voiceBusy =
@@ -396,6 +439,18 @@ function PromptCoach() {
     }
   };
 
+  const clearEditor = () => {
+    invalidateActiveRequest();
+    voiceController.current?.cancel();
+    editorRevision.current += 1;
+    promptRef.current = "";
+    setPrompt("");
+    setAssistantResponse("");
+    setSuggestion(null);
+    setUndoStack([]);
+    setNotice("Editor, response context, suggestion, and undo history cleared from app state.");
+  };
+
   return (
     <section className="coach-panel" id="coach" aria-labelledby="coach-title">
       <div className="coach-heading">
@@ -417,6 +472,7 @@ function PromptCoach() {
               disabled={interactionBusy}
               onChange={(event) => {
                 setLocalModel((config) => ({ ...config, enabled: event.target.checked }));
+                setModelProbe("idle");
                 setModelState("rules");
                 setNotice(event.target.checked
                   ? "Local-model use is opted in for this app session. Nothing has been sent yet."
@@ -437,6 +493,9 @@ function PromptCoach() {
                   runtime,
                   endpoint: runtime === "ollama" ? "http://127.0.0.1:11434" : "http://127.0.0.1:1234",
                 }));
+                setModelProbe("idle");
+                setModelState("rules");
+                setNotice("Local-model configuration changed. Check the runtime before sending editor content.");
               }}
             >
               <option value="ollama">Ollama</option>
@@ -449,7 +508,12 @@ function PromptCoach() {
               type="url"
               value={localModel.endpoint}
               disabled={!localModel.enabled || interactionBusy}
-              onChange={(event) => setLocalModel((config) => ({ ...config, endpoint: event.target.value }))}
+              onChange={(event) => {
+                setLocalModel((config) => ({ ...config, endpoint: event.target.value }));
+                setModelProbe("idle");
+                setModelState("rules");
+                setNotice("Local-model configuration changed. Check the runtime before sending editor content.");
+              }}
               spellCheck={false}
               autoComplete="off"
             />
@@ -460,11 +524,28 @@ function PromptCoach() {
               type="text"
               value={localModel.model}
               disabled={!localModel.enabled || interactionBusy}
-              onChange={(event) => setLocalModel((config) => ({ ...config, model: event.target.value }))}
+              onChange={(event) => {
+                setLocalModel((config) => ({ ...config, model: event.target.value }));
+                setModelProbe("idle");
+                setModelState("rules");
+                setNotice("Local-model configuration changed. Check the runtime before sending editor content.");
+              }}
               spellCheck={false}
               autoComplete="off"
             />
           </label>
+          <div className="model-check">
+            <button type="button" disabled={!localModel.enabled || interactionBusy} onClick={() => void checkLocalModel()}>
+              {modelProbe === "checking" ? "Checking runtime…" : "Check runtime"}
+            </button>
+            <span className={`model-check-${modelProbe}`} role="status">
+              {modelProbe === "ready"
+                ? "Ready for explicit actions"
+                : modelProbe === "unavailable"
+                  ? "Unavailable — check endpoint and model ID"
+                  : "Sends only a fixed readiness phrase"}
+            </span>
+          </div>
         </div>
         <p>Measurably accepts only explicit numeric loopback HTTP endpoints. It sends no credentials, follows no redirects, ignores system proxies, and never falls back to a remote provider. Your local runtime may keep its own logs or history; configure that runtime separately.</p>
       </details>
@@ -506,7 +587,7 @@ function PromptCoach() {
         value={prompt}
         onChange={(event) => {
           editorRevision.current += 1;
-          requestLifecycle.cancelActive();
+          invalidateActiveRequest();
           promptRef.current = event.target.value;
           setPrompt(event.target.value);
           setSuggestion(null);
@@ -519,8 +600,36 @@ function PromptCoach() {
         autoCapitalize="off"
       />
       <div className="editor-meta">
-        <span>{new TextEncoder().encode(prompt).byteLength.toLocaleString()} / {promptByteLimit.toLocaleString()} UTF-8 bytes</span>
+        <span>{new TextEncoder().encode(prompt).byteLength.toLocaleString()} / {promptByteLimit.toLocaleString()} UTF-8 bytes{assessment ? ` · ~${assessment.estimatedTokens.toLocaleString()} tokens` : ""}</span>
         <span>{localModel.enabled ? "Not saved · Sent only on click" : "Not saved · Not sent"}</span>
+      </div>
+
+      <div className={`prompt-assessment ${assessment ? "has-score" : "is-empty"}`}>
+        {assessment ? (
+          <>
+            <div className="assessment-score" aria-label={`Prompt readiness score ${assessment.overall} out of 100`}>
+              <strong>{assessment.overall}</strong><span>readiness</span>
+            </div>
+            <div className="assessment-detail">
+              <div className="dimension-grid">
+                {assessment.dimensions.map((dimension) => (
+                  <div className="dimension-meter" key={dimension.id}>
+                    <span>{dimension.name}</span><strong>{dimension.score}</strong>
+                    <i aria-hidden="true"><b style={{ width: `${dimension.score}%` }} /></i>
+                  </div>
+                ))}
+              </div>
+              <div className="assessment-tip">
+                <span>Best next improvements</span>
+                <p>{assessment.recommendations.join(" ")}</p>
+              </div>
+            </div>
+          </>
+        ) : (
+          <p>{prompt.trim()
+            ? `This prompt exceeds the ${promptByteLimit.toLocaleString()}-byte local assessment limit.`
+            : "Start writing to see a private, in-process readiness score and the two most useful improvements."}</p>
+        )}
       </div>
 
       <div className={`voice-status voice-${voice.phase}`} role="status" aria-live="polite">
@@ -547,7 +656,7 @@ function PromptCoach() {
           value={assistantResponse}
           onChange={(event) => {
             editorRevision.current += 1;
-            requestLifecycle.cancelActive();
+            invalidateActiveRequest();
             setAssistantResponse(event.target.value);
             setSuggestion(null);
             setNotice(null);
@@ -579,6 +688,13 @@ function PromptCoach() {
         <div className="editor-controls">
           <button type="button" onClick={undo} disabled={undoStack.length === 0 || interactionBusy}><Mark name="undo" />Undo</button>
           <button type="button" onClick={() => void copy()} disabled={!prompt}><Mark name="copy" />Copy</button>
+          <button
+            type="button"
+            onClick={clearEditor}
+            disabled={!canClearOwnedWorkbench({ prompt, assistantResponse, suggestion, undoDepth: undoStack.length })}
+          >
+            <Mark name="close" />Clear
+          </button>
           {activeRequestId ? <button className="cancel-button" type="button" aria-label="Cancel active local model request" onClick={cancel}>Cancel local model</button> : null}
         </div>
         <span className="coach-notice" role="status">{notice ?? "Nothing is auto-sent or executed."}</span>

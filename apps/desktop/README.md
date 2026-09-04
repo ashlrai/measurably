@@ -1,6 +1,6 @@
 # Measurably desktop foundation
 
-This is a cross-platform source candidate, not a released desktop product. It provides a responsive local prompt coach plus Overview, System, Privacy, and History surfaces through a closed, non-sensitive `desktop_snapshot` command.
+This is a cross-platform source candidate, not a released desktop product. It provides a responsive local prompt coach plus Overview, System, Privacy, and History surfaces through a closed, non-sensitive `desktop_snapshot` command. The owned editor derives a six-dimension readiness score and two improvement recommendations entirely in-process; the derived assessment has no prompt content, fingerprint, timestamp, or persistent identifier.
 
 The read-only Device setup surface uses a separate `desktop_setup_status`
 command to distinguish what works in the owned editor from the installation and
@@ -31,6 +31,14 @@ model hash. Undo and Copy are explicit. Copy places prompt text on the
 operating-system clipboard, which clipboard managers or device sync may retain.
 JavaScript, serde, reqwest, operating-system networking, and model runtimes may
 create prompt copies the app cannot comprehensively locate or erase.
+
+The optional local-model settings include a **Check runtime** action. It sends
+only the fixed phrase `Return only the word ready.` through the same bounded
+rewrite route and discards the generated text, allowing endpoint and model-ID
+verification before any editor content is sent. Model settings remain
+session-only. **Clear** drops the prompt, pasted response, suggestion, and undo
+history from application state; JavaScript cannot guarantee immediate memory
+erasure.
 
 The owned editor also has explicit local voice input. Measurably checks a
 configured transcription runtime before it asks for microphone permission, so

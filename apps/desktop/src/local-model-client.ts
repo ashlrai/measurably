@@ -31,6 +31,13 @@ export type LocalModelResolution =
   | LocalModelAttempt
   | { kind: "stale" };
 
+export type LocalModelProbe =
+  | { kind: "ready"; runtime: LocalModelRuntime; model: string }
+  | { kind: "unavailable"; message: string }
+  | { kind: "cancelled"; message: string };
+
+export type LocalModelProbeResolution = LocalModelProbe | { kind: "stale" };
+
 export const defaultLocalModelConfig: LocalModelConfig = {
   enabled: false,
   runtime: "ollama",
@@ -89,7 +96,7 @@ export function localModelStatusLabel(
   if (state === "working") return "Local model · Working";
   if (state === "local_model") return "Local model · Active";
   if (state === "fallback") return "Rules · Fallback";
-  return enabled ? "Local model · Opted in" : "Rules · Offline";
+  return enabled ? "Local model · Unverified" : "Rules · Offline";
 }
 
 export function rulesEngineState(fallbackMessage?: string): "rules" | "fallback" {
@@ -138,30 +145,72 @@ export async function attemptLocalModel(
   }
 }
 
+/**
+ * Exercise the exact rewrite route with a fixed, non-personal phrase so a user
+ * can validate endpoint and model configuration before sending editor content.
+ * Generated text is intentionally discarded.
+ */
+export async function probeLocalModel(
+  config: LocalModelConfig,
+  requestId: string,
+  runner: typeof runLocalModel = runLocalModel,
+): Promise<LocalModelProbe> {
+  try {
+    const result = await runner(config, requestId, {
+      kind: "rewrite",
+      action: "polish",
+      prompt: "Return only the word ready.",
+    });
+    return { kind: "ready", runtime: result.runtime, model: result.model };
+  } catch (error) {
+    const code = localModelErrorCode(error);
+    const message = localModelErrorMessage(code);
+    return code === "local_model_cancelled"
+      ? { kind: "cancelled", message }
+      : { kind: "unavailable", message };
+  }
+}
+
 export function resolveLocalModelAttempt(
   attempt: LocalModelAttempt,
   revisionMatches: boolean,
 ): LocalModelResolution {
-  if (!revisionMatches && attempt.kind !== "cancelled") return { kind: "stale" };
+  if (!revisionMatches) return { kind: "stale" };
   return attempt;
+}
+
+export function resolveLocalModelProbe(
+  probe: LocalModelProbe,
+  requestIsCurrent: boolean,
+): LocalModelProbeResolution {
+  return requestIsCurrent ? probe : { kind: "stale" };
 }
 
 export function createLocalModelRequestLifecycle(
   cancel: (requestId: string) => Promise<boolean> = cancelLocalModel,
 ) {
   let activeRequestId: string | null = null;
+  let generation = 0;
   return {
     start(requestId: string) {
       if (activeRequestId && activeRequestId !== requestId) void cancel(activeRequestId);
+      generation += 1;
       activeRequestId = requestId;
+      return generation;
     },
     finish(requestId: string) {
       if (activeRequestId === requestId) activeRequestId = null;
     },
     cancelActive() {
       if (!activeRequestId) return false;
-      void cancel(activeRequestId);
+      const requestId = activeRequestId;
+      generation += 1;
+      activeRequestId = null;
+      void cancel(requestId);
       return true;
+    },
+    isCurrent(requestId: string, requestGeneration: number) {
+      return activeRequestId === requestId && generation === requestGeneration;
     },
     current() {
       return activeRequestId;

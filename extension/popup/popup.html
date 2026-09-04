@@ -24,10 +24,10 @@
     </header>
 
     <div class="popup-scroll">
-    <!-- Demo Mode Banner (shown when not logged in) -->
+    <!-- Local mode banner (account pairing and sync are intentionally paused) -->
     <div id="demo-banner" class="demo-banner hidden">
       <span class="demo-dot" aria-hidden="true"></span>
-      <span>Demo Mode — <a href="#" id="demo-login-link">Sign in</a> to sync data</span>
+      <span>Local mode — prompt text stays in this browser</span>
     </div>
 
     <!-- AI Uses Banner (shown to free tier authenticated users with remaining uses) -->
@@ -215,7 +215,7 @@
       <div class="footer-links">
         <a href="#" id="open-dashboard" aria-label="Open full dashboard">Open Dashboard</a>
         <a href="#" id="custom-tools-link" aria-label="Manage custom AI tools">Custom Tools</a>
-        <a href="#" id="auth-link" aria-label="Sign in or manage account">Login</a>
+        <a href="#" id="auth-link" aria-label="View account pairing status">Pairing paused</a>
       </div>
     </main>
 
@@ -223,7 +223,7 @@
     <div id="custom-tools-panel" class="custom-tools-panel hidden">
       <div class="custom-tools-header">
         <h2>Custom AI Tools</h2>
-        <span class="custom-tools-subtitle">Track prompts on any AI chat interface</span>
+        <span class="custom-tools-subtitle">Score prompts locally on an additional AI site</span>
       </div>
 
       <!-- Add Tool Form -->
@@ -242,7 +242,7 @@
       </div>
 
       <div class="custom-tools-info">
-        Auto-detects chat inputs on any site. Just add the URL and start prompting.
+        Attempts to detect the primary chat input after you grant access to that HTTPS site.
       </div>
 
       <a href="#" id="back-from-tools" class="back-link">Back</a>

@@ -325,8 +325,9 @@
       } else {
         el.authIndicator.classList.remove("online");
         el.authIndicator.classList.add("offline");
-        el.authIndicator.title = "Not logged in";
-        el.authLink.textContent = "Login";
+        el.authIndicator.title = "Account pairing and sync are paused";
+        el.authIndicator.setAttribute("aria-label", "Account pairing and sync are paused");
+        el.authLink.textContent = "Pairing paused";
         el.headerLogoutBtn.classList.add("hidden");
         // Show demo banner when not logged in
         el.demoBanner.classList.remove("hidden");

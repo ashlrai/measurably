@@ -175,25 +175,27 @@ var MeasurablyBase = (function () {
         }
         Promise.resolve().then(function () { _mutationFromSelf = false; });
 
-        // Consume the AI-enhanced score stashed by applyImprovement (if any).
-        // Only use it when it was stashed for this exact prompt text.
-        var _stashed = self._measurablyAiEnhancedScore || null;
-        var aiOverride = (_stashed && _stashed.forText === text) ? _stashed : null;
-        if (_stashed) self._measurablyAiEnhancedScore = null; // always consume stash
+        // Older builds cached transformed prompt text to bind a preview score.
+        // Local rules are deterministic and cheap, so always rescore at submit
+        // and clear any stale cross-version cache without reading its contents.
+        if (self._measurablyAiEnhancedScore) self._measurablyAiEnhancedScore = null;
 
         // Send scored data to background
         chrome.runtime && chrome.runtime.id && chrome.runtime.sendMessage({
           type: "PROMPT_SCORED",
           payload: {
             tool: config.toolName,
-            score: aiOverride ? aiOverride.score : scoreResult.overall,
-            dimensions: aiOverride ? aiOverride.dimensions : Object.fromEntries(
-              Object.entries(scoreResult.dimensions).map(function (entry) { return [entry[0], entry[1].score]; })
+            score: scoreResult.overall,
+            dimensions: Object.fromEntries(
+              Object.entries(scoreResult.dimensions).map(function (entry) {
+                var value = entry[1];
+                return [entry[0], typeof value === "number" ? value : value.score];
+              })
             ),
             promptLength: scoreResult.promptLength,
             estimatedTokens: scoreResult.estimatedTokens,
             timestamp: scoreResult.timestamp,
-            scoringMethod: aiOverride ? "ai" : "heuristic",
+            scoringMethod: "heuristic",
           },
         });
       } catch (err) {

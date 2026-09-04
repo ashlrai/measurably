@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
+  assessOwnedPrompt,
+  canClearOwnedWorkbench,
   contentFreeCoachError,
   promptActions,
   rewriteOwnedPrompt,
@@ -43,5 +45,53 @@ describe("desktop Rules-tier prompt coach", () => {
       "The local Rules engine could not process this input.",
     );
     expect(contentFreeCoachError(new Error("payload_too_large"))).not.toContain(canary);
+  });
+
+  it("derives a content-free six-dimension assessment without persistence metadata", () => {
+    const assessment = assessOwnedPrompt("Build a TypeScript API. Return JSON and include tests.");
+    expect(assessment).not.toBeNull();
+    expect(assessment?.dimensions).toHaveLength(6);
+    expect(assessment?.recommendations.length).toBeGreaterThan(0);
+    expect(JSON.stringify(assessment)).not.toContain("Build a TypeScript API");
+    expect(assessment).not.toHaveProperty("timestamp");
+  });
+
+  it("does not assess empty or oversized editor input", () => {
+    expect(assessOwnedPrompt("  \n ")).toBeNull();
+    expect(assessOwnedPrompt("x".repeat(10_001))).toBeNull();
+  });
+
+  it("keeps Clear available when only hidden undo history contains prompt text", () => {
+    expect(canClearOwnedWorkbench({
+      prompt: "",
+      assistantResponse: "",
+      suggestion: null,
+      undoDepth: 1,
+    })).toBe(true);
+    expect(canClearOwnedWorkbench({
+      prompt: "",
+      assistantResponse: "",
+      suggestion: null,
+      undoDepth: 0,
+    })).toBe(false);
+  });
+
+  it("keeps the workbench free of prompt persistence and automatic input capture", () => {
+    const workbench = [
+      readFileSync(join(process.cwd(), "apps/desktop/src/main.tsx"), "utf8"),
+      readFileSync(join(process.cwd(), "apps/desktop/src/prompt-coach.ts"), "utf8"),
+      readFileSync(join(process.cwd(), "apps/desktop/src/local-model-client.ts"), "utf8"),
+    ].join("\n");
+    for (const forbidden of [
+      "localStorage",
+      "sessionStorage",
+      "indexedDB",
+      "clipboard.read",
+      'addEventListener("paste"',
+      "console.log",
+      "console.error",
+    ]) {
+      expect(workbench).not.toContain(forbidden);
+    }
   });
 });

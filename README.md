@@ -197,6 +197,22 @@ back only to Rules. See [the local runtime boundary](docs/local-model-runtime.md
 This is not a bundled model or a released, cross-platform package; physical
 macOS, Windows, and Linux acceptance remains required.
 
+The CLI can invoke the same class of already-running local runtime explicitly,
+without saving its endpoint or sending the prompt in process arguments:
+
+```bash
+printf '%s' 'help me write some code' |
+  measurably rewrite --action enhance --stdin \
+    --local-runtime ollama \
+    --endpoint http://127.0.0.1:11434 \
+    --model qwen2.5:7b
+```
+
+Use `openai-compatible` with a numeric loopback base such as
+`http://127.0.0.1:1234/v1` for LM Studio and compatible runtimes. Local-model
+selection is explicit per invocation and fails closed; deterministic Rules
+remain the default and are never silently substituted for a failed model call.
+
 Desktop local voice is also source-only. It checks an explicitly enabled,
 HMAC-authenticated loopback adapter before requesting microphone permission,
 then bounds transient compressed audio to 4 MiB or 60 seconds and the returned

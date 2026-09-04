@@ -10,7 +10,7 @@
  * - Gamification: streak counter, daily best, personal records
  * - First-use onboarding tooltip tour
  * - Smooth score animations with spring easing
- * - Free AI uses counter (5/day for free users)
+ * - Five deterministic prompt actions that run locally without an account
  * - No emojis — all SVG icons
  *
  * Exported via self.SuggestionPanel.
@@ -30,14 +30,12 @@
   var SVG_ICONS = {
     wand: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M10.5 1.5L12.5 3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M1.5 12.5L9.5 4.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M9.5 2.5L11.5 4.5L9.5 4.5L9.5 2.5Z" fill="currentColor"/><circle cx="3" cy="2.5" r="0.75" fill="currentColor"/><circle cx="5.5" cy="1" r="0.75" fill="currentColor"/><circle cx="12.5" cy="6" r="0.75" fill="currentColor"/></svg>',
     flame: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1C7 1 4 4.5 4 7.5C4 9.5 5.3 11 7 11C8.7 11 10 9.5 10 7.5C10 4.5 7 1 7 1Z" fill="currentColor" opacity="0.9"/><path d="M7 6C7 6 5.8 7.5 5.8 8.8C5.8 9.6 6.3 10.2 7 10.2C7.7 10.2 8.2 9.6 8.2 8.8C8.2 7.5 7 6 7 6Z" fill="currentColor" opacity="0.4"/></svg>',
-    lock: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="3" y="6" width="8" height="6" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M5 6V4.5C5 3.4 5.9 2.5 7 2.5C8.1 2.5 9 3.4 9 4.5V6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="7" cy="9" r="1" fill="currentColor"/></svg>',
     star: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1L8.8 4.6L12.8 5.2L9.9 8L10.6 12L7 10.1L3.4 12L4.1 8L1.2 5.2L5.2 4.6L7 1Z" fill="currentColor"/></svg>',
     bolt: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7.5 1L3 8H6.5L6 13L11 6H7.5L7.5 1Z" fill="currentColor"/></svg>',
     arrowUp: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M5 2L8 6H2L5 2Z" fill="currentColor"/></svg>',
     arrowDown: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M5 8L2 4H8L5 8Z" fill="currentColor"/></svg>',
     chevronDown: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3.5 5.25L7 8.75L10.5 5.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     crosshair: '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.2"/><circle cx="7" cy="7" r="1" fill="currentColor"/><line x1="7" y1="0.5" x2="7" y2="3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><line x1="7" y1="11" x2="7" y2="13.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><line x1="0.5" y1="7" x2="3" y2="7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><line x1="11" y1="7" x2="13.5" y2="7" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>',
-    google: '<svg width="16" height="16" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>',
   };
 
   // ---------------------------------------------------------------------------
@@ -85,22 +83,10 @@
   var _improvedFeedback = "";
   var _enhanceLoading = false;
   var _enhanceError = null; // inline error shown inside the enhance panel
-  var _authenticated = false;
-  var _subscriptionTier = "free";
-  var _showSignInForm = false;
-  var _signInLoading = false;
-  var _signInError = null;
-  var _googleAuthPending = false;
-
-  // Supabase auth constants (same as popup-auth.js)
-  var SUPABASE_URL = "https://tspsdaswrxhcdgwykblc.supabase.co";
-  var SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRzcHNkYXN3cnhoY2Rnd3lrYmxjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMwMDM2OTEsImV4cCI6MjA4ODU3OTY5MX0.QD1AnNQfkyteqRH_0BnfJUuTIqz-SCw6-X7VybkSxqs";
   var _userDragged = false;
   var _isDragging = false;
   var _dragOffsetX = 0;
   var _dragOffsetY = 0;
-  var _freeUsesRemaining = 5;
-  var _freeUsesTotal = 5;
   var _promptText = "";
   var _dimsDetailVisible = false;
 
@@ -110,11 +96,20 @@
   var _todayPromptCount = 0;
   var _personalRecord = 0;
   var _rewrittenText = null;
-  var _isLocalImprovement = false;
   var _enhanceCount = 0;
   var MAX_ENHANCES = 3;
+  var _promptAction = "enhance";
+  var _resultAction = "enhance";
   var _preEnhanceScore = null;
   var _preEnhanceDimensions = null;
+
+  function clearTransientPromptState() {
+    _promptText = "";
+    _originalText = null;
+    _rewrittenText = null;
+    // Clear stale data left in the isolated world by pre-0.7 source builds.
+    if (self._measurablyAiEnhancedScore) self._measurablyAiEnhancedScore = null;
+  }
 
   // Onboarding
   var _onboardingStep = -1;
@@ -322,19 +317,6 @@
   // ---------------------------------------------------------------------------
   // Styles
   // ---------------------------------------------------------------------------
-
-  var _fontLoaded = false;
-  function loadInterFont() {
-    if (_fontLoaded) return;
-    _fontLoaded = true;
-    if (!document.getElementById("measurably-inter-font")) {
-      var link = document.createElement("link");
-      link.id = "measurably-inter-font";
-      link.rel = "stylesheet";
-      link.href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap";
-      document.head.appendChild(link);
-    }
-  }
 
   function injectStyles() {
     if (document.getElementById("measurably-suggest-v4-styles")) return;
@@ -859,6 +841,31 @@
       .measurably-enhance-wrap {\
         padding: 0 16px 12px;\
       }\
+      .measurably-enhance-controls {\
+        display: grid;\
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);\
+        gap: 8px;\
+      }\
+      .measurably-prompt-action {\
+        min-width: 0;\
+        padding: 10px 28px 10px 10px;\
+        border: 1px solid rgba(255,255,255,0.12);\
+        border-radius: 12px;\
+        background: rgba(255,255,255,0.06);\
+        color: rgba(255,255,255,0.88);\
+        font: 600 12px/1.2 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\
+        cursor: pointer;\
+      }\
+      .measurably-prompt-action:focus-visible {\
+        outline: 2px solid #2dd4bf;\
+        outline-offset: 2px;\
+      }\
+      .measurably-local-boundary {\
+        margin-top: 7px;\
+        color: rgba(255,255,255,0.42);\
+        font: 500 10px/1.35 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\
+        text-align: center;\
+      }\
       .measurably-enhance-btn {\
         width: 100%;\
         padding: 11px 16px;\
@@ -890,27 +897,6 @@
         cursor: not-allowed;\
       }\
       .measurably-enhance-btn svg { flex-shrink: 0; }\
-      .measurably-uses-badge {\
-        font-size: 11px;\
-        font-weight: 500;\
-        color: rgba(255,255,255,0.45);\
-        margin-left: auto;\
-      }\
-      .measurably-upgrade-link {\
-        display: flex;\
-        align-items: center;\
-        justify-content: center;\
-        gap: 6px;\
-        font-size: 11px;\
-        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\
-        color: #f59e0b;\
-        text-decoration: none;\
-        padding: 10px 16px 12px;\
-        transition: color 0.15s;\
-      }\
-      .measurably-upgrade-link:hover { color: #fbbf24; }\
-      .measurably-upgrade-link svg { flex-shrink: 0; }\
-\
       /* ─── Loading spinner ─── */\
       .measurably-spinner {\
         width: 14px;\
@@ -1487,6 +1473,7 @@
         .measurably-ba-arrow { color: rgba(0,0,0,0.25); }\
         .measurably-ba-score { color: #0f172a; }\
         .measurably-enhance-btn { color: #fff; }\
+        .measurably-prompt-action { background: rgba(0,0,0,0.03); border-color: rgba(0,0,0,0.12); color: #1e293b; }\
         .measurably-dim-dot-btn:hover { background: rgba(0,0,0,0.04); }\
         .measurably-ir-dim-name { color: rgba(0,0,0,0.55); }\
         .measurably-ir-dim-bar-track { background: rgba(0,0,0,0.06); }\
@@ -1498,136 +1485,6 @@
         .measurably-er-copy:hover { color: rgba(0,0,0,0.7); border-color: rgba(0,0,0,0.2); }\
         .measurably-er-text { color: rgba(0,0,0,0.82); background: rgba(0,0,0,0.03); border-color: rgba(0,0,0,0.08); }\
         .measurably-action-btn-primary { background: #0d9488 !important; color: #fff !important; border-color: #0d9488 !important; }\
-        .measurably-signin-input { background: rgba(0,0,0,0.04) !important; border-color: rgba(0,0,0,0.12) !important; color: #1e293b !important; }\
-        .measurably-signin-input:focus { border-color: #0d9488 !important; }\
-        .measurably-signin-input::placeholder { color: rgba(0,0,0,0.35) !important; }\
-        .measurably-signin-divider span { background: rgba(250,250,250,1); color: rgba(0,0,0,0.35); }\
-        .measurably-signin-google { background: #fff !important; border-color: rgba(0,0,0,0.15) !important; color: #1e293b !important; }\
-        .measurably-signin-google:hover { background: #f8fafc !important; }\
-        .measurably-signin-error { color: #dc2626 !important; }\
-        .measurably-signin-back { color: rgba(0,0,0,0.4) !important; }\
-        .measurably-signin-back:hover { color: rgba(0,0,0,0.7) !important; }\
-      }\
-\
-      /* ─── Sign-in CTA + Form ─── */\
-      .measurably-signin-cta {\
-        width: 100%;\
-        padding: 12px 16px;\
-        border: none;\
-        border-radius: 12px;\
-        background: linear-gradient(135deg, #0d9488, #06b6d4);\
-        color: #fff;\
-        font-size: 13px;\
-        font-weight: 600;\
-        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\
-        cursor: pointer;\
-        display: flex;\
-        align-items: center;\
-        justify-content: center;\
-        gap: 8px;\
-        transition: all 0.2s;\
-        position: relative;\
-        overflow: hidden;\
-      }\
-      .measurably-signin-cta:hover {\
-        filter: brightness(1.1);\
-        box-shadow: 0 0 0 3px rgba(13,148,136,0.15);\
-      }\
-      .measurably-signin-cta:active { transform: scale(0.98); }\
-      .measurably-signin-form {\
-        padding: 0 16px 14px;\
-      }\
-      .measurably-signin-form-header {\
-        display: flex;\
-        justify-content: space-between;\
-        align-items: center;\
-        margin-bottom: 10px;\
-      }\
-      .measurably-signin-input {\
-        all: unset;\
-        display: block;\
-        width: 100%;\
-        box-sizing: border-box;\
-        padding: 9px 12px;\
-        margin-bottom: 8px;\
-        border-radius: 8px;\
-        border: 1px solid rgba(255,255,255,0.1);\
-        background: rgba(255,255,255,0.06);\
-        color: #e2e8f0;\
-        font-size: 13px;\
-        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\
-        transition: border-color 0.15s;\
-      }\
-      .measurably-signin-input:focus {\
-        border-color: #0d9488;\
-        outline: none;\
-      }\
-      .measurably-signin-input::placeholder {\
-        color: rgba(255,255,255,0.3);\
-      }\
-      .measurably-signin-divider {\
-        display: flex;\
-        align-items: center;\
-        gap: 8px;\
-        margin: 10px 0;\
-        color: rgba(255,255,255,0.25);\
-        font-size: 11px;\
-      }\
-      .measurably-signin-divider::before,\
-      .measurably-signin-divider::after {\
-        content: "";\
-        flex: 1;\
-        height: 1px;\
-        background: rgba(255,255,255,0.08);\
-      }\
-      .measurably-signin-divider span {\
-        padding: 0 4px;\
-        color: rgba(255,255,255,0.3);\
-      }\
-      .measurably-signin-google {\
-        width: 100%;\
-        padding: 9px 12px;\
-        border: 1px solid rgba(255,255,255,0.12);\
-        border-radius: 8px;\
-        background: rgba(255,255,255,0.06);\
-        color: #e2e8f0;\
-        font-size: 13px;\
-        font-weight: 500;\
-        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;\
-        cursor: pointer;\
-        display: flex;\
-        align-items: center;\
-        justify-content: center;\
-        gap: 8px;\
-        transition: all 0.15s;\
-      }\
-      .measurably-signin-google:hover {\
-        background: rgba(255,255,255,0.1);\
-        border-color: rgba(255,255,255,0.2);\
-      }\
-      .measurably-signin-error {\
-        font-size: 12px;\
-        color: #fca5a5;\
-        margin-bottom: 8px;\
-        line-height: 1.3;\
-      }\
-      .measurably-signin-back {\
-        all: unset;\
-        cursor: pointer;\
-        color: rgba(255,255,255,0.4);\
-        font-size: 16px;\
-        line-height: 1;\
-        padding: 2px 4px;\
-        border-radius: 4px;\
-        transition: color 0.15s;\
-      }\
-      .measurably-signin-back:hover { color: rgba(255,255,255,0.7); }\
-      .measurably-signin-pending {\
-        text-align: center;\
-        padding: 16px 12px;\
-        color: rgba(255,255,255,0.6);\
-        font-size: 12px;\
-        line-height: 1.5;\
       }\
     ';
     document.head.appendChild(style);
@@ -2019,51 +1876,22 @@
         '</div>';
     }).join("");
 
-    // Enhance button / Sign-in area
-    var enhanceHtml = "";
-    if (!_authenticated) {
-      // Unauthenticated: show sign-in CTA or inline form
-      if (_showSignInForm) {
-        enhanceHtml = buildSignInForm();
-      } else {
-        enhanceHtml = '<div class="measurably-enhance-wrap">' +
-          '<button class="measurably-signin-cta" data-action="show-signin">' +
-          '<span style="display:inline-flex">' + SVG_ICONS.lock + '</span> Sign in to Enhance' +
-          '</button></div>';
-      }
-    } else if (_subscriptionTier !== "free" || _freeUsesRemaining > 0) {
-      var usesLabel = "";
-      if (_subscriptionTier === "free") {
-        var usesColor = _freeUsesRemaining <= 1 ? "#f59e0b" : "rgba(255,255,255,0.5)";
-        usesLabel = '<span class="measurably-uses-badge" style="color:' + usesColor + '">' +
-          _freeUsesRemaining + ' left</span>';
-      }
-      if (_enhanceLoading) {
-        enhanceHtml = '<div class="measurably-enhance-wrap">' +
-          '<button class="measurably-enhance-btn" disabled>' +
-          '<div class="measurably-spinner"></div>' +
-          '</button></div>';
-      } else if (_enhanceError) {
-        enhanceHtml = '<div class="measurably-enhance-wrap">' +
-          '<div style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);border-radius:10px;padding:10px 12px;font-size:12px;color:#fca5a5;line-height:1.4;">' +
-          escapeHtml(_enhanceError) +
-          '</div>' +
-          '<button class="measurably-enhance-btn" data-action="enhance" style="margin-top:8px;opacity:0.85;">' +
-          '<span style="display:inline-flex">' + SVG_ICONS.wand + '</span> Try Again' + usesLabel +
-          '</button></div>';
-      } else {
-        enhanceHtml = '<div class="measurably-enhance-wrap">' +
-          '<button class="measurably-enhance-btn" data-action="enhance">' +
-          '<span style="display:inline-flex">' + SVG_ICONS.wand + '</span> Enhance Prompt' + usesLabel +
-          '</button></div>';
-      }
-    } else {
-      enhanceHtml = '<div class="measurably-enhance-wrap">' +
-        '<a class="measurably-upgrade-link" href="https://measurably.dev/dashboard/settings?upgrade=pro" target="_blank" rel="noopener">' +
-        SVG_ICONS.lock + ' Free enhances used up \u2014 <strong>Upgrade to Pro</strong>' +
-        '</a>' +
-        '</div>';
-    }
+    // All five actions use the shared deterministic Rules runtime. Prompt text
+    // never crosses the content-script boundary and is not stored.
+    var actionLabels = { enhance: "Enhance", polish: "Polish", formalize: "Formalize", shorten: "Shorten", structure: "Structure" };
+    var actionOptions = Object.keys(actionLabels).map(function (action) {
+      return '<option value="' + action + '"' + (action === _promptAction ? ' selected' : '') + '>' + actionLabels[action] + '</option>';
+    }).join("");
+    var enhanceHtml = '<div class="measurably-enhance-wrap">' +
+      (_enhanceError ? '<div style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:12px;color:#fca5a5;line-height:1.4;">' + escapeHtml(_enhanceError) + '</div>' : '') +
+      '<div class="measurably-enhance-controls">' +
+        '<select class="measurably-prompt-action" data-action="prompt-action" aria-label="Prompt improvement action">' + actionOptions + '</select>' +
+        '<button class="measurably-enhance-btn" data-action="enhance"' + (_enhanceLoading ? ' disabled' : '') + '>' +
+          (_enhanceLoading ? '<div class="measurably-spinner"></div>' : '<span style="display:inline-flex">' + SVG_ICONS.wand + '</span> Apply locally') +
+        '</button>' +
+      '</div>' +
+      '<div class="measurably-local-boundary">Runs locally in this tab. Review before applying or sending.</div>' +
+    '</div>';
 
     // Footer stats with hover tooltips
     var footerHtml = '<div class="measurably-footer">' +
@@ -2119,7 +1947,8 @@
     var circumference = 2 * Math.PI * 21;
 
     // Method indicator
-    var methodHtml = '<span style="color:#0d9488;display:inline-flex;align-items:center;gap:4px">' + SVG_ICONS.wand + ' AI Enhanced</span>';
+    var resultActionLabel = ({ enhance: "Enhanced", polish: "Polished", formalize: "Formalized", shorten: "Shortened", structure: "Structured" })[_resultAction] || "Improved";
+    var methodHtml = '<span style="color:#0d9488;display:inline-flex;align-items:center;gap:4px">' + SVG_ICONS.wand + ' ' + resultActionLabel + ' locally</span>';
 
     var pointsBadge = '';
     if (delta > 0) {
@@ -2176,7 +2005,7 @@
     // Re-enhance button
     var reEnhanceHtml = "";
     if (_enhanceCount < MAX_ENHANCES) {
-      var reLabel = "Enhance Again";
+      var reLabel = "Run Again";
       if (_enhanceCount > 0) reLabel += " (" + (_enhanceCount + 1) + "/" + MAX_ENHANCES + ")";
       reEnhanceHtml = '<button class="measurably-action-btn measurably-action-btn-reenhance" data-action="re-enhance">' +
         '<span style="display:inline-flex">' + SVG_ICONS.wand + '</span> ' + reLabel +
@@ -2186,7 +2015,7 @@
     // Enhanced result
     var enhancedResultHtml = '<div class="measurably-er-wrap">' +
       '<div class="measurably-er-header">' +
-        '<span class="measurably-er-label">Enhanced prompt</span>' +
+        '<span class="measurably-er-label">' + resultActionLabel + ' prompt</span>' +
         '<button class="measurably-er-copy" data-action="copy-enhanced">Copy</button>' +
       '</div>' +
       '<div class="measurably-er-text">' + escapeHtml(_rewrittenText || "") + '</div>' +
@@ -2349,6 +2178,16 @@
         handleEnhance();
       });
     });
+    _panelEl.querySelectorAll("[data-action=prompt-action]").forEach(function (el) {
+      el.addEventListener("click", function (e) { e.stopPropagation(); });
+      el.addEventListener("change", function (e) {
+        e.stopPropagation();
+        var nextAction = e.target.value;
+        if (self.MeasurablyPromptActions && self.MeasurablyPromptActions.PROMPT_ACTIONS.includes(nextAction)) {
+          _promptAction = nextAction;
+        }
+      });
+    });
 
     // Reset position
     _panelEl.querySelectorAll("[data-action=reset-position]").forEach(function (el) {
@@ -2402,52 +2241,6 @@
       });
     });
 
-    // Sign-in actions
-    _panelEl.querySelectorAll("[data-action=show-signin]").forEach(function (el) {
-      el.addEventListener("click", function (e) {
-        e.stopPropagation();
-        _showSignInForm = true;
-        _signInError = null;
-        render();
-      });
-    });
-    _panelEl.querySelectorAll("[data-action=hide-signin]").forEach(function (el) {
-      el.addEventListener("click", function (e) {
-        e.stopPropagation();
-        _showSignInForm = false;
-        _signInError = null;
-        render();
-      });
-    });
-    _panelEl.querySelectorAll("[data-action=signin-submit]").forEach(function (el) {
-      el.addEventListener("click", function (e) {
-        e.stopPropagation();
-        handleEmailSignIn();
-      });
-    });
-    _panelEl.querySelectorAll("[data-action=signin-google]").forEach(function (el) {
-      el.addEventListener("click", function (e) {
-        e.stopPropagation();
-        handleGoogleSignIn();
-      });
-    });
-    // Prevent sign-in inputs from bubbling keyboard events to the host page
-    _panelEl.querySelectorAll(".measurably-signin-input").forEach(function (el) {
-      ["keydown", "keyup", "keypress", "input"].forEach(function (evt) {
-        el.addEventListener(evt, function (e) { e.stopPropagation(); });
-      });
-      // Enter key in password field submits
-      if (el.getAttribute("type") === "password") {
-        el.addEventListener("keydown", function (e) {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            e.stopPropagation();
-            handleEmailSignIn();
-          }
-        });
-      }
-    });
-
     // Toggle dimension detail
     _panelEl.querySelectorAll("[data-action=toggle-dims]").forEach(function (el) {
       el.addEventListener("click", function (e) {
@@ -2496,11 +2289,7 @@
       target.closest("[data-action=re-enhance]") ||
       target.closest("[data-action=reset-position]") ||
       target.closest("[data-action=toggle-dims]") ||
-      target.closest("[data-action=show-signin]") ||
-      target.closest("[data-action=hide-signin]") ||
-      target.closest("[data-action=signin-submit]") ||
-      target.closest("[data-action=signin-google]") ||
-      target.closest(".measurably-signin-input");
+      target.closest("[data-action=prompt-action]");
   }
 
   function startDrag(e) {
@@ -2671,174 +2460,6 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Free AI uses
-  // ---------------------------------------------------------------------------
-
-  function loadFreeUses() {
-    try {
-      chrome.runtime.sendMessage({ type: "GET_AUTH_STATUS" }, function (resp) {
-        if (chrome.runtime.lastError || !resp || !resp.authenticated) return;
-        chrome.runtime.sendMessage({ type: "GET_SUBSCRIPTION_TIER" }, function (tierResp) {
-          if (chrome.runtime.lastError) return;
-          _subscriptionTier = (tierResp && tierResp.tier) || "free";
-          _authenticated = true;
-          if (_subscriptionTier === "free") {
-            chrome.runtime.sendMessage({ type: "GET_FREE_AI_USES" }, function (usesResp) {
-              if (chrome.runtime.lastError || !usesResp) return;
-              var enhance = usesResp.enhance || usesResp;
-              _freeUsesRemaining = enhance.remaining != null ? enhance.remaining : 5;
-              _freeUsesTotal = enhance.total || 5;
-              render();
-            });
-          }
-        });
-      });
-    } catch (e) {}
-  }
-
-  // ---------------------------------------------------------------------------
-  // Sign-in form builder + auth handlers
-  // ---------------------------------------------------------------------------
-
-  function buildSignInForm() {
-    var errorHtml = _signInError
-      ? '<div class="measurably-signin-error">' + escapeHtml(_signInError) + '</div>'
-      : '';
-
-    var formContent;
-    if (_googleAuthPending) {
-      formContent = '<div class="measurably-signin-pending">' +
-        '<div class="measurably-spinner" style="margin:0 auto 8px"></div>' +
-        'Completing sign-in in new tab\u2026</div>';
-    } else if (_signInLoading) {
-      formContent = '<div class="measurably-signin-pending">' +
-        '<div class="measurably-spinner" style="margin:0 auto"></div></div>';
-    } else {
-      formContent = errorHtml +
-        '<input class="measurably-signin-input" type="email" placeholder="Email" data-signin-field="email" autocomplete="email" />' +
-        '<input class="measurably-signin-input" type="password" placeholder="Password" data-signin-field="password" autocomplete="current-password" />' +
-        '<button class="measurably-enhance-btn" data-action="signin-submit" style="margin-bottom:0">' +
-        'Sign In</button>' +
-        '<div class="measurably-signin-divider"><span>or</span></div>' +
-        '<button class="measurably-signin-google" data-action="signin-google">' +
-        SVG_ICONS.google + ' Sign in with Google</button>';
-    }
-
-    return '<div class="measurably-signin-form">' +
-      '<div class="measurably-signin-form-header">' +
-        '<span style="font-size:12px;font-weight:600;color:#0d9488;">Sign in to Measurably</span>' +
-        '<button class="measurably-signin-back" data-action="hide-signin">\u00d7</button>' +
-      '</div>' +
-      formContent +
-      '</div>';
-  }
-
-  function handleEmailSignIn() {
-    if (!_panelEl) return;
-    var emailEl = _panelEl.querySelector('[data-signin-field="email"]');
-    var passEl = _panelEl.querySelector('[data-signin-field="password"]');
-    if (!emailEl || !passEl) return;
-
-    var email = emailEl.value.trim();
-    var password = passEl.value;
-
-    if (!email || !password) {
-      _signInError = "Email and password are required.";
-      render();
-      return;
-    }
-
-    _signInError = "Account pairing is temporarily unavailable while secure device pairing is rebuilt.";
-    render();
-    return;
-
-    _signInLoading = true;
-    _signInError = null;
-    render();
-
-    var controller = new AbortController();
-    var timeoutId = setTimeout(function () { controller.abort(); }, 10000);
-
-    fetch(SUPABASE_URL + "/auth/v1/token?grant_type=password", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: SUPABASE_ANON_KEY,
-      },
-      body: JSON.stringify({ email: email, password: password }),
-      signal: controller.signal,
-    })
-      .then(function (resp) {
-        clearTimeout(timeoutId);
-        if (!resp.ok) {
-          return resp.json().catch(function () { return {}; }).then(function (errData) {
-            throw new Error(errData.error_description || errData.msg || "Invalid email or password.");
-          });
-        }
-        return resp.json();
-      })
-      .then(function (data) {
-        var token = data.access_token;
-        if (!token) {
-          _signInLoading = false;
-          _signInError = "Sign-in failed. Please try again.";
-          render();
-          return;
-        }
-        var refreshToken = data.refresh_token;
-        var userEmail = (data.user && data.user.email) ? data.user.email : email;
-
-        chrome.runtime.sendMessage({
-          type: "SET_AUTH",
-          token: token,
-          refreshToken: refreshToken,
-          email: userEmail,
-        }, function (resp) {
-          if (chrome.runtime.lastError || !resp || !resp.success) {
-            _signInLoading = false;
-            _signInError = "Failed to save auth. Try again.";
-            render();
-            return;
-          }
-          onAuthSuccess();
-        });
-      })
-      .catch(function (err) {
-        _signInLoading = false;
-        _signInError = err.name === "AbortError"
-          ? "Request timed out. Please try again."
-          : (err.message || "Network error. Please try again.");
-        render();
-      });
-  }
-
-  function handleGoogleSignIn() {
-    _googleAuthPending = true;
-    _signInError = null;
-    render();
-
-    chrome.runtime.sendMessage({ type: "INIT_EXTENSION_AUTH" }, function (resp) {
-      if (chrome.runtime.lastError || !resp || !resp.started) {
-        _googleAuthPending = false;
-        _signInError = "Could not start sign-in. Please try again.";
-        render();
-      }
-      // Completion handled by onMessage listener for EXTENSION_AUTH_COMPLETE
-    });
-  }
-
-  function onAuthSuccess() {
-    _authenticated = true;
-    _showSignInForm = false;
-    _signInLoading = false;
-    _signInError = null;
-    _googleAuthPending = false;
-    showToast("Signed in successfully!", "success");
-    loadFreeUses(); // re-fetches subscription tier and free uses, then calls render()
-    render();
-  }
-
-  // ---------------------------------------------------------------------------
   // Enhance flow
   // ---------------------------------------------------------------------------
 
@@ -2849,141 +2470,61 @@
     if (!text || text.length < 5) return;
 
     var isReEnhance = !!reEnhanceText;
-    // Save baseline so we can roll back on re-enhance failure
-    var savedScore = _lastScore;
-    var savedDimensions = _lastDimensions;
     // Only set original text on first enhance, not re-enhances
     if (!_originalText) _originalText = extractInputText();
     _enhanceLoading = true;
     _enhanceError = null;
     render();
 
-    function rollbackOnFailure() {
-      if (isReEnhance) {
-        _lastScore = savedScore;
-        _lastDimensions = savedDimensions;
-      }
-    }
-
-    chrome.runtime.sendMessage({
-      type: "AI_REWRITE",
-      prompt: text,
-      tool: self._measurablyToolName || "unknown",
-      scoreBefore: _lastScore,
-    }, function (resp) {
+    try {
+      if (!self.MeasurablyPromptActions) throw new Error("runtime_unavailable");
+      var result = self.MeasurablyPromptActions.transformPromptLocally(text, _promptAction);
       _enhanceLoading = false;
-      if (chrome.runtime.lastError) {
-        rollbackOnFailure();
-        showToast("Extension error — try reloading the page", "error");
-        render();
-        return;
-      }
-      if (!resp || resp.error) {
-        rollbackOnFailure();
-        var errCode = resp && resp.error;
-        if (errCode === "upgrade_required") {
-          // Free uses exhausted — force UI update and show upgrade toast
-          _freeUsesRemaining = 0;
-          _enhanceError = null;
-          showToast("Free enhances used up \u2014 upgrade to Pro for unlimited", "error");
-        } else {
-          // Show inline error for transient failures; toast for auth/config issues
-          var INLINE_ERRORS = {
-            api_error: "Enhancement failed. Please try again.",
-            server_error: "Enhancement failed. Please try again.",
-            service_unavailable: "AI service is unavailable. Contact support.",
-            timeout: "Request timed out. Try a shorter prompt.",
-          };
-          var TOAST_ERRORS = {
-            rate_limited: "AI Enhance limit reached. Resets daily.",
-          };
-          // Handle auth errors by reverting to sign-in CTA
-          if (errCode === "not_authenticated" || errCode === "session_expired") {
-            _authenticated = false;
-            _showSignInForm = false;
-            render();
-            return;
-          }
-          if (INLINE_ERRORS[errCode]) {
-            _enhanceError = INLINE_ERRORS[errCode];
-          } else {
-            _enhanceError = null;
-            showToast(TOAST_ERRORS[errCode] || "AI Enhance failed \u2014 please try again", "error");
-          }
-        }
-        render();
-        return;
+      _enhanceError = null;
+      _rewrittenText = result.prompt;
+      _resultAction = result.action;
+      _improved = true;
+      _state = STATE.IMPROVE_RESULT;
+      _improvedFeedback = result.notices.join(" ");
+      if (isReEnhance) _enhanceCount++;
+
+      if (self.PromptScorer) {
+        var newScore = self.PromptScorer.scorePrompt(result.prompt);
+        _improvedScore = newScore.overall;
+        _improvedDimensions = newScore.dimensions;
       }
 
-      if (resp.rewritten) {
-        _enhanceError = null;
-        _rewrittenText = resp.rewritten;
-        _isLocalImprovement = false;
-        _improved = true;
-        _state = STATE.IMPROVE_RESULT;
-        if (isReEnhance) _enhanceCount++;
+      render();
 
-        if (self.PromptScorer) {
-          var newScore = self.PromptScorer.scorePrompt(resp.rewritten);
-          _improvedScore = newScore.overall;
-          _improvedDimensions = newScore.dimensions;
-        }
-
-        if (resp.aiScore) {
-          _improvedScore = resp.aiScore.overall || _improvedScore;
-          // Extract only the 6 dimension scores — aiScore is flat and includes
-          // extra keys (overall, feedback) that would corrupt dimension display
-          var DIM_KEYS = ["specificity", "contextEngineering", "taskDecomposition", "iterationQuality", "tokenEfficiency", "outputSpecification"];
-          var filteredDims = {};
-          for (var di = 0; di < DIM_KEYS.length; di++) {
-            var dk = DIM_KEYS[di];
-            if (typeof resp.aiScore[dk] === "number") filteredDims[dk] = resp.aiScore[dk];
-          }
-          _improvedDimensions = Object.keys(filteredDims).length === 6 ? filteredDims : (resp.aiScore.dimensions || _improvedDimensions);
-          _improvedFeedback = (typeof resp.aiScore.feedback === "string") ? resp.aiScore.feedback : "";
-        }
-
-        if (_subscriptionTier === "free") {
-          _freeUsesRemaining = Math.max(0, _freeUsesRemaining - 1);
-        }
-
-        render();
-
-        try {
-          chrome.runtime.sendMessage({
-            type: "SUGGESTION_EVENT",
-            payload: {
-              action: "ai_enhance_used",
-              scoreBefore: _lastScore,
-              scoreAfter: _improvedScore
-            }
-          });
-        } catch (e) {}
-      } else {
-        showToast("AI Enhance returned an empty result — please try again", "error");
-        render();
-      }
-    });
+      try {
+        chrome.runtime.sendMessage({
+          type: "SUGGESTION_EVENT",
+          payload: {
+            action: "local_rewrite_used",
+            rewriteAction: result.action,
+            scoreBefore: _lastScore,
+            scoreAfter: _improvedScore,
+          },
+        });
+      } catch (e) {}
+    } catch (err) {
+      _enhanceLoading = false;
+      var code = err && err.message;
+      var errors = {
+        prompt_too_long: "This prompt exceeds the 10,000-byte local rewrite limit.",
+        unsafe_control_character: "This prompt contains unsafe invisible control characters.",
+        prompt_empty: "Enter a prompt before applying an action.",
+        runtime_unavailable: "Local prompt actions are unavailable. Reload the page after updating the extension.",
+      };
+      _enhanceError = errors[code] || "This prompt could not be transformed locally.";
+      render();
+    }
   }
-
-  // _tryLocalImprove removed — Quick Improve killed, AI Enhance is the only path
 
   function applyImprovement() {
     if (!_inputEl || !_improved || !_rewrittenText) return;
 
     var appliedText = _rewrittenText;
-
-    // Stash the AI-generated score so handlePromptSubmission can propagate it
-    // instead of re-scoring via heuristic (which would show a different number).
-    if (_improvedScore != null) {
-      // Bind to the exact text so _base.js only consumes this override for the
-      // correct prompt (prevents cross-prompt contamination on rapid submission).
-      self._measurablyAiEnhancedScore = {
-        score: _improvedScore,
-        dimensions: Object.assign({}, _improvedDimensions),
-        forText: appliedText,
-      };
-    }
     setInputText(appliedText);
 
     // Promote improved score to baseline so the expanded panel shows the right number
@@ -2997,11 +2538,9 @@
     _improvedScore = null;
     _improvedDimensions = null;
     _improvedFeedback = "";
-    _rewrittenText = null;
-    _isLocalImprovement = false;
     _enhanceCount = 0;
     _enhanceError = null;
-    _originalText = null;
+    clearTransientPromptState();
     _preEnhanceScore = null;
     _preEnhanceDimensions = null;
     _dimsDetailVisible = false;
@@ -3020,11 +2559,9 @@
     _improvedScore = null;
     _improvedDimensions = null;
     _improvedFeedback = "";
-    _rewrittenText = null;
-    _isLocalImprovement = false;
     _enhanceCount = 0;
     _enhanceError = null;
-    _originalText = null;
+    clearTransientPromptState();
     _dimsDetailVisible = false;
     // Restore pre-enhance baseline scores if re-enhance had overwritten them
     if (_preEnhanceScore != null) {
@@ -3201,7 +2738,6 @@
   }
 
   function expand() {
-    loadInterFont();
     clearTimeout(_postSubmitTimer); // Cancel auto-collapse if user expands
     // Smooth expand: animate pill out, then swap to expanded
     if (_panelEl && (_state === STATE.PILL || _state === STATE.IDLE)) {
@@ -3267,7 +2803,6 @@
 
   function ensurePanel() {
     injectStyles();
-    loadInterFont();
 
     if (!_panelEl) {
       _panelEl = document.createElement("div");
@@ -3279,7 +2814,6 @@
 
       restoreDragPosition();
       loadGamificationData();
-      loadFreeUses();
 
       window.addEventListener("scroll", onScrollThrottled, true);
       window.addEventListener("resize", onResizeThrottled);
@@ -3322,6 +2856,7 @@
       }, 250);
     }
     _state = STATE.HIDDEN;
+    if (force) clearTransientPromptState();
   }
 
   /**
@@ -3341,7 +2876,7 @@
     _animatedScore = _previousScore || 0;
     _todayPromptCount++;
     _enhanceCount = 0;
-    _originalText = null;
+    clearTransientPromptState();
     _preEnhanceScore = null;
     _preEnhanceDimensions = null;
     _scoringMethod = "heuristic"; // Reset — will be updated when LLM score arrives
@@ -3395,14 +2930,6 @@
     _acceptCallbacks.push(cb);
   }
 
-  function setTier(tier) {
-    _subscriptionTier = tier || "free";
-  }
-
-  function setAuthenticated(val) {
-    _authenticated = !!val;
-  }
-
   function reset() {
     stopTypewriter();
     clearTimeout(_postSubmitTimer);
@@ -3413,17 +2940,13 @@
     _previousScore = 0;
     _animatedScore = 0;
     _enhanceCount = 0;
-    _originalText = null;
+    clearTransientPromptState();
     _preEnhanceScore = null;
     _scoringMethod = "heuristic";
     _llmFeedback = null;
     _aiScorePending = false;
     _pillCreated = false;
     _dimsDetailVisible = false;
-    _showSignInForm = false;
-    _signInLoading = false;
-    _signInError = null;
-    _googleAuthPending = false;
     render();
   }
 
@@ -3441,6 +2964,7 @@
       _panelEl = null;
     }
     _state = STATE.HIDDEN;
+    clearTransientPromptState();
     _hasBeenShown = false;
     _pillCreated = false;
     _pillScoreText = null;
@@ -3463,18 +2987,6 @@
   // Listen for AI_SCORE_RESULT messages from background.js
   try {
     chrome.runtime && chrome.runtime.onMessage && chrome.runtime.onMessage.addListener(function (message) {
-      // Google OAuth completion from background
-      if (message && message.type === "EXTENSION_AUTH_COMPLETE") {
-        _googleAuthPending = false;
-        onAuthSuccess();
-        return;
-      }
-      if (message && message.type === "EXTENSION_AUTH_TIMEOUT") {
-        _googleAuthPending = false;
-        _signInError = "Sign-in timed out. Please try again.";
-        render();
-        return;
-      }
       if (message && message.type === "AI_SCORE_RESULT" && message.aiScore) {
         // Ignore stale LLM scores if we've already transitioned away
         if (_state === STATE.IDLE || _state === STATE.HIDDEN) return;
@@ -3579,8 +3091,6 @@
     expand: expand,
     onAcceptCallback: onAcceptCallback,
     onAccept: onAcceptCallback,
-    setTier: setTier,
-    setAuthenticated: setAuthenticated,
     cleanup: cleanup,
     onSubmit: onSubmitHandler,
     reset: reset,
