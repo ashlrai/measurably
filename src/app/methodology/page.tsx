@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { Target, Layers, RefreshCw, Coins, FileOutput } from "lucide-react";
+import { getDefaultAesWeightPercentage } from "@/lib/scoring/weights";
 
 export const metadata: Metadata = {
   title: "AES Methodology — The 6 Dimensions of AI Effectiveness",
@@ -16,7 +17,7 @@ const dimensions = [
   {
     name: "Specificity",
     icon: Target,
-    weight: "20%",
+    weight: `${getDefaultAesWeightPercentage("specificity")}%`,
     color: "#0d9488",
     description:
       "How precisely you define what you want. Vague prompts like 'help me with code' score low. Specific prompts that name the language, framework, function signature, and expected behavior score high.",
@@ -33,7 +34,7 @@ const dimensions = [
   {
     name: "Context Engineering",
     icon: Layers,
-    weight: "20%",
+    weight: `${getDefaultAesWeightPercentage("contextEngineering")}%`,
     color: "#14b8a6",
     description:
       "How well you provide the background information the AI needs to give a useful response. This includes relevant code, error messages, environment details, and what you've already tried.",
@@ -50,10 +51,10 @@ const dimensions = [
   {
     name: "Task Decomposition",
     icon: Layers,
-    weight: "15%",
+    weight: `${getDefaultAesWeightPercentage("taskDecomposition")}%`,
     color: "#06b6d4",
     description:
-      "Your ability to break complex problems into manageable steps rather than asking the AI to solve everything at once. Well-decomposed prompts get dramatically better results because the AI can focus on one thing at a time.",
+      "Whether a complex request is separated into manageable steps instead of asking the AI to solve everything at once. A well-decomposed prompt gives the model a narrower, more explicit unit of work.",
     lowExample: "Build me a full e-commerce site with payments, auth, inventory, and email notifications",
     highExample:
       "Let's build this in steps. First, create the database schema for products with these fields: name, price, description, stock_count, category. Use Supabase and include the migration SQL.",
@@ -67,7 +68,7 @@ const dimensions = [
   {
     name: "Iteration Quality",
     icon: RefreshCw,
-    weight: "15%",
+    weight: `${getDefaultAesWeightPercentage("iterationQuality")}%`,
     color: "#22d3ee",
     description:
       "How effectively you refine and build on AI responses through follow-up prompts. Great iterators don't just say 'try again' — they explain what was wrong, what to keep, and what to change.",
@@ -84,7 +85,7 @@ const dimensions = [
   {
     name: "Token Efficiency",
     icon: Coins,
-    weight: "15%",
+    weight: `${getDefaultAesWeightPercentage("tokenEfficiency")}%`,
     color: "#0d9488",
     description:
       "How concisely you communicate your intent without sacrificing clarity. Token-efficient prompts avoid unnecessary filler, repetition, and irrelevant information while remaining complete enough to get good results.",
@@ -102,7 +103,7 @@ const dimensions = [
   {
     name: "Output Specification",
     icon: FileOutput,
-    weight: "15%",
+    weight: `${getDefaultAesWeightPercentage("outputSpecification")}%`,
     color: "#14b8a6",
     description:
       "How clearly you define what format, structure, and style you want in the AI's response. Without output specification, you get whatever the AI defaults to — which may not be what you need.",
@@ -137,7 +138,7 @@ export default async function MethodologyPage() {
       url: "https://measurably.dev",
     },
     datePublished: "2026-03-08",
-    dateModified: "2026-03-08",
+    dateModified: "2026-09-03",
   };
 
   return (

@@ -142,7 +142,7 @@ const jsonLd = {
           name: "Is Measurably open source?",
           acceptedAnswer: {
             "@type": "Answer",
-            text: "Measurably is preparing its community source release. The public repository, contribution policy, release artifacts, and license notice will launch together after the release audit is complete.",
+            text: "Measurably is evaluating a community source release. The repository is private and unlicensed today. Any future public release remains gated on an approved license, governance, reproducible packages, and release evidence.",
           },
         },
       ],
@@ -191,7 +191,7 @@ export default async function LandingPage() {
           <div className="hidden items-center gap-7 text-[13px] text-[var(--muted-foreground)] md:flex">
             <a href="#product" className="transition-colors hover:text-[var(--foreground)]">Product</a>
             <a href="#privacy" className="transition-colors hover:text-[var(--foreground)]">Privacy</a>
-            <a href="#open-source" className="transition-colors hover:text-[var(--foreground)]">Open source</a>
+            <a href="#community-release" className="transition-colors hover:text-[var(--foreground)]">Community release</a>
             <a href="#organizations" className="transition-colors hover:text-[var(--foreground)]">Organizations</a>
             <a href="#pricing" className="transition-colors hover:text-[var(--foreground)]">Plans</a>
           </div>
@@ -227,10 +227,10 @@ export default async function LandingPage() {
                   Local-first prompt intelligence
                 </div>
                 <h1 className="max-w-3xl font-display text-5xl font-semibold leading-[0.98] tracking-[-0.055em] sm:text-6xl lg:text-7xl">
-                  Your prompts get better. Your measured history stays private by default.
+                  See the structure. Shape the prompt. Keep the history private by default.
                 </h1>
                 <p className="mt-7 max-w-2xl text-lg leading-8 text-[var(--muted-foreground)]">
-                  Measurably turns prompt quality into a skill you can see and improve—across the web today, and across browser, terminal, and desktop workflows as the Everywhere release clears platform validation.
+                  Measurably turns six prompt-structure signals into local coaching—across the web today, and across browser, terminal, and desktop workflows as the Everywhere release clears platform validation.
                 </p>
                 <div className="mt-9 flex flex-wrap gap-3">
                   <a href="#try-it" className="inline-flex items-center gap-2 rounded-xl bg-[#0f766e] px-5 py-3 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0f766e]">
@@ -285,6 +285,7 @@ export default async function LandingPage() {
               <p className="text-sm font-medium text-[var(--primary-dark)]">Try the local prompt coach</p>
               <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Rate it. Rewrite it. Keep moving.</h2>
               <p className="mt-4 text-base leading-7 text-[var(--muted-foreground)]">Score all six AES dimensions, enhance or reshape the prompt, dictate on supported browsers, and prepare a current-prompt follow-up—all without sending prompt text to us.</p>
+              <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">AES evaluates prompt structure with deterministic heuristics. It does not measure model-output quality or prove productivity gains.</p>
             </div>
             <LivePromptScorer />
           </div>
@@ -295,8 +296,8 @@ export default async function LandingPage() {
             <div className="grid gap-12 lg:grid-cols-[0.72fr_1.28fr]">
               <div>
                 <p className="text-sm font-medium text-[var(--primary-dark)]">A measurement layer, not another chatbot</p>
-                <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Improve the operator, not just the output.</h2>
-                <p className="mt-5 max-w-xl text-base leading-7 text-[var(--muted-foreground)]">The model, IDE, and interface will keep changing. Your ability to give precise context, constraints, and acceptance criteria compounds across all of them.</p>
+                <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Make the request inspectable. Judge the response yourself.</h2>
+                <p className="mt-5 max-w-xl text-base leading-7 text-[var(--muted-foreground)]">Models, IDEs, and interfaces keep changing. Measurably surfaces context, constraint, and output-format signals you can review before sending, while the resulting response remains the real test.</p>
                 <Link href="/methodology" className="mt-7 inline-flex items-center gap-2 text-sm font-medium text-[var(--primary-dark)] hover:underline">Read the scoring methodology <ArrowUpRight className="h-4 w-4" /></Link>
               </div>
               <div className="grid gap-px overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--border)] sm:grid-cols-2">
@@ -340,14 +341,14 @@ export default async function LandingPage() {
           </div>
         </section>
 
-        <section id="open-source" className="relative overflow-hidden bg-[#07121d] py-24 text-slate-100 md:py-32">
+        <section id="community-release" className="relative overflow-hidden bg-[#07121d] py-24 text-slate-100 md:py-32">
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_20%,rgba(20,184,166,0.18),transparent_36%)]" aria-hidden="true" />
           <div className="relative mx-auto max-w-7xl px-5 lg:px-8">
             <div className="grid gap-14 lg:grid-cols-[0.9fr_1.1fr]">
               <div>
-                <p className="text-sm font-medium text-teal-300">Community release in preparation</p>
+                <p className="text-sm font-medium text-teal-300">Community release under evaluation</p>
                 <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Trust belongs in the source, the tests, and the release evidence.</h2>
-                <p className="mt-5 max-w-xl text-base leading-7 text-slate-400">We are preparing Measurably’s local core for a public open-source release. The repository, contribution policy, license notice, and reproducible release evidence will ship together after the audit—not as a premature badge.</p>
+                <p className="mt-5 max-w-xl text-base leading-7 text-slate-400">Measurably is private and has no approved root license today. Any future public release remains gated on an approved license, governance, reproducible packages, and verified release evidence.</p>
                 <a href="mailto:support@ashlr.ai?subject=Measurably%20community%20release" className="mt-8 inline-flex items-center gap-2 rounded-xl bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-950 transition-transform hover:-translate-y-0.5">Request a launch notice <ArrowRight className="h-4 w-4" /></a>
               </div>
               <div className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[0.035]">
@@ -367,13 +368,14 @@ export default async function LandingPage() {
             <div className="mx-auto max-w-3xl text-center">
               <p className="text-sm font-medium text-[var(--primary-dark)]">Enterprise and public-sector design partners</p>
               <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Measure prompt structure with explicit data boundaries.</h2>
-              <p className="mt-5 text-base leading-7 text-[var(--muted-foreground)]">We are scoping controlled pilots for organizations that need local processing, reviewable data boundaries, and deployment evidence. These are design-partner engagements, not compliance certifications.</p>
+              <p className="mt-5 text-base leading-7 text-[var(--muted-foreground)]">We are evaluating possible controlled pilots for organizations that need local processing and reviewable data boundaries. No certified or production organization deployment is offered today.</p>
             </div>
             <div className="mt-12 grid gap-5 lg:grid-cols-2">
               <article className="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-7 sm:p-9">
                 <Building2 className="h-6 w-6 text-[var(--primary-dark)]" />
-                <h3 className="mt-8 text-2xl font-semibold">Enterprise</h3>
-                <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">Define the measurement policy, retention boundary, rollout plan, and support model your teams require.</p>
+                <p className="mt-6 text-xs font-medium text-[var(--primary-dark)]">Possible pilot scope</p>
+                <h3 className="mt-2 text-2xl font-semibold">Enterprise</h3>
+                <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">Evaluate a measurement policy, retention boundary, rollout plan, and support model. This is not a current production deployment offering.</p>
                 <ul className="mt-7 space-y-3 text-sm text-[var(--muted-foreground)]">
                   <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary-dark)]" />Organization-level derived metrics and controls</li>
                   <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary-dark)]" />Deployment and identity architecture review</li>
@@ -382,8 +384,9 @@ export default async function LandingPage() {
               </article>
               <article className="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-7 sm:p-9">
                 <Landmark className="h-6 w-6 text-[#8b5cf6]" />
-                <h3 className="mt-8 text-2xl font-semibold">Government</h3>
-                <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">Scope a public-sector evaluation around mission constraints, local operation, auditability, and evidence needs.</p>
+                <p className="mt-6 text-xs font-medium text-[#8b5cf6]">Possible pilot scope</p>
+                <h3 className="mt-2 text-2xl font-semibold">Government</h3>
+                <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">Evaluate mission constraints, local operation, auditability, and evidence needs. This is not a certified or authorized government deployment.</p>
                 <ul className="mt-7 space-y-3 text-sm text-[var(--muted-foreground)]">
                   <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#8b5cf6]" />Local-first and disconnected-use architecture review</li>
                   <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[#8b5cf6]" />Data-flow, threat-model, and release evidence package</li>
@@ -411,11 +414,11 @@ export default async function LandingPage() {
             <h2 className="font-display text-4xl font-semibold tracking-[-0.035em]">Questions worth asking.</h2>
             <div className="mt-10 space-y-3">
               {[
-                ["What is the AI Effectiveness Score?", "AES is a 0–100 composite of six prompt-quality dimensions: specificity, context, structure, iteration, efficiency, and output definition."],
+                ["What is the AI Effectiveness Score?", "AES is a 0–100 composite of six structural-signal dimensions: specificity, context, structure, iteration, efficiency, and output definition."],
                 ["Does Measurably collect my prompts?", "Raw prompt text is not treated as analytics. Local scoring can run on-device. If you explicitly request an AI rewrite or deeper model analysis, the prompt is processed for that request under a separate boundary."],
                 ["Can I download the desktop app today?", "Not yet. The macOS, Windows, and Linux architecture is in active engineering validation. We will not call it released until trusted publisher-signed packages, macOS notarization, and physical platform acceptance are complete."],
-                ["Is the project open source?", "The public community release is in preparation. The source, license notice, contribution policy, and verified release artifacts will be published together after the repository audit."],
-                ["Do you offer enterprise or government licensing?", "We are accepting design-partner conversations for commercial support, controlled deployments, and public-sector evaluations. Scope and terms are agreed per engagement; no compliance certification is implied."],
+                ["Is the project open source?", "Not today. The repository is private and unlicensed. Any future community release remains gated on an approved license, governance, reproducible packages, and verified release artifacts."],
+                ["Do you offer enterprise or government licensing?", "We are evaluating possible design-partner pilots. No production organization deployment, government authorization, or compliance certification is offered today; possible scope and terms would be agreed per engagement."],
               ].map(([question, answer]) => (
                 <details key={question} className="group overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)]">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 text-sm font-medium transition-colors hover:text-[var(--primary-dark)]">
@@ -452,7 +455,7 @@ export default async function LandingPage() {
             <Link href="/terms" className="hover:text-[var(--foreground)]">Terms</Link>
             <Link href="/methodology" className="hover:text-[var(--foreground)]">Methodology</Link>
             <Link href="/blog" className="hover:text-[var(--foreground)]">Blog</Link>
-            <a href="#open-source" className="hover:text-[var(--foreground)]">Community release</a>
+            <a href="#community-release" className="hover:text-[var(--foreground)]">Community release</a>
           </div>
           <p className="text-xs text-[var(--muted-foreground)]">© 2026 AshlrAI</p>
         </div>

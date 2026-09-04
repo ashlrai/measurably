@@ -31,6 +31,7 @@ import { FadeIn } from "@/components/ui/fade-in";
 import WeeklyReport from "@/components/weekly-report";
 import { getTopCoachingTips, getDimensionCoachingTips } from "@/lib/coaching/tips";
 import type { PromptScore, DimensionKey } from "@/lib/scoring/types";
+import { DEFAULT_AES_WEIGHTS } from "@/lib/scoring/weights";
 import { dimensionScores as mockDimensionScores } from "@/lib/mock-data";
 import type { DimensionScores } from "@/lib/mock-data";
 import { TabNav } from "@/components/ui/tab-nav";
@@ -411,15 +412,6 @@ function CoachingSection({
 // Learning Path section
 // ---------------------------------------------------------------------------
 
-const DIMENSION_WEIGHTS: Record<DimensionKey, number> = {
-  specificity: 0.20,
-  contextEngineering: 0.20,
-  outputSpecification: 0.20,
-  taskDecomposition: 0.15,
-  tokenEfficiency: 0.15,
-  iterationQuality: 0.10,
-};
-
 const DIMENSION_ICONS: Record<DimensionKey, string> = {
   specificity: "\uD83D\uDD0D",
   contextEngineering: "\uD83D\uDCCB",
@@ -444,18 +436,18 @@ function buildLearningPath(
 ): { steps: LearningStep[]; currentAES: number; projectedAES: number } {
   // Calculate current weighted AES
   const currentAES = Math.round(
-    Object.entries(DIMENSION_WEIGHTS).reduce(
+    Object.entries(DEFAULT_AES_WEIGHTS).reduce(
       (sum, [key, weight]) => sum + (dims[key as DimensionKey] ?? 50) * weight,
       0,
     ),
   );
 
   // Sort dimensions by score ascending, pick weakest 3
-  const sorted = (Object.keys(DIMENSION_WEIGHTS) as DimensionKey[])
+  const sorted = (Object.keys(DEFAULT_AES_WEIGHTS) as DimensionKey[])
     .map((key) => ({
       key,
       score: dims[key] ?? 50,
-      weight: DIMENSION_WEIGHTS[key],
+      weight: DEFAULT_AES_WEIGHTS[key],
     }))
     .sort((a, b) => a.score - b.score)
     .slice(0, 3);
