@@ -4,6 +4,12 @@
   "releaseAuthorized": false,
   "installable": false,
   "retentionDays": 7,
+  "toolchain": {
+    "node": "22.22.3",
+    "npm": "10.9.8",
+    "rust": "1.95.0",
+    "cargoCyclonedx": "0.5.9"
+  },
   "targets": [
     {
       "name": "macOS arm64",

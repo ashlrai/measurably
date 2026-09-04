@@ -119,6 +119,10 @@ Some authenticated and infrastructure behaviors require separately authorized
 provider, migration, package, or device acceptance. A local green gate does not
 prove those external states.
 
+Native release candidates must follow the installer, OS credential-store,
+browser-host, privacy, and physical-device gates in
+[`docs/release/native-acceptance.md`](docs/release/native-acceptance.md).
+
 ## Preview the local next-prompt CLI
 
 The source-only CLI preview can recommend a deterministic next prompt from an

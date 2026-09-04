@@ -20,6 +20,17 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const manifestPath = fileURLToPath(
   new URL("../packaging/native-validation.json", import.meta.url),
 );
+const assemblyScriptPath = fileURLToPath(import.meta.url);
+const verificationScriptPath = fileURLToPath(
+  new URL("./verify-native-validation.mjs", import.meta.url),
+);
+const workflowPath = fileURLToPath(
+  new URL("../.github/workflows/native-validation.yml", import.meta.url),
+);
+const nodeVersionPath = fileURLToPath(new URL("../.node-version", import.meta.url));
+const rustToolchainPath = fileURLToPath(
+  new URL("../rust-toolchain.toml", import.meta.url),
+);
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 const targetNames = manifest.targets?.map((target) => target.rustTarget) ?? [];
 if (
@@ -51,7 +62,12 @@ if (
       ) &&
       typeof entry[1] === "string" &&
       /^[a-z0-9-]+\.cdx\.json$/u.test(entry[1]),
-  )
+  ) ||
+  !manifest.toolchain ||
+  !/^\d+\.\d+\.\d+$/u.test(manifest.toolchain.node) ||
+  !/^\d+\.\d+\.\d+$/u.test(manifest.toolchain.npm) ||
+  !/^\d+\.\d+\.\d+$/u.test(manifest.toolchain.rust) ||
+  !/^\d+\.\d+\.\d+$/u.test(manifest.toolchain.cargoCyclonedx)
 ) {
   throw new Error(
     "native validation packaging manifest is invalid or release-capable",
@@ -281,6 +297,11 @@ export function assembleValidationArtifact(options) {
       },
       materials: {
         packagingManifestSha256: sha256File(manifestPath),
+        assemblyScriptSha256: sha256File(assemblyScriptPath),
+        verificationScriptSha256: sha256File(verificationScriptPath),
+        workflowSha256: sha256File(workflowPath),
+        nodeVersionFileSha256: sha256File(nodeVersionPath),
+        rustToolchainFileSha256: sha256File(rustToolchainPath),
         cargoLockSha256: sha256File(options.cargoLock),
         desktopPackageLockSha256: sha256File(options.desktopPackageLock),
       },

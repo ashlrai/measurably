@@ -72,6 +72,12 @@ test("workflow is manual, read-only, and covers exactly the six native targets",
   assert.equal(manifest.releaseAuthorized, false);
   assert.equal(manifest.installable, false);
   assert.equal(manifest.retentionDays, 7);
+  assert.deepEqual(manifest.toolchain, {
+    node: "22.22.3",
+    npm: "10.9.8",
+    rust: "1.95.0",
+    cargoCyclonedx: "0.5.9",
+  });
   assert.deepEqual(manifest.payload.binaries, [
     "measurably-agent",
     "measurably-desktop",
@@ -114,6 +120,27 @@ test("workflow installs and verifies required native runner tools", () => {
     /Microsoft\.VisualStudio\.Component\.VC\.Tools\.ARM64/u,
   );
   assert.match(workflow, /Get-Command \$tool -ErrorAction SilentlyContinue/u);
+});
+
+test("workflow enforces repository-owned exact toolchain pins", () => {
+  assert.match(workflow, /RUST_VERSION: "1\.95\.0"/u);
+  assert.match(workflow, /NODE_VERSION: "22\.22\.3"/u);
+  assert.match(workflow, /NPM_VERSION: "10\.9\.8"/u);
+  assert.match(workflow, /CARGO_CYCLONEDX_VERSION: "0\.5\.9"/u);
+  assert.match(workflow, /npm install --global "npm@\$NPM_VERSION"/u);
+  assert.match(workflow, /tr -d '\[:space:\]' < \.node-version/u);
+  assert.match(workflow, /packaging toolchain does not match the workflow contract/u);
+  assert.match(workflow, /rust-toolchain\.toml does not match/u);
+
+  assert.equal(
+    readFileSync(resolve(repositoryRoot, ".node-version"), "utf8").trim(),
+    manifest.toolchain.node,
+  );
+  const rustToolchain = readFileSync(
+    resolve(repositoryRoot, "rust-toolchain.toml"),
+    "utf8",
+  );
+  assert.match(rustToolchain, /channel = "1\.95\.0"/u);
 });
 
 test("workflow builds raw production-feature binaries without hook clients or bundles", () => {
@@ -161,6 +188,29 @@ test("workflow tests the release profile and proves release main-thread storage"
   );
   assert.doesNotMatch(workflow, /RUST_MIN_STACK/u);
   assert.equal((workflow.match(/--test-threads=1/gu) ?? []).length, 1);
+});
+
+test("workflow independently verifies payloads before and after archiving", () => {
+  assert.match(
+    workflow,
+    /Verify assembled payload independently[\s\S]*verify-native-validation\.mjs/u,
+  );
+  assert.match(
+    workflow,
+    /Smoke-test archived Unix payload[\s\S]*tar -xzf[\s\S]*verify-native-validation\.mjs/u,
+  );
+  assert.match(
+    workflow,
+    /Smoke-test archived Windows payload[\s\S]*Expand-Archive[\s\S]*verify-native-validation\.mjs/u,
+  );
+  assert.match(
+    workflow,
+    /Smoke-test archived Windows payload[\s\S]*--artifact-dir \$extracted[\s\S]*--target '\$\{\{ matrix\.target \}\}'/u,
+  );
+  assert.match(workflow, /Write archive checksum sidecar/u);
+  assert.match(workflow, /validation-receipt-\$\{\{ matrix\.target \}\}\.json/u);
+  assert.match(workflow, /\$\{\{ steps\.archive\.outputs\.path \}\}\.sha256/u);
+  assert.equal((workflow.match(/--source-sha/gmu) ?? []).length, 3);
 });
 
 test("Windows SQLCipher mitigation precedes secure memory without weakening it", () => {
@@ -222,6 +272,11 @@ test("workflow fails closed when the native source closure is incomplete", () =>
   const requiredPaths = [
     "Cargo.toml",
     "Cargo.lock",
+    ".node-version",
+    "rust-toolchain.toml",
+    "packaging/native-validation.json",
+    "scripts/assemble-native-validation.mjs",
+    "scripts/verify-native-validation.mjs",
     "crates/measurably-agent/Cargo.toml",
     "crates/measurably-cli/Cargo.toml",
     "crates/measurably-contracts/Cargo.toml",
@@ -253,6 +308,11 @@ test("workflow fails closed when the native source closure is incomplete", () =>
   for (const requiredPath of [
     "Cargo.toml",
     "Cargo.lock",
+    ".node-version",
+    "rust-toolchain.toml",
+    "packaging/native-validation.json",
+    "scripts/assemble-native-validation.mjs",
+    "scripts/verify-native-validation.mjs",
     "apps/desktop/package-lock.json",
     "apps/desktop/src-tauri/tauri.conf.json",
     "apps/desktop/src-tauri/icons/32x32.png",

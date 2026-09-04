@@ -14,7 +14,10 @@ on:
       - "fixtures/everywhere/scoring-golden-v1.json"
       - ".github/workflows/native-validation.yml"
       - "packaging/native-validation.json"
+      - ".node-version"
+      - "rust-toolchain.toml"
       - "scripts/assemble-native-validation.mjs"
+      - "scripts/verify-native-validation.mjs"
       - "scripts/__tests__/assemble-native-validation.test.mjs"
       - "scripts/__tests__/native-validation-workflow.test.mjs"
 
@@ -28,6 +31,7 @@ concurrency:
 env:
   RUST_VERSION: "1.95.0"
   NODE_VERSION: "22.22.3"
+  NPM_VERSION: "10.9.8"
   CARGO_CYCLONEDX_VERSION: "0.5.9"
 
 jobs:
@@ -77,6 +81,11 @@ jobs:
           required=(
             Cargo.toml
             Cargo.lock
+            rust-toolchain.toml
+            .node-version
+            packaging/native-validation.json
+            scripts/assemble-native-validation.mjs
+            scripts/verify-native-validation.mjs
             apps/desktop/package-lock.json
             apps/desktop/src-tauri/tauri.conf.json
             apps/desktop/src-tauri/icons/32x32.png
@@ -104,6 +113,28 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Enforce exact Node.js and npm toolchain contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(tr -d '[:space:]' < .node-version)" = "$NODE_VERSION"
+          npm install --global "npm@$NPM_VERSION" --ignore-scripts --no-audit --no-fund
+          test "$(node --version)" = "v$NODE_VERSION"
+          test "$(npm --version)" = "$NPM_VERSION"
+          node - <<'NODE'
+          const { readFileSync } = require("node:fs");
+          const toolchain = JSON.parse(readFileSync("packaging/native-validation.json", "utf8")).toolchain;
+          const expected = {
+            node: process.env.NODE_VERSION,
+            npm: process.env.NPM_VERSION,
+            rust: process.env.RUST_VERSION,
+            cargoCyclonedx: process.env.CARGO_CYCLONEDX_VERSION,
+          };
+          if (JSON.stringify(toolchain) !== JSON.stringify(expected)) {
+            throw new Error("packaging toolchain does not match the workflow contract");
+          }
+          NODE
 
       - name: Reject runner and target mismatch
         shell: bash
@@ -221,6 +252,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          node - <<'NODE'
+          const { readFileSync } = require("node:fs");
+          const source = readFileSync("rust-toolchain.toml", "utf8");
+          if (!source.includes(`channel = "${process.env.RUST_VERSION}"`) ||
+              !source.includes('profile = "minimal"') ||
+              !source.includes('components = ["clippy", "rustfmt"]')) {
+            throw new Error("rust-toolchain.toml does not match the validation contract");
+          }
+          NODE
           rustup toolchain install "$RUST_VERSION" --profile minimal
           rustup default "$RUST_VERSION"
           rustup target add "${{ matrix.target }}"
@@ -414,6 +454,16 @@ jobs:
             --desktop-sbom validation-input/sbom-desktop-build.cdx.json \
             --signature-receipt "$RUNNER_TEMP/signature-inspection.txt"
 
+      - name: Verify assembled payload independently
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/verify-native-validation.mjs \
+            --artifact-dir "artifacts/native-validation/${{ matrix.target }}" \
+            --target "${{ matrix.target }}" \
+            --source-sha "$GITHUB_SHA" \
+            > "validation-receipt-${{ matrix.target }}.json"
+
       - name: Archive Unix validation payload
         if: runner.os != 'Windows'
         id: archive-unix
@@ -446,12 +496,59 @@ jobs:
           test -n "$archive" && test -s "$archive"
           echo "path=$archive" >> "$GITHUB_OUTPUT"
 
+      - name: Smoke-test archived Unix payload
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          ARCHIVE_PATH: ${{ steps.archive.outputs.path }}
+        run: |
+          set -euo pipefail
+          extracted="$RUNNER_TEMP/native-validation-extracted"
+          mkdir -p "$extracted"
+          tar -xzf "$ARCHIVE_PATH" -C "$extracted"
+          node scripts/verify-native-validation.mjs \
+            --artifact-dir "$extracted/${{ matrix.target }}" \
+            --target "${{ matrix.target }}" \
+            --source-sha "$GITHUB_SHA"
+
+      - name: Smoke-test archived Windows payload
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          ARCHIVE_PATH: ${{ steps.archive.outputs.path }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $extracted = Join-Path $env:RUNNER_TEMP 'native-validation-extracted'
+          Expand-Archive -LiteralPath $env:ARCHIVE_PATH -DestinationPath $extracted
+          node scripts/verify-native-validation.mjs `
+            --artifact-dir $extracted `
+            --target '${{ matrix.target }}' `
+            --source-sha $env:GITHUB_SHA
+
+      - name: Write archive checksum sidecar
+        shell: bash
+        env:
+          ARCHIVE_PATH: ${{ steps.archive.outputs.path }}
+        run: |
+          set -euo pipefail
+          node - <<'NODE'
+          const { createHash } = require("node:crypto");
+          const { basename } = require("node:path");
+          const { readFileSync, writeFileSync } = require("node:fs");
+          const path = process.env.ARCHIVE_PATH;
+          const digest = createHash("sha256").update(readFileSync(path)).digest("hex");
+          writeFileSync(`${path}.sha256`, `${digest}  ${basename(path)}\n`, { flag: "wx" });
+          NODE
+
       - name: Upload short-lived non-release validation artifact
         id: upload
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: measurably-non-release-validation-${{ matrix.target }}
-          path: ${{ steps.archive.outputs.path }}
+          path: |
+            ${{ steps.archive.outputs.path }}
+            ${{ steps.archive.outputs.path }}.sha256
+            validation-receipt-${{ matrix.target }}.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
