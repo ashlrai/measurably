@@ -688,8 +688,12 @@ function SettingsPageInner() {
                   </button>
                 </div>
                 <div className="mt-3 p-3 rounded-xl bg-[var(--secondary)]/30 border border-[var(--border)]">
-                  <p className="text-xs text-[var(--muted-foreground)] mb-1">Run in your terminal:</p>
-                  <code className="text-xs text-[var(--foreground)] font-mono">measurably login --token {cliToken.slice(0, 8)}...</code>
+                  <p className="text-xs text-[var(--muted-foreground)] mb-1">After copying above, pipe the clipboard over stdin:</p>
+                  <div className="space-y-1 text-xs text-[var(--foreground)] font-mono">
+                    <code className="block">macOS: pbpaste | measurably login --token-stdin</code>
+                    <code className="block">Linux (Wayland): wl-paste -n | measurably login --token-stdin</code>
+                    <code className="block">PowerShell: Get-Clipboard | measurably login --token-stdin</code>
+                  </div>
                 </div>
               </div>
             ) : (

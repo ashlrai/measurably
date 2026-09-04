@@ -3,10 +3,14 @@ import ReactDOM from "react-dom/client";
 import {
   desktopVoiceRuntime,
   getDesktopSnapshot,
+  getDesktopSetupStatus,
   type ComponentState,
   type ComponentStatus,
   type DerivedHistoryEvent,
+  type DesktopSetupStatus,
   type DesktopSnapshot,
+  type SetupState,
+  type SetupStep,
 } from "./desktop-api";
 import { getEmptyHistoryState } from "./history-empty-state";
 import {
@@ -43,9 +47,17 @@ const stateLabels: Record<ComponentState, string> = {
   disabled: "Disabled",
 };
 
-function Mark({ name }: { name: "pulse" | "history" | "shield" | "refresh" | "spark" | "copy" | "undo" | "mic" | "stop" | "close" }) {
+const setupStateLabels: Record<SetupState, string> = {
+  ready: "Ready",
+  action_required: "Action required",
+  blocked: "Blocked",
+  not_verified: "Not verified",
+};
+
+function Mark({ name }: { name: "pulse" | "setup" | "history" | "shield" | "refresh" | "spark" | "copy" | "undo" | "mic" | "stop" | "close" }) {
   const paths = {
     pulse: <path d="M3 12h4l2.2-5 4 10 2.3-5H21" />,
+    setup: <><path d="M4 7h16M4 17h16" /><circle cx="9" cy="7" r="2" /><circle cx="15" cy="17" r="2" /></>,
     history: <><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></>,
     shield: <path d="M12 3 5 6v5c0 4.6 2.8 8.4 7 10 4.2-1.6 7-5.4 7-10V6l-7-3Zm-3 9 2 2 4-4" />,
     refresh: <><path d="M20 7v5h-5" /><path d="M4.8 17A8 8 0 0 0 20 12M4 12A8 8 0 0 1 19.2 7" /></>,
@@ -57,6 +69,50 @@ function Mark({ name }: { name: "pulse" | "history" | "shield" | "refresh" | "sp
     close: <path d="m7 7 10 10M17 7 7 17" />,
   };
   return <svg aria-hidden="true" className="icon" viewBox="0 0 24 24">{paths[name]}</svg>;
+}
+
+function SetupRow({ step }: { step: SetupStep }) {
+  return (
+    <li className="setup-row">
+      <span className={`setup-marker setup-${step.state}`} aria-hidden="true" />
+      <div>
+        <div className="setup-heading">
+          <h3>{step.label}</h3>
+          <span className={`setup-state setup-${step.state}`}>{setupStateLabels[step.state]}</span>
+        </div>
+        <p>{step.detail}</p>
+      </div>
+    </li>
+  );
+}
+
+function SetupPanel({ status }: { status: DesktopSetupStatus }) {
+  const targets = status.packageTargets.length > 0
+    ? status.packageTargets.join(", ")
+    : "none";
+
+  return (
+    <section className="setup-panel" id="setup" aria-labelledby="setup-title">
+      <div className="panel-heading">
+        <div>
+          <h2 id="setup-title">Device setup</h2>
+          <p>Exact capabilities and remaining gates for this {status.platform} build</p>
+        </div>
+        <span className="mode-badge mode-candidate">Source candidate</span>
+      </div>
+      <div className="release-truth" aria-label="Release and automation status">
+        <span>Automatic capture<strong>{status.automaticCaptureEnabled ? "On" : "Off"}</strong></span>
+        <span>Automatic send<strong>{status.automaticSendEnabled ? "On" : "Off"}</strong></span>
+        <span>Trusted installer<strong>{status.trustedInstallerAvailable ? "Available" : "Not available"}</strong></span>
+        <span>Device acceptance<strong>{status.physicalAcceptance.replace("_", " ")}</strong></span>
+        <span>Package recipes<strong>{targets}</strong></span>
+      </div>
+      <ol className="setup-list">
+        {status.steps.map((step) => <SetupRow key={step.id} step={step} />)}
+      </ol>
+      <p className="setup-boundary">This screen is read-only. It does not inspect other applications, provision credentials, install services or hooks, request accessibility access, or enable capture.</p>
+    </section>
+  );
 }
 
 function StatusRow({ name, status }: { name: string; status: ComponentStatus }) {
@@ -97,7 +153,7 @@ function EventRow({ event }: { event: DerivedHistoryEvent }) {
       </div>
       <div className="event-meta">
         <time dateTime={event.occurredAt}>{formatEventTime(event.occurredAt)}</time>
-        <span>{event.confidence}% confidence</span>
+        {event.confidence === null ? null : <span>{event.confidence}% confidence</span>}
       </div>
     </li>
   );
@@ -534,6 +590,7 @@ function PromptCoach() {
 
 function App() {
   const [snapshot, setSnapshot] = React.useState<DesktopSnapshot | null>(null);
+  const [setupStatus, setSetupStatus] = React.useState<DesktopSetupStatus | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
 
@@ -541,9 +598,15 @@ function App() {
     setLoading(true);
     setError(null);
     try {
-      setSnapshot(await getDesktopSnapshot());
+      const [nextSnapshot, nextSetupStatus] = await Promise.all([
+        getDesktopSnapshot(),
+        getDesktopSetupStatus(),
+      ]);
+      setSnapshot(nextSnapshot);
+      setSetupStatus(nextSetupStatus);
     } catch {
       setSnapshot(null);
+      setSetupStatus(null);
       setError("The desktop shell did not answer. No prompt content was read or sent.");
     } finally {
       setLoading(false);
@@ -564,6 +627,7 @@ function App() {
         <nav aria-label="Desktop sections">
           <a className="nav-link active" href="#overview"><Mark name="pulse" />Overview</a>
           <a className="nav-link" href="#coach"><Mark name="spark" />Coach</a>
+          <a className="nav-link" href="#setup"><Mark name="setup" />Setup</a>
           <a className="nav-link" href="#history"><Mark name="history" />History</a>
           <a className="nav-link" href="#privacy"><Mark name="shield" />Privacy</a>
         </nav>
@@ -612,6 +676,8 @@ function App() {
           ) : null}
 
           <PromptCoach />
+
+          {setupStatus ? <SetupPanel status={setupStatus} /> : null}
 
           {snapshot ? (
             <>

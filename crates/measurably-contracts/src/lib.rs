@@ -327,6 +327,7 @@ pub struct DerivedInteraction {
 }
 
 pub const EVENT_SCHEMA_V1: &str = "1.0";
+pub const EVENT_SCHEMA_CANONICAL_AES_V1: &str = "1.1";
 pub const MAX_EVENT_ENVELOPE_BYTES: usize = 32 * 1024;
 const MAX_VERSION_BYTES: usize = 64;
 const MAX_SOURCE_VERSION_BUCKET_BYTES: usize = 32;
@@ -338,6 +339,18 @@ const MAX_RECOMMENDATION_IDS: usize = 16;
 pub enum EventSchemaVersionV1 {
     #[serde(rename = "1.0")]
     V1_0,
+    /// Content-free event shape carrying the canonical six AES dimensions.
+    #[serde(rename = "1.1")]
+    V1_1,
+}
+
+impl EventSchemaVersionV1 {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::V1_0 => EVENT_SCHEMA_V1,
+            Self::V1_1 => EVENT_SCHEMA_CANONICAL_AES_V1,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
@@ -411,6 +424,7 @@ pub enum TaskProfileV1 {
 pub enum TaskClassV1 {
     Implementation,
     Debugging,
+    Unknown,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
@@ -501,6 +515,22 @@ pub struct ReadinessV1 {
     pub confidence: u8,
 }
 
+/// Exact persisted projection of the canonical AES scorer. These names are
+/// deliberately not aliases for the legacy readiness dimensions: treating the
+/// two rubrics as positional equivalents would silently corrupt measurement.
+#[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct CanonicalAesV1 {
+    pub overall: u8,
+    pub specificity: u8,
+    pub context_engineering: u8,
+    pub task_decomposition: u8,
+    pub iteration_quality: u8,
+    pub token_efficiency: u8,
+    pub output_specification: u8,
+    pub recommendation_template_id: String,
+}
+
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ModelTierV1 {
@@ -528,7 +558,10 @@ pub struct ModelProvenanceV1 {
 pub struct PromptEvaluatedPayloadV1 {
     pub length_bucket: MeasurementBucketV1,
     pub token_bucket: MeasurementBucketV1,
-    pub readiness: ReadinessV1,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readiness: Option<ReadinessV1>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub canonical_aes: Option<CanonicalAesV1>,
     pub engine_version: String,
     pub rubric_version: String,
     pub policy_version: String,
@@ -646,8 +679,13 @@ impl UnrecordedPromptEvaluatedV1 {
         context: EventContextV1,
         payload: PromptEvaluatedPayloadV1,
     ) -> Result<Self, EventValidationError> {
+        let schema_version = match (&payload.readiness, &payload.canonical_aes) {
+            (Some(_), None) => EventSchemaVersionV1::V1_0,
+            (None, Some(_)) => EventSchemaVersionV1::V1_1,
+            _ => return Err(EventValidationError::InvalidValue),
+        };
         let draft = Self {
-            schema_version: EventSchemaVersionV1::V1_0,
+            schema_version,
             event_id,
             event_type: EventTypeV1::PromptEvaluated,
             occurred_at: occurred_at.0,
@@ -698,11 +736,15 @@ impl UnrecordedPromptEvaluatedV1 {
         validate_utc_millis(&self.occurred_at)?;
         validate_session_ref(self.session_ref.as_deref())?;
         validate_event_source(&self.source)?;
-        validate_prompt_evaluated_payload(&self.payload)
+        validate_prompt_evaluated_payload(self.schema_version, &self.payload)
     }
 }
 
 impl PromptEvaluatedEventV1 {
+    pub fn schema_version(&self) -> EventSchemaVersionV1 {
+        self.schema_version
+    }
+
     pub fn event_id(&self) -> &str {
         &self.event_id
     }
@@ -715,8 +757,70 @@ impl PromptEvaluatedEventV1 {
         &self.recorded_at
     }
 
-    pub fn readiness(&self) -> &ReadinessV1 {
-        &self.payload.readiness
+    pub fn readiness(&self) -> Option<&ReadinessV1> {
+        self.payload.readiness.as_ref()
+    }
+
+    pub fn canonical_aes(&self) -> Option<&CanonicalAesV1> {
+        self.payload.canonical_aes.as_ref()
+    }
+
+    pub fn overall(&self) -> Option<u8> {
+        self.payload
+            .readiness
+            .as_ref()
+            .map(|score| score.overall)
+            .or_else(|| {
+                self.payload
+                    .canonical_aes
+                    .as_ref()
+                    .map(|score| score.overall)
+            })
+    }
+
+    /// Derives the complete content-free coaching receipt from the durable
+    /// event. Keeping this mapping on the validated contract prevents IPC
+    /// callers from accepting a recommendation that the event did not earn.
+    pub fn content_free_coaching(&self) -> Result<CoachingResultV1, EventValidationError> {
+        self.validate()?;
+        if let Some(aes) = &self.payload.canonical_aes {
+            return CoachingResultV1::new(
+                aes.overall,
+                Vec::new(),
+                vec![aes.recommendation_template_id.clone()],
+            );
+        }
+        let readiness = self
+            .payload
+            .readiness
+            .as_ref()
+            .ok_or(EventValidationError::InvalidValue)?;
+        let mut recommendations = Vec::new();
+        for reason in &self.payload.fired_rule_ids {
+            let recommendation = match reason.as_str() {
+                "readiness.objective.missing" | "readiness.constraints.missing" => {
+                    Some("improve.specificity")
+                }
+                "readiness.context.missing" => Some("improve.context_engineering"),
+                "readiness.verification.missing" | "readiness.iteration.missing" => {
+                    Some("improve.iteration_quality")
+                }
+                "readiness.output.missing" => Some("improve.output_specification"),
+                "readiness.efficiency.verbose" => Some("improve.token_efficiency"),
+                "readiness.decomposition.multiple_tasks" => Some("improve.task_decomposition"),
+                _ => None,
+            };
+            if let Some(recommendation) = recommendation
+                && !recommendations.iter().any(|value| value == recommendation)
+            {
+                recommendations.push(recommendation.to_owned());
+            }
+        }
+        CoachingResultV1::new(
+            readiness.overall,
+            self.payload.fired_rule_ids.clone(),
+            recommendations,
+        )
     }
 
     pub fn fired_rule_ids(&self) -> &[String] {
@@ -745,7 +849,7 @@ impl PromptEvaluatedEventV1 {
         validate_utc_millis(&self.recorded_at)?;
         validate_session_ref(self.session_ref.as_deref())?;
         validate_event_source(&self.source)?;
-        validate_prompt_evaluated_payload(&self.payload)?;
+        validate_prompt_evaluated_payload(self.schema_version, &self.payload)?;
         let bytes = serde_json::to_vec(self).map_err(|_| EventValidationError::InvalidValue)?;
         if bytes.len() > MAX_EVENT_ENVELOPE_BYTES {
             return Err(EventValidationError::PayloadTooLarge);
@@ -807,19 +911,33 @@ fn validate_event_source(source: &EventSourceV1) -> Result<(), EventValidationEr
 }
 
 fn validate_prompt_evaluated_payload(
+    schema_version: EventSchemaVersionV1,
     payload: &PromptEvaluatedPayloadV1,
 ) -> Result<(), EventValidationError> {
-    for score in [
-        payload.readiness.overall,
-        payload.readiness.objective_clarity,
-        payload.readiness.context_sufficiency,
-        payload.readiness.constraints_authority,
-        payload.readiness.acceptance_verification,
-        payload.readiness.output_expectation,
-        payload.readiness.iteration_leverage,
-        payload.readiness.confidence,
-    ] {
-        if score > 100 {
+    let scores: &[u8] = match (schema_version, &payload.readiness, &payload.canonical_aes) {
+        (EventSchemaVersionV1::V1_0, Some(readiness), None) => &[
+            readiness.overall,
+            readiness.objective_clarity,
+            readiness.context_sufficiency,
+            readiness.constraints_authority,
+            readiness.acceptance_verification,
+            readiness.output_expectation,
+            readiness.iteration_leverage,
+            readiness.confidence,
+        ],
+        (EventSchemaVersionV1::V1_1, None, Some(aes)) if payload.fired_rule_ids.is_empty() => &[
+            aes.overall,
+            aes.specificity,
+            aes.context_engineering,
+            aes.task_decomposition,
+            aes.iteration_quality,
+            aes.token_efficiency,
+            aes.output_specification,
+        ],
+        _ => return Err(EventValidationError::InvalidValue),
+    };
+    for score in scores {
+        if *score > 100 {
             return Err(EventValidationError::InvalidValue);
         }
     }
@@ -831,6 +949,11 @@ fn validate_prompt_evaluated_payload(
             .fired_rule_ids
             .iter()
             .any(|id| !is_safe_registry_id(id, MAX_RULE_ID_BYTES))
+    {
+        return Err(EventValidationError::InvalidValue);
+    }
+    if let Some(aes) = &payload.canonical_aes
+        && !is_known_recommendation_template_id(&aes.recommendation_template_id)
     {
         return Err(EventValidationError::InvalidValue);
     }
@@ -1263,6 +1386,24 @@ mod tests {
         })
     }
 
+    fn valid_canonical_aes_v1() -> serde_json::Value {
+        serde_json::json!({
+            "schema_version":"1.1","event_id":"018f47ec-7d2a-4bf8-a7f0-f2b45c7c9101",
+            "event_type":"prompt_evaluated","occurred_at":"2026-09-02T14:31:22.184Z",
+            "session_ref":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "source":{"family":"codex","surface":"cli","adapter_id":"dev.measurably.codex-hook",
+                "adapter_version":"1.0.0","capture_method":"official_hook","source_version_bucket":"1.0"},
+            "context":{"task_profile":"unknown","task_class":"unknown","session_context":"current_prompt_only",
+                "os_family":"linux","architecture":"x86_64"},
+            "payload":{"length_bucket":"33_64","token_bucket":"9_32",
+                "canonical_aes":{"overall":78,"specificity":86,"context_engineering":74,
+                    "task_decomposition":82,"iteration_quality":71,"token_efficiency":75,
+                    "output_specification":80,"recommendation_template_id":"improve.iteration_quality"},
+                "engine_version":"2.0.0-alpha.1","rubric_version":"build-1.0.0",
+                "policy_version":"observe-1.0.0","fired_rule_ids":[],"model":null}
+        })
+    }
+
     #[test]
     fn v1_records_only_after_core_timestamp_assignment() {
         let bytes = valid_v1().to_string();
@@ -1274,6 +1415,61 @@ mod tests {
         assert!(canonical.contains("\"schema_version\":\"1.0\""));
         assert!(canonical.contains("\"recorded_at\":\"2026-09-02T14:31:22.207Z\""));
         assert!(!canonical.contains("phase0.transient.1"));
+    }
+
+    #[test]
+    fn canonical_aes_schema_preserves_exact_names_and_excludes_legacy_projection() {
+        let draft = UnrecordedPromptEvaluatedV1::parse_json(
+            valid_canonical_aes_v1().to_string().as_bytes(),
+        )
+        .unwrap();
+        let event = draft
+            .record(CoreRecordedAt::from_utc_millis("2026-09-02T14:31:22.207Z").unwrap())
+            .unwrap();
+        assert_eq!(event.schema_version(), EventSchemaVersionV1::V1_1);
+        assert!(event.readiness().is_none());
+        assert_eq!(event.canonical_aes().unwrap().specificity, 86);
+        let encoded = String::from_utf8(event.canonical_json().unwrap()).unwrap();
+        assert!(encoded.contains("\"schema_version\":\"1.1\""));
+        assert!(encoded.contains("\"context_engineering\":74"));
+        assert!(!encoded.contains("objective_clarity"));
+        assert!(!encoded.contains("private.hook.canary"));
+    }
+
+    #[test]
+    fn scoring_schema_and_payload_shape_are_closed_and_cannot_be_mixed() {
+        let mut legacy_with_aes = valid_v1();
+        legacy_with_aes["payload"]["canonical_aes"] =
+            valid_canonical_aes_v1()["payload"]["canonical_aes"].clone();
+        assert!(matches!(
+            UnrecordedPromptEvaluatedV1::parse_json(legacy_with_aes.to_string().as_bytes()),
+            Err(EventValidationError::InvalidValue)
+        ));
+
+        let mut canonical_with_legacy = valid_canonical_aes_v1();
+        canonical_with_legacy["payload"]["readiness"] = valid_v1()["payload"]["readiness"].clone();
+        assert!(matches!(
+            UnrecordedPromptEvaluatedV1::parse_json(canonical_with_legacy.to_string().as_bytes()),
+            Err(EventValidationError::InvalidValue)
+        ));
+
+        let mut unknown_recommendation = valid_canonical_aes_v1();
+        unknown_recommendation["payload"]["canonical_aes"]["recommendation_template_id"] =
+            serde_json::json!("prompt-derived prose must not become a template");
+        assert!(matches!(
+            UnrecordedPromptEvaluatedV1::parse_json(unknown_recommendation.to_string().as_bytes()),
+            Err(EventValidationError::InvalidValue)
+        ));
+
+        let mut undefined_canonical_rules = valid_canonical_aes_v1();
+        undefined_canonical_rules["payload"]["fired_rule_ids"] =
+            serde_json::json!(["readiness.context.missing"]);
+        assert!(matches!(
+            UnrecordedPromptEvaluatedV1::parse_json(
+                undefined_canonical_rules.to_string().as_bytes()
+            ),
+            Err(EventValidationError::InvalidValue)
+        ));
     }
 
     #[test]

@@ -15,8 +15,8 @@ structure across six dimensions without sending the prompt to a model provider.
 | Web prompt coach | Available | Local scoring, action-based enhancement, recommendations, current-prompt follow-ups, and on-device voice on supported browsers. |
 | Web dashboard | Available | Account features are live; browser-device pairing and sync are paused. |
 | Browser extension | Source candidate | Security hardening is implemented in source. No verified public package is currently offered. |
-| Terminal and agent hooks | Engineering preview | Contract and adapter work is underway; no generally available installer is offered. |
-| Native desktop | Engineering preview | macOS, Windows, and Linux foundations are under development; trusted publisher-signed installers have not shipped, and macOS notarization remains open. |
+| Terminal and agent hooks | Source preview | Official Codex and Claude Code `UserPromptSubmit` hooks can feed the local agent on macOS and Linux after explicit source setup. Windows setup, signed installers, and broad desktop-app capture are not available. |
+| Native desktop | Source candidate | The owned prompt editor and read-only setup view build from source. Candidate package recipes exist for macOS, Windows, and Linux, but no trusted publisher-signed, notarized, or device-accepted package has shipped. |
 | Community source release | In preparation | This repository is private and has no approved root license yet. |
 | Enterprise and public sector | Design-partner pilots | Deployment, identity, support, and evidence needs are scoped per engagement; this is not a certification claim. |
 
@@ -150,6 +150,22 @@ PowerShell 7 uses UTF-8 for native pipelines. The equivalent Windows command is:
 Get-Content -Raw -Encoding utf8 .\context.json | node .\cli\bin\measurably.js next --stdin
 ```
 
+The score, metadata-sync, and login paths use the same private-input rule:
+
+```bash
+node cli/bin/measurably.js score --stdin < prompt.txt
+node cli/bin/measurably.js track codex --stdin < prompt.txt
+pbpaste | node cli/bin/measurably.js login --token-stdin # macOS clipboard
+# Linux Wayland: wl-paste -n | node cli/bin/measurably.js login --token-stdin
+# PowerShell: Get-Clipboard | node cli/bin/measurably.js login --token-stdin
+```
+
+Prompt text and CLI tokens are rejected in positional arguments so they do not
+enter shell history or process listings. `track` sends derived score metadata,
+not the prompt. The optional account token is stored in a private per-user
+configuration file; it is separate from the local agent credentials held by
+Keychain or Secret Service.
+
 ## Preview local prompt rewriting
 
 The same deterministic Rules-tier transformations used by the web coach and
@@ -189,6 +205,103 @@ fallback and does not auto-send. No model or compatible adapter is bundled or
 downloaded, and no physical macOS, Windows, or Linux microphone/package path
 has been accepted. The exact custom protocol and best-effort memory-erasure
 limitations are documented in `apps/desktop/README.md`.
+
+## Preview local Codex and Claude Code measurement
+
+The repository includes a per-user source setup path for macOS and Linux. It
+builds on the official `UserPromptSubmit` hook surfaces exposed by Codex and
+Claude Code; it does not scrape terminal output, inspect processes, record
+keystrokes, watch the clipboard, inject text, or send a prompt. When Codex or
+Claude Code is launched inside cmux and uses the same user hook configuration,
+the hook manager preserves unrelated handlers, including existing cmux hooks.
+This is coexistence through the upstream hook files, not a direct cmux or PTY
+integration.
+
+Build the agent, authenticated health client, and both native hook clients from
+the repository root:
+
+```bash
+cargo build --release --locked \
+  --package measurably-agent \
+  --package measurably-cli-next \
+  --bins
+```
+
+First print and review the source-install plan. Every input must be an absolute
+path to an already-built plain file:
+
+```bash
+node scripts/local-setup/measurably-local-setup.mjs \
+  --agent "$PWD/target/release/measurably-agent" \
+  --next-client "$PWD/target/release/measurably-next" \
+  --codex-client "$PWD/target/release/measurably-codex-hook-client" \
+  --claude-client "$PWD/target/release/measurably-claude-hook-client" \
+  --hook-bridge "$PWD/cli/lib/hook-bridge.js" \
+  --hook-manager "$PWD/cli/lib/hook-config.js"
+```
+
+Apply only after reviewing that JSON plan:
+
+```bash
+node scripts/local-setup/measurably-local-setup.mjs install --apply \
+  --agent "$PWD/target/release/measurably-agent" \
+  --next-client "$PWD/target/release/measurably-next" \
+  --codex-client "$PWD/target/release/measurably-codex-hook-client" \
+  --claude-client "$PWD/target/release/measurably-claude-hook-client" \
+  --hook-bridge "$PWD/cli/lib/hook-bridge.js" \
+  --hook-manager "$PWD/cli/lib/hook-config.js"
+```
+
+The installer copies the runtime to a private per-user source-install directory,
+provisions adapter credentials through macOS Keychain or Linux Secret Service,
+adds a LaunchAgent or `systemd --user` service, and adds only its own hook
+handlers. Existing settings are backed up before a hook or owned service-file
+change. Linux requires a working user systemd manager, `XDG_RUNTIME_DIR`, and
+Secret Service session; macOS requires a GUI LaunchAgent domain and an absolute
+`TMPDIR`. The exact Node executable used during installation must remain at the
+recorded path for the hook bridge to run.
+
+Inspect configuration and service state, preview removal, then explicitly apply
+removal when intended:
+
+```bash
+node scripts/local-setup/measurably-local-setup.mjs status
+node scripts/local-setup/measurably-local-setup.mjs uninstall
+node scripts/local-setup/measurably-local-setup.mjs uninstall --apply
+```
+
+`status` reports installed files, service lifecycle, hook configuration, and an
+authenticated agent-health round trip when the service is running. It does not
+submit a prompt through either provider hook, so hook status remains a separate
+configuration result. Codex intentionally reports `trust-required` until the
+user accepts Codex's normal project hook trust prompt. Installation never
+bypasses that boundary. Claude's `configured` state likewise proves
+configuration only. Codex events require the documented provider-issued
+`turn_id`. Claude Code's documented event does not include a per-prompt ID, so
+the bridge assigns a fresh random, non-content-derived ID to that invocation.
+
+Prompt text passes transiently over bounded stdin through the bridge and native
+client for local scoring, then is excluded from stored history and hook
+responses. Raw provider session IDs are not stored; when present, they are
+converted to keyed local pseudonyms. Derived scores, coaching metadata, source
+labels, timestamps, an opaque event identity, the pseudonymous session
+reference, and an opaque keyed input identity for idempotency may be retained.
+Process memory and operating-system internals cannot guarantee immediate
+erasure of every transient copy. Codex supplies a replay-stable event identity;
+Claude's fallback identity is fresh per hook invocation and therefore does not
+deduplicate a provider retry that arrives as a separate invocation.
+
+Uninstall removes only manifest-owned runtime and hook entries. It retains the
+encrypted event database, hook-setting backups, and OS credentials by default.
+Credential removal is a separate explicit operation. The source setup fails
+closed on Windows without mutating files or services.
+
+This preview does **not** establish capture from Claude Desktop or CoWork GUI,
+arbitrary desktop applications, browser prompt fields, or terminal programs
+without a supported official hook. It is not a signed installer, an updater, a
+notarized macOS package, or evidence of physical-device acceptance. Follow the
+[native acceptance runbook](docs/release/native-acceptance.md) before making any
+broader availability claim.
 
 ## Open-source release and contributions
 

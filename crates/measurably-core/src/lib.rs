@@ -23,10 +23,10 @@ use std::{
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use hmac::{Hmac, Mac};
 use measurably_contracts::{
-    ArchitectureV1, CaptureMethod, CaptureMethodV1, CoachingResultV1, ContractError,
-    CoreRecordedAt, DerivedInteraction, DimensionScores, EventContextV1, EventOccurredAt,
-    EventSourceV1, EventValidationError, MAX_NATIVE_AUTH_VALUE_BYTES, MeasurementBucketV1,
-    ModelProvenance, NATIVE_NONCE_BYTES, OsFamilyV1, PromptEvaluatedEventV1,
+    ArchitectureV1, CanonicalAesV1, CaptureMethod, CaptureMethodV1, CoachingResultV1,
+    ContractError, CoreRecordedAt, DerivedInteraction, DimensionScores, EventContextV1,
+    EventOccurredAt, EventSourceV1, EventValidationError, MAX_NATIVE_AUTH_VALUE_BYTES,
+    MeasurementBucketV1, ModelProvenance, NATIVE_NONCE_BYTES, OsFamilyV1, PromptEvaluatedEventV1,
     PromptEvaluatedPayloadV1, PromptInput, PromptLengthBucket, ReadinessScore, ReadinessV1,
     SessionContextV1, SourceFamily, SourceFamilyV1, SourceSurface, SourceSurfaceV1,
     TRANSIENT_PROTOCOL_VERSION, TaskClassV1, TaskProfileV1, UnrecordedPromptEvaluatedV1,
@@ -501,6 +501,8 @@ pub enum CoreEvaluationError {
     Contract(#[from] ContractError),
     #[error(transparent)]
     EventContract(#[from] EventValidationError),
+    #[error(transparent)]
+    CanonicalAes(#[from] CanonicalAesScoreError),
     #[error("install secret is invalid")]
     InvalidInstallSecret,
     #[error("core clock is unavailable")]
@@ -572,7 +574,8 @@ where
         let payload = PromptEvaluatedPayloadV1 {
             length_bucket: MeasurementBucketV1::from_count(input.prompt.len()),
             token_bucket: MeasurementBucketV1::from_count(estimated_tokens(&input.prompt)),
-            readiness: decision.readiness,
+            readiness: Some(decision.readiness),
+            canonical_aes: None,
             engine_version: OFFLINE_ENGINE_VERSION_V1.to_owned(),
             rubric_version: OFFLINE_RUBRIC_VERSION_V1.to_owned(),
             policy_version: OFFLINE_POLICY_VERSION_V1.to_owned(),
@@ -584,6 +587,99 @@ where
             EventOccurredAt::from_unix_millis(input.occurred_at_ms)?,
             session_ref,
             source,
+            context,
+            payload,
+        )?
+        .record(CoreRecordedAt::from_unix_millis(
+            self.clock.now_unix_millis()?,
+        )?)?;
+
+        Ok(CoreEvaluationV1 {
+            event,
+            coaching,
+            input_identity,
+        })
+    }
+}
+
+/// Core-owned canonical AES evaluator used by authenticated hook roles. It
+/// persists the scorer's exact dimension names and never projects them onto the
+/// unrelated legacy readiness rubric.
+pub struct CoreCanonicalAesEvaluatorV1<C, P> {
+    clock: C,
+    platform: P,
+    install_secret: Vec<u8>,
+}
+
+impl<C, P> Drop for CoreCanonicalAesEvaluatorV1<C, P> {
+    fn drop(&mut self) {
+        self.install_secret.fill(0);
+    }
+}
+
+impl<C, P> CoreCanonicalAesEvaluatorV1<C, P>
+where
+    C: CoreClock,
+    P: CorePlatformProvider,
+{
+    pub fn new(
+        clock: C,
+        platform: P,
+        install_secret: impl AsRef<[u8]>,
+    ) -> Result<Self, CoreEvaluationError> {
+        let secret = install_secret.as_ref();
+        if secret.len() < 32 {
+            return Err(CoreEvaluationError::InvalidInstallSecret);
+        }
+        Ok(Self {
+            clock,
+            platform,
+            install_secret: secret.to_vec(),
+        })
+    }
+
+    pub fn evaluate(&self, input: &PromptInput) -> Result<CoreEvaluationV1, CoreEvaluationError> {
+        input.validate()?;
+        let input_identity = transient_input_identity(&self.install_secret, input)?;
+        let session_ref = input
+            .session_ref
+            .as_deref()
+            .map(|value| pseudonymize_core(&self.install_secret, &input.source.adapter_id, value))
+            .transpose()?;
+        let score = CanonicalAesScorerV1.score(&input.prompt)?;
+        let coaching = CoachingResultV1::new(
+            score.overall,
+            Vec::new(),
+            vec![score.recommendation_template_id.to_owned()],
+        )?;
+        let context = self
+            .platform
+            .event_context(TaskProfileV1::Unknown, TaskClassV1::Unknown)?;
+        let payload = PromptEvaluatedPayloadV1 {
+            length_bucket: MeasurementBucketV1::from_count(input.prompt.len()),
+            token_bucket: MeasurementBucketV1::from_count(estimated_tokens(&input.prompt)),
+            readiness: None,
+            canonical_aes: Some(CanonicalAesV1 {
+                overall: score.overall,
+                specificity: score.dimensions.specificity,
+                context_engineering: score.dimensions.context_engineering,
+                task_decomposition: score.dimensions.task_decomposition,
+                iteration_quality: score.dimensions.iteration_quality,
+                token_efficiency: score.dimensions.token_efficiency,
+                output_specification: score.dimensions.output_specification,
+                recommendation_template_id: score.recommendation_template_id.to_owned(),
+            }),
+            engine_version: CANONICAL_AES_ENGINE_VERSION_V1.to_owned(),
+            rubric_version: CANONICAL_AES_RUBRIC_VERSION_V1.to_owned(),
+            policy_version: OFFLINE_POLICY_VERSION_V1.to_owned(),
+            fired_rule_ids: Vec::new(),
+            model: None,
+        };
+        let event = UnrecordedPromptEvaluatedV1::new(
+            input.event_id.clone(),
+            EventOccurredAt::from_unix_millis(input.occurred_at_ms)?,
+            session_ref,
+            convert_source(&input.source)?,
             context,
             payload,
         )?
@@ -635,7 +731,7 @@ pub fn content_free_coaching(
 pub fn content_free_coaching_for_event(
     event: &PromptEvaluatedEventV1,
 ) -> Result<CoachingResultV1, EventValidationError> {
-    content_free_coaching(event.readiness().overall, event.fired_rule_ids())
+    event.content_free_coaching()
 }
 
 fn estimated_tokens(prompt: &str) -> usize {

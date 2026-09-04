@@ -1,6 +1,6 @@
 {
   "name": "measurably",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:cli": "npm --prefix cli run build:check && npm --prefix cli test",
+    "test:local-setup": "node --test scripts/__tests__/local-setup.test.mjs",
     "test:native-validation": "node --test scripts/__tests__/assemble-native-validation.test.mjs scripts/__tests__/local-model-runtime-contract.test.mjs scripts/__tests__/local-rewrite-contract.test.mjs scripts/__tests__/native-validation-workflow.test.mjs && vitest run --config scripts/vitest.release.config.mjs",
     "test:watch": "vitest"
   },

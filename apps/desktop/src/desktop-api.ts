@@ -48,7 +48,7 @@ export type DerivedHistoryEvent = {
   sourceSurface: HistorySourceSurface;
   taskProfile: HistoryTaskProfile;
   readinessOverall: number;
-  confidence: number;
+  confidence: number | null;
   engineVersion: string;
 };
 
@@ -69,6 +69,37 @@ export type DesktopSnapshot = {
     contentStored: false;
     contentTransmitted: false;
   };
+};
+
+export type SetupState = "ready" | "action_required" | "blocked" | "not_verified";
+
+export type SetupStep = {
+  id:
+    | "owned_editor"
+    | "agent_runtime"
+    | "credentials"
+    | "capture_adapters"
+    | "focused_field"
+    | "package_trust";
+  state: SetupState;
+  label: string;
+  detail: string;
+};
+
+/**
+ * A capability declaration for this build, not an inventory of other apps,
+ * browser profiles, processes, or user files.
+ */
+export type DesktopSetupStatus = {
+  schemaVersion: "desktop.setup.1";
+  platform: string;
+  releaseStage: "source_candidate";
+  automaticCaptureEnabled: false;
+  automaticSendEnabled: false;
+  trustedInstallerAvailable: false;
+  physicalAcceptance: "not_run";
+  packageTargets: string[];
+  steps: SetupStep[];
 };
 
 export type LocalVoiceRuntimeStatus = {
@@ -105,6 +136,10 @@ export interface DesktopVoiceRuntime {
 
 export function getDesktopSnapshot(): Promise<DesktopSnapshot> {
   return invoke<DesktopSnapshot>("desktop_snapshot");
+}
+
+export function getDesktopSetupStatus(): Promise<DesktopSetupStatus> {
+  return invoke<DesktopSetupStatus>("desktop_setup_status");
 }
 
 export const desktopVoiceRuntime: DesktopVoiceRuntime = {

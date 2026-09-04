@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
-  "identifier": "desktop-health-only",
-  "description": "The Phase 0 desktop window may query only non-sensitive local health state.",
+  "identifier": "desktop-local-coaching",
+  "description": "The desktop window may query content-free local status and history, and invoke explicit local rewrite and voice commands.",
   "windows": ["main"],
   "permissions": ["core:default"]
 }

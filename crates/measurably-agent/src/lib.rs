@@ -14,8 +14,8 @@ use std::{
 
 use measurably_contracts::{PromptEvaluatedEventV1, PromptInput, validate_adapter_identity};
 use measurably_core::{
-    CoreEvaluationError, CorePromptEvaluatorV1, CurrentPlatform, OfflineRulesScorerV1,
-    SystemCoreClock,
+    CoreCanonicalAesEvaluatorV1, CoreEvaluationError, CorePromptEvaluatorV1, CurrentPlatform,
+    OfflineRulesScorerV1, SystemCoreClock,
 };
 #[cfg(test)]
 use measurably_ipc::{
@@ -112,6 +112,7 @@ pub struct PersistentAgentHealth {
 pub struct PersistentAgent {
     store: Store,
     evaluator: CorePromptEvaluatorV1<OfflineRulesScorerV1, SystemCoreClock, CurrentPlatform>,
+    canonical_aes_evaluator: CoreCanonicalAesEvaluatorV1<SystemCoreClock, CurrentPlatform>,
     adapter_authentication: AdapterAuthenticationKeys,
 }
 
@@ -249,12 +250,21 @@ impl PersistentAgent {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         database_path::prepare(path.as_ref())?;
         let store = sqlcipher.expose(|key| Store::open(path, key))?;
-        let evaluator = measurement_identity.expose(|key| {
-            CorePromptEvaluatorV1::new(OfflineRulesScorerV1, SystemCoreClock, CurrentPlatform, key)
+        let (evaluator, canonical_aes_evaluator) = measurement_identity.expose(|key| {
+            Ok::<_, CoreEvaluationError>((
+                CorePromptEvaluatorV1::new(
+                    OfflineRulesScorerV1,
+                    SystemCoreClock,
+                    CurrentPlatform,
+                    key,
+                )?,
+                CoreCanonicalAesEvaluatorV1::new(SystemCoreClock, CurrentPlatform, key)?,
+            ))
         })?;
         Ok(Self {
             store,
             evaluator,
+            canonical_aes_evaluator,
             adapter_authentication,
         })
     }
@@ -286,8 +296,13 @@ impl PersistentAgent {
     fn evaluate_prompt(
         &mut self,
         input: &PromptInput,
+        role: AdapterRole,
     ) -> Result<AgentEvaluationOutcome, PersistentAgentError> {
-        let evaluation = self.evaluator.evaluate(input)?;
+        let evaluation = if matches!(role, AdapterRole::ClaudeHook | AdapterRole::CodexHook) {
+            self.canonical_aes_evaluator.evaluate(input)?
+        } else {
+            self.evaluator.evaluate(input)?
+        };
         match self
             .store
             .append_idempotent(evaluation.event(), evaluation.input_identity())?
@@ -645,13 +660,6 @@ impl<'a> AgentSessionV2<'a> {
                 .map_err(|_| ErrorCodeV2::CoreUnavailable)
             }
             ClientMessageV2::Evaluate { sealed, .. } => {
-                // Event schema v1 cannot represent canonical AES dimension
-                // names without a lossy positional mapping. Hook roles must
-                // fail before opening, scoring, or persisting prompt content
-                // until a separately reviewed AES event schema replaces it.
-                if matches!(*role, AdapterRole::ClaudeHook | AdapterRole::CodexHook) {
-                    return Err(ErrorCodeV2::CoreUnavailable);
-                }
                 let input = open_sealed_prompt_input_v2(
                     sealed,
                     session_keys,
@@ -662,7 +670,7 @@ impl<'a> AgentSessionV2<'a> {
                     adapter_version,
                 )
                 .map_err(|_| ErrorCodeV2::InvalidRequest)?;
-                match input.with_contract(|input| self.agent.evaluate_prompt(input)) {
+                match input.with_contract(|input| self.agent.evaluate_prompt(input, *role)) {
                     Ok(AgentEvaluationOutcome::Inserted { event, coaching }) => {
                         let result = EvaluationResult::new(*event, coaching)
                             .map_err(|_| ErrorCodeV2::CoreUnavailable)?;
@@ -1345,10 +1353,7 @@ mod tests {
             panic!("expected evaluated response")
         };
         assert_eq!(result.event().event_id(), event_id);
-        assert_eq!(
-            result.event().readiness().overall,
-            result.coaching().overall
-        );
+        assert_eq!(result.event().overall(), Some(result.coaching().overall));
         let first_event = result.event().clone();
         let first_coaching = result.coaching().clone();
         let duplicate_response = session.handle(request(&mut client));
@@ -1449,38 +1454,102 @@ mod tests {
     }
 
     #[test]
-    fn v2_hook_role_fails_before_prototype_scoring_or_persistence() {
-        let directory = TestDirectory::new();
-        let (mut agent, secret) = provision_agent_for_role(&directory, AdapterIdentity::CodexHook);
-        let (mut session, mut client, _connection_id) =
-            authenticate_v2(&mut agent, AdapterIdentity::CodexHook, &secret);
-        let input = measurably_ipc::TransientPromptInput::new(
-            "e9f0f4b1-8cb1-42b7-a5f9-72e043b3126c",
-            1_700_000_000_000,
-            measurably_contracts::SourceFamily::Codex,
-            measurably_contracts::SourceSurface::Cli,
-            AdapterIdentity::CodexHook.adapter_id(),
-            measurably_ipc::SUPPORTED_ADAPTER_VERSION_V2,
-            measurably_contracts::CaptureMethod::OfficialHook,
-            Some("private-hook-session".to_owned()),
-            "private hook prompt",
-        )
-        .unwrap();
+    fn v2_hook_roles_persist_exact_canonical_aes_without_private_content() {
+        for (index, identity, family) in [
+            (
+                0_u8,
+                AdapterIdentity::CodexHook,
+                measurably_contracts::SourceFamily::Codex,
+            ),
+            (
+                1_u8,
+                AdapterIdentity::ClaudeHook,
+                measurably_contracts::SourceFamily::Claude,
+            ),
+        ] {
+            let directory = TestDirectory::new();
+            let (mut agent, secret) = provision_agent_for_role(&directory, identity);
+            let (mut session, mut client, _connection_id) =
+                authenticate_v2(&mut agent, identity, &secret);
+            let event_id = format!("e9f0f4b1-8cb1-42b7-a5f9-72e043b3126{index}");
+            let prompt = "private.hook.canary Build a JSON parser. Return Rust code and tests.";
+            let expected = measurably_core::CanonicalAesScorerV1.score(prompt).unwrap();
+            let request = |client: &mut measurably_ipc::AgentIpcV2Client, occurred_at_ms| {
+                let input = measurably_ipc::TransientPromptInput::new(
+                    &event_id,
+                    occurred_at_ms,
+                    family.clone(),
+                    measurably_contracts::SourceSurface::Cli,
+                    identity.adapter_id(),
+                    measurably_ipc::SUPPORTED_ADAPTER_VERSION_V2,
+                    measurably_contracts::CaptureMethod::OfficialHook,
+                    Some("private-hook-session-canary".to_owned()),
+                    prompt,
+                )
+                .unwrap();
+                decode_v2_request(client.evaluate_request(input).unwrap())
+            };
 
-        let response = session.handle(decode_v2_request(client.evaluate_request(input).unwrap()));
-        assert!(matches!(
-            response,
-            ServerMessageV2::AuthenticatedError {
-                code: ErrorCodeV2::CoreUnavailable,
-                ..
-            }
-        ));
-        assert!(matches!(
-            client.accept_evaluation(response),
-            Err(IpcError::ServerRejectedV2(ErrorCodeV2::CoreUnavailable))
-        ));
-        drop(session);
-        assert!(agent.history(10).unwrap().is_empty());
+            let first = session.handle(request(&mut client, 1_700_000_000_000));
+            let encoded = serde_json::to_string(&first).unwrap();
+            assert!(!encoded.contains("private.hook.canary"));
+            assert!(!encoded.contains("private-hook-session-canary"));
+            client.accept_evaluation(first.clone()).unwrap();
+            let ServerMessageV2::Evaluated { result, .. } = first else {
+                panic!("expected canonical hook evaluation")
+            };
+            assert_eq!(
+                result.event().schema_version(),
+                measurably_contracts::EventSchemaVersionV1::V1_1
+            );
+            assert!(result.event().readiness().is_none());
+            let actual = result.event().canonical_aes().unwrap();
+            assert_eq!(actual.overall, expected.overall);
+            assert_eq!(actual.specificity, expected.dimensions.specificity);
+            assert_eq!(
+                actual.context_engineering,
+                expected.dimensions.context_engineering
+            );
+            assert_eq!(
+                actual.task_decomposition,
+                expected.dimensions.task_decomposition
+            );
+            assert_eq!(
+                actual.iteration_quality,
+                expected.dimensions.iteration_quality
+            );
+            assert_eq!(
+                actual.token_efficiency,
+                expected.dimensions.token_efficiency
+            );
+            assert_eq!(
+                actual.output_specification,
+                expected.dimensions.output_specification
+            );
+            assert_eq!(
+                actual.recommendation_template_id,
+                expected.recommendation_template_id
+            );
+            let occurred_at = result.event().occurred_at().to_owned();
+            let recorded_at = result.event().recorded_at().to_owned();
+
+            // Official hooks do not provide a replay-stable clock. A lost
+            // response retry retains the first durable timestamps.
+            let duplicate = session.handle(request(&mut client, 1_700_000_000_999));
+            client.accept_evaluation(duplicate.clone()).unwrap();
+            let ServerMessageV2::DuplicateAccepted { result, .. } = duplicate else {
+                panic!("expected stable duplicate receipt")
+            };
+            assert_eq!(result.event().occurred_at(), occurred_at);
+            assert_eq!(result.event().recorded_at(), recorded_at);
+            assert_eq!(result.coaching().overall, expected.overall);
+            assert_eq!(
+                result.coaching().recommendation_template_ids,
+                [expected.recommendation_template_id]
+            );
+            drop(session);
+            assert_eq!(agent.history(10).unwrap().len(), 1);
+        }
     }
 
     #[test]

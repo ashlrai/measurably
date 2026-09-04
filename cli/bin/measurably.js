@@ -4,12 +4,11 @@
  * Measurably CLI — Track AI effectiveness from your terminal
  *
  * Commands:
- *   score <text>    Score a prompt and display the breakdown
- *   score           Score from stdin (pipe-friendly)
+ *   score --stdin   Score a prompt from bounded UTF-8 stdin
  *   rewrite         Rewrite a prompt from bounded stdin with local rules
  *   next --stdin    Recommend the next prompt from bounded JSON context
- *   track <tool>    Record a scored prompt for a specific tool
- *   login           Authenticate with your Measurably account
+ *   track <tool> --stdin  Score from stdin and record metadata for a tool
+ *   login --token-stdin   Read and save an auth token from bounded stdin
  *   status          Show current config and recent stats
  *   help            Show this help message
  */
@@ -25,6 +24,16 @@ import {
   parseNextPromptContext,
   suggestNextPrompt,
 } from "../lib/prompt-intelligence.js";
+import {
+  SUPPORTED_HOOK_PROVIDERS,
+  hookStatus,
+  installHook,
+  resolveHookClient,
+  uninstallHook,
+} from "../lib/hook-config.js";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const BOLD = "\x1b[1m";
 const DIM = "\x1b[2m";
@@ -69,19 +78,6 @@ function printScore(result) {
   console.log();
 }
 
-async function readStdin() {
-  return new Promise((resolve) => {
-    if (process.stdin.isTTY) {
-      resolve(null);
-      return;
-    }
-    let data = "";
-    process.stdin.setEncoding("utf-8");
-    process.stdin.on("data", chunk => data += chunk);
-    process.stdin.on("end", () => resolve(data.trim()));
-  });
-}
-
 async function readBoundedUtf8Stdin(maxBytes) {
   if (process.stdin.isTTY) throw new Error("invalid_arguments");
 
@@ -99,6 +95,39 @@ async function readBoundedUtf8Stdin(maxBytes) {
   } catch {
     throw new Error("invalid_input");
   }
+}
+
+const MAX_CLI_TOKEN_BYTES = 256;
+const CLI_TOKEN_PATTERN = /^msr_[a-f0-9]{64}$/;
+
+function requireExactFlag(args, flag) {
+  if (args.length !== 1 || args[0] !== flag) throw new Error("invalid_arguments");
+}
+
+function requireTrackFlags(args) {
+  if (args.length !== 2 || args[1] !== "--stdin") throw new Error("invalid_arguments");
+  const tool = args[0];
+  if (!/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(tool)) throw new Error("invalid_arguments");
+  return tool;
+}
+
+function requirePrompt(input) {
+  if (input.trim().length === 0) throw new Error("prompt_empty");
+  return input;
+}
+
+function requireCliToken(input) {
+  const token = input.trim();
+  if (!CLI_TOKEN_PATTERN.test(token)) throw new Error("invalid_token");
+  return token;
+}
+
+function reportPrivateInputError(command, error) {
+  const message = error instanceof Error ? error.message : "invalid_input";
+  const allowed = new Set(["invalid_arguments", "payload_too_large", "prompt_empty", "invalid_token"]);
+  const code = allowed.has(message) ? message : "invalid_input";
+  console.error(`measurably_${command}_error: ${code}`);
+  process.exitCode = code === "payload_too_large" ? 3 : 2;
 }
 
 function parseNextFlags(args) {
@@ -153,21 +182,127 @@ function reportRewriteError(error) {
   process.exitCode = code === "payload_too_large" ? 3 : 2;
 }
 
+function parseHooksCommand(args) {
+  const action = args[0];
+  if (!new Set(["install", "status", "uninstall"]).has(action)) throw new Error("invalid_arguments");
+  const options = {
+    action,
+    provider: "all",
+    json: false,
+    clients: {},
+  };
+  for (let index = 1; index < args.length; index += 1) {
+    const argument = args[index];
+    if (argument === "--json") {
+      if (options.json) throw new Error("invalid_arguments");
+      options.json = true;
+      continue;
+    }
+    if (new Set(["--provider", "--codex-client", "--claude-client"]).has(argument)) {
+      const value = args[index + 1];
+      if (!value || value.startsWith("--")) throw new Error("invalid_arguments");
+      index += 1;
+      if (argument === "--provider") {
+        if (!new Set(["all", ...SUPPORTED_HOOK_PROVIDERS]).has(value)) throw new Error("invalid_arguments");
+        options.provider = value;
+      } else {
+        const provider = argument === "--codex-client" ? "codex" : "claude";
+        options.clients[provider] = resolve(value);
+      }
+      continue;
+    }
+    throw new Error("invalid_arguments");
+  }
+  if (action !== "install" && Object.keys(options.clients).length > 0) throw new Error("invalid_arguments");
+  return options;
+}
+
+function selectedProviders(provider) {
+  return provider === "all" ? [...SUPPORTED_HOOK_PROVIDERS] : [provider];
+}
+
+function printHookResults(action, results, json) {
+  if (json) {
+    process.stdout.write(`${JSON.stringify({ schema_version: "hook-management.1", action, results })}\n`);
+    return;
+  }
+  console.log();
+  console.log(`${BOLD}  Measurably hooks${RESET}`);
+  for (const result of results) {
+    const state = result.error
+      ? `${RED}error (${result.error})${RESET}`
+      : result.state === "installed" || result.changed
+        ? `${GREEN}${result.state || (action === "uninstall" ? "removed" : "installed")}${RESET}`
+        : `${DIM}${result.state || "unchanged"}${RESET}`;
+    console.log(`  ${result.provider.padEnd(7)} ${state}`);
+    console.log(`           ${DIM}${result.filePath}${RESET}`);
+    if (result.backupPath) console.log(`           ${DIM}backup: ${result.backupPath}${RESET}`);
+    if (result.cmuxDetected) console.log(`           ${DIM}cmux/shared hooks preserved${RESET}`);
+  }
+  console.log();
+}
+
+async function manageHooks(args) {
+  let options;
+  try {
+    options = parseHooksCommand(args);
+  } catch {
+    console.error("measurably_hooks_error: invalid_arguments");
+    process.exitCode = 2;
+    return;
+  }
+
+  if (process.platform === "win32" && options.provider === "all" && options.action !== "status") {
+    console.error("measurably_hooks_error: unsupported_platform");
+    process.exitCode = 3;
+    return;
+  }
+
+  const providers = selectedProviders(options.provider);
+  const homeDirectory = homedir();
+  const bridgePath = join(dirname(fileURLToPath(import.meta.url)), "..", "lib", "hook-bridge.js");
+  const results = [];
+  for (const provider of providers) {
+    try {
+      if (options.action === "status") {
+        results.push(hookStatus({ provider, homeDirectory }));
+        continue;
+      }
+      if (options.action === "uninstall") {
+        const result = uninstallHook({ provider, homeDirectory });
+        results.push({ ...result, state: result.changed ? "removed" : "not-installed" });
+        continue;
+      }
+      const clientPath = options.clients[provider] || resolveHookClient(provider);
+      if (!clientPath) throw new Error("client_not_found");
+      const result = installHook({ provider, homeDirectory, clientPath, bridgePath });
+      results.push({ ...result, state: result.changed ? "installed" : "installed" });
+    } catch (error) {
+      results.push({
+        provider,
+        filePath: hookStatus({ provider, homeDirectory }).filePath,
+        state: "error",
+        error: error instanceof Error ? error.message : "unknown_error",
+      });
+      process.exitCode = 1;
+    }
+  }
+  printHookResults(options.action, results, options.json);
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const command = args[0] || "help";
 
   switch (command) {
     case "score": {
-      let text = args.slice(1).join(" ");
-      if (!text) text = await readStdin();
-      if (!text) {
-        console.log(`${DIM}Usage: measurably score "your prompt here"${RESET}`);
-        console.log(`${DIM}   or: echo "your prompt" | measurably score${RESET}`);
-        process.exit(1);
+      try {
+        requireExactFlag(args.slice(1), "--stdin");
+        const text = requirePrompt(await readBoundedUtf8Stdin(MAX_PROMPT_BYTES));
+        printScore(scorePrompt(text));
+      } catch (error) {
+        reportPrivateInputError("score", error);
       }
-      const result = scorePrompt(text);
-      printScore(result);
       break;
     }
 
@@ -202,16 +337,22 @@ async function main() {
       break;
     }
 
+    case "hooks": {
+      await manageHooks(args.slice(1));
+      break;
+    }
+
     case "track": {
-      const { syncScore } = await import("../lib/api.js");
-      const tool = args[1] || "cli";
-      let text = args.slice(2).join(" ");
-      if (!text) text = await readStdin();
-      if (!text) {
-        console.log(`${DIM}Usage: measurably track <tool> "your prompt"${RESET}`);
-        console.log(`${DIM}Tools: claude-code, cursor, codex, cli${RESET}`);
-        process.exit(1);
+      let tool;
+      let text;
+      try {
+        tool = requireTrackFlags(args.slice(1));
+        text = requirePrompt(await readBoundedUtf8Stdin(MAX_PROMPT_BYTES));
+      } catch (error) {
+        reportPrivateInputError("track", error);
+        break;
       }
+      const { syncScore } = await import("../lib/api.js");
       const result = scorePrompt(text);
       printScore(result);
 
@@ -233,36 +374,22 @@ async function main() {
 
     case "login": {
       const { getApiUrl, setToken } = await import("../lib/config.js");
-      const tokenFlag = args.indexOf("--token");
-      if (tokenFlag !== -1 && args[tokenFlag + 1]) {
-        // Token-based login: measurably login --token msr_xxx
-        const token = args[tokenFlag + 1];
-        setToken(token);
-        console.log(`${GREEN}  ✓ Token saved. Run 'measurably status' to verify.${RESET}`);
-      } else if (args[1] && !args[1].startsWith("--")) {
-        // Legacy: open browser for token
-        console.log(`${TEAL}  Opening Measurably settings to generate a CLI token...${RESET}`);
-        const url = `${getApiUrl()}/dashboard/settings`;
-        // Try to open browser
-        import("child_process").then(({ exec }) => {
-          const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "start" : "xdg-open";
-          exec(`${cmd} "${url}"`, (err) => {
-            if (err) console.log(`${DIM}  Open ${url} in your browser${RESET}`);
-          });
-        });
-        console.log();
-        console.log(`${DIM}  1. Go to Settings → CLI Token → Generate${RESET}`);
-        console.log(`${DIM}  2. Copy the token${RESET}`);
-        console.log(`${DIM}  3. Run: measurably login --token <your-token>${RESET}`);
-        console.log();
-      } else {
+      if (args.length === 1) {
         console.log(`${BOLD}  ${TEAL}Login to Measurably${RESET}`);
         console.log();
-        console.log(`  ${DIM}Option 1:${RESET} Token auth (recommended)`);
-        console.log(`    ${DIM}1. Go to ${TEAL}${getApiUrl()}/dashboard/settings${RESET}`);
-        console.log(`    ${DIM}2. Generate a CLI token${RESET}`);
-        console.log(`    ${DIM}3. Run: ${TEAL}measurably login --token <your-token>${RESET}`);
+        console.log(`  ${DIM}1. Go to ${TEAL}${getApiUrl()}/dashboard/settings${RESET}`);
+        console.log(`  ${DIM}2. Generate a CLI token${RESET}`);
+        console.log(`  ${DIM}3. Pipe it over stdin: ${TEAL}measurably login --token-stdin${RESET}`);
         console.log();
+        break;
+      }
+      try {
+        requireExactFlag(args.slice(1), "--token-stdin");
+        const token = requireCliToken(await readBoundedUtf8Stdin(MAX_CLI_TOKEN_BYTES));
+        setToken(token);
+        console.log(`${GREEN}  ✓ Token saved. Run 'measurably status' to verify.${RESET}`);
+      } catch (error) {
+        reportPrivateInputError("login", error);
       }
       break;
     }
@@ -271,7 +398,7 @@ async function main() {
       const { loadConfig } = await import("../lib/config.js");
       const config = loadConfig();
       console.log();
-      console.log(`${BOLD}  Measurably CLI${RESET} ${DIM}v0.1.0${RESET}`);
+      console.log(`${BOLD}  Measurably CLI${RESET} ${DIM}v0.2.0${RESET}`);
       console.log(`  ${DIM}API:${RESET} ${config.apiUrl || "https://measurably.dev"}`);
       console.log(`  ${DIM}Auth:${RESET} ${config.token ? `${GREEN}logged in${RESET}` : `${YELLOW}not logged in${RESET}`}`);
       console.log();
@@ -284,14 +411,16 @@ async function main() {
       console.log(`${BOLD}  ${TEAL}Measurably CLI${RESET} ${DIM}— Track AI effectiveness from your terminal${RESET}`);
       console.log();
       console.log(`  ${BOLD}Commands:${RESET}`);
-      console.log(`    ${TEAL}score${RESET} <text>          Score a prompt and display breakdown`);
-      console.log(`    ${TEAL}score${RESET}                 Score from stdin (pipe-friendly)`);
+      console.log(`    ${TEAL}score --stdin${RESET}         Score a prompt from bounded UTF-8 stdin`);
       console.log(`    ${TEAL}rewrite --action <name> --stdin${RESET}`);
       console.log(`                          Rewrite with enhance, polish, formalize, shorten, or structure`);
       console.log(`    ${TEAL}next --stdin${RESET}          Suggest the next prompt from local JSON context`);
       console.log(`    ${TEAL}next --stdin --json${RESET}   Emit a structured local suggestion`);
-      console.log(`    ${TEAL}track${RESET} <tool> <text>   Score and sync to dashboard`);
-      console.log(`    ${TEAL}login${RESET} --token <tok>   Save CLI auth token`);
+      console.log(`    ${TEAL}hooks install${RESET}        Add non-destructive Codex and Claude Code hooks`);
+      console.log(`    ${TEAL}hooks status${RESET}         Inspect Codex and Claude Code hook state`);
+      console.log(`    ${TEAL}hooks uninstall${RESET}      Remove only Measurably-owned hook handlers`);
+      console.log(`    ${TEAL}track${RESET} <tool> --stdin Score stdin and sync content-free metadata`);
+      console.log(`    ${TEAL}login --token-stdin${RESET}   Save a token read from bounded stdin`);
       console.log(`    ${TEAL}login${RESET}                 Show login instructions`);
       console.log(`    ${TEAL}status${RESET}                Show config and auth state`);
       console.log(`    ${TEAL}help${RESET}                  Show this help`);
@@ -299,8 +428,10 @@ async function main() {
       console.log(`  ${BOLD}Tools:${RESET} claude-code, cursor, codex, cli`);
       console.log();
       console.log(`  ${BOLD}Examples:${RESET}`);
-      console.log(`    ${DIM}$ measurably score "Write a Python function to merge two sorted lists"${RESET}`);
-      console.log(`    ${DIM}$ echo "Refactor this React component" | measurably score${RESET}`);
+      const scoreExample = process.platform === "win32"
+        ? "Get-Content -Raw -Encoding utf8 prompt.txt | measurably score --stdin"
+        : "measurably score --stdin < prompt.txt";
+      console.log(`    ${DIM}$ ${scoreExample}${RESET}`);
       const rewriteExample = process.platform === "win32"
         ? "Get-Content -Raw -Encoding utf8 prompt.txt | measurably rewrite --action enhance --stdin"
         : "measurably rewrite --action enhance --stdin < prompt.txt";
@@ -309,7 +440,16 @@ async function main() {
         ? "Get-Content -Raw -Encoding utf8 context.json | measurably next --stdin"
         : "measurably next --stdin < context.json";
       console.log(`    ${DIM}$ ${nextExample}${RESET}`);
-      console.log(`    ${DIM}$ measurably track claude-code "Implement auth middleware"${RESET}`);
+      const trackExample = process.platform === "win32"
+        ? "Get-Content -Raw -Encoding utf8 prompt.txt | measurably track claude-code --stdin"
+        : "measurably track claude-code --stdin < prompt.txt";
+      console.log(`    ${DIM}$ ${trackExample}${RESET}`);
+      const loginExample = process.platform === "win32"
+        ? "Get-Clipboard | measurably login --token-stdin"
+        : process.platform === "darwin"
+          ? "pbpaste | measurably login --token-stdin"
+          : "wl-paste -n | measurably login --token-stdin";
+      console.log(`    ${DIM}$ ${loginExample}${RESET}`);
       console.log();
     }
   }

@@ -483,20 +483,11 @@ impl EvaluationResult {
         self.coaching
             .validate()
             .map_err(|_| IpcError::InvalidFrame)?;
-        if self.coaching.overall != self.event.readiness().overall
-            || self.coaching.reason_ids != self.event.fired_rule_ids()
-            || self
-                .coaching
-                .recommendation_template_ids
-                .iter()
-                .any(|id| !is_canonical_recommendation_id(id))
-            || self
-                .coaching
-                .recommendation_template_ids
-                .iter()
-                .enumerate()
-                .any(|(index, id)| self.coaching.recommendation_template_ids[..index].contains(id))
-        {
+        let expected = self
+            .event
+            .content_free_coaching()
+            .map_err(|_| IpcError::InvalidFrame)?;
+        if self.coaching != expected {
             return Err(IpcError::InvalidFrame);
         }
         let bytes = serde_json::to_vec(self).map_err(|_| IpcError::InvalidFrame)?;
@@ -505,18 +496,6 @@ impl EvaluationResult {
         }
         Ok(())
     }
-}
-
-fn is_canonical_recommendation_id(id: &str) -> bool {
-    matches!(
-        id,
-        "improve.specificity"
-            | "improve.context_engineering"
-            | "improve.task_decomposition"
-            | "improve.iteration_quality"
-            | "improve.token_efficiency"
-            | "improve.output_specification"
-    )
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
@@ -2224,11 +2203,11 @@ mod tests {
         let (_, ciphertext) = sealed_test_input(&key, &connection_id, 1, [5; AEAD_NONCE_BYTES]);
         assert_eq!(
             URL_SAFE_NO_PAD.encode(key.client_to_server.as_ref()),
-            "a2xGdKCDURXVlhmrnvGvYqaY6L3AzFK-zHXO2qGA10A"
+            "iTJyUdQPqPg2rGHNKUc_tWALsYfvS_px1ymyJNV79yY"
         );
         assert_eq!(
             ciphertext,
-            "mqOXy-IwBaCIJOtkDE3HIL-x62sTWXT6PAV24tdOFnmhl2uoV1CCYSw0G0C7X8P5rPIR9Hx69NMB0b9mMox-V3ZqkE0j7BO6bwkkHFQSbYkOpPzrTNhnH4vHCzQQRLRrJjW2cg2Wek_6ubH-l3yaC7477b_9WupeLp14m2E1HDBkaohmOy-TgHIHunZuNXWh7I7EZChYmT_CiKNKCqLqMmss7Esute7H1wPvSqGrX9H7keqWp04ZFdtB8zEtNDuaOFJEdqyO3y-sR3X97phVwf3ObLGqFGr6FNTRBZvWsBXUyYraErq8jbjmS0zK9eXEiUClIofP2yJhTET6fEdtAPG0w7gT-SKEXUQiLhUBtOe8j5TJ3yN-ieF6QqBTth7S8mF63LiUgns11jsw0REeqBamAPMvirM0rAhydhpO0jW_GYJw_V21XCy2dcEQWPKyb04gFzFuvg9goGLRP5ONkZrAF3HsQRNy1wCjx73uXIf8-r_7URZVBmMAS-xqz88iCjVP5eG2KQIPlQg"
+            "roIT2lS4-k1c-jT4vsE0hWH5KX23FEqEreUshEjT6rVZx7cTCrYJUZoP8rhtiM4OY59VyzjQUvsM22uFavS5W_B4wTv_DL12OD56F89WioLxXgUSzwfCovKE7J2mMK354lgO9zby1S35pYU4PWJIBj0Eh_LRTwitardmdohp2gyz9P6Mu23qZiRTsDXGKXEX3nLjosTxODv5FFx_UMuyJ2sir8iYZJ8myZONz37p1fCrcDwfcz6FWovoI5B6DfX5Br6OMsbetU3JkdTL4lVHQP8GXIHHa_9IAUCPAYMbzX0-JYOIxh-vWIFmrITuuylTEJXMs6Il3w3rHvf-oE9JWvleWiKWQCKIEjWuFJqcACqvp8J7cqLl9L32WrHC8Kku6C3vx_m5Tv_v0gdcCA9f4e3Al3eYhC7KVwWZcRnHfeJXoIASvEHmRmpUlCvzU0pyWEr8TMNfPf492dOJUKSqL2dm45JxBLzXBQ8VmKc6mE9lCiD7I4f_LcwuFu9OfkmnGcK28TP8Oiiw318"
         );
     }
 
@@ -2406,6 +2385,55 @@ mod tests {
         .unwrap()
     }
 
+    fn canonical_event(index: usize) -> PromptEvaluatedEventV1 {
+        let event_id = format!("22222222-2222-4222-8222-{index:012x}");
+        let value = serde_json::json!({
+            "schema_version":"1.1","event_id":event_id,"event_type":"prompt_evaluated",
+            "occurred_at":"2026-09-02T14:31:22.184Z","session_ref":null,
+            "source":{"family":"codex","surface":"cli","adapter_id":CODEX_HOOK_ID,
+                "adapter_version":ADAPTER_VERSION,"capture_method":"official_hook","source_version_bucket":"0.2"},
+            "context":{"task_profile":"unknown","task_class":"unknown","session_context":"current_prompt_only",
+                "os_family":"linux","architecture":"x86_64"},
+            "payload":{"length_bucket":"33_64","token_bucket":"9_32",
+                "canonical_aes":{"overall":78,"specificity":86,"context_engineering":74,
+                    "task_decomposition":82,"iteration_quality":71,"token_efficiency":75,
+                    "output_specification":80,"recommendation_template_id":"improve.iteration_quality"},
+                "engine_version":"2.0.0-alpha.1","rubric_version":"build-1.0.0",
+                "policy_version":"observe-1.0.0","fired_rule_ids":[],"model":null}
+        });
+        UnrecordedPromptEvaluatedV1::parse_json(value.to_string().as_bytes())
+            .unwrap()
+            .record(CoreRecordedAt::from_utc_millis("2026-09-02T14:31:22.207Z").unwrap())
+            .unwrap()
+    }
+
+    #[test]
+    fn canonical_evaluation_receipt_requires_the_exact_event_recommendation() {
+        for recommendations in [
+            vec!["improve.specificity".to_owned()],
+            Vec::new(),
+            vec![
+                "improve.iteration_quality".to_owned(),
+                "improve.output_specification".to_owned(),
+            ],
+        ] {
+            let coaching = CoachingResultV1::new(78, Vec::new(), recommendations).unwrap();
+            assert!(matches!(
+                EvaluationResult::new(canonical_event(1), coaching),
+                Err(IpcError::InvalidFrame)
+            ));
+        }
+
+        assert!(
+            EvaluationResult::new(
+                canonical_event(1),
+                CoachingResultV1::new(78, Vec::new(), vec!["improve.iteration_quality".to_owned()])
+                    .unwrap()
+            )
+            .is_ok()
+        );
+    }
+
     #[test]
     fn v1_health_contract_remains_distinct_and_byte_compatible() {
         assert_eq!(crate::AGENT_IPC_PROTOCOL_VERSION, "agent-ipc.1");
@@ -2457,6 +2485,12 @@ mod tests {
 
     #[test]
     fn role_capabilities_are_exact_and_client_rejects_escalation() {
+        assert_eq!(SUPPORTED_ADAPTER_VERSION_V2, "0.2.0");
+        assert!(matches!(
+            AgentIpcV2Client::new(ADAPTER_ID, "0.1.0", SECRET),
+            Err(IpcError::InvalidAdapterIdentity)
+        ));
+
         for role in [
             AdapterRole::BrowserHost,
             AdapterRole::ClaudeHook,
