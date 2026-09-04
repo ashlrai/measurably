@@ -33,7 +33,9 @@ function applySecurityHeaders(
   contentSecurityPolicy: string
 ) {
   response.headers.set('Content-Security-Policy', contentSecurityPolicy);
-  response.headers.set('X-Frame-Options', 'DENY');
+  // Literal DENY is intentionally not request-derived. Keep this precise
+  // suppression beside the invariant instead of disabling the rule globally.
+  response.headers.set('X-Frame-Options', 'DENY'); // nosemgrep: javascript.express.security.x-frame-options-misconfiguration.x-frame-options-misconfiguration
   response.headers.set('X-Content-Type-Options', 'nosniff');
   response.headers.set(
     'Referrer-Policy',
