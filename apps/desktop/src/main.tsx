@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import {
+  desktopVoiceRuntime,
   getDesktopSnapshot,
   type ComponentState,
   type ComponentStatus,
@@ -27,6 +28,13 @@ import {
   suggestFromOwnedContext,
   type PromptAction,
 } from "./prompt-coach";
+import {
+  appendTranscriptWithinUtf8Limit,
+  createTransientMediaCapture,
+  createVoiceInputController,
+  type VoiceInputController,
+  type VoiceInputView,
+} from "./voice-input";
 import "./styles.css";
 
 const stateLabels: Record<ComponentState, string> = {
@@ -35,7 +43,7 @@ const stateLabels: Record<ComponentState, string> = {
   disabled: "Disabled",
 };
 
-function Mark({ name }: { name: "pulse" | "history" | "shield" | "refresh" | "spark" | "copy" | "undo" }) {
+function Mark({ name }: { name: "pulse" | "history" | "shield" | "refresh" | "spark" | "copy" | "undo" | "mic" | "stop" | "close" }) {
   const paths = {
     pulse: <path d="M3 12h4l2.2-5 4 10 2.3-5H21" />,
     history: <><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></>,
@@ -44,6 +52,9 @@ function Mark({ name }: { name: "pulse" | "history" | "shield" | "refresh" | "sp
     spark: <><path d="m12 3 1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3Z" /><path d="m19 15 .7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7L19 15Z" /></>,
     copy: <><rect x="8" y="8" width="11" height="11" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" /></>,
     undo: <><path d="M9 7 4 12l5 5" /><path d="M4 12h9a7 7 0 0 1 7 7" /></>,
+    mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8 21h8" /></>,
+    stop: <rect x="6" y="6" width="12" height="12" rx="2" />,
+    close: <path d="m7 7 10 10M17 7 7 17" />,
   };
   return <svg aria-hidden="true" className="icon" viewBox="0 0 24 24">{paths[name]}</svg>;
 }
@@ -117,6 +128,61 @@ function PromptCoach() {
   const [activeRequestId, setActiveRequestId] = React.useState<string | null>(null);
   const editorRevision = React.useRef(0);
   const requestLifecycle = React.useMemo(() => createLocalModelRequestLifecycle(), []);
+  const [voice, setVoice] = React.useState<VoiceInputView>({
+    phase: "idle",
+    message: "Voice is checked only when you start recording.",
+  });
+  const voiceController = React.useRef<VoiceInputController | null>(null);
+  const promptRef = React.useRef(prompt);
+
+  React.useEffect(() => {
+    const controller = createVoiceInputController({
+      runtime: desktopVoiceRuntime,
+      capture: createTransientMediaCapture,
+      locale: () => navigator.language || "en-US",
+      onView: setVoice,
+      onTranscript: (transcript) => {
+        const current = promptRef.current;
+        const appended = appendTranscriptWithinUtf8Limit(current, transcript, promptByteLimit);
+        if (appended.text !== current) {
+          setUndoStack((stack) => [...stack.slice(-19), current]);
+        }
+        editorRevision.current += 1;
+        requestLifecycle.cancelActive();
+        promptRef.current = appended.text;
+        setPrompt(appended.text);
+        setSuggestion(null);
+        setNotice(
+          appended.omitted
+            ? "Transcript added locally; some text was omitted at the editor limit."
+            : "Transcript added locally. Review it before copying or using it."
+        );
+      },
+    });
+    voiceController.current = controller;
+    return () => {
+      controller.dispose();
+      voiceController.current = null;
+    };
+  }, [requestLifecycle]);
+
+  React.useEffect(() => {
+    const cancelOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && voiceController.current?.phase() !== "idle") {
+        event.preventDefault();
+        voiceController.current?.cancel();
+      }
+    };
+    const cancelWhenHidden = () => {
+      if (document.visibilityState === "hidden") voiceController.current?.cancel();
+    };
+    window.addEventListener("keydown", cancelOnEscape);
+    document.addEventListener("visibilitychange", cancelWhenHidden);
+    return () => {
+      window.removeEventListener("keydown", cancelOnEscape);
+      document.removeEventListener("visibilitychange", cancelWhenHidden);
+    };
+  }, []);
 
   React.useEffect(() => () => {
     requestLifecycle.cancelActive();
@@ -125,6 +191,7 @@ function PromptCoach() {
   const replacePrompt = React.useCallback((next: string) => {
     if (prompt !== next) setUndoStack((stack) => [...stack.slice(-19), prompt]);
     editorRevision.current += 1;
+    promptRef.current = next;
     setPrompt(next);
     setSuggestion(null);
   }, [prompt]);
@@ -246,11 +313,19 @@ function PromptCoach() {
     setNotice("Cancel requested. Rules remain available; the local request still has a hard timeout.");
   };
 
+  const voiceBusy =
+    voice.phase === "checking" ||
+    voice.phase === "requesting_permission" ||
+    voice.phase === "recording" ||
+    voice.phase === "transcribing";
+  const interactionBusy = activeRequestId !== null || voiceBusy;
+
   const undo = () => {
     const previous = undoStack.at(-1);
     if (previous === undefined) return;
     setUndoStack((stack) => stack.slice(0, -1));
     editorRevision.current += 1;
+    promptRef.current = previous;
     setPrompt(previous);
     setSuggestion(null);
     setNotice("Last editor change undone.");
@@ -283,7 +358,7 @@ function PromptCoach() {
             <input
               type="checkbox"
               checked={localModel.enabled}
-              disabled={activeRequestId !== null}
+              disabled={interactionBusy}
               onChange={(event) => {
                 setLocalModel((config) => ({ ...config, enabled: event.target.checked }));
                 setModelState("rules");
@@ -298,7 +373,7 @@ function PromptCoach() {
             Runtime
             <select
               value={localModel.runtime}
-              disabled={!localModel.enabled || activeRequestId !== null}
+              disabled={!localModel.enabled || interactionBusy}
               onChange={(event) => {
                 const runtime = event.target.value as LocalModelConfig["runtime"];
                 setLocalModel((config) => ({
@@ -317,7 +392,7 @@ function PromptCoach() {
             <input
               type="url"
               value={localModel.endpoint}
-              disabled={!localModel.enabled || activeRequestId !== null}
+              disabled={!localModel.enabled || interactionBusy}
               onChange={(event) => setLocalModel((config) => ({ ...config, endpoint: event.target.value }))}
               spellCheck={false}
               autoComplete="off"
@@ -328,7 +403,7 @@ function PromptCoach() {
             <input
               type="text"
               value={localModel.model}
-              disabled={!localModel.enabled || activeRequestId !== null}
+              disabled={!localModel.enabled || interactionBusy}
               onChange={(event) => setLocalModel((config) => ({ ...config, model: event.target.value }))}
               spellCheck={false}
               autoComplete="off"
@@ -338,7 +413,37 @@ function PromptCoach() {
         <p>Measurably accepts only explicit numeric loopback HTTP endpoints. It sends no credentials, follows no redirects, ignores system proxies, and never falls back to a remote provider. Your local runtime may keep its own logs or history; configure that runtime separately.</p>
       </details>
 
-      <label className="editor-label" htmlFor="prompt-editor">Your prompt</label>
+      <div className="editor-toolbar">
+        <label className="editor-label" htmlFor="prompt-editor">Your prompt</label>
+        <div className="voice-controls">
+          <button
+            className={`voice-button ${voice.phase === "recording" ? "is-recording" : ""}`}
+            type="button"
+            aria-pressed={voice.phase === "recording"}
+            disabled={activeRequestId !== null || voice.phase === "checking" || voice.phase === "requesting_permission" || voice.phase === "transcribing"}
+            onClick={() => {
+              if (voice.phase === "recording") void voiceController.current?.finish();
+              else void voiceController.current?.start();
+            }}
+          >
+            {voice.phase === "recording" ? <Mark name="stop" /> : <Mark name="mic" />}
+            {voice.phase === "checking"
+              ? "Checking local voice…"
+              : voice.phase === "requesting_permission"
+                ? "Waiting for permission…"
+                : voice.phase === "recording"
+                  ? "Stop recording"
+                  : voice.phase === "transcribing"
+                    ? "Transcribing locally…"
+                    : "Start local voice"}
+          </button>
+          {voice.phase === "checking" || voice.phase === "requesting_permission" || voice.phase === "recording" || voice.phase === "transcribing" ? (
+            <button className="voice-cancel" type="button" onClick={() => voiceController.current?.cancel()}>
+              <Mark name="close" />Cancel
+            </button>
+          ) : null}
+        </div>
+      </div>
       <textarea
         id="prompt-editor"
         className="prompt-editor"
@@ -346,6 +451,7 @@ function PromptCoach() {
         onChange={(event) => {
           editorRevision.current += 1;
           requestLifecycle.cancelActive();
+          promptRef.current = event.target.value;
           setPrompt(event.target.value);
           setSuggestion(null);
           setNotice(null);
@@ -361,9 +467,15 @@ function PromptCoach() {
         <span>{localModel.enabled ? "Not saved · Sent only on click" : "Not saved · Not sent"}</span>
       </div>
 
+      <div className={`voice-status voice-${voice.phase}`} role="status" aria-live="polite">
+        {voice.phase === "recording" ? <i aria-hidden="true" /> : null}
+        <span>{voice.message}</span>
+        <strong>{voice.phase.replace("_", " ")}</strong>
+      </div>
+
       <div className="action-row" aria-label="Prompt rewrite actions">
         {promptActions.map((action) => (
-          <button key={action.id} type="button" title={action.description} disabled={activeRequestId !== null} onClick={() => void rewrite(action.id)}>
+          <button key={action.id} type="button" title={action.description} disabled={interactionBusy} onClick={() => void rewrite(action.id)}>
             {action.label}
           </button>
         ))}
@@ -395,7 +507,7 @@ function PromptCoach() {
           <span>Used only on Suggest</span>
         </div>
         <div className="suggest-controls">
-          <button className="suggest-button" type="button" disabled={activeRequestId !== null} onClick={() => void suggest()}><Mark name="spark" />Suggest locally</button>
+          <button className="suggest-button" type="button" disabled={interactionBusy} onClick={() => void suggest()}><Mark name="spark" />Suggest locally</button>
         </div>
       </details>
 
@@ -403,19 +515,19 @@ function PromptCoach() {
         <div className="suggestion-card" aria-live="polite">
           <span>Suggested next prompt</span>
           <p>{suggestion}</p>
-          <button type="button" disabled={activeRequestId !== null} onClick={() => replacePrompt(suggestion)}>Use in editor</button>
+          <button type="button" disabled={interactionBusy} onClick={() => replacePrompt(suggestion)}>Use in editor</button>
         </div>
       ) : null}
 
       <div className="editor-footer">
         <div className="editor-controls">
-          <button type="button" onClick={undo} disabled={undoStack.length === 0 || activeRequestId !== null}><Mark name="undo" />Undo</button>
+          <button type="button" onClick={undo} disabled={undoStack.length === 0 || interactionBusy}><Mark name="undo" />Undo</button>
           <button type="button" onClick={() => void copy()} disabled={!prompt}><Mark name="copy" />Copy</button>
           {activeRequestId ? <button className="cancel-button" type="button" aria-label="Cancel active local model request" onClick={cancel}>Cancel local model</button> : null}
         </div>
         <span className="coach-notice" role="status">{notice ?? "Nothing is auto-sent or executed."}</span>
       </div>
-      <p className="memory-note">JavaScript, HTTP clients, and local-model runtimes cannot guarantee immediate erasure of every prompt byte from memory. Measurably does not persist this editor or log model traffic. Explicit local-model actions transmit the current editor content only to the configured loopback process. Copying places content on the operating-system clipboard, where clipboard tools may retain or sync it.</p>
+      <p className="memory-note">JavaScript, HTTP clients, local-model runtimes, and operating-system audio services cannot guarantee immediate erasure of every prompt or audio byte from memory. Measurably does not persist this editor, model traffic, or recordings. Explicit local-model actions transmit the current editor content only to the configured loopback process; voice uses only an explicitly enabled, authenticated loopback adapter with no browser-speech or cloud fallback. Copying places content on the operating-system clipboard, where clipboard tools may retain or sync it.</p>
     </section>
   );
 }

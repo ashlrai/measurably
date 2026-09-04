@@ -2334,6 +2334,9 @@ dependencies = [
 name = "measurably-desktop"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.3.4",
+ "hmac 0.12.1",
  "measurably-contracts",
  "measurably-ipc",
  "measurably-keystore",
@@ -2341,6 +2344,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tokio",

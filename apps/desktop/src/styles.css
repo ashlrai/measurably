@@ -84,12 +84,29 @@ h1 { margin: 0; color: var(--text); font-size: clamp(36px, 5.2vw, 61px); font-we
 .model-toggle small { color: var(--quiet); font-size: 9px; }
 .model-settings > p { margin: 13px 0 0; color: var(--quiet); font-size: 9px; line-height: 1.55; }
 .editor-label { display: block; margin: 0 0 7px; color: var(--muted); font-size: 11px; font-weight: 650; }
+.editor-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px; }
+.editor-toolbar .editor-label { margin: 0; }
+.voice-controls { display: flex; align-items: center; gap: 7px; }
+.voice-button, .voice-cancel { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); background: #0b1915; cursor: pointer; font-size: 10px; }
+.voice-button { padding: 7px 10px; }
+.voice-cancel { padding: 7px 9px; }
+.voice-button .icon, .voice-cancel .icon { width: 14px; height: 14px; }
+.voice-button:hover:not(:disabled), .voice-cancel:hover { color: var(--text); border-color: var(--mint-deep); }
+.voice-button:disabled { cursor: wait; opacity: .62; }
+.voice-button.is-recording { color: #28100f; border-color: var(--rose); background: var(--rose); font-weight: 700; }
 .prompt-editor, .response-editor { width: 100%; resize: vertical; border: 1px solid #29463e; border-radius: 11px; color: var(--text); background: #081511; font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; caret-color: var(--mint); }
 .prompt-editor { min-height: 190px; padding: 17px; }
 .response-editor { min-height: 120px; padding: 13px; }
 .prompt-editor::placeholder, .response-editor::placeholder { color: #587069; }
 .prompt-editor:focus, .response-editor:focus { outline: 2px solid rgb(140 224 194 / 38%); outline-offset: 1px; border-color: var(--mint-deep); }
 .editor-meta { display: flex; justify-content: space-between; gap: 16px; margin-top: 7px; color: var(--quiet); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; }
+.voice-status { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; min-height: 38px; margin-top: 11px; padding: 9px 11px; border: 1px solid var(--line-soft); border-radius: 9px; color: var(--quiet); background: #0a1613; font-size: 10px; line-height: 1.4; }
+.voice-status > i { width: 7px; height: 7px; border-radius: 50%; background: var(--rose); box-shadow: 0 0 0 4px rgb(240 167 167 / 10%); animation: voice-pulse 1.4s ease-in-out infinite; }
+.voice-status > strong { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 8px; font-weight: 650; text-transform: uppercase; letter-spacing: .055em; }
+.voice-status.voice-recording { border-color: #633f3d; background: #1b1312; }
+.voice-status.voice-recording > strong { color: var(--rose); }
+.voice-status.voice-error, .voice-status.voice-unavailable { border-color: #4a3735; }
+@keyframes voice-pulse { 50% { opacity: .42; transform: scale(.82); } }
 .action-row { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 15px; }
 .action-row button, .editor-controls button, .suggest-button, .suggestion-card button { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); background: #0b1915; cursor: pointer; }
 .action-row button { padding: 8px 12px; font-size: 11px; }
@@ -177,6 +194,7 @@ h1 { margin: 0; color: var(--text); font-size: clamp(36px, 5.2vw, 61px); font-we
   .privacy-seal { min-width: 0; width: 100%; }
   .coach-heading, .editor-footer { align-items: flex-start; flex-direction: column; }
   .model-settings-grid { grid-template-columns: 1fr; }
+  .editor-toolbar { align-items: flex-start; flex-direction: column; }
   .coach-notice { text-align: left; }
   .status-list { grid-template-columns: 1fr; }
   .status-row:nth-child(odd) { border-right: 0; }
@@ -199,4 +217,7 @@ h1 { margin: 0; color: var(--text); font-size: clamp(36px, 5.2vw, 61px); font-we
   .event-row { grid-template-columns: auto 1fr; }
   .event-meta { grid-column: 2; justify-items: start; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .voice-status > i { animation: none; }
+}
