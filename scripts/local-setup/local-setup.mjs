@@ -20,13 +20,20 @@ import {
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
+import { performance } from "node:perf_hooks";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { loadPreparedSourceSet } from "./prepared-source-build.mjs";
 
 const INSTALL_SCHEMA = "measurably-local-source-install.1";
 const SERVICE_LABEL = "dev.measurably.agent";
 const LINUX_SERVICE = "measurably-agent.service";
 const SETUP_LOCK_STALE_MS = 5 * 60 * 1000;
+const COMMAND_TIMEOUT_MS = 10_000;
+const CREDENTIAL_TIMEOUT_MS = 30_000;
+const HEALTH_TIMEOUT_MS = 5_000;
+const HEALTH_RETRY_INTERVAL_MS = 100;
+const MAX_COMMAND_OUTPUT_BYTES = 64 * 1024;
 const INPUT_KEYS = Object.freeze([
   "agent",
   "nextClient",
@@ -35,6 +42,7 @@ const INPUT_KEYS = Object.freeze([
   "hookBridge",
   "hookManager",
 ]);
+const BINARY_INPUT_KEYS = Object.freeze(["agent", "nextClient", "codexClient", "claudeClient"]);
 
 export class LocalSetupError extends Error {
   constructor(code, rollback = null) {
@@ -191,13 +199,22 @@ function releaseSetupLock(lock) {
   }
 }
 
-function copyPrivate(source, destination, mode) {
+function copyPrivate(
+  source,
+  destination,
+  mode,
+  expectedSourceSha256 = null,
+  mismatchCode = "source_rebuild_handoff_required",
+) {
   mkdirPrivate(dirname(destination));
   if (existsSync(destination) && lstatSync(destination).isSymbolicLink()) fail("install_target_symlink_refused");
   const temporary = `${destination}.measurably-${process.pid}-${Date.now()}.tmp`;
   try {
     copyFileSync(source, temporary);
     chmodSync(temporary, mode);
+    if (expectedSourceSha256 && sha256(readFileSync(temporary)) !== expectedSourceSha256) {
+      fail(mismatchCode);
+    }
     renameSync(temporary, destination);
   } finally {
     if (existsSync(temporary)) rmSync(temporary, { force: true });
@@ -441,7 +458,22 @@ function readManifest(files, paths, platform) {
   return manifest;
 }
 
-function preflightOwnedTargets(plan) {
+function sourceArtifactRequiresMacosHandoff(plan, options, manifest) {
+  if (plan.platform !== "darwin" || !manifest) return false;
+  const expectedByPath = new Map(
+    manifest.runtime_artifacts.map((artifact) => [artifact.path, artifact.sha256]),
+  );
+  return [
+    [plan.files.agent, options.agent],
+    [plan.files.nextClient, options.nextClient],
+    [plan.files.codexClient, options.codexClient],
+    [plan.files.claudeClient, options.claudeClient],
+  ].some(([installedPath, sourcePath]) => (
+    sha256(readFileSync(sourcePath)) !== expectedByPath.get(installedPath)
+  ));
+}
+
+function preflightOwnedTargets(plan, options) {
   if (existsSync(plan.paths.installRoot)) {
     assertSafeDirectory(plan.paths.installRoot, "install_root");
   }
@@ -450,7 +482,12 @@ function preflightOwnedTargets(plan) {
     const entries = readdirSync(plan.paths.installRoot);
     if (entries.length > 0 && !manifest) fail("install_root_unmanaged");
   }
-  if (manifest && !manifest.runtime_artifacts.every(artifactMatches)) fail("install_runtime_changed");
+  if (manifest && !manifest.runtime_artifacts.every(artifactMatches)) {
+    fail(plan.platform === "darwin" ? "source_rebuild_handoff_required" : "install_runtime_changed");
+  }
+  if (sourceArtifactRequiresMacosHandoff(plan, options, manifest)) {
+    fail("source_rebuild_handoff_required");
+  }
   if (existsSync(plan.paths.servicePath)) {
     const metadata = lstatSync(plan.paths.servicePath);
     if (metadata.isSymbolicLink() || !metadata.isFile()) fail("service_file_unmanaged");
@@ -475,11 +512,35 @@ function installManifest(plan) {
   };
 }
 
-export function createPlan(options, context = {}) {
-  const platform = context.platform ?? process.platform;
-  const homeDirectory = context.homeDirectory ?? homedir();
-  if (platform === "win32") fail("unsupported_platform");
-  if (platform !== "darwin" && platform !== "linux") fail("unsupported_platform");
+function resolveSourceOptions(options, platform) {
+  if (platform !== "darwin") {
+    if (options.preparedSet) fail("prepared_source_macos_only");
+    return options;
+  }
+  if (!options.preparedSet) fail("prepared_source_manifest_required");
+  if (BINARY_INPUT_KEYS.some((key) => options[key])) fail("prepared_source_conflicting_inputs");
+  let prepared;
+  try {
+    prepared = loadPreparedSourceSet(options.preparedSet);
+  } catch (error) {
+    fail(error?.code || "prepared_source_manifest_invalid");
+  }
+  return {
+    ...options,
+    agent: prepared.agent.path,
+    nextClient: prepared.clients.nextClient.path,
+    codexClient: prepared.clients.codexClient.path,
+    claudeClient: prepared.clients.claudeClient.path,
+    preparedArtifacts: {
+      agent: prepared.agent,
+      nextClient: prepared.clients.nextClient,
+      codexClient: prepared.clients.codexClient,
+      claudeClient: prepared.clients.claudeClient,
+    },
+  };
+}
+
+function createResolvedPlan(options, context, platform, homeDirectory) {
   for (const key of INPUT_KEYS) assertAbsolute(options[key], key);
   const paths = pathsFor({ platform, homeDirectory, env: context.env ?? process.env });
   const files = installedFiles(paths);
@@ -490,20 +551,64 @@ export function createPlan(options, context = {}) {
     platform,
     paths,
     files,
+    prepared_set: options.preparedSet ?? null,
+    prepared_source_artifacts: options.preparedArtifacts ?? null,
     hooks: ["codex", "claude"],
-    credentials: ["core", "cli", "codex-hook", "claude-hook"],
+    credentials: ["core", "source-clients"],
     user_data_policy: "retained_on_uninstall_by_default",
   };
 }
 
-function realRunner(command, args) {
-  const result = spawnSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  return { status: result.status, error: result.error, stderr: result.stderr || "" };
+export function createPlan(options, context = {}) {
+  const platform = context.platform ?? process.platform;
+  const homeDirectory = context.homeDirectory ?? homedir();
+  if (platform === "win32") fail("unsupported_platform");
+  if (platform !== "darwin" && platform !== "linux") fail("unsupported_platform");
+  const resolved = resolveSourceOptions(options, platform);
+  return createResolvedPlan(resolved, context, platform, homeDirectory);
 }
 
-function runChecked(runner, command, args, errorCode) {
-  const result = runner(command, args);
+export function runBoundedCommand(command, args, options = {}) {
+  const requestedTimeoutMs = options.timeoutMs ?? COMMAND_TIMEOUT_MS;
+  const timeoutMs = Number.isFinite(requestedTimeoutMs) && requestedTimeoutMs > 0
+    ? Math.max(1, Math.floor(requestedTimeoutMs))
+    : COMMAND_TIMEOUT_MS;
+  const result = spawnSync(command, args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
+    maxBuffer: MAX_COMMAND_OUTPUT_BYTES,
+  });
+  return {
+    status: result.status,
+    error: result.error,
+    stderr: result.stderr || "",
+    signal: result.signal,
+    timedOut: result.error?.code === "ETIMEDOUT",
+  };
+}
+
+function runChecked(runner, command, args, errorCode, timeoutMs = COMMAND_TIMEOUT_MS) {
+  const result = runner(command, args, { timeoutMs });
+  if (result?.timedOut) fail(errorCode.replace(/_failed$/u, "_timeout"));
   if (result?.error || result?.status !== 0) fail(errorCode);
+}
+
+function sleepMilliseconds(milliseconds) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, milliseconds);
+}
+
+function isTransientAgentUnavailable(result) {
+  if (result?.status === 0 || result?.error || result?.timedOut) return false;
+  try {
+    const payload = JSON.parse((result?.stderr || "").trim());
+    return Object.keys(payload).sort().join(",") === "code,status"
+      && payload.status === "error"
+      && payload.code === "agent_unavailable";
+  } catch {
+    return false;
+  }
 }
 
 function serviceDomain(platform, context) {
@@ -515,8 +620,10 @@ function serviceDomain(platform, context) {
 
 function queryService(runner, platform, context) {
   return platform === "darwin"
-    ? runner("launchctl", ["print", `${serviceDomain(platform, context)}/${SERVICE_LABEL}`])
-    : runner("systemctl", ["--user", "is-active", LINUX_SERVICE]);
+    ? runner("launchctl", ["print", `${serviceDomain(platform, context)}/${SERVICE_LABEL}`], {
+      timeoutMs: COMMAND_TIMEOUT_MS,
+    })
+    : runner("systemctl", ["--user", "is-active", LINUX_SERVICE], { timeoutMs: COMMAND_TIMEOUT_MS });
 }
 
 function explicitlyInactive(platform, result) {
@@ -528,14 +635,19 @@ function explicitlyInactive(platform, result) {
 
 function stopOwnedService(runner, platform, paths, context) {
   const before = queryService(runner, platform, context);
+  if (before?.timedOut) fail("service_state_timeout");
   if (before?.status !== 0) {
     if (explicitlyInactive(platform, before)) return false;
     fail("service_state_unavailable");
   }
   const stopped = platform === "darwin"
-    ? runner("launchctl", ["bootout", serviceDomain(platform, context), paths.servicePath])
-    : runner("systemctl", ["--user", "stop", LINUX_SERVICE]);
+    ? runner("launchctl", ["bootout", serviceDomain(platform, context), paths.servicePath], {
+      timeoutMs: COMMAND_TIMEOUT_MS,
+    })
+    : runner("systemctl", ["--user", "stop", LINUX_SERVICE], { timeoutMs: COMMAND_TIMEOUT_MS });
+  if (stopped?.timedOut) fail("service_stop_timeout");
   const after = queryService(runner, platform, context);
+  if (after?.timedOut) fail("service_stop_verification_timeout");
   if (stopped?.status !== 0 && !explicitlyInactive(platform, stopped) && !explicitlyInactive(platform, after)) {
     fail("service_stop_failed");
   }
@@ -546,8 +658,10 @@ function stopOwnedService(runner, platform, paths, context) {
 function startService(runner, platform, paths, context) {
   if (platform === "darwin") {
     const domain = serviceDomain(platform, context);
+    // RunAtLoad + KeepAlive makes bootstrap the activation boundary. A
+    // subsequent `kickstart -k` needlessly kills the just-started agent and
+    // can block even after it is healthy (notably during Keychain access).
     runChecked(runner, "launchctl", ["bootstrap", domain, paths.servicePath], "service_enable_failed");
-    runChecked(runner, "launchctl", ["kickstart", "-k", `${domain}/${SERVICE_LABEL}`], "service_start_failed");
   } else {
     runChecked(runner, "systemctl", ["--user", "daemon-reload"], "service_reload_failed");
     runChecked(runner, "systemctl", ["--user", "enable", "--now", LINUX_SERVICE], "service_enable_failed");
@@ -556,10 +670,25 @@ function startService(runner, platform, paths, context) {
 
 function verifyService(runner, platform, paths, files, context) {
   const state = queryService(runner, platform, context);
+  if (state?.timedOut) fail("service_health_timeout");
   if (state?.status !== 0 || state?.error) fail("service_health_failed");
   // This is an authenticated IPC round trip using the separately provisioned
   // CLI adapter credential, not a process-presence check.
-  runChecked(runner, files.nextClient, ["agent-health"], "agent_health_failed");
+  const now = context._healthNow ?? (() => performance.now());
+  const sleep = context._healthSleep ?? sleepMilliseconds;
+  const deadline = now() + HEALTH_TIMEOUT_MS;
+  while (true) {
+    const remaining = deadline - now();
+    if (remaining <= 0) fail("agent_health_timeout");
+    const probeTimeoutMs = Math.max(1, Math.floor(remaining));
+    const health = runner(files.nextClient, ["agent-health"], { timeoutMs: probeTimeoutMs });
+    if (health?.timedOut) fail("agent_health_timeout");
+    if (!health?.error && health?.status === 0) return;
+    if (!isTransientAgentUnavailable(health)) fail("agent_health_failed");
+    const retryDelay = Math.min(HEALTH_RETRY_INTERVAL_MS, deadline - now());
+    if (retryDelay <= 0) fail("agent_health_timeout");
+    sleep(retryDelay);
+  }
 }
 
 async function loadManager(filePath, managerOverride) {
@@ -577,21 +706,25 @@ function validateInstallInputs(options) {
 }
 
 export async function install(options, context = {}) {
-  const plan = createPlan(options, context);
-  if (!options.apply) return plan;
-  validateInstallInputs(options);
+  const platform = context.platform ?? process.platform;
   const homeDirectory = context.homeDirectory ?? homedir();
+  if (platform === "win32") fail("unsupported_platform");
+  if (platform !== "darwin" && platform !== "linux") fail("unsupported_platform");
+  const resolved = resolveSourceOptions(options, platform);
+  const plan = createResolvedPlan(resolved, context, platform, homeDirectory);
+  if (!options.apply) return plan;
+  validateInstallInputs(resolved);
   const lock = acquireSetupLock(homeDirectory, context);
   try {
-    return await installLocked(options, context, plan, homeDirectory);
+    return await installLocked(resolved, context, plan, homeDirectory);
   } finally {
     releaseSetupLock(lock);
   }
 }
 
 async function installLocked(options, context, plan, homeDirectory) {
-  preflightOwnedTargets(plan);
-  const runner = context.runner ?? realRunner;
+  const priorManifest = preflightOwnedTargets(plan, options);
+  const runner = context.runner ?? runBoundedCommand;
   const manager = await loadManager(options.hookManager, context.manager);
   for (const operation of ["installHook", "hookStatus", "hookSettingsPath", "hookManifestPath"]) {
     if (typeof manager[operation] !== "function") fail("invalid_hook_manager");
@@ -636,16 +769,51 @@ async function installLocked(options, context, plan, homeDirectory) {
     mkdirPrivate(plan.paths.installRoot);
     mkdirPrivate(plan.paths.dataDirectory);
     if (plan.paths.logDirectory) mkdirPrivate(plan.paths.logDirectory);
-    copyPrivate(options.agent, plan.files.agent, 0o700);
+    if (typeof context._beforeRuntimeCopy === "function") context._beforeRuntimeCopy();
+    if (
+      plan.platform === "darwin"
+      && priorManifest
+      && !priorManifest.runtime_artifacts.every(artifactMatches)
+    ) {
+      fail("source_rebuild_handoff_required");
+    }
+    const preparedHash = (key) => (
+      plan.platform === "darwin" ? plan.prepared_source_artifacts?.[key]?.sha256 ?? null : null
+    );
+    copyPrivate(
+      options.agent,
+      plan.files.agent,
+      0o700,
+      preparedHash("agent"),
+      "prepared_source_artifact_changed",
+    );
     touchedTargetPaths.add(plan.files.agent);
     expectedTargetState.set(plan.files.agent, snapshotFile(plan.files.agent));
-    copyPrivate(options.nextClient, plan.files.nextClient, 0o700);
+    copyPrivate(
+      options.nextClient,
+      plan.files.nextClient,
+      0o700,
+      preparedHash("nextClient"),
+      "prepared_source_artifact_changed",
+    );
     touchedTargetPaths.add(plan.files.nextClient);
     expectedTargetState.set(plan.files.nextClient, snapshotFile(plan.files.nextClient));
-    copyPrivate(options.codexClient, plan.files.codexClient, 0o700);
+    copyPrivate(
+      options.codexClient,
+      plan.files.codexClient,
+      0o700,
+      preparedHash("codexClient"),
+      "prepared_source_artifact_changed",
+    );
     touchedTargetPaths.add(plan.files.codexClient);
     expectedTargetState.set(plan.files.codexClient, snapshotFile(plan.files.codexClient));
-    copyPrivate(options.claudeClient, plan.files.claudeClient, 0o700);
+    copyPrivate(
+      options.claudeClient,
+      plan.files.claudeClient,
+      0o700,
+      preparedHash("claudeClient"),
+      "prepared_source_artifact_changed",
+    );
     touchedTargetPaths.add(plan.files.claudeClient);
     expectedTargetState.set(plan.files.claudeClient, snapshotFile(plan.files.claudeClient));
     copyPrivate(options.hookBridge, plan.files.hookBridge, 0o600);
@@ -654,12 +822,55 @@ async function installLocked(options, context, plan, homeDirectory) {
     copyPrivate(options.hookManager, plan.files.hookManager, 0o600);
     touchedTargetPaths.add(plan.files.hookManager);
     expectedTargetState.set(plan.files.hookManager, snapshotFile(plan.files.hookManager));
-    // Credentials stay inside Keychain/Secret Service. Output is intentionally
-    // discarded so installation logs never become a credential side channel.
-    runChecked(runner, plan.files.agent, ["credentials", "provision", "--apply"], "credential_provision_failed");
-    runChecked(runner, plan.files.agent, ["credentials", "enable", "cli", "--apply"], "cli_credential_failed");
-    runChecked(runner, plan.files.agent, ["credentials", "enable", "codex-hook", "--apply"], "codex_credential_failed");
-    runChecked(runner, plan.files.agent, ["credentials", "enable", "claude-hook", "--apply"], "claude_credential_failed");
+
+    const serviceContents = plan.platform === "darwin"
+      ? launchdPlist(plan)
+      : systemdUnit(plan);
+    if (priorService) {
+      if (!canonicalServicePresent(plan)) fail("concurrent_service_change");
+    } else {
+      atomicWrite(plan.paths.servicePath, serviceContents, 0o600);
+      touchedTargetPaths.add(plan.paths.servicePath);
+      expectedTargetState.set(plan.paths.servicePath, snapshotFile(plan.paths.servicePath));
+    }
+    if (typeof context._beforeInstallManifest === "function") context._beforeInstallManifest();
+    if (!snapshotsMatchPaths(runtimePaths, expectedTargetState) || !canonicalServicePresent(plan)) {
+      fail("concurrent_runtime_change");
+    }
+    // Commit the exact runtime/service ownership record before source-client
+    // enrollment. A process crash can therefore never leave successful grants
+    // with no recoverable description of the binaries that requested them.
+    const manifestContents = `${JSON.stringify(installManifest(plan), null, 2)}\n`;
+    atomicWrite(plan.files.manifest, manifestContents, 0o600);
+    touchedTargetPaths.add(plan.files.manifest);
+    expectedTargetState.set(plan.files.manifest, snapshotFile(plan.files.manifest));
+    if (
+      !snapshotsMatchPaths(runtimePaths, expectedTargetState)
+      || !canonicalServicePresent(plan)
+      || !snapshotsEqual(snapshotFile(plan.files.manifest), expectedTargetState.get(plan.files.manifest))
+    ) {
+      fail("concurrent_runtime_change");
+    }
+
+    // Persistent credentials stay inside Keychain/Secret Service. The native
+    // agent prepares three fixed source roles; on macOS it directly enrolls the
+    // sibling clients without exposing material or client-controlled paths to
+    // Node. Output is discarded so installation logs never become a credential
+    // side channel.
+    runChecked(
+      runner,
+      plan.files.agent,
+      ["credentials", "provision", "--apply"],
+      "credential_provision_failed",
+      CREDENTIAL_TIMEOUT_MS,
+    );
+    runChecked(
+      runner,
+      plan.files.agent,
+      ["credentials", "enroll-source-clients", "--apply"],
+      "source_roles_ready_failed",
+      CREDENTIAL_TIMEOUT_MS,
+    );
 
     hookResults = [];
     for (const provider of ["codex", "claude"]) {
@@ -680,16 +891,6 @@ async function installLocked(options, context, plan, homeDirectory) {
       }
     }
 
-    const serviceContents = plan.platform === "darwin"
-      ? launchdPlist(plan)
-      : systemdUnit(plan);
-    if (priorService) {
-      if (!canonicalServicePresent(plan)) fail("concurrent_service_change");
-    } else {
-      atomicWrite(plan.paths.servicePath, serviceContents, 0o600);
-      touchedTargetPaths.add(plan.paths.servicePath);
-      expectedTargetState.set(plan.paths.servicePath, snapshotFile(plan.paths.servicePath));
-    }
     if (typeof context._beforeServiceStart === "function") context._beforeServiceStart();
     if (!snapshotsMatchPaths(runtimePaths, expectedTargetState) || !canonicalServicePresent(plan)) {
       fail("concurrent_runtime_change");
@@ -702,14 +903,9 @@ async function installLocked(options, context, plan, homeDirectory) {
       platform: plan.platform,
     }));
 
-    if (typeof context._beforeInstallManifest === "function") context._beforeInstallManifest();
     if (!snapshotsMatchPaths(runtimePaths, expectedTargetState) || !canonicalServicePresent(plan)) {
       fail("concurrent_runtime_change");
     }
-    const manifestContents = `${JSON.stringify(installManifest(plan), null, 2)}\n`;
-    atomicWrite(plan.files.manifest, manifestContents, 0o600);
-    touchedTargetPaths.add(plan.files.manifest);
-    expectedTargetState.set(plan.files.manifest, snapshotFile(plan.files.manifest));
     if (
       !snapshotsMatchPaths(runtimePaths, expectedTargetState)
       || !canonicalServicePresent(plan)
@@ -822,7 +1018,7 @@ export async function status(options = {}, context = {}) {
     const manager = await loadManager(managerPath, context.manager);
     hooks = ["codex", "claude"].map((provider) => manager.hookStatus({ provider, homeDirectory, platform }));
   }
-  const runner = context.runner ?? realRunner;
+  const runner = context.runner ?? runBoundedCommand;
   let serviceState = "not-installed";
   let agentHealth = "not-checked";
   const binaryStatus = Object.fromEntries(
@@ -839,12 +1035,10 @@ export async function status(options = {}, context = {}) {
     if (metadata.isSymbolicLink() || !metadata.isFile() || !serviceIsOwned(servicePlan, readFileSync(paths.servicePath, "utf8"))) {
       serviceState = "unmanaged";
     } else {
-      const result = platform === "darwin"
-        ? runner("launchctl", ["print", `${serviceDomain(platform, context)}/${SERVICE_LABEL}`])
-        : runner("systemctl", ["--user", "is-active", LINUX_SERVICE]);
+      const result = queryService(runner, platform, context);
       serviceState = result?.status === 0 ? "running" : "installed-not-running";
       if (serviceState === "running" && installFilesComplete && binaryStatus.nextClient) {
-        const health = runner(files.nextClient, ["agent-health"]);
+        const health = runner(files.nextClient, ["agent-health"], { timeoutMs: HEALTH_TIMEOUT_MS });
         agentHealth = health?.status === 0 && !health?.error ? "ready" : "unavailable";
         if (agentHealth !== "ready") serviceState = "unhealthy";
       }
@@ -909,7 +1103,7 @@ async function uninstallLocked(options, context, platform, homeDirectory, paths,
   for (const operation of ["uninstallHook", "hookStatus", "hookSettingsPath", "hookManifestPath"]) {
     if (typeof manager[operation] !== "function") fail("invalid_hook_manager");
   }
-  const runner = context.runner ?? realRunner;
+  const runner = context.runner ?? runBoundedCommand;
   if (!existsSync(paths.servicePath)) fail("service_file_missing");
   const servicePlan = { platform, paths, files };
   const serviceMetadata = lstatSync(paths.servicePath);
@@ -1007,7 +1201,9 @@ async function uninstallLocked(options, context, platform, homeDirectory, paths,
         // Empty-directory cleanup is not part of the committed file removal.
       }
     }
-    if (platform === "linux") runner("systemctl", ["--user", "daemon-reload"]);
+    if (platform === "linux") {
+      runner("systemctl", ["--user", "daemon-reload"], { timeoutMs: COMMAND_TIMEOUT_MS });
+    }
   } catch (error) {
     const rollback = {
       attempted: true,
@@ -1085,6 +1281,7 @@ export function parseArguments(argv) {
     ["--claude-client", "claudeClient"],
     ["--hook-bridge", "hookBridge"],
     ["--hook-manager", "hookManager"],
+    ["--prepared-set", "preparedSet"],
   ]);
   let index = 0;
   if (argv[0] && !argv[0].startsWith("--")) {
@@ -1109,7 +1306,7 @@ export function parseArguments(argv) {
   if ((options.action === "status" || options.action === "plan") && options.apply) fail("apply_not_allowed");
   if (
     (options.action === "status" || options.action === "uninstall")
-    && INPUT_KEYS.some((name) => name !== "hookManager" && options[name])
+    && (INPUT_KEYS.some((name) => name !== "hookManager" && options[name]) || options.preparedSet)
   ) {
     fail("invalid_arguments");
   }

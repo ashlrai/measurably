@@ -237,7 +237,7 @@ export async function POST(request: NextRequest) {
     const seasonRanks: SeasonRankRow[] = (seasonRankRows ?? []) as SeasonRankRow[];
 
     // Fetch season names for enrichment (best-effort)
-    let seasonNameMap = new Map<string, string>();
+    const seasonNameMap = new Map<string, string>();
     if (seasonRanks.length > 0) {
       const seasonIds = seasonRanks.map((r) => r.season_id);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

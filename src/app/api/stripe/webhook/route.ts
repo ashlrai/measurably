@@ -54,8 +54,8 @@ export async function POST(request: NextRequest) {
   );
 
   // Idempotency check — prevent duplicate processing for any event type
-  const { data: existingLog } = await (supabase
-    .from("email_logs") as any)
+  const { data: existingLog } = await supabase
+    .from("email_logs")
     .select("id")
     .filter("metadata->>'stripe_event_id'", "eq", event.id)
     .maybeSingle();
@@ -150,7 +150,7 @@ export async function POST(request: NextRequest) {
               console.warn(`[Stripe Webhook] Downgrade email failed for user ${user.id}:`, emailResult.error);
             }
             // Write idempotency log with user context; skip the generic insert below
-            const { error: logInsertErr } = await (supabase.from("email_logs") as any).insert({
+            const { error: logInsertErr } = await supabase.from("email_logs").insert({
               user_id: user.id,
               template: `stripe_event_${event.type}`,
               status: emailResult.success ? "sent" : "email_failed",
@@ -200,7 +200,7 @@ export async function POST(request: NextRequest) {
 
   // Record processed event for idempotency (skipped if branch already wrote a specific log)
   if (!eventLogged) {
-    const { error: genericLogErr } = await (supabase.from("email_logs") as any).insert({
+    const { error: genericLogErr } = await supabase.from("email_logs").insert({
       template: `stripe_event_${event.type}`,
       status: "processed",
       metadata: { stripe_event_id: event.id },

@@ -39,6 +39,16 @@ const navItems = [
   { href: "/dashboard/settings", label: "Settings", icon: Settings },
 ];
 
+type OnboardingStatusTable = {
+  select(columns: "onboarding_completed"): {
+    eq(column: "id", value: string): {
+      maybeSingle(): PromiseLike<{
+        data: { onboarding_completed: boolean } | null;
+      }>;
+    };
+  };
+};
+
 function MeasurablyLogo({ id = "mg-sidebar" }: { id?: string }) {
   return (
     <svg width="24" height="24" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -108,10 +118,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   // Load collapsed state from localStorage
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const saved = localStorage.getItem("measurably-sidebar-collapsed");
-      if (saved === "true") setCollapsed(true);
+      if (saved === "true") {
+        timer = setTimeout(() => setCollapsed(true), 0);
+      }
     } catch {}
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+    };
   }, []);
 
   // Sync CSS variable for layout
@@ -133,7 +149,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   useEffect(() => {
     if (!user) return;
     const supabase = createBrowserClient();
-    (supabase.from('users') as any)
+    const users = supabase.from("users") as unknown as OnboardingStatusTable;
+    users
       .select('onboarding_completed')
       .eq('id', user.id)
       .maybeSingle()

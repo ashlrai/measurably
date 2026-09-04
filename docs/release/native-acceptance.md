@@ -34,19 +34,25 @@ Codex and Claude Code hooks, and registers a LaunchAgent or `systemd --user`
 service. Windows returns `unsupported_platform` before changing files or
 services.
 
-Build and review its plan from the exact source revision:
+On macOS, first review and then explicitly apply the two-stage source build from
+the exact revision. The clients are built and identified before the agent is
+built with their embedded SHA-256 and CDHash values:
 
 ```bash
-cargo build --release --locked \
-  --package measurably-agent \
-  --package measurably-cli-next \
-  --bins
+node scripts/local-setup/measurably-prepare-source-build.mjs \
+  --repository-root "$PWD" \
+  --output "$PWD/target/release/measurably-prepared-source.json"
 
+node scripts/local-setup/measurably-prepare-source-build.mjs --apply \
+  --repository-root "$PWD" \
+  --output "$PWD/target/release/measurably-prepared-source.json"
+```
+
+Then review the macOS install plan:
+
+```bash
 node scripts/local-setup/measurably-local-setup.mjs \
-  --agent "$PWD/target/release/measurably-agent" \
-  --next-client "$PWD/target/release/measurably-next" \
-  --codex-client "$PWD/target/release/measurably-codex-hook-client" \
-  --claude-client "$PWD/target/release/measurably-claude-hook-client" \
+  --prepared-set "$PWD/target/release/measurably-prepared-source.json" \
   --hook-bridge "$PWD/cli/lib/hook-bridge.js" \
   --hook-manager "$PWD/cli/lib/hook-config.js"
 ```
@@ -55,10 +61,7 @@ Applying the plan is a real per-user mutation and requires explicit intent:
 
 ```bash
 node scripts/local-setup/measurably-local-setup.mjs install --apply \
-  --agent "$PWD/target/release/measurably-agent" \
-  --next-client "$PWD/target/release/measurably-next" \
-  --codex-client "$PWD/target/release/measurably-codex-hook-client" \
-  --claude-client "$PWD/target/release/measurably-claude-hook-client" \
+  --prepared-set "$PWD/target/release/measurably-prepared-source.json" \
   --hook-bridge "$PWD/cli/lib/hook-bridge.js" \
   --hook-manager "$PWD/cli/lib/hook-config.js"
 
@@ -67,14 +70,21 @@ node scripts/local-setup/measurably-local-setup.mjs uninstall
 node scripts/local-setup/measurably-local-setup.mjs uninstall --apply
 ```
 
+Linux uses explicit paths to its already-built binaries; follow the exact Linux
+command in `scripts/local-setup/README.md`. A standard macOS Cargo build is not
+a substitute for the prepared set and fails closed during source-client
+enrollment.
+
 For a source-install test, additionally record whether unrelated hook handlers
 were preserved, whether a byte-exact settings backup was created when needed,
 the service lifecycle state, authenticated agent-health result, and the
-content-free hook result. Codex must remain `trust-required` until its own
-project trust UI is accepted; neither that state nor Claude's `configured`
-state is an end-to-end hook result. cmux coexistence means only that existing
-handlers in the same Codex/Claude configuration are preserved. It does not
-prove direct cmux integration or terminal capture.
+content-free hook result. Setup always reports a valid Codex hook as
+`trust-required` because it cannot observe Codex's per-project trust decision.
+Approve the normal trust prompt in each Codex project; only an observed
+content-free hook event proves execution. Neither that status nor Claude Code's
+`configured` state is an end-to-end hook result. cmux coexistence means only
+that existing handlers in the same Codex and Claude Code configuration are
+preserved. It does not prove direct cmux integration or terminal capture.
 
 The hook path may handle prompt text transiently over bounded stdin, but stored
 history and hook responses must contain only derived measurement data and must
@@ -83,7 +93,23 @@ session ID and an opaque keyed input identity for idempotency may be retained;
 those derived identifiers must not be described as raw prompt or session
 storage. Uninstall must remove only manifest-owned files and hook entries; the
 event database, settings backups, and OS credentials are retained by default
-and must be recorded as retained.
+and must be recorded as retained. No supported credential-removal or rotation
+command exists. Manual OS-store deletion can make retained encrypted history
+unreadable and is not an upgrade procedure.
+
+Record the known source-preview residual separately: if a later fixed client
+fails after an earlier macOS client commits, an exact-artifact Keychain grant
+can remain after runtime, service, manifest, and hook rollback. It cannot
+authorize a rebuilt or substituted client. Broad revocation is intentionally
+absent because it could delete a pre-existing valid grant.
+
+The macOS source installer intentionally refuses any installed runtime-artifact
+drift and any prospective rebuilt agent, health-client, Codex-client, or Claude
+Code-client executable with `source_rebuild_handoff_required`. The required
+old-agent Keychain handoff is not implemented. Because uninstall retains
+creator-owned credentials, uninstalling and reinstalling rebuilt ad-hoc
+executables is not an upgrade workaround. Record this refusal as a source-tool
+boundary, not as upgrade or repair acceptance.
 
 A successful source install does not prove a signed/notarized installer,
 upgrade or repair behavior, uninstallation through an OS package manager,

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { rateLimit } from "@/lib/rate-limit";
+import { getStripe } from "@/lib/stripe/client";
 
 export async function POST(request: NextRequest) {
   try {
@@ -31,14 +32,14 @@ export async function POST(request: NextRequest) {
     );
 
     // Cancel Stripe subscription if exists
-    const { data: profile } = await (adminSupabase.from('users') as any)
+    const { data: profile } = await adminSupabase.from('users')
       .select('stripe_customer_id, stripe_subscription_id')
       .eq('id', user.id)
       .maybeSingle();
 
     if (profile?.stripe_subscription_id && process.env.STRIPE_SECRET_KEY) {
       try {
-        const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+        const stripe = getStripe();
         await stripe.subscriptions.cancel(profile.stripe_subscription_id);
       } catch (stripeErr) {
         console.error("Failed to cancel Stripe subscription:", stripeErr);
@@ -48,15 +49,15 @@ export async function POST(request: NextRequest) {
     // Delete user data from all tables using service role (avoids silent RLS failures)
     const tables = ['personal_records', 'leaderboard_boosts', 'interactions', 'sessions', 'daily_metrics', 'improvement_trends', 'email_logs', 'notification_preferences', 'achievements'];
     for (const table of tables) {
-      const { error: delErr } = await (adminSupabase.from(table) as any).delete().eq('user_id', user.id);
+      const { error: delErr } = await adminSupabase.from(table).delete().eq('user_id', user.id);
       if (delErr) console.error(`Delete failed for ${table}:`, delErr);
     }
     // Duels use challenger_id / opponent_id — not user_id, so need two deletes
-    await (adminSupabase.from('duels') as any).delete().eq('challenger_id', user.id);
-    await (adminSupabase.from('duels') as any).delete().eq('opponent_id', user.id);
+    await adminSupabase.from('duels').delete().eq('challenger_id', user.id);
+    await adminSupabase.from('duels').delete().eq('opponent_id', user.id);
 
     // Delete from users table
-    await (adminSupabase.from('users') as any).delete().eq('id', user.id);
+    await adminSupabase.from('users').delete().eq('id', user.id);
 
     // Delete the auth user
     await adminSupabase.auth.admin.deleteUser(user.id);

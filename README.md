@@ -217,25 +217,30 @@ the hook manager preserves unrelated handlers, including existing cmux hooks.
 This is coexistence through the upstream hook files, not a direct cmux or PTY
 integration.
 
-Build the agent, authenticated health client, and both native hook clients from
-the repository root:
+On macOS, first review the required two-stage source-build plan:
 
 ```bash
-cargo build --release --locked \
-  --package measurably-agent \
-  --package measurably-cli-next \
-  --bins
+node scripts/local-setup/measurably-prepare-source-build.mjs \
+  --repository-root "$PWD" \
+  --output "$PWD/target/release/measurably-prepared-source.json"
 ```
 
-First print and review the source-install plan. Every input must be an absolute
-path to an already-built plain file:
+Then apply the same build plan. It builds the three fixed clients first,
+derives their SHA-256 values and macOS CDHashes, and embeds all six identities
+when it builds the agent last. A normal Cargo build intentionally cannot enroll
+source clients because those identities are absent.
+
+```bash
+node scripts/local-setup/measurably-prepare-source-build.mjs --apply \
+  --repository-root "$PWD" \
+  --output "$PWD/target/release/measurably-prepared-source.json"
+```
+
+Print and review the macOS install plan using only that prepared set:
 
 ```bash
 node scripts/local-setup/measurably-local-setup.mjs \
-  --agent "$PWD/target/release/measurably-agent" \
-  --next-client "$PWD/target/release/measurably-next" \
-  --codex-client "$PWD/target/release/measurably-codex-hook-client" \
-  --claude-client "$PWD/target/release/measurably-claude-hook-client" \
+  --prepared-set "$PWD/target/release/measurably-prepared-source.json" \
   --hook-bridge "$PWD/cli/lib/hook-bridge.js" \
   --hook-manager "$PWD/cli/lib/hook-config.js"
 ```
@@ -244,13 +249,14 @@ Apply only after reviewing that JSON plan:
 
 ```bash
 node scripts/local-setup/measurably-local-setup.mjs install --apply \
-  --agent "$PWD/target/release/measurably-agent" \
-  --next-client "$PWD/target/release/measurably-next" \
-  --codex-client "$PWD/target/release/measurably-codex-hook-client" \
-  --claude-client "$PWD/target/release/measurably-claude-hook-client" \
+  --prepared-set "$PWD/target/release/measurably-prepared-source.json" \
   --hook-bridge "$PWD/cli/lib/hook-bridge.js" \
   --hook-manager "$PWD/cli/lib/hook-config.js"
 ```
+
+Linux uses explicit absolute paths to already-built binaries rather than the
+macOS prepared set. See [the local source setup runbook](scripts/local-setup/README.md)
+for the Linux command and exact platform boundaries.
 
 The installer copies the runtime to a private per-user source-install directory,
 provisions adapter credentials through macOS Keychain or Linux Secret Service,
@@ -273,12 +279,14 @@ node scripts/local-setup/measurably-local-setup.mjs uninstall --apply
 `status` reports installed files, service lifecycle, hook configuration, and an
 authenticated agent-health round trip when the service is running. It does not
 submit a prompt through either provider hook, so hook status remains a separate
-configuration result. Codex intentionally reports `trust-required` until the
-user accepts Codex's normal project hook trust prompt. Installation never
-bypasses that boundary. Claude's `configured` state likewise proves
-configuration only. Codex events require the documented provider-issued
-`turn_id`. Claude Code's documented event does not include a per-prompt ID, so
-the bridge assigns a fresh random, non-content-derived ID to that invocation.
+configuration result. Setup always reports a valid Codex hook as
+`trust-required` because it cannot observe Codex's per-project trust decision.
+The user must accept Codex's normal trust prompt in each project; only an
+observed content-free hook event proves execution. Installation never bypasses
+that boundary. Claude Code's `configured` state likewise proves configuration
+only. Codex events require the documented provider-issued `turn_id`. Claude
+Code's documented event does not include a per-prompt ID, so the bridge assigns
+a fresh random, non-content-derived ID to that invocation.
 
 Prompt text passes transiently over bounded stdin through the bridge and native
 client for local scoring, then is excluded from stored history and hook
@@ -293,8 +301,23 @@ deduplicate a provider retry that arrives as a separate invocation.
 
 Uninstall removes only manifest-owned runtime and hook entries. It retains the
 encrypted event database, hook-setting backups, and OS credentials by default.
-Credential removal is a separate explicit operation. The source setup fails
-closed on Windows without mutating files or services.
+No supported credential-removal or rotation command exists. Manual removal from
+the OS credential store can make the retained encrypted database unreadable.
+The source setup fails closed on Windows without mutating files or services.
+
+A partial macOS enrollment can leave an exact-artifact Keychain grant after the
+installer has rolled back runtime, service, manifest, and hook state. That grant
+does not authorize a rebuilt or substituted client. The source preview avoids a
+broad cleanup command because it could revoke a pre-existing valid grant;
+transaction-scoped cleanup remains packaged-installer work.
+
+On macOS the source installer intentionally refuses any installed runtime
+artifact drift and any prospective rebuilt agent, health-client, Codex-client,
+or Claude Code-client executable with `source_rebuild_handoff_required`. The
+old-agent credential handoff needed for rebuilt ad-hoc executables is not
+implemented. Uninstalling and reinstalling is not an upgrade workaround because
+OS credentials are retained. Linux source replacement is still source-only and
+does not establish packaged upgrade or repair acceptance.
 
 This preview does **not** establish capture from Claude Desktop or CoWork GUI,
 arbitrary desktop applications, browser prompt fields, or terminal programs

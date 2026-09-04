@@ -296,31 +296,40 @@ function CreateDuelModal({
 // ---------------------------------------------------------------------------
 
 function CountdownTimer({ endsAt }: { endsAt: string }) {
-  const [remaining, setRemaining] = useState(
-    Math.max(0, new Date(endsAt).getTime() - Date.now())
-  );
+  const [remaining, setRemaining] = useState<number | null>(null);
 
   useEffect(() => {
-    const interval = setInterval(() => {
+    const updateRemaining = () => {
       setRemaining(Math.max(0, new Date(endsAt).getTime() - Date.now()));
+    };
+    const initial = setTimeout(updateRemaining, 0);
+    const interval = setInterval(() => {
+      updateRemaining();
     }, 1000);
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(interval);
+    };
   }, [endsAt]);
 
-  const ended = remaining <= 0;
+  const ended = remaining !== null && remaining <= 0;
 
   return (
     <span
       className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
         ended
           ? "text-red-400"
-          : remaining < 3600000
+          : remaining !== null && remaining < 3600000
           ? "text-amber-400"
           : "text-[var(--muted-foreground)]"
       }`}
     >
       <Timer className="h-3.5 w-3.5" />
-      {ended ? "Time's up!" : formatTimeRemaining(remaining)}
+      {remaining === null
+        ? "Calculating..."
+        : ended
+          ? "Time's up!"
+          : formatTimeRemaining(remaining)}
     </span>
   );
 }

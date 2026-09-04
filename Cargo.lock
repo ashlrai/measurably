@@ -2372,8 +2372,14 @@ dependencies = [
 name = "measurably-keystore"
 version = "0.2.0"
 dependencies = [
+ "core-foundation",
  "getrandom 0.3.4",
+ "hmac 0.12.1",
  "keyring",
+ "libc",
+ "security-framework",
+ "security-framework-sys",
+ "sha2 0.10.9",
  "thiserror 2.0.20",
  "zeroize",
 ]

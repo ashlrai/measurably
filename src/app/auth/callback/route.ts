@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
       // Check if user needs onboarding
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        const { data: profile } = await (supabase.from('users') as any)
+        const { data: profile } = await supabase.from('users')
           .select('onboarding_completed')
           .eq('id', user.id)
           .maybeSingle();

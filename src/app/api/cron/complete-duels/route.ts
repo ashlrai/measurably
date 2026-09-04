@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
+function makeAdminClient(supabaseUrl: string, serviceRoleKey: string) {
+  return createClient(supabaseUrl, serviceRoleKey);
+}
+
 export async function GET(request: NextRequest) {
   try {
     // Verify cron secret
@@ -16,11 +20,11 @@ export async function GET(request: NextRequest) {
       console.error("[complete-duels] Missing required env vars");
       return NextResponse.json({ error: "config_error" }, { status: 500 });
     }
-    const supabase = createClient(supabaseUrl, serviceRoleKey);
+    const supabase = makeAdminClient(supabaseUrl, serviceRoleKey);
 
     // Find expired duels that are still active
     const now = new Date().toISOString();
-    const { data: expiredDuels, error } = await (supabase.from("duels") as any)
+    const { data: expiredDuels, error } = await supabase.from("duels")
       .select("*")
       .eq("status", "active")
       .lt("expires_at", now);
@@ -28,7 +32,14 @@ export async function GET(request: NextRequest) {
     if (error) throw error;
 
     let completed = 0;
-    for (const duel of (expiredDuels ?? []) as Record<string, any>[]) {
+    for (const duel of (expiredDuels ?? []) as {
+      id: string;
+      challenger_id: string;
+      opponent_id: string | null;
+      dimension: string;
+      created_at: string;
+      expires_at: string;
+    }[]) {
       // Compute scores from real interactions during duel period
       const challengerScore = await computeDuelScore(supabase, duel.challenger_id, duel.dimension, duel.created_at, duel.expires_at);
       const opponentScore = duel.opponent_id
@@ -41,7 +52,7 @@ export async function GET(request: NextRequest) {
         ? duel.opponent_id
         : null; // tie
 
-      await (supabase.from("duels") as any)
+      await supabase.from("duels")
         .update({
           status: "completed",
           challenger_score: challengerScore,
@@ -61,7 +72,7 @@ export async function GET(request: NextRequest) {
 }
 
 async function computeDuelScore(
-  supabase: any,
+  supabase: ReturnType<typeof makeAdminClient>,
   userId: string,
   dimension: string,
   startDate: string,

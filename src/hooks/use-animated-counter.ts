@@ -13,8 +13,8 @@ export function useAnimatedCounter(target: number, duration = 800, delay = 0): n
     // Respect reduced motion
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (mq.matches) {
-      setValue(target);
-      return;
+      rafRef.current = requestAnimationFrame(() => setValue(target));
+      return () => cancelAnimationFrame(rafRef.current);
     }
 
     const timeout = setTimeout(() => {
