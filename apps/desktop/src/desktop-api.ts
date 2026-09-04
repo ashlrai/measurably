@@ -71,6 +71,52 @@ export type DesktopSnapshot = {
   };
 };
 
+export type LocalVoiceRuntimeStatus = {
+  schemaVersion: "local-voice.status.1";
+  state: "ready" | "unavailable";
+  runtime: "local_model" | "none";
+  code:
+    | "ready"
+    | "disabled"
+    | "invalid_config"
+    | "runtime_unreachable"
+    | "runtime_incompatible";
+  maxAudioBytes: number;
+  maxDurationMs: number;
+  supportedMimeTypes: string[];
+};
+
+export type LocalVoiceTranscriptionRequest = {
+  schemaVersion: "local-voice.transcribe.1";
+  audio: Uint8Array;
+  mimeType: string;
+  locale: string;
+};
+
+export type LocalVoiceTranscription = {
+  schemaVersion: "local-voice.transcript.1";
+  transcript: string;
+};
+
+export interface DesktopVoiceRuntime {
+  status(): Promise<LocalVoiceRuntimeStatus>;
+  transcribe(request: LocalVoiceTranscriptionRequest): Promise<LocalVoiceTranscription>;
+}
+
 export function getDesktopSnapshot(): Promise<DesktopSnapshot> {
   return invoke<DesktopSnapshot>("desktop_snapshot");
 }
+
+export const desktopVoiceRuntime: DesktopVoiceRuntime = {
+  status() {
+    return invoke<LocalVoiceRuntimeStatus>("local_voice_status");
+  },
+  transcribe(request) {
+    return invoke<LocalVoiceTranscription>("local_model_transcribe", {
+      request: {
+        ...request,
+        audio: Array.from(request.audio),
+      },
+    });
+  },
+};

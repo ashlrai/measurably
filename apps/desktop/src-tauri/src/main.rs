@@ -17,6 +17,8 @@ use serde::Serialize;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 use zeroize::Zeroize;
 
+mod voice_runtime;
+
 const SNAPSHOT_SCHEMA_VERSION: &str = "desktop.snapshot.1";
 const HISTORY_LIMIT: usize = 50;
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -415,6 +417,23 @@ fn desktop_snapshot() -> DesktopSnapshot {
     }
 }
 
+#[tauri::command]
+async fn local_voice_status() -> voice_runtime::VoiceRuntimeStatus {
+    tauri::async_runtime::spawn_blocking(voice_runtime::runtime_status)
+        .await
+        // A worker failure reveals no runtime, path, token, or transcript detail.
+        .unwrap_or_else(|_| voice_runtime::worker_failure_status())
+}
+
+#[tauri::command]
+async fn local_model_transcribe(
+    request: voice_runtime::VoiceTranscriptionRequest,
+) -> Result<voice_runtime::VoiceTranscription, String> {
+    tauri::async_runtime::spawn_blocking(move || voice_runtime::transcribe_from_env(request))
+        .await
+        .unwrap_or_else(|_| Err("runtime_unavailable".to_owned()))
+}
+
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn connect_live_agent(
     _key_store: &OsKeyStore,
@@ -438,7 +457,11 @@ fn connect_live_agent(
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![desktop_snapshot])
+        .invoke_handler(tauri::generate_handler![
+            desktop_snapshot,
+            local_voice_status,
+            local_model_transcribe
+        ])
         .run(tauri::generate_context!())
         .expect("failed to run Measurably desktop");
 }

@@ -11,6 +11,63 @@ Undo and Copy are explicit. Copy places prompt text on the operating-system
 clipboard, which clipboard managers or device sync may retain. JavaScript does
 not provide a guarantee that prompt bytes are erased from memory immediately.
 
+The owned editor also has explicit local voice input. Measurably checks a
+configured transcription runtime before it asks for microphone permission, so
+a missing or invalid runtime leaves the microphone closed. A recording starts
+only when the user selects **Start local voice**, stops on a second press or at
+60 seconds, and can be cancelled with the visible Cancel control or Escape.
+The webview keeps compressed audio only in volatile memory, caps it at 4 MiB,
+and clears its controllable buffers after a result or failure. The returned
+transcript is capped at 10,000 UTF-8 bytes, rejected if it contains unsafe
+control or bidirectional-override characters, and added only to the owned
+editor for review. It is never auto-sent or executed.
+
+Voice has no browser speech-recognition or cloud fallback. It uses a custom
+local HTTP protocol over a literal IPv4 or IPv6 loopback address. The runtime
+is disabled unless all four volatile process settings are present:
+
+```bash
+MEASURABLY_LOCAL_VOICE_ENABLED=1
+MEASURABLY_LOCAL_VOICE_ENDPOINT=http://127.0.0.1:PORT
+MEASURABLY_LOCAL_VOICE_MODEL=tiny.en
+MEASURABLY_LOCAL_VOICE_TOKEN=at-least-32-url-safe-characters
+```
+
+The bearer token authenticates both calls. Redirects, proxies, hostnames,
+non-loopback addresses, HTTPS, chunked responses, unknown response fields, and
+unbounded bodies are rejected. Responses must have exactly one
+`Content-Length`, exactly one `Content-Type: application/json`, and no
+`Transfer-Encoding`. The runtime must implement:
+
+- `GET /v1/measurably/voice/status`, returning
+  `local-voice.runtime.1` with capability `transcribe`, positive audio/time
+  caps, and at least one supported MIME type.
+- `POST /v1/measurably/voice/transcriptions`, accepting the compressed audio
+  body plus `X-Measurably-Locale` and `X-Measurably-Model`, and returning
+  `{ "schema_version": "local-voice.transcript.1", "text": "..." }`.
+
+This is a Measurably-specific adapter contract, not native Ollama, LM Studio,
+Whisper, or operating-system speech integration. The repository does not
+bundle, download, install, or endorse a speech model or runtime, and the
+contract has only deterministic loopback test coverage. The current source is
+therefore usable only with a separately installed compatible adapter.
+Loopback processes share the user's local trust boundary; users must configure
+a runtime they trust. These settings are read from the desktop process
+environment and are not persisted by Measurably, but environment variables can
+be visible to same-user process inspection, launch tools, or crash reporters;
+the token is therefore a local capability, not a substitute for OS isolation.
+MediaRecorder, WebView, JavaScript, OS audio services,
+and the runtime may retain internal copies that Measurably cannot synchronously
+erase. Cancelling while microphone permission UI is open cannot dismiss
+OS-owned permission UI, and cancelling during a runtime call discards its late
+result but cannot reclaim bytes already copied into the backend until that
+bounded call returns.
+
+The macOS source includes the required microphone usage description. Windows
+and Linux use their webview and desktop permission facilities. No macOS,
+Windows, or Linux package, microphone, permission, or speech-model path has
+been physically accepted in this source slice.
+
 The snapshot loads the dedicated `adapter-auth-v2-desktop` key, connects to the local agent, authenticates over `agent-ipc.2`, and requests health plus bounded derived-only history. Missing credentials, a stopped service, or a protocol failure produce closed unavailable states without exposing underlying details. The desktop app never provisions fallback keys, opens the store directly, or substitutes sample activity.
 
 The persistent capture service is the separate `measurably-agent` workspace binary. It must not become a child of the dashboard process. On macOS/Linux, that binary exposes explicit `serve --database <absolute-path>` for authenticated evaluation and history over a verified Unix socket with load-only OS credentials; it is not automatically launched or provisioned here. Windows named-pipe client/server transport source exists and compiles on its native target, but Windows `serve` returns `unsupported_platform` until service composition and native acceptance are complete. Secure credential provisioning, per-user startup, installed adapters, accessibility, trusted publisher signing, macOS notarization, packaging, and physical macOS/Windows/Linux acceptance remain implementation gates.

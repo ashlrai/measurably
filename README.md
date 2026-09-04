@@ -169,6 +169,15 @@ other applications, auto-sends, or executes a prompt. Copy is explicit and
 places content on the operating-system clipboard, where clipboard managers or
 device sync may retain it.
 
+Desktop local voice is also source-only. It checks an explicitly enabled,
+bearer-authenticated loopback adapter before requesting microphone permission,
+then bounds transient compressed audio to 4 MiB or 60 seconds and the returned
+transcript to 10,000 UTF-8 bytes. It has no browser speech-recognition or cloud
+fallback and does not auto-send. No model or compatible adapter is bundled or
+downloaded, and no physical macOS, Windows, or Linux microphone/package path
+has been accepted. The exact custom protocol and best-effort memory-erasure
+limitations are documented in `apps/desktop/README.md`.
+
 ## Open-source release and contributions
 
 Measurably is being prepared for a public open-source release. This private

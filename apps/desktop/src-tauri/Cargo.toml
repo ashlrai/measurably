@@ -13,8 +13,8 @@ measurably-ipc = { path = "../../../crates/measurably-ipc" }
 measurably-keystore = { path = "../../../crates/measurably-keystore" }
 measurably-platform = { path = "../../../crates/measurably-platform" }
 serde.workspace = true
+serde_json.workspace = true
 tauri = { version = "2", features = [] }
 zeroize.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
