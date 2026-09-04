@@ -1,12 +1,11 @@
 import { NEXT_PROMPT_REASON_IDS as RUNTIME_NEXT_PROMPT_REASON_IDS } from "./next-runtime";
+import {
+  MAX_PROMPT_CHARACTERS as RUNTIME_MAX_PROMPT_CHARACTERS,
+  PROMPT_ACTIONS as RUNTIME_PROMPT_ACTIONS,
+  PROMPT_ACTION_DEFINITIONS as RUNTIME_PROMPT_ACTION_DEFINITIONS,
+} from "./rules-runtime";
 
-export const PROMPT_ACTIONS = [
-  "enhance",
-  "polish",
-  "formalize",
-  "shorten",
-  "structure",
-] as const;
+export const PROMPT_ACTIONS = RUNTIME_PROMPT_ACTIONS;
 
 export type PromptAction = (typeof PROMPT_ACTIONS)[number];
 
@@ -16,33 +15,8 @@ export interface PromptActionDefinition {
   description: string;
 }
 
-export const PROMPT_ACTION_DEFINITIONS: readonly PromptActionDefinition[] = [
-  {
-    id: "enhance",
-    label: "Enhance",
-    description: "Add useful context, constraints, and output placeholders.",
-  },
-  {
-    id: "polish",
-    label: "Polish",
-    description: "Clean up phrasing and flow without changing the request.",
-  },
-  {
-    id: "formalize",
-    label: "Formalize",
-    description: "Use a more direct, professional tone.",
-  },
-  {
-    id: "shorten",
-    label: "Shorten",
-    description: "Remove filler while retaining requirements.",
-  },
-  {
-    id: "structure",
-    label: "Structure",
-    description: "Organize the request into task, context, constraints, and output.",
-  },
-] as const;
+export const PROMPT_ACTION_DEFINITIONS =
+  RUNTIME_PROMPT_ACTION_DEFINITIONS as readonly PromptActionDefinition[];
 
 export interface PromptTransformation {
   action: PromptAction;
@@ -78,4 +52,4 @@ export interface NextPromptSuggestion {
   reason_id: NextPromptReasonId;
 }
 
-export const MAX_PROMPT_CHARACTERS = 10_000;
+export const MAX_PROMPT_CHARACTERS = RUNTIME_MAX_PROMPT_CHARACTERS;

@@ -1,13 +1,13 @@
 import { scorePrompt } from "@/lib/scoring/engine";
 import type { DimensionKey, PromptScore } from "@/lib/scoring/types";
 import {
-  MAX_PROMPT_CHARACTERS,
   type PromptAction,
   type PromptRecommendation,
   type PromptTransformation,
   type NextPromptContext,
   type NextPromptSuggestion,
 } from "./contracts";
+import { transformPromptLocally as transformPromptWithRules } from "./rules-runtime";
 import { suggestNextPrompt as suggestNextPromptRuntime } from "./next-runtime";
 
 const DIMENSION_RECOMMENDATIONS: Record<DimensionKey, PromptRecommendation> = {
@@ -37,240 +37,19 @@ const DIMENSION_RECOMMENDATIONS: Record<DimensionKey, PromptRecommendation> = {
   },
 };
 
-const CONTRACTIONS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/\bcan't\b/gi, "cannot"],
-  [/\bwon't\b/gi, "will not"],
-  [/\bdon't\b/gi, "do not"],
-  [/\bdoesn't\b/gi, "does not"],
-  [/\bisn't\b/gi, "is not"],
-  [/\baren't\b/gi, "are not"],
-  [/\bshouldn't\b/gi, "should not"],
-  [/\bcouldn't\b/gi, "could not"],
-  [/\bwouldn't\b/gi, "would not"],
-  [/\bi'm\b/gi, "I am"],
-  [/\bi've\b/gi, "I have"],
-];
-
-function looksLikeCodeLine(line: string): boolean {
-  return (
-    /^(?: {4}|\t)/.test(line) ||
-    /^\s*(?:const|let|var|function|class|interface|type|enum|import|export|async|await|return|throw|try|catch|if\s*\(|for\s*\(|while\s*\(|def|from|SELECT\b|INSERT\b|UPDATE\b|DELETE\b|CREATE\b)/i.test(line) ||
-    /^\s*[A-Za-z_$][\w$.-]*\s*(?::|=>|=)\s*\S+/.test(line) ||
-    /^\s*[A-Za-z_$][\w$.-]*\s*\(/.test(line) ||
-    /^\s*["'][^"']+["']\s*:/.test(line) ||
-    /^\s*["'`].*["'`]\s*,?\s*$/.test(line) ||
-    /^\s*<\/?[A-Za-z][^>]*>/.test(line) ||
-    /[{};]\s*$/.test(line)
-  );
-}
-
-function transformProseLines(segment: string, transform: (segment: string) => string): string {
-  return segment
-    .split("\n")
-    .map((line) => (looksLikeCodeLine(line) ? line : transform(line)))
-    .join("\n");
-}
-
-function mapOutsideCode(text: string, transform: (segment: string) => string): string {
-  let result = "";
-  let cursor = 0;
-
-  while (cursor < text.length) {
-    const fenceStart = text.indexOf("```", cursor);
-    const tildeFenceStart = text.indexOf("~~~", cursor);
-    const inlineStart = text.indexOf("`", cursor);
-    const candidates = [fenceStart, tildeFenceStart, inlineStart].filter((index) => index >= 0);
-    const nextStart = candidates.length > 0 ? Math.min(...candidates) : -1;
-
-    if (nextStart < 0) {
-      result += transformProseLines(text.slice(cursor), transform);
-      break;
-    }
-
-    result += transformProseLines(text.slice(cursor, nextStart), transform);
-    const marker = text.startsWith("```", nextStart)
-      ? "```"
-      : text.startsWith("~~~", nextStart)
-        ? "~~~"
-        : "`";
-    const contentStart = nextStart + marker.length;
-    const closing = text.indexOf(marker, contentStart);
-    if (closing < 0) {
-      result += text.slice(nextStart);
-      break;
-    }
-
-    result += text.slice(nextStart, closing + marker.length);
-    cursor = closing + marker.length;
-  }
-
-  return result;
-}
-
-function normalize(text: string): string {
-  return mapOutsideCode(text, (segment) =>
-    segment
-      .replace(/[ \t]+$/gm, "")
-      .replace(/\n{3,}/g, "\n\n")
-  ).trim();
-}
-
-function capitalizeOpening(text: string): string {
-  return text.replace(/^([\s>*#-]*)([a-z])/, (_match, prefix: string, letter: string) =>
-    `${prefix}${letter.toUpperCase()}`
-  );
-}
-
-function polish(text: string): string {
-  return capitalizeOpening(
-    normalize(
-      mapOutsideCode(text, (segment) =>
-        segment
-          .replace(/^\s*(?:hey|hi)[,!]?\s+/i, "")
-          .replace(/^\s*(?:could|would) you please\s+/i, "Please ")
-          .replace(/^\s*can you please\s+/i, "Please ")
-          .replace(/\s+([,.;:!?])/g, "$1")
-      )
-    )
-  );
-}
-
-function formalize(text: string): string {
-  let result = polish(text);
-  result = mapOutsideCode(result, (segment) => {
-    let formal = segment
-      .replace(/\b(?:kind of|sort of)\b/gi, "somewhat")
-      .replace(/\ba lot of\b/gi, "many")
-      .replace(/\bASAP\b/g, "as soon as practical");
-
-    for (const [pattern, replacement] of CONTRACTIONS) {
-      formal = formal.replace(pattern, replacement);
-    }
-
-    return formal;
-  });
-
-  return normalize(result);
-}
-
-function shorten(text: string): string {
-  return capitalizeOpening(
-    normalize(
-      mapOutsideCode(text, (segment) =>
-        segment
-          .replace(
-            /^\s*(?:i (?:was wondering|would like to know) if|would it be possible (?:for you )?to|could you please|can you please)\s+/i,
-            ""
-          )
-          .replace(/\b(?:basically|actually|really|very|simply|honestly|obviously|clearly)\b[ ,]*/gi, "")
-          .replace(/\b(?:in order to)\b/gi, "to")
-          .replace(/\b(?:at this point in time)\b/gi, "now")
-          .replace(/\b(?:due to the fact that)\b/gi, "because")
-          .replace(/\s+([,.;:!?])/g, "$1")
-      )
-    )
-  );
-}
-
-function structure(text: string): string {
-  const base = polish(text);
-
-  if (/^#{1,3}\s+(?:task|goal|context|constraints?|output)/im.test(base)) {
-    return base;
-  }
-
-  return [
-    "## Task",
-    base,
-    "",
-    "## Context",
-    "- [Relevant background, current state, and target audience]",
-    "",
-    "## Constraints",
-    "- [Requirements, exclusions, tools, limits, and details that must be preserved]",
-    "",
-    "## Output",
-    "- [Required format, length, tone, and acceptance criteria]",
-  ].join("\n");
-}
-
-function enhance(text: string, score: PromptScore): string {
-  const base = polish(text);
-  const sections = ["## Task", base];
-
-  if (score.dimensions.contextEngineering.score < 70) {
-    sections.push("", "## Context", "- [Add only the background, audience, and current state needed to answer well]");
-  }
-
-  if (score.dimensions.specificity.score < 70) {
-    sections.push("", "## Success criteria", "- [Define the exact outcome and evidence that will count as complete]");
-  }
-
-  if (score.dimensions.taskDecomposition.score < 65 && base.split(/\s+/).length > 25) {
-    sections.push("", "## Approach", "1. [First deliverable]", "2. [Second deliverable]", "3. Verify the result against the success criteria.");
-  }
-
-  if (score.dimensions.outputSpecification.score < 75) {
-    sections.push("", "## Output", "- [Specify format, length, tone, and required sections]");
-  }
-
-  if (score.dimensions.iterationQuality.score < 55) {
-    sections.push("", "## Revision boundary", "- Preserve the stated intent and flag missing information instead of inventing it.");
-  }
-
-  return sections.join("\n");
-}
-
 export function transformPromptLocally(prompt: string, action: PromptAction): PromptTransformation {
-  const original = prompt.trim();
-
-  if (!original) {
-    throw new Error("prompt_empty");
-  }
-  if (original.length > MAX_PROMPT_CHARACTERS) {
-    throw new Error("prompt_too_long");
-  }
-
-  const before = scorePrompt(original);
-  let transformed: string;
-
-  switch (action) {
-    case "enhance":
-      transformed = enhance(original, before);
-      break;
-    case "polish":
-      transformed = polish(original);
-      break;
-    case "formalize":
-      transformed = formalize(original);
-      break;
-    case "shorten":
-      transformed = shorten(original);
-      break;
-    case "structure":
-      transformed = structure(original);
-      break;
-  }
-
-  const exceededLimit = transformed.length > MAX_PROMPT_CHARACTERS;
-  const bounded = exceededLimit ? original : transformed.trim();
-  const after = scorePrompt(bounded);
-  const notices = [
-    "Processed locally with deterministic rules.",
-    "Review bracketed placeholders before sending.",
-  ];
-
-  if (exceededLimit) {
-    notices.push("No changes were applied because the enhanced prompt would exceed 10,000 characters.");
-  }
+  // Validate the raw byte envelope before running the more expensive AES analyzers.
+  const result = transformPromptWithRules(prompt, action);
+  const before = scorePrompt(prompt.replace(/\r\n/g, "\n").trim());
+  const after = scorePrompt(result.prompt);
 
   return {
     action,
-    prompt: bounded,
+    prompt: result.prompt,
     scoreBefore: before.overall,
     scoreAfter: after.overall,
-    changed: !exceededLimit && bounded !== original,
-    notices,
+    changed: result.changed,
+    notices: result.notices,
   };
 }
 

@@ -6,6 +6,7 @@
  * Commands:
  *   score <text>    Score a prompt and display the breakdown
  *   score           Score from stdin (pipe-friendly)
+ *   rewrite         Rewrite a prompt from bounded stdin with local rules
  *   next --stdin    Recommend the next prompt from bounded JSON context
  *   track <tool>    Record a scored prompt for a specific tool
  *   login           Authenticate with your Measurably account
@@ -14,6 +15,11 @@
  */
 
 import { scorePrompt } from "../lib/scoring-engine.js";
+import {
+  MAX_PROMPT_BYTES,
+  PROMPT_ACTIONS,
+  transformPromptLocally,
+} from "../lib/prompt-actions.js";
 import {
   MAX_NEXT_CONTEXT_BYTES,
   parseNextPromptContext,
@@ -108,6 +114,22 @@ function parseNextFlags(args) {
   return { json: args.includes("--json") };
 }
 
+function parseRewriteFlags(args) {
+  const allowed = new Set(["--action", "--stdin", "--json", ...PROMPT_ACTIONS]);
+  if (args.some((arg) => !allowed.has(arg))) throw new Error("invalid_arguments");
+  if (args.filter((arg) => arg === "--stdin").length !== 1) throw new Error("invalid_arguments");
+  if (args.filter((arg) => arg === "--json").length > 1) throw new Error("invalid_arguments");
+  if (args.filter((arg) => arg === "--action").length !== 1) throw new Error("invalid_arguments");
+
+  const actionIndex = args.indexOf("--action");
+  const action = args[actionIndex + 1];
+  if (!PROMPT_ACTIONS.includes(action)) throw new Error("invalid_arguments");
+  if (args.filter((arg) => PROMPT_ACTIONS.includes(arg)).length !== 1) {
+    throw new Error("invalid_arguments");
+  }
+  return { action, json: args.includes("--json") };
+}
+
 function reportNextError(error) {
   const code = error instanceof Error && error.message === "payload_too_large"
     ? "payload_too_large"
@@ -115,6 +137,19 @@ function reportNextError(error) {
       ? "invalid_arguments"
       : "invalid_input";
   console.error(`measurably_next_error: ${code}`);
+  process.exitCode = code === "payload_too_large" ? 3 : 2;
+}
+
+function reportRewriteError(error) {
+  const message = error instanceof Error ? error.message : "invalid_input";
+  const code = message === "payload_too_large" || message === "prompt_too_long"
+    ? "payload_too_large"
+    : message === "invalid_arguments"
+      ? "invalid_arguments"
+      : message === "prompt_empty"
+        ? "prompt_empty"
+        : "invalid_input";
+  console.error(`measurably_rewrite_error: ${code}`);
   process.exitCode = code === "payload_too_large" ? 3 : 2;
 }
 
@@ -151,6 +186,18 @@ async function main() {
         process.stdout.write(flags.json ? `${JSON.stringify(suggestion)}\n` : `${suggestion.prompt}\n`);
       } catch (error) {
         reportNextError(error);
+      }
+      break;
+    }
+
+    case "rewrite": {
+      try {
+        const flags = parseRewriteFlags(args.slice(1));
+        const input = await readBoundedUtf8Stdin(MAX_PROMPT_BYTES);
+        const result = transformPromptLocally(input, flags.action);
+        process.stdout.write(flags.json ? `${JSON.stringify(result)}\n` : `${result.prompt}\n`);
+      } catch (error) {
+        reportRewriteError(error);
       }
       break;
     }
@@ -239,6 +286,8 @@ async function main() {
       console.log(`  ${BOLD}Commands:${RESET}`);
       console.log(`    ${TEAL}score${RESET} <text>          Score a prompt and display breakdown`);
       console.log(`    ${TEAL}score${RESET}                 Score from stdin (pipe-friendly)`);
+      console.log(`    ${TEAL}rewrite --action <name> --stdin${RESET}`);
+      console.log(`                          Rewrite with enhance, polish, formalize, shorten, or structure`);
       console.log(`    ${TEAL}next --stdin${RESET}          Suggest the next prompt from local JSON context`);
       console.log(`    ${TEAL}next --stdin --json${RESET}   Emit a structured local suggestion`);
       console.log(`    ${TEAL}track${RESET} <tool> <text>   Score and sync to dashboard`);
@@ -252,6 +301,10 @@ async function main() {
       console.log(`  ${BOLD}Examples:${RESET}`);
       console.log(`    ${DIM}$ measurably score "Write a Python function to merge two sorted lists"${RESET}`);
       console.log(`    ${DIM}$ echo "Refactor this React component" | measurably score${RESET}`);
+      const rewriteExample = process.platform === "win32"
+        ? "Get-Content -Raw -Encoding utf8 prompt.txt | measurably rewrite --action enhance --stdin"
+        : "measurably rewrite --action enhance --stdin < prompt.txt";
+      console.log(`    ${DIM}$ ${rewriteExample}${RESET}`);
       const nextExample = process.platform === "win32"
         ? "Get-Content -Raw -Encoding utf8 context.json | measurably next --stdin"
         : "measurably next --stdin < context.json";
