@@ -1,0 +1,812 @@
+name: Production Release
+
+# This workflow is intentionally fail-closed. Vercel must be configured not to
+# auto-promote Git pushes before this workflow becomes the production owner.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact current main SHA to stage and smoke-test without promotion
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: production-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (
+        github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+        vars.PRODUCTION_RELEASE_OWNER == 'github-actions' &&
+        vars.PRODUCTION_RELEASE_APPROVED_SHA == github.event.workflow_run.head_sha
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    environment:
+      name: Production
+      url: ${{ steps.stage.outputs.url }}
+    env:
+      EXPECTED_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.expected_sha }}
+      WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_CLI: .github/release-toolchain/node_modules/.bin/vercel
+    steps:
+      - name: Start the release safety clock
+        id: release_clock
+        shell: bash
+        run: echo "started_at=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the exact tested revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Refuse a stale or mismatched release
+        id: validate_sha
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA" || {
+            echo "Checked-out revision does not match the tested CI revision" >&2
+            exit 1
+          }
+          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
+            run_json="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$WORKFLOW_RUN_ID")"
+            test "$(jq -r '.path' <<<"$run_json")" = ".github/workflows/ci.yml"
+            test "$(jq -r '.head_repository.full_name' <<<"$run_json")" = "$GITHUB_REPOSITORY"
+            test "$(jq -r '.event' <<<"$run_json")" = "push"
+            test "$(jq -r '.conclusion' <<<"$run_json")" = "success"
+            test "$(jq -r '.head_branch' <<<"$run_json")" = "main"
+            test "$(jq -r '.head_sha' <<<"$run_json")" = "$EXPECTED_SHA"
+          fi
+          current_main="$(gh api \
+            "repos/$GITHUB_REPOSITORY/git/ref/heads/main" \
+            --jq .object.sha)"
+          test "$current_main" = "$EXPECTED_SHA" || {
+            echo "Refusing to release stale revision $EXPECTED_SHA; main is $current_main" >&2
+            exit 1
+          }
+
+      - name: Require release credentials and project identifiers
+        id: configuration
+        shell: bash
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$VERCEL_TOKEN" || { echo "VERCEL_TOKEN is not configured" >&2; exit 1; }
+          test -n "$VERCEL_ORG_ID" || { echo "VERCEL_ORG_ID is not configured" >&2; exit 1; }
+          test -n "$VERCEL_PROJECT_ID" || { echo "VERCEL_PROJECT_ID is not configured" >&2; exit 1; }
+
+      - name: Set up the release toolchain
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+
+      - name: Install the locked release toolchain
+        id: install_toolchain
+        run: |
+          npm ci --prefix .github/release-toolchain --ignore-scripts --omit=dev
+          npm audit --prefix .github/release-toolchain --omit=dev --audit-level=high
+          test "$("$VERCEL_CLI" --version)" = "59.11.2"
+
+      - name: Require GitHub Actions to be the only automatic release owner
+        id: release_owner
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          project_json="$("$VERCEL_CLI" api \
+            "/v9/projects/$VERCEL_PROJECT_ID" \
+            --raw)"
+          test "$(jq -r '.id' <<<"$project_json")" = "$VERCEL_PROJECT_ID"
+          test "$(jq -r '.accountId' <<<"$project_json")" = "$VERCEL_ORG_ID"
+          jq -e '.rollingRelease == null or .rollingRelease == false' <<<"$project_json" >/dev/null || {
+            echo "Rolling Releases are incompatible with the exact-alias release gate" >&2
+            exit 1
+          }
+          domains_json="$("$VERCEL_CLI" api "/v9/projects/$VERCEL_PROJECT_ID/domains" --raw)"
+          test "$(jq -r '[.domains[].name] | sort | join(",")' <<<"$domains_json")" = \
+            "measurably.dev,prompt-trackr.vercel.app,www.measurably.dev" || {
+            echo "The promotion-managed domain allowlist has changed" >&2
+            exit 1
+          }
+          test "$(jq -r '.autoAssignCustomDomains' <<<"$project_json")" = "false" || {
+            echo "Vercel automatic production-domain assignment is still enabled" >&2
+            exit 1
+          }
+          echo "verified=true" >> "$GITHUB_OUTPUT"
+
+      - name: Record the rollback target
+        id: previous
+        shell: bash
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          previous_json="$("$VERCEL_CLI" inspect measurably.dev --json)"
+          previous_url="$(jq -r '.url' <<<"$previous_json")"
+          previous_id="$(jq -r '.id' <<<"$previous_json")"
+          test -n "$previous_url" && test "$previous_url" != "null"
+          previous_api="$("$VERCEL_CLI" api \
+            "/v13/deployments/$previous_id" \
+            --raw)"
+          test "$(jq -r '.projectId' <<<"$previous_api")" = "$VERCEL_PROJECT_ID"
+          test "$(jq -r '.ownerId' <<<"$previous_api")" = "$VERCEL_ORG_ID"
+          test "$(jq -r '.readyState' <<<"$previous_api")" = "READY"
+          test "$(jq -r '.target' <<<"$previous_api")" = "production"
+          echo "url=https://$previous_url" >> "$GITHUB_OUTPUT"
+          echo "id=$previous_id" >> "$GITHUB_OUTPUT"
+
+      - name: Stage an unaliased production build
+        id: stage
+        shell: bash
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          staged_url="$(timeout 45m "$VERCEL_CLI" deploy \
+            --prod \
+            --skip-domain \
+            --yes \
+            --meta "githubCommitSha=$EXPECTED_SHA" \
+            --meta "releaseOwner=github-actions")"
+          test -n "$staged_url"
+          echo "url=$staged_url" >> "$GITHUB_OUTPUT"
+
+          inspection="$("$VERCEL_CLI" inspect "$staged_url" --json)"
+          test "$(jq -r '.readyState' <<<"$inspection")" = "READY"
+          test "$(jq -r '.target' <<<"$inspection")" = "production"
+          deployment_id="$(jq -r '.id' <<<"$inspection")"
+          deployment_api="$("$VERCEL_CLI" api \
+            "/v13/deployments/$deployment_id" \
+            --raw)"
+          test "$(jq -r '.projectId' <<<"$deployment_api")" = "$VERCEL_PROJECT_ID"
+          test "$(jq -r '.ownerId' <<<"$deployment_api")" = "$VERCEL_ORG_ID"
+          test "$(jq -r '.name' <<<"$deployment_api")" = "prompt-trackr"
+          test "$(jq -r '.meta.githubCommitSha' <<<"$deployment_api")" = "$EXPECTED_SHA"
+          test "$(jq -r '.meta.releaseOwner' <<<"$deployment_api")" = "github-actions"
+          echo "id=$deployment_id" >> "$GITHUB_OUTPUT"
+          echo "project_id=$VERCEL_PROJECT_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the staged artifact before promotion
+        id: smoke_staged
+        shell: bash
+        env:
+          STAGED_URL: ${{ steps.stage.outputs.url }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          staged_host="${STAGED_URL#https://}"
+          for route in / /privacy /terms /methodology; do
+            : > "$response_file"
+            response_meta="$("$VERCEL_CLI" curl "$route" \
+              --deployment "$STAGED_URL" \
+              -- \
+              --fail-with-body \
+              --connect-timeout 10 \
+              --location \
+              --max-redirs 3 \
+              --max-time 30 \
+              --silent \
+              --show-error \
+              --output "$response_file" \
+              --write-out '%{http_code} %{url_effective}')"
+            read -r status effective_url <<<"$response_meta"
+            effective_host="${effective_url#https://}"
+            effective_host="${effective_host%%/*}"
+            test "$status" = "200"
+            test "$effective_host" = "$staged_host"
+            test -s "$response_file"
+          done
+
+      - name: Revalidate main immediately before promotion
+        id: revalidate
+        if: github.event_name == 'workflow_run'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_URL: ${{ steps.previous.outputs.url }}
+          RELEASE_STARTED_AT: ${{ steps.release_clock.outputs.started_at }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          current_main="$(gh api \
+            "repos/$GITHUB_REPOSITORY/git/ref/heads/main" \
+            --jq .object.sha)"
+          test "$current_main" = "$EXPECTED_SHA" || {
+            echo "Refusing to promote stale revision $EXPECTED_SHA; main is $current_main" >&2
+            exit 1
+          }
+          expected_previous="${PREVIOUS_URL#https://}"
+          for domain in measurably.dev www.measurably.dev prompt-trackr.vercel.app; do
+            current_url="$("$VERCEL_CLI" inspect "$domain" --json | jq -r '.url')"
+            test "$current_url" = "$expected_previous" || {
+              echo "Production changed after the rollback target was recorded" >&2
+              exit 1
+            }
+          done
+          project_json="$("$VERCEL_CLI" api \
+            "/v9/projects/$VERCEL_PROJECT_ID" \
+            --raw)"
+          test "$(jq -r '.id' <<<"$project_json")" = "$VERCEL_PROJECT_ID"
+          test "$(jq -r '.accountId' <<<"$project_json")" = "$VERCEL_ORG_ID"
+          jq -e '.rollingRelease == null or .rollingRelease == false' <<<"$project_json" >/dev/null || {
+            echo "Rolling Releases must be disabled before promotion" >&2
+            exit 1
+          }
+          domains_json="$("$VERCEL_CLI" api "/v9/projects/$VERCEL_PROJECT_ID/domains" --raw)"
+          test "$(jq -r '[.domains[].name] | sort | join(",")' <<<"$domains_json")" = \
+            "measurably.dev,prompt-trackr.vercel.app,www.measurably.dev" || {
+            echo "The promotion-managed domain allowlist changed before promotion" >&2
+            exit 1
+          }
+          test "$(jq -r '.autoAssignCustomDomains' <<<"$project_json")" = "false" || {
+            echo "Vercel automatic production-domain assignment changed before promotion" >&2
+            exit 1
+          }
+          elapsed_seconds=$(( $(date +%s) - RELEASE_STARTED_AT ))
+          test "$elapsed_seconds" -le 7200 || {
+            echo "Pre-promotion work consumed $elapsed_seconds seconds; refusing to enter the bounded mutation window" >&2
+            exit 1
+          }
+
+      - name: Promote the verified artifact
+        id: promote
+        if: github.event_name == 'workflow_run'
+        continue-on-error: true
+        shell: bash
+        env:
+          STAGED_URL: ${{ steps.stage.outputs.url }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          echo "requested_at_ms=$(( $(date +%s) * 1000 ))" >> "$GITHUB_OUTPUT"
+          timeout 11m "$VERCEL_CLI" promote "$STAGED_URL" --yes --timeout=10m
+
+      - name: Reconcile and verify the promotion
+        id: reconcile
+        if: >-
+          github.event_name == 'workflow_run' &&
+          !cancelled() &&
+          steps.promote.outcome != 'skipped'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_URL: ${{ steps.previous.outputs.url }}
+          PROMOTE_OUTCOME: ${{ steps.promote.outcome }}
+          PROMOTE_REQUESTED_AT_MS: ${{ steps.promote.outputs.requested_at_ms }}
+          STAGED_ID: ${{ steps.stage.outputs.id }}
+          STAGED_URL: ${{ steps.stage.outputs.url }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          record_state() {
+            echo "state=$1" >> "$GITHUB_OUTPUT"
+            echo "observed_url=${2:-unknown}" >> "$GITHUB_OUTPUT"
+          }
+          vercel_bounded() {
+            timeout 60s "$VERCEL_CLI" "$@"
+          }
+          record_state "promotion_state_unknown" "unknown"
+
+          staged_host="${STAGED_URL#https://}"
+          previous_host="${PREVIOUS_URL#https://}"
+          [[ "$PROMOTE_REQUESTED_AT_MS" =~ ^[0-9]+$ ]] || {
+            echo "Promotion request time is unavailable" >&2
+            exit 1
+          }
+          reconcile_deadline=$(( $(date +%s) + 3600 ))
+          while true; do
+            set +e
+            project_json="$(vercel_bounded api \
+              "/v9/projects/$VERCEL_PROJECT_ID?rollbackInfo=true" \
+              --raw)"
+            project_exit=$?
+            apex_json="$(vercel_bounded inspect measurably.dev --json)"
+            apex_exit=$?
+            www_json="$(vercel_bounded inspect www.measurably.dev --json)"
+            www_exit=$?
+            project_alias_json="$(vercel_bounded inspect prompt-trackr.vercel.app --json)"
+            project_alias_exit=$?
+            set -e
+            if [ "$project_exit" -ne 0 ] || [ "$apex_exit" -ne 0 ] || [ "$www_exit" -ne 0 ] || [ "$project_alias_exit" -ne 0 ]; then
+              if [ "$(date +%s)" -ge "$reconcile_deadline" ]; then
+                record_state "promotion_state_unknown" "control-plane-observation-failed"
+                echo "Could not observe promotion state before the reconciliation deadline" >&2
+                exit 1
+              fi
+              sleep 5
+              continue
+            fi
+            test "$(jq -r '.id' <<<"$project_json")" = "$VERCEL_PROJECT_ID"
+            test "$(jq -r '.accountId' <<<"$project_json")" = "$VERCEL_ORG_ID"
+            owner_state="$(jq -r '.autoAssignCustomDomains' <<<"$project_json")"
+            rolling_state="$(jq -r 'if .rollingRelease == null or .rollingRelease == false then "disabled" else "enabled" end' <<<"$project_json")"
+            request_type="$(jq -r '.lastAliasRequest.type // "missing"' <<<"$project_json")"
+            request_status="$(jq -r '.lastAliasRequest.jobStatus // "missing"' <<<"$project_json")"
+            request_target="$(jq -r '.lastAliasRequest.toDeploymentId // "missing"' <<<"$project_json")"
+            request_time="$(jq -r '.lastAliasRequest.requestedAt // 0' <<<"$project_json")"
+            request_freshness="stale"
+            request_floor=$(( PROMOTE_REQUESTED_AT_MS - 300000 ))
+            if [[ "$request_time" =~ ^[0-9]+$ ]] && [ "$request_time" -ge "$request_floor" ]; then
+              request_freshness="fresh"
+            fi
+            apex_host="$(jq -r '.url' <<<"$apex_json")"
+            www_host="$(jq -r '.url' <<<"$www_json")"
+            project_alias_host="$(jq -r '.url' <<<"$project_alias_json")"
+            live_host="$apex_host"
+            alias_state="$(bash scripts/release/classify-release-aliases.sh \
+              reconcile \
+              "$previous_host" \
+              "$staged_host" \
+              "$apex_host" \
+              "$www_host" \
+              "$project_alias_host" \
+              "$request_type" \
+              "$request_status" \
+              "$request_target" \
+              "$request_freshness" \
+              "$STAGED_ID")"
+            if [ "$owner_state" != "false" ] || [ "$rolling_state" != "disabled" ]; then
+              case "$alias_state" in
+                promoted | promoted_unverified)
+                  record_state "control_plane_drift" "apex=https://$apex_host,www=https://$www_host,project=https://$project_alias_host"
+                  ;;
+                *)
+                  record_state "promotion_state_unknown" "apex=https://$apex_host,www=https://$www_host,project=https://$project_alias_host"
+                  ;;
+              esac
+              echo "Release ownership controls changed during promotion" >&2
+              exit 1
+            fi
+            case "$alias_state" in
+              promoted) break ;;
+              promoted_unverified)
+                record_state "promoted_unverified" "apex=https://$apex_host,www=https://$www_host,project=https://$project_alias_host"
+                echo "Promotion reached a terminal but unsafe alias state" >&2
+                exit 1
+                ;;
+              not_promoted)
+                record_state "not_promoted" "apex=https://$apex_host,www=https://$www_host,project=https://$project_alias_host"
+                echo "Vercel rejected or skipped the promotion; request outcome was $PROMOTE_OUTCOME" >&2
+                exit 1
+                ;;
+              awaiting | pending)
+                if [ "$(date +%s)" -ge "$reconcile_deadline" ]; then
+                  record_state "promotion_state_unknown" "apex=https://$apex_host,www=https://$www_host,project=https://$project_alias_host"
+                  echo "Promotion remained pending beyond the reconciliation deadline" >&2
+                  exit 1
+                fi
+                sleep 5
+                ;;
+              concurrent_change)
+                record_state "concurrent_change" "apex=https://$apex_host,www=https://$www_host,project=https://$project_alias_host"
+                echo "A different production mutation was observed; refusing automatic recovery" >&2
+                exit 1
+                ;;
+              *)
+                record_state "promotion_state_unknown" "apex=https://$apex_host,www=https://$www_host,project=https://$project_alias_host"
+                echo "Promotion state is inconsistent: type=$request_type status=$request_status target=$request_target apex=$apex_host www=$www_host project=$project_alias_host" >&2
+                exit 1
+                ;;
+            esac
+          done
+
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          for domain in measurably.dev www.measurably.dev prompt-trackr.vercel.app; do
+            alias_target="$(vercel_bounded inspect "$domain" --json | jq -r '.url')"
+            if [ "$alias_target" != "$staged_host" ]; then
+              record_state "promoted_unverified" "https://$alias_target"
+              echo "$domain points to $alias_target, expected $staged_host" >&2
+              exit 1
+            fi
+            for route in / /privacy /terms /methodology; do
+              : > "$response_file"
+              set +e
+              response_meta="$(curl \
+                --fail-with-body \
+                --connect-timeout 10 \
+                --location \
+                --max-redirs 3 \
+                --max-time 30 \
+                --silent \
+                --show-error \
+                --output "$response_file" \
+                --write-out '%{http_code} %{url_effective}' \
+                "https://$domain$route")"
+              curl_exit=$?
+              set -e
+              read -r status effective_url <<<"$response_meta"
+              effective_host="${effective_url#https://}"
+              effective_host="${effective_host%%/*}"
+              if [ "$curl_exit" -ne 0 ] || [ "$status" != "200" ] || { [ "$effective_host" != "measurably.dev" ] && [ "$effective_host" != "www.measurably.dev" ] && [ "$effective_host" != "prompt-trackr.vercel.app" ]; } || [ ! -s "$response_file" ]; then
+                record_state "promoted_unverified" "https://$live_host"
+                echo "Public verification failed for https://$domain$route" >&2
+                exit 1
+              fi
+            done
+          done
+
+          current_main="$(timeout 60s gh api \
+            "repos/$GITHUB_REPOSITORY/git/ref/heads/main" \
+            --jq .object.sha)"
+          if [ "$current_main" != "$EXPECTED_SHA" ]; then
+            record_state "stale_promoted" "https://$live_host"
+            echo "Production was promoted after main advanced to $current_main" >&2
+            exit 1
+          fi
+
+          project_json="$(vercel_bounded api \
+            "/v9/projects/$VERCEL_PROJECT_ID" \
+            --raw)"
+          if [ "$(jq -r '.autoAssignCustomDomains' <<<"$project_json")" != "false" ]; then
+            record_state "control_plane_drift" "https://$live_host"
+            echo "Vercel automatic production-domain assignment was re-enabled" >&2
+            exit 1
+          fi
+          if ! jq -e '.rollingRelease == null or .rollingRelease == false' <<<"$project_json" >/dev/null; then
+            record_state "control_plane_drift" "https://$live_host"
+            echo "Rolling Releases were enabled after promotion" >&2
+            exit 1
+          fi
+          domains_json="$(vercel_bounded api "/v9/projects/$VERCEL_PROJECT_ID/domains" --raw)"
+          if [ "$(jq -r '[.domains[].name] | sort | join(",")' <<<"$domains_json")" != \
+            "measurably.dev,prompt-trackr.vercel.app,www.measurably.dev" ]; then
+            record_state "control_plane_drift" "https://$live_host"
+            echo "The promotion-managed domain allowlist changed during promotion" >&2
+            exit 1
+          fi
+
+          record_state "promoted_verified" "https://$live_host"
+
+      - name: Restore the verified prior deployment after an unsafe promotion
+        id: rollback
+        if: >-
+          github.event_name == 'workflow_run' &&
+          !cancelled() &&
+          (
+            steps.reconcile.outputs.state == 'promoted_unverified' ||
+            steps.reconcile.outputs.state == 'stale_promoted'
+          )
+        shell: bash
+        env:
+          PREVIOUS_ID: ${{ steps.previous.outputs.id }}
+          PREVIOUS_URL: ${{ steps.previous.outputs.url }}
+          PROMOTE_REQUESTED_AT_MS: ${{ steps.promote.outputs.requested_at_ms }}
+          RECONCILE_STATE: ${{ steps.reconcile.outputs.state }}
+          STAGED_ID: ${{ steps.stage.outputs.id }}
+          STAGED_URL: ${{ steps.stage.outputs.url }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          record_rollback() {
+            echo "state=$1" >> "$GITHUB_OUTPUT"
+            echo "observed_url=${2:-unknown}" >> "$GITHUB_OUTPUT"
+          }
+          vercel_bounded() {
+            timeout 60s "$VERCEL_CLI" "$@"
+          }
+          record_rollback "rollback_state_unknown" "unknown"
+          echo "attempt=started" >> "$GITHUB_OUTPUT"
+
+          staged_host="${STAGED_URL#https://}"
+          previous_host="${PREVIOUS_URL#https://}"
+          apex_host="$(vercel_bounded inspect measurably.dev --json | jq -r '.url')"
+          www_host="$(vercel_bounded inspect www.measurably.dev --json | jq -r '.url')"
+          project_alias_host="$(vercel_bounded inspect prompt-trackr.vercel.app --json | jq -r '.url')"
+          alias_state="$(bash scripts/release/classify-release-aliases.sh \
+            rollback \
+            "$previous_host" \
+            "$staged_host" \
+            "$apex_host" \
+            "$www_host" \
+            "$project_alias_host")"
+          if [ "$alias_state" = "not_required" ]; then
+            record_rollback "rollback_not_required" "apex=https://$apex_host,www=https://$www_host,project=https://$project_alias_host"
+            exit 0
+          fi
+          if [ "$alias_state" != "allowed" ]; then
+            record_rollback "rollback_refused_concurrent_change" "apex=https://$apex_host,www=https://$www_host,project=https://$project_alias_host"
+            echo "Refusing to overwrite concurrent production aliases apex=$apex_host www=$www_host project=$project_alias_host" >&2
+            exit 1
+          fi
+
+          [[ "$PROMOTE_REQUESTED_AT_MS" =~ ^[0-9]+$ ]] || {
+            record_rollback "rollback_refused_concurrent_change" "unknown"
+            echo "Original promotion request cannot be correlated" >&2
+            exit 1
+          }
+          project_json="$(vercel_bounded api "/v9/projects/$VERCEL_PROJECT_ID?rollbackInfo=true" --raw)"
+          test "$(jq -r '.id' <<<"$project_json")" = "$VERCEL_PROJECT_ID"
+          test "$(jq -r '.accountId' <<<"$project_json")" = "$VERCEL_ORG_ID"
+          test "$(jq -r '.autoAssignCustomDomains' <<<"$project_json")" = "false" || {
+            record_rollback "rollback_refused_concurrent_change" "owner-state-changed"
+            exit 1
+          }
+          jq -e '.rollingRelease == null or .rollingRelease == false' <<<"$project_json" >/dev/null || {
+            record_rollback "rollback_refused_concurrent_change" "rolling-release-enabled"
+            exit 1
+          }
+          domains_json="$(vercel_bounded api "/v9/projects/$VERCEL_PROJECT_ID/domains" --raw)"
+          test "$(jq -r '[.domains[].name] | sort | join(",")' <<<"$domains_json")" = \
+            "measurably.dev,prompt-trackr.vercel.app,www.measurably.dev" || {
+            record_rollback "rollback_refused_concurrent_change" "domain-allowlist-changed"
+            exit 1
+          }
+          request_time="$(jq -r '.lastAliasRequest.requestedAt // 0' <<<"$project_json")"
+          request_freshness="stale"
+          request_floor=$(( PROMOTE_REQUESTED_AT_MS - 300000 ))
+          if [[ "$request_time" =~ ^[0-9]+$ ]] && [ "$request_time" -ge "$request_floor" ]; then
+            request_freshness="fresh"
+          fi
+          terminal_state="$(bash scripts/release/classify-release-aliases.sh \
+            reconcile "$previous_host" "$staged_host" "$apex_host" "$www_host" "$project_alias_host" \
+            "$(jq -r '.lastAliasRequest.type // "missing"' <<<"$project_json")" \
+            "$(jq -r '.lastAliasRequest.jobStatus // "missing"' <<<"$project_json")" \
+            "$(jq -r '.lastAliasRequest.toDeploymentId // "missing"' <<<"$project_json")" \
+            "$request_freshness" "$STAGED_ID")"
+          if [ "$terminal_state" != "promoted" ] && [ "$terminal_state" != "promoted_unverified" ]; then
+            record_rollback "rollback_refused_concurrent_change" "apex=https://$apex_host,www=https://$www_host,project=https://$project_alias_host"
+            echo "Original promotion is no longer the latest correlated terminal request" >&2
+            exit 1
+          fi
+          baseline_request="$(jq -c '[
+            .lastAliasRequest.type,
+            .lastAliasRequest.jobStatus,
+            .lastAliasRequest.toDeploymentId,
+            .lastAliasRequest.requestedAt
+          ]' <<<"$project_json")"
+
+          rollback_requested_at_ms=$(( $(date +%s) * 1000 ))
+          set +e
+          timeout 11m "$VERCEL_CLI" promote "$PREVIOUS_URL" --yes --timeout=10m
+          rollback_request_exit=$?
+          set -e
+          restore_deadline=$(( $(date +%s) + 600 ))
+          while true; do
+            set +e
+            project_json="$(vercel_bounded api "/v9/projects/$VERCEL_PROJECT_ID?rollbackInfo=true" --raw)"
+            project_exit=$?
+            apex_json="$(vercel_bounded inspect measurably.dev --json)"
+            apex_exit=$?
+            www_json="$(vercel_bounded inspect www.measurably.dev --json)"
+            www_exit=$?
+            project_alias_json="$(vercel_bounded inspect prompt-trackr.vercel.app --json)"
+            project_alias_exit=$?
+            set -e
+            if [ "$project_exit" -ne 0 ] || [ "$apex_exit" -ne 0 ] || [ "$www_exit" -ne 0 ] || [ "$project_alias_exit" -ne 0 ]; then
+              if [ "$(date +%s)" -ge "$restore_deadline" ]; then
+                record_rollback "rollback_state_unknown" "control-plane-observation-failed"
+                echo "Could not observe rollback state before its deadline" >&2
+                exit 1
+              fi
+              sleep 5
+              continue
+            fi
+            test "$(jq -r '.id' <<<"$project_json")" = "$VERCEL_PROJECT_ID"
+            test "$(jq -r '.accountId' <<<"$project_json")" = "$VERCEL_ORG_ID"
+            request_type="$(jq -r '.lastAliasRequest.type // "missing"' <<<"$project_json")"
+            request_status="$(jq -r '.lastAliasRequest.jobStatus // "missing"' <<<"$project_json")"
+            request_target="$(jq -r '.lastAliasRequest.toDeploymentId // "missing"' <<<"$project_json")"
+            request_time="$(jq -r '.lastAliasRequest.requestedAt // 0' <<<"$project_json")"
+            request_freshness="stale"
+            current_request="$(jq -c '[
+              .lastAliasRequest.type,
+              .lastAliasRequest.jobStatus,
+              .lastAliasRequest.toDeploymentId,
+              .lastAliasRequest.requestedAt
+            ]' <<<"$project_json")"
+            rollback_request_floor=$(( rollback_requested_at_ms - 300000 ))
+            if [ "$current_request" != "$baseline_request" ] &&
+              [[ "$request_time" =~ ^[0-9]+$ ]] &&
+              [ "$request_time" -ge "$rollback_request_floor" ]; then
+              request_freshness="fresh"
+            fi
+            apex_host="$(jq -r '.url' <<<"$apex_json")"
+            www_host="$(jq -r '.url' <<<"$www_json")"
+            project_alias_host="$(jq -r '.url' <<<"$project_alias_json")"
+            restore_state="$(bash scripts/release/classify-release-aliases.sh \
+              restore "$previous_host" "$staged_host" "$apex_host" "$www_host" "$project_alias_host" \
+              "$request_type" "$request_status" "$request_target" "$request_freshness" "$PREVIOUS_ID")"
+            case "$restore_state" in
+              restored) break ;;
+              awaiting | pending | unknown)
+                if [ "$(date +%s)" -ge "$restore_deadline" ]; then
+                  record_rollback "rollback_state_unknown" "apex=https://$apex_host,www=https://$www_host,project=https://$project_alias_host"
+                  echo "Rollback remained pending beyond its deadline (request=$rollback_request_exit)" >&2
+                  exit 1
+                fi
+                sleep 5
+                ;;
+              concurrent_change)
+                record_rollback "rollback_refused_concurrent_change" "apex=https://$apex_host,www=https://$www_host,project=https://$project_alias_host"
+                echo "A different production mutation superseded the rollback request" >&2
+                exit 1
+                ;;
+              failed)
+                record_rollback "rollback_unverified" "apex=https://$apex_host,www=https://$www_host,project=https://$project_alias_host"
+                echo "Vercel reported that the rollback request failed" >&2
+                exit 1
+                ;;
+              *)
+                record_rollback "rollback_state_unknown" "apex=https://$apex_host,www=https://$www_host,project=https://$project_alias_host"
+                echo "Rollback did not reach a verified terminal state (request=$rollback_request_exit state=$restore_state)" >&2
+                exit 1
+                ;;
+            esac
+          done
+          restored_host="$apex_host"
+
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+          for domain in measurably.dev www.measurably.dev prompt-trackr.vercel.app; do
+            alias_target="$(vercel_bounded inspect "$domain" --json | jq -r '.url')"
+            if [ "$alias_target" != "$previous_host" ]; then
+              record_rollback "rollback_unverified" "https://$alias_target"
+              echo "$domain was not restored to $previous_host" >&2
+              exit 1
+            fi
+            for route in / /privacy /terms /methodology; do
+              : > "$response_file"
+              set +e
+              response_meta="$(curl \
+                --fail-with-body \
+                --connect-timeout 10 \
+                --location \
+                --max-redirs 3 \
+                --max-time 30 \
+                --silent \
+                --show-error \
+                --output "$response_file" \
+                --write-out '%{http_code} %{url_effective}' \
+                "https://$domain$route")"
+              curl_exit=$?
+              set -e
+              read -r status effective_url <<<"$response_meta"
+              effective_host="${effective_url#https://}"
+              effective_host="${effective_host%%/*}"
+              if [ "$curl_exit" -ne 0 ] || [ "$status" != "200" ] || { [ "$effective_host" != "measurably.dev" ] && [ "$effective_host" != "www.measurably.dev" ] && [ "$effective_host" != "prompt-trackr.vercel.app" ]; } || [ ! -s "$response_file" ]; then
+                record_rollback "rollback_unverified" "https://$restored_host"
+                echo "Restored production failed verification at https://$domain$route" >&2
+                exit 1
+              fi
+            done
+          done
+
+          project_json="$(vercel_bounded api \
+            "/v9/projects/$VERCEL_PROJECT_ID" \
+            --raw)"
+          if [ "$(jq -r '.autoAssignCustomDomains' <<<"$project_json")" != "false" ]; then
+            record_rollback "rollback_control_plane_drift" "https://$restored_host"
+            echo "Rollback restored the site but automatic domain assignment is enabled" >&2
+            exit 1
+          fi
+          if ! jq -e '.rollingRelease == null or .rollingRelease == false' <<<"$project_json" >/dev/null; then
+            record_rollback "rollback_control_plane_drift" "https://$restored_host"
+            echo "Rollback restored the site but Rolling Releases are enabled" >&2
+            exit 1
+          fi
+          domains_json="$(vercel_bounded api "/v9/projects/$VERCEL_PROJECT_ID/domains" --raw)"
+          if [ "$(jq -r '[.domains[].name] | sort | join(",")' <<<"$domains_json")" != \
+            "measurably.dev,prompt-trackr.vercel.app,www.measurably.dev" ]; then
+            record_rollback "rollback_control_plane_drift" "https://$restored_host"
+            echo "Rollback restored the site but the domain allowlist changed" >&2
+            exit 1
+          fi
+
+          record_rollback "rollback_verified" "https://$restored_host"
+
+      - name: Observe final production owner state
+        id: final_owner
+        if: >-
+          always() &&
+          !cancelled() &&
+          steps.validate_sha.outcome == 'success' &&
+          steps.configuration.outcome == 'success' &&
+          steps.install_toolchain.outcome == 'success'
+        shell: bash
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "state=unknown" >> "$GITHUB_OUTPUT"
+          test -n "$VERCEL_TOKEN"
+          test -n "$VERCEL_ORG_ID"
+          test -n "$VERCEL_PROJECT_ID"
+          project_json="$(timeout 60s "$VERCEL_CLI" api \
+            "/v9/projects/$VERCEL_PROJECT_ID" \
+            --raw)"
+          test "$(jq -r '.id' <<<"$project_json")" = "$VERCEL_PROJECT_ID"
+          test "$(jq -r '.accountId' <<<"$project_json")" = "$VERCEL_ORG_ID"
+          auto_assign="$(jq -r '.autoAssignCustomDomains' <<<"$project_json")"
+          rolling_state="$(jq -r 'if .rollingRelease == null or .rollingRelease == false then "disabled" else "enabled" end' <<<"$project_json")"
+          domains_json="$(timeout 60s "$VERCEL_CLI" api "/v9/projects/$VERCEL_PROJECT_ID/domains" --raw)"
+          domains_state="$(jq -r '[.domains[].name] | sort | join(",")' <<<"$domains_json")"
+          if [ "$auto_assign" = "false" ] && [ "$rolling_state" = "disabled" ] &&
+            [ "$domains_state" = "measurably.dev,prompt-trackr.vercel.app,www.measurably.dev" ]; then
+            final_state="disabled"
+          elif [ "$auto_assign" = "true" ] || [ "$rolling_state" = "enabled" ]; then
+            final_state="enabled"
+          else
+            final_state="unknown"
+          fi
+          echo "state=$final_state" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
+            test "$final_state" = "disabled" || {
+              echo "Automatic domain assignment is not verified disabled" >&2
+              exit 1
+            }
+          fi
+
+      - name: Publish release receipt
+        if: always()
+        shell: bash
+        env:
+          PREVIOUS_URL: ${{ steps.previous.outputs.url }}
+          PROMOTE_OUTCOME: ${{ steps.promote.outcome }}
+          RECONCILE_OUTCOME: ${{ steps.reconcile.outcome }}
+          RELEASE_STATE: ${{ steps.reconcile.outputs.state }}
+          RELEASE_OWNER_VERIFIED: ${{ steps.release_owner.outputs.verified }}
+          FINAL_OWNER_OUTCOME: ${{ steps.final_owner.outcome }}
+          FINAL_OWNER_STATE: ${{ steps.final_owner.outputs.state }}
+          OBSERVED_URL: ${{ steps.reconcile.outputs.observed_url }}
+          STAGED_URL: ${{ steps.stage.outputs.url }}
+          STAGED_ID: ${{ steps.stage.outputs.id }}
+          STAGED_PROJECT_ID: ${{ steps.stage.outputs.project_id }}
+          ROLLBACK_OUTCOME: ${{ steps.rollback.outcome }}
+          ROLLBACK_STATE: ${{ steps.rollback.outputs.state }}
+          ROLLBACK_URL: ${{ steps.rollback.outputs.observed_url }}
+        run: |
+          {
+            echo "## Production release attempt receipt"
+            echo "- Trigger: \`$GITHUB_EVENT_NAME\`"
+            echo "- Expected SHA: \`$EXPECTED_SHA\`"
+            echo "- Source CI run: ${WORKFLOW_RUN_ID:-manual-stage-validation}"
+            echo "- Staged deployment: ${STAGED_URL:-not-created}"
+            echo "- Staged deployment ID: ${STAGED_ID:-not-created}"
+            echo "- Staged project ID: ${STAGED_PROJECT_ID:-not-verified}"
+            echo "- Previous production: ${PREVIOUS_URL:-not-recorded}"
+            echo "- Promotion request: ${PROMOTE_OUTCOME:-not-requested}"
+            echo "- Reconciliation: ${RECONCILE_OUTCOME:-not-run}"
+            echo "- Release state: ${RELEASE_STATE:-staged-only-or-not-reconciled}"
+            echo "- Observed production: ${OBSERVED_URL:-not-observed}"
+            echo "- Rollback: ${ROLLBACK_OUTCOME:-not-run}"
+            echo "- Rollback state: ${ROLLBACK_STATE:-not-run}"
+            echo "- Rollback observed production: ${ROLLBACK_URL:-not-observed}"
+            echo "- Final owner-state observation: ${FINAL_OWNER_OUTCOME:-not-run}"
+            echo "- Final automatic domain assignment: ${FINAL_OWNER_STATE:-not-observed}"
+            if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "- Promotion: not attempted (manual validation is stage-only)"
+              echo "- Release ownership: not changed or asserted by this stage-only run"
+            elif [ "$RELEASE_OWNER_VERIFIED" = "true" ]; then
+              echo "- Pre-stage owner check: automatic assignment was disabled"
+            else
+              echo "- Pre-stage owner check: not verified"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

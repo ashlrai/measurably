@@ -1,0 +1,10 @@
+{
+  "name": "measurably-release-toolchain",
+  "private": true,
+  "dependencies": {
+    "vercel": "59.11.2"
+  },
+  "overrides": {
+    "tar": "7.5.22"
+  }
+}
