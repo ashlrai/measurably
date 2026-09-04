@@ -1,16 +1,13 @@
 use std::{
     collections::{HashMap, VecDeque},
     net::IpAddr,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::Mutex,
     time::Duration,
 };
 
 use reqwest::{Client, StatusCode, Url, header, redirect::Policy};
 use serde::{Deserialize, Serialize};
-use tokio::sync::Notify;
+use tokio::sync::watch;
 use zeroize::{Zeroize, Zeroizing};
 
 const MAX_ENDPOINT_BYTES: usize = 512;
@@ -95,6 +92,14 @@ pub(crate) struct LocalModelResult {
     runtime: LocalModelRuntime,
     model: String,
     text: String,
+}
+
+impl Drop for LocalModelResult {
+    fn drop(&mut self) {
+        self.request_id.zeroize();
+        self.model.zeroize();
+        self.text.zeroize();
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -210,36 +215,35 @@ impl LocalModelState {
     }
 }
 
-#[derive(Clone, Default)]
-struct Cancellation(Arc<CancellationInner>);
+#[derive(Clone)]
+struct Cancellation(watch::Sender<bool>);
 
-#[derive(Default)]
-struct CancellationInner {
-    cancelled: AtomicBool,
-    notify: Notify,
+impl Default for Cancellation {
+    fn default() -> Self {
+        let (sender, _receiver) = watch::channel(false);
+        Self(sender)
+    }
 }
 
 impl Cancellation {
     fn cancel(&self) {
-        self.0.cancelled.store(true, Ordering::Release);
-        self.0.notify.notify_waiters();
+        self.0.send_replace(true);
     }
 
     #[cfg(test)]
     fn is_cancelled(&self) -> bool {
-        self.0.cancelled.load(Ordering::Acquire)
+        *self.0.borrow()
     }
 
     async fn cancelled(&self) {
-        loop {
-            if self.0.cancelled.load(Ordering::Acquire) {
+        let mut receiver = self.0.subscribe();
+        if *receiver.borrow_and_update() {
+            return;
+        }
+        while receiver.changed().await.is_ok() {
+            if *receiver.borrow_and_update() {
                 return;
             }
-            let notified = self.0.notify.notified();
-            if self.0.cancelled.load(Ordering::Acquire) {
-                return;
-            }
-            notified.await;
         }
     }
 }
@@ -631,6 +635,9 @@ fn parse_response(runtime: LocalModelRuntime, bytes: &[u8]) -> Result<String, Lo
             let mut response = serde_json::from_slice::<OpenaiResponse>(bytes)
                 .map_err(|_| LocalModelError::MalformedResponse)?;
             if response.choices.len() != 1 {
+                for choice in &mut response.choices {
+                    choice.message.content.zeroize();
+                }
                 return Err(LocalModelError::MalformedResponse);
             }
             Ok(response.choices.swap_remove(0).message.content)
@@ -984,6 +991,22 @@ mod tests {
         let inner = state.inner.lock().unwrap();
         assert!(inner.active.is_empty());
         assert!(inner.pending_cancellations.is_empty());
+    }
+
+    #[test]
+    fn cancellation_state_is_retained_for_late_and_multiple_waiters() {
+        let cancellation = Cancellation::default();
+        let second_waiter = cancellation.clone();
+        cancellation.cancel();
+
+        tauri::async_runtime::block_on(async {
+            tokio::time::timeout(Duration::from_millis(50), cancellation.cancelled())
+                .await
+                .unwrap();
+            tokio::time::timeout(Duration::from_millis(50), second_waiter.cancelled())
+                .await
+                .unwrap();
+        });
     }
 
     #[test]
