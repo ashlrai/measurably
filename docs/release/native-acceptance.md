@@ -34,6 +34,14 @@ Codex and Claude Code hooks, and registers a LaunchAgent or `systemd --user`
 service. Windows returns `unsupported_platform` before changing files or
 services.
 
+The source helper provisions core credentials, then the dedicated Desktop role,
+then the fixed source-client roles, all through bounded native commands before
+service activation. Rollback and uninstall deliberately retain those
+missing-only OS-store credentials and report that retention. Source `status`
+exposes only the Desktop role's content-free readiness state. On macOS, presence is not
+proof that an ad-hoc Tauri executable can satisfy Keychain ACLs; acceptance must
+exercise the exact desktop artifact on the physical target.
+
 On macOS, first review and then explicitly apply the two-stage source build from
 the exact revision. The clients are built and identified before the agent is
 built with their embedded SHA-256 and CDHash values:

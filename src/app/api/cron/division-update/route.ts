@@ -9,6 +9,10 @@ import {
   type DivisionTransition,
 } from "@/lib/leaderboard/divisions";
 import { momentumScore } from "@/lib/leaderboard";
+import {
+  hydrateWeeklyStreakSnapshots,
+  isMissingWeeklyStreakColumn,
+} from "@/lib/leaderboard/streak-snapshots";
 
 /**
  * GET /api/cron/division-update
@@ -58,9 +62,25 @@ export async function GET(request: NextRequest) {
     // 2. Fetch leaderboard_weeks for current week
     // -----------------------------------------------------------------------
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: weekRows, error: weekErr } = await (supabase.from("leaderboard_weeks") as any)
+    let { data: weekRows, error: weekErr } = await (supabase.from("leaderboard_weeks") as any)
       .select("user_id, handle, avg_aes, prompt_count, weighted_score, period_end, current_streak_days")
       .eq("period_start", weekStart);
+
+    if (weekErr && isMissingWeeklyStreakColumn(weekErr)) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const fallback = await (supabase.from("leaderboard_weeks") as any)
+        .select("user_id, handle, avg_aes, prompt_count, weighted_score, period_end")
+        .eq("period_start", weekStart);
+      if (fallback.error) throw fallback.error;
+      weekRows = await hydrateWeeklyStreakSnapshots(
+        supabase,
+        (fallback.data ?? []) as Array<{
+          user_id: string;
+          period_end: string | null;
+        }>
+      );
+      weekErr = null;
+    }
 
     if (weekErr) throw weekErr;
 
@@ -71,7 +91,7 @@ export async function GET(request: NextRequest) {
       prompt_count: number;
       weighted_score: number;
       period_end: string | null;
-      current_streak_days: number | null;
+      current_streak_days: number;
     }>;
 
     if (rows.length === 0) {

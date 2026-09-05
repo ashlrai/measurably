@@ -16,6 +16,10 @@ import {
   type LeaderboardPeriod,
 } from "@/lib/leaderboard";
 import { computeSkillLevelWeight } from "@/lib/gamification/skill-progression";
+import {
+  hydrateWeeklyStreakSnapshots,
+  isMissingWeeklyStreakColumn,
+} from "@/lib/leaderboard/streak-snapshots";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -109,20 +113,41 @@ export async function POST(request: NextRequest) {
 
     const seasonId = (body.season_id as string) ?? null;
 
-    // --- Fetch leaderboard_weeks rows ---
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let query = (supabase.from("leaderboard_weeks") as any)
-      .select("user_id, handle, avg_aes, prompt_count, weighted_score, period_end, current_streak_days, dimension_snapshot");
-
     const dateBound = periodDateBound(period);
-    if (dateBound !== null) {
-      query = query.gte("period_start", dateBound);
-    } else {
-      const { start } = getWeekBounds(period as "current" | "prev");
-      query = query.eq("period_start", start);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const withPeriodFilter = (query: any) => dateBound !== null
+      ? query.gte("period_start", dateBound)
+      : query.eq("period_start", getWeekBounds(period as "current" | "prev").start);
+
+    // --- Fetch leaderboard_weeks rows ---
+    let { data: rawRows, error: fetchErr } = await withPeriodFilter(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (supabase.from("leaderboard_weeks") as any)
+        .select("user_id, handle, avg_aes, prompt_count, weighted_score, period_end, current_streak_days, dimension_snapshot")
+    );
+
+    if (fetchErr && isMissingWeeklyStreakColumn(fetchErr)) {
+      const fallback = await withPeriodFilter(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (supabase.from("leaderboard_weeks") as any)
+          .select("user_id, handle, avg_aes, prompt_count, weighted_score, period_end, dimension_snapshot")
+      );
+      if (fallback.error) throw fallback.error;
+
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (!serviceRoleKey) throw new Error("streak_fallback_config_error");
+      const streakClient = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        serviceRoleKey,
+        { auth: { persistSession: false, autoRefreshToken: false } }
+      );
+      rawRows = await hydrateWeeklyStreakSnapshots(
+        streakClient,
+        (fallback.data ?? []) as Array<{ user_id: string; period_end: string | null }>
+      );
+      fetchErr = null;
     }
 
-    const { data: rawRows, error: fetchErr } = await query;
     if (fetchErr) throw fetchErr;
 
     const rows = (rawRows ?? []) as Array<{
@@ -132,7 +157,7 @@ export async function POST(request: NextRequest) {
       prompt_count: number;
       weighted_score: number;
       period_end: string | null;
-      current_streak_days: number | null;
+      current_streak_days: number;
       dimension_snapshot: Record<string, number> | null;
     }>;
 

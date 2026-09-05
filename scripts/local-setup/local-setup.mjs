@@ -554,7 +554,7 @@ function createResolvedPlan(options, context, platform, homeDirectory) {
     prepared_set: options.preparedSet ?? null,
     prepared_source_artifacts: options.preparedArtifacts ?? null,
     hooks: ["codex", "claude"],
-    credentials: ["core", "source-clients"],
+    credentials: ["core", "desktop", "source-clients"],
     user_data_policy: "retained_on_uninstall_by_default",
   };
 }
@@ -583,6 +583,7 @@ export function runBoundedCommand(command, args, options = {}) {
   return {
     status: result.status,
     error: result.error,
+    stdout: result.stdout || "",
     stderr: result.stderr || "",
     signal: result.signal,
     timedOut: result.error?.code === "ETIMEDOUT",
@@ -593,6 +594,24 @@ function runChecked(runner, command, args, errorCode, timeoutMs = COMMAND_TIMEOU
   const result = runner(command, args, { timeoutMs });
   if (result?.timedOut) fail(errorCode.replace(/_failed$/u, "_timeout"));
   if (result?.error || result?.status !== 0) fail(errorCode);
+}
+
+function desktopCredentialState(result) {
+  if (result?.timedOut || result?.error || result?.status !== 0) return "unavailable";
+  try {
+    const payload = JSON.parse((result.stdout || "").trim());
+    const present = payload?.credentials?.adapter_desktop?.present;
+    if (
+      payload?.status !== "ready"
+      || payload?.operation !== "credentials_status"
+      || typeof present !== "boolean"
+    ) {
+      return "unavailable";
+    }
+    return present ? "ready" : "missing";
+  } catch {
+    return "unavailable";
+  }
 }
 
 function sleepMilliseconds(milliseconds) {
@@ -853,15 +872,23 @@ async function installLocked(options, context, plan, homeDirectory) {
     }
 
     // Persistent credentials stay inside Keychain/Secret Service. The native
-    // agent prepares three fixed source roles; on macOS it directly enrolls the
+    // agent provisions core state, enables the dedicated desktop role, and then
+    // prepares three fixed source roles. On macOS it directly enrolls the
     // sibling clients without exposing material or client-controlled paths to
     // Node. Output is discarded so installation logs never become a credential
-    // side channel.
+    // side channel. All three operations are bounded before service activation.
     runChecked(
       runner,
       plan.files.agent,
       ["credentials", "provision", "--apply"],
       "credential_provision_failed",
+      CREDENTIAL_TIMEOUT_MS,
+    );
+    runChecked(
+      runner,
+      plan.files.agent,
+      ["credentials", "enable", "desktop", "--apply"],
+      "desktop_credential_enable_failed",
       CREDENTIAL_TIMEOUT_MS,
     );
     runChecked(
@@ -1021,6 +1048,7 @@ export async function status(options = {}, context = {}) {
   const runner = context.runner ?? runBoundedCommand;
   let serviceState = "not-installed";
   let agentHealth = "not-checked";
+  let desktopCredential = "not-checked";
   const binaryStatus = Object.fromEntries(
     ["agent", "nextClient", "codexClient", "claudeClient"].map((name) => {
       if (!manifest || !existsSync(files[name])) return [name, false];
@@ -1029,6 +1057,11 @@ export async function status(options = {}, context = {}) {
     }),
   );
   const installFilesComplete = Boolean(manifest) && manifest.runtime_artifacts.every(artifactMatches);
+  if (installFilesComplete && binaryStatus.agent) {
+    desktopCredential = desktopCredentialState(runner(files.agent, ["credentials", "status"], {
+      timeoutMs: CREDENTIAL_TIMEOUT_MS,
+    }));
+  }
   if (existsSync(paths.servicePath)) {
     const servicePlan = { platform, paths, files };
     const metadata = lstatSync(paths.servicePath);
@@ -1056,6 +1089,10 @@ export async function status(options = {}, context = {}) {
     manifest: manifestError ? { valid: false, error: manifestError } : { valid: Boolean(manifest) },
     service: serviceState,
     agentHealth,
+    credentials: {
+      desktop: desktopCredential,
+      retainedOnUninstall: true,
+    },
     hooks,
     binaries: binaryStatus,
     database: existsSync(paths.databasePath) ? "present" : "not-created",

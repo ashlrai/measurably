@@ -184,7 +184,7 @@ async function buildUserStatsV2(
     // Streak data
     supabase
       .from("streaks")
-      .select("current_streak, longest_streak, last_active_date")
+      .select("current_streak_days, max_streak_days, last_activity_date")
       .eq("user_id", userId)
       .maybeSingle(),
 
@@ -264,7 +264,7 @@ async function buildUserStatsV2(
     streakResult.status === "fulfilled" && !streakResult.value.error
       ? streakResult.value.data
       : null;
-  const currentStreak = (streakData?.current_streak as number) ?? 0;
+  const currentStreak = (streakData?.current_streak_days as number) ?? 0;
 
   // Consistency streaks use the streak length as a proxy (the streak table
   // should track daily average — use currentStreak as the indicator)

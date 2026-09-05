@@ -59,6 +59,10 @@ test("doctor distinguishes macOS, Linux, and Windows support without broad claim
     assert.equal(report.distribution.browser_extension.direct_archive, "available");
     assert.equal(report.distribution.browser_extension.archive_checked, false);
     assert.equal(report.distribution.browser_extension.public_store_package, false);
+    assert.equal(report.local_capabilities.local_mcp.state, "source_preview");
+    assert.equal(report.local_capabilities.local_mcp.transport, "stdio");
+    assert.equal(report.local_capabilities.local_mcp.configuration_checked, false);
+    assert.equal(report.local_capabilities.local_mcp.host_acceptance, "not_run");
   }
 });
 
@@ -75,8 +79,11 @@ test("doctor keeps hook, cmux, desktop-app, and runtime boundaries explicit", ()
   assert.equal(report.integrations.cmux.state, "provider_hook_coexistence_detected");
   assert.equal(report.integrations.cmux.direct_integration, false);
   assert.equal(report.integrations.codex_desktop.state, "not_verified");
-  assert.equal(report.integrations.claude_desktop.state, "not_supported");
+  assert.equal(report.integrations.codex_desktop.local_mcp_source_available, true);
+  assert.equal(report.integrations.claude_desktop.state, "not_verified");
+  assert.equal(report.integrations.claude_desktop.local_mcp_source_available, true);
   assert.equal(report.integrations.claude_cowork.state, "not_supported");
+  assert.equal(report.integrations.claude_cowork.local_mcp_source_available, false);
   assert.equal(report.integrations.arbitrary_desktop_apps.state, "owned_editor_only");
   assert.equal(report.local_capabilities.rules.state, "ready");
   assert.equal(report.local_capabilities.local_model_rewrite.runtime_checked, false);

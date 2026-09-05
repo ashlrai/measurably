@@ -97,6 +97,14 @@ export function createDoctorReport({
         runtime_checked: false,
         settings_persisted: false,
       },
+      local_mcp: {
+        state: "source_preview",
+        transport: "stdio",
+        deterministic_tools: ["score_prompt", "rewrite_prompt", "suggest_next_prompt"],
+        network_required: false,
+        configuration_checked: false,
+        host_acceptance: "not_run",
+      },
     },
     local_agent: {
       state: sourceSetupAvailable ? "not_checked" : "unsupported_platform",
@@ -118,14 +126,19 @@ export function createDoctorReport({
       codex_desktop: {
         state: "not_verified",
         dedicated_adapter: false,
+        local_mcp_source_available: true,
+        local_mcp_configuration_checked: false,
       },
       claude_desktop: {
-        state: "not_supported",
+        state: "not_verified",
         dedicated_adapter: false,
+        local_mcp_source_available: true,
+        local_mcp_configuration_checked: false,
       },
       claude_cowork: {
         state: "not_supported",
         dedicated_adapter: false,
+        local_mcp_source_available: false,
       },
       arbitrary_desktop_apps: {
         state: "owned_editor_only",

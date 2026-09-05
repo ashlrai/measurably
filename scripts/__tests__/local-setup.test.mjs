@@ -134,6 +134,17 @@ function fakeRunner(failWhen = () => false) {
       || (command === "launchctl" && args[0] === "bootout")) active = false;
     if ((command === "systemctl" && operation === "--user enable --now measurably-agent.service")
       || (command === "launchctl" && args[0] === "bootstrap")) active = true;
+    if (command.endsWith("measurably-agent") && operation === "credentials status") {
+      return {
+        status: 0,
+        stderr: "",
+        stdout: JSON.stringify({
+          status: "ready",
+          operation: "credentials_status",
+          credentials: { adapter_desktop: { present: true } },
+        }),
+      };
+    }
     return { status: 0, stderr: "" };
   };
   runner.calls = calls;
@@ -227,6 +238,74 @@ test("hung source-role readiness transaction is killed and install rolls back", 
   assert.equal(existsSync(paths.installRoot), false);
 });
 
+test("desktop credential failure rolls back before source enrollment or service activation", async () => {
+  const ctx = fixture();
+  const runner = fakeRunner((command, args) => (
+    command.endsWith("measurably-agent")
+      && args.join(" ") === "credentials enable desktop --apply"
+  ));
+  let failure;
+  try {
+    await install(
+      { ...ctx.options, apply: true },
+      { platform: "linux", homeDirectory: ctx.home, env: {}, runner, manager: fakeManager() },
+    );
+  } catch (error) {
+    failure = error;
+  }
+  assert.equal(failure?.message, "desktop_credential_enable_failed");
+  assert.equal(failure?.rollback?.install_files_restored, true);
+  assert.equal(failure?.rollback?.hook_configs_restored, true);
+  assert.equal(failure?.rollback?.credentials_retained, true);
+  const paths = pathsFor({ platform: "linux", homeDirectory: ctx.home, env: {} });
+  assert.equal(existsSync(paths.servicePath), false);
+  assert.equal(existsSync(paths.installRoot), false);
+  assert.deepEqual(runner.calls.filter(([command]) => command.endsWith("measurably-agent")).map(([, args]) => args), [
+    ["credentials", "provision", "--apply"],
+    ["credentials", "enable", "desktop", "--apply"],
+  ]);
+  assert.equal(runner.calls.some(([, args]) => args[1] === "enroll-source-clients"), false);
+  assert.equal(runner.calls.some(([command, args]) => (
+    command === "systemctl" && args.join(" ") === "--user enable --now measurably-agent.service"
+  )), false);
+});
+
+test("hung desktop credential process is killed and install rolls back", async () => {
+  const ctx = fixture();
+  const serviceRunner = fakeRunner();
+  const runner = (command, args, options) => {
+    if (
+      command.endsWith("measurably-agent")
+      && args.join(" ") === "credentials enable desktop --apply"
+    ) {
+      return runBoundedCommand(
+        process.execPath,
+        ["-e", "setInterval(() => {}, 1_000)"],
+        { ...options, timeoutMs: 75 },
+      );
+    }
+    return serviceRunner(command, args, options);
+  };
+  const startedAt = Date.now();
+  let failure;
+  try {
+    await install(
+      { ...ctx.options, apply: true },
+      { platform: "linux", homeDirectory: ctx.home, env: {}, runner, manager: fakeManager() },
+    );
+  } catch (error) {
+    failure = error;
+  }
+  assert.equal(failure?.message, "desktop_credential_enable_timeout");
+  assert.equal(failure?.rollback?.install_files_restored, true);
+  assert.equal(failure?.rollback?.credentials_retained, true);
+  assert.ok(Date.now() - startedAt < 2_000);
+  const paths = pathsFor({ platform: "linux", homeDirectory: ctx.home, env: {} });
+  assert.equal(existsSync(paths.servicePath), false);
+  assert.equal(existsSync(paths.installRoot), false);
+  assert.equal(serviceRunner.calls.some(([, args]) => args[1] === "enroll-source-clients"), false);
+});
+
 test("hung authenticated health process is killed and install rolls back", async () => {
   const ctx = fixture();
   writeNodeExecutable(ctx.options.agent, "process.exit(0);");
@@ -294,6 +373,7 @@ test("authenticated health retries two exact transient endpoint failures then su
     },
   );
   assert.equal(result.mode, "applied");
+  assert.deepEqual(result.credentials, ["core", "desktop", "source-clients"]);
   assert.equal(healthAttempts, 3);
   assert.deepEqual(sleeps, [100, 100]);
   assert.equal(probeTimeouts.every(Number.isInteger), true);
@@ -462,6 +542,7 @@ test("linux apply copies private files, provisions opaque credentials, installs 
   assert.match(manifest.service_sha256, /^[a-f0-9]{64}$/u);
   assert.deepEqual(runner.calls.filter(([command]) => command === result.files.agent).map(([, args]) => args), [
     ["credentials", "provision", "--apply"],
+    ["credentials", "enable", "desktop", "--apply"],
     ["credentials", "enroll-source-clients", "--apply"],
   ]);
   assert.deepEqual(manager.calls.filter(([action]) => action === "install").map(([action, input]) => [action, input.provider]), [
@@ -507,6 +588,10 @@ test("real hook manager preserves unrelated cmux hooks and makes byte-exact back
     ["claude", "configured", true],
   ]);
   assert.equal(installedStatus.agentHealth, "ready");
+  assert.deepEqual(installedStatus.credentials, {
+    desktop: "ready",
+    retainedOnUninstall: true,
+  });
   assert.equal(installedStatus.binaries.nextClient, true);
 
   const codexBackup = readdirSync(codexDirectory).find((name) => name.includes(".measurably-backup-"));
@@ -766,7 +851,8 @@ test("status is read-only and uninstall removes owned runtime while retaining us
   );
   assert.equal(report.state, "installed");
   assert.equal(report.database, "present");
-  assert.equal(runner.calls.length, beforeCalls + 2);
+  assert.deepEqual(report.credentials, { desktop: "ready", retainedOnUninstall: true });
+  assert.equal(runner.calls.length, beforeCalls + 3);
 
   const removed = await uninstall(
     { apply: true },
@@ -776,6 +862,7 @@ test("status is read-only and uninstall removes owned runtime while retaining us
   assert.equal(existsSync(installed.paths.servicePath), false);
   assert.equal(readFileSync(installed.paths.databasePath, "utf8"), "encrypted");
   assert.equal(removed.retainedData, true);
+  assert.equal(removed.retainedCredentials, true);
   assert.deepEqual(manager.calls.filter(([action]) => action === "uninstall").map(([, input]) => input.provider), ["codex", "claude"]);
 });
 
@@ -909,6 +996,57 @@ test("status reports a corrupt install manifest instead of trusting its existenc
   assert.deepEqual(report.manifest, { valid: false, error: "install_manifest_invalid" });
   assert.equal(report.binaries.nextClient, false);
   assert.equal(report.agentHealth, "not-checked");
+  assert.deepEqual(report.credentials, { desktop: "not-checked", retainedOnUninstall: true });
+});
+
+test("status collapses malformed desktop credential output without exposing it", async () => {
+  const ctx = fixture();
+  const installed = await install(
+    { ...ctx.options, apply: true },
+    { platform: "linux", homeDirectory: ctx.home, env: {}, runner: fakeRunner(), manager: fakeManager() },
+  );
+  const sensitiveMarker = "must-not-escape-status";
+  const serviceRunner = fakeRunner();
+  const runner = (command, args, options) => {
+    if (command === installed.files.agent && args.join(" ") === "credentials status") {
+      return { status: 0, stderr: "", stdout: sensitiveMarker };
+    }
+    return serviceRunner(command, args, options);
+  };
+  const report = await status(
+    {},
+    { platform: "linux", homeDirectory: ctx.home, env: {}, runner, manager: fakeManager() },
+  );
+  assert.deepEqual(report.credentials, { desktop: "unavailable", retainedOnUninstall: true });
+  assert.doesNotMatch(JSON.stringify(report), new RegExp(sensitiveMarker, "u"));
+});
+
+test("status bounds a hung desktop credential probe and reports only unavailable", async () => {
+  const ctx = fixture();
+  const installed = await install(
+    { ...ctx.options, apply: true },
+    { platform: "linux", homeDirectory: ctx.home, env: {}, runner: fakeRunner(), manager: fakeManager() },
+  );
+  const serviceRunner = fakeRunner();
+  const runner = (command, args, options) => {
+    if (command === installed.files.agent && args.join(" ") === "credentials status") {
+      return runBoundedCommand(
+        process.execPath,
+        ["-e", "setInterval(() => {}, 1_000)"],
+        { ...options, timeoutMs: 75 },
+      );
+    }
+    return serviceRunner(command, args, options);
+  };
+  const startedAt = Date.now();
+  const report = await status(
+    {},
+    { platform: "linux", homeDirectory: ctx.home, env: {}, runner, manager: fakeManager() },
+  );
+
+  assert.ok(Date.now() - startedAt < 2_000);
+  assert.deepEqual(report.credentials, { desktop: "unavailable", retainedOnUninstall: true });
+  assert.equal(report.state, "installed");
 });
 
 test("applied uninstall without a valid install manifest makes no changes", async () => {

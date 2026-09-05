@@ -51,6 +51,10 @@ import {
 } from "@/lib/leaderboard";
 import type { Division } from "@/lib/leaderboard";
 import { DIVISIONS } from "@/lib/leaderboard";
+import {
+  hydrateWeeklyStreakSnapshots,
+  isMissingWeeklyStreakColumn,
+} from "@/lib/leaderboard/streak-snapshots";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -128,34 +132,48 @@ async function loadDimensionEntries(
   if (period === "7d")  { dateFilter = new Date(now); dateFilter.setDate(now.getDate() - 7); }
   if (period === "30d") { dateFilter = new Date(now); dateFilter.setDate(now.getDate() - 30); }
 
-  // Build query — select leaderboard_weeks with per-dimension scores
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let query: any = supabase
-    .from("leaderboard_weeks")
-    .select(
-      [
+  const fields = [
         "user_id",
         "handle",
         "weighted_score",
         "avg_aes",
         "prompt_count",
+        "period_end",
         "current_streak_days",
-        "specificity_score",
-        "context_engineering_score",
-        "task_decomposition_score",
-        "iteration_quality_score",
-        "token_efficiency_score",
-        "output_specification_score",
-      ].join(",")
-    )
-    .order("weighted_score", { ascending: false })
-    .limit(500);
+        "dimension_snapshot",
+      ];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const buildQuery = (selectedFields: string[]): any => {
+    let query = supabase
+      .from("leaderboard_weeks")
+      .select(selectedFields.join(","))
+      .order("weighted_score", { ascending: false })
+      .limit(500);
+    if (dateFilter) query = query.gte("period_start", dateFilter.toISOString());
+    return query;
+  };
 
-  if (dateFilter) {
-    query = query.gte("period_start", dateFilter.toISOString());
+  let { data, error } = await buildQuery(fields);
+  if (error && isMissingWeeklyStreakColumn(error)) {
+    const fallback = await buildQuery(fields.filter((field) => field !== "current_streak_days"));
+    if (fallback.error) throw fallback.error;
+
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!serviceRoleKey) throw new Error("streak_fallback_config_error");
+    const streakClient = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      serviceRoleKey,
+      { auth: { persistSession: false, autoRefreshToken: false } }
+    );
+    data = await hydrateWeeklyStreakSnapshots(
+      streakClient,
+      (fallback.data ?? []) as Array<Record<string, unknown> & {
+        user_id: string;
+        period_end: string | null;
+      }>
+    );
+    error = null;
   }
-
-  const { data, error } = await query;
   if (error || !data) return [];
 
   const rawEntries = data as Array<Record<string, unknown>>;
@@ -171,6 +189,8 @@ async function loadDimensionEntries(
       const rawScore = (row["weighted_score"] as number) ?? 0;
       const below = sortedScores.filter((s) => s < rawScore).length;
       const percentile = totalN > 1 ? (below / (totalN - 1)) * 100 : 100;
+      const dimensionSnapshot =
+        (row["dimension_snapshot"] as Partial<Record<DimensionKey, number>> | null) ?? {};
 
       return {
         user_id: row["user_id"] as string,
@@ -179,12 +199,12 @@ async function loadDimensionEntries(
         percentile,
         streak_days: (row["current_streak_days"] as number) ?? 0,
         scores: {
-          specificity:         (row["specificity_score"]           as number) ?? 0,
-          contextEngineering:  (row["context_engineering_score"]   as number) ?? 0,
-          taskDecomposition:   (row["task_decomposition_score"]    as number) ?? 0,
-          iterationQuality:    (row["iteration_quality_score"]     as number) ?? 0,
-          tokenEfficiency:     (row["token_efficiency_score"]      as number) ?? 0,
-          outputSpecification: (row["output_specification_score"]  as number) ?? 0,
+          specificity:         dimensionSnapshot.specificity ?? 0,
+          contextEngineering:  dimensionSnapshot.contextEngineering ?? 0,
+          taskDecomposition:   dimensionSnapshot.taskDecomposition ?? 0,
+          iterationQuality:    dimensionSnapshot.iterationQuality ?? 0,
+          tokenEfficiency:     dimensionSnapshot.tokenEfficiency ?? 0,
+          outputSpecification: dimensionSnapshot.outputSpecification ?? 0,
         },
       } satisfies UserDimensionScores;
     });

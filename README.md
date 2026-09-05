@@ -16,6 +16,7 @@ structure across six dimensions without sending the prompt to a model provider.
 | Web dashboard | Available | Account features are live; browser-device pairing and sync are paused. |
 | Browser extension | Developer preview | A reproducible, checksummed Chromium ZIP is available at [measurably.dev/download](https://measurably.dev/download). It is loaded unpacked; account pairing and cloud sync remain paused. |
 | Terminal and agent hooks | Source preview | Official Codex and Claude Code `UserPromptSubmit` hooks can feed the local agent on macOS and Linux after explicit source setup. Windows setup, signed installers, and broad desktop-app capture are not available. |
+| Local MCP bridge | Source preview | A bounded stdio server exposes deterministic scoring, rewriting, and next-prompt suggestions to local MCP hosts on macOS, Windows, and Linux. Host configuration and physical acceptance are not bundled or claimed. |
 | Native desktop | Source candidate | The owned prompt editor and read-only setup view build from source. Candidate package recipes exist for macOS, Windows, and Linux, but no trusted publisher-signed, notarized, or device-accepted package has shipped. |
 | Community source release | In preparation | This repository is private and has no approved root license yet. |
 | Enterprise and public sector | Design-partner pilots | Deployment, identity, support, and evidence needs are scoped per engagement; this is not a certification claim. |
@@ -179,6 +180,48 @@ This is an engineering preview, not a published npm package. The separate Rust
 `measurably-next` executable remains an internal native validation client and is
 not the distribution owner for the public CLI name.
 
+## Preview the local MCP bridge
+
+After installing the exactly pinned CLI dependencies, a compatible local MCP host can
+launch the same source command over stdio:
+
+```bash
+npm --prefix cli ci
+node cli/bin/measurably.js mcp
+```
+
+The server exposes only `score_prompt`, `rewrite_prompt`, and
+`suggest_next_prompt`. All three use deterministic rules, accept bounded input,
+and make no network request. The bridge does not read chats, prompts, files,
+clipboard contents, credentials, or history on its own; the MCP host sends only
+the arguments for a tool call. Rewritten or suggested prompt text is returned
+to that host and may therefore be processed under the host or model provider's
+own privacy terms. Measurably does not persist or log it.
+
+Codex CLI, including the MCP configuration shared with Codex Desktop, can add
+the source bridge with absolute executable and script paths:
+
+```bash
+codex mcp add measurably -- /absolute/path/to/node /absolute/path/to/measurably/cli/bin/measurably.js mcp
+```
+
+Claude Code can add the same source bridge:
+
+```bash
+claude mcp add --transport stdio --scope user measurably -- /absolute/path/to/node /absolute/path/to/measurably/cli/bin/measurably.js mcp
+```
+
+On Windows, use the absolute path returned by `where.exe node` plus the absolute
+Windows path to `cli\\bin\\measurably.js`. A cmux terminal can run Codex or
+Claude Code with their normal MCP configuration; there is no cmux-specific
+capture or automatic terminal interception. Claude Desktop local developer MCP
+configuration is a source-level option, but a one-click `.mcpb` package has not
+shipped. This unbundled developer-config server is not available in Claude web
+or Cowork; a future MCPB/plugin would be a separate integration. No host
+configuration or end-to-end OS acceptance is asserted here. See
+[`docs/everywhere/local-mcp.md`](docs/everywhere/local-mcp.md) for the exact
+boundary and verification commands.
+
 PowerShell 7 uses UTF-8 for native pipelines. The equivalent Windows command is:
 
 ```powershell
@@ -310,7 +353,8 @@ macOS prepared set. See [the local source setup runbook](scripts/local-setup/REA
 for the Linux command and exact platform boundaries.
 
 The installer copies the runtime to a private per-user source-install directory,
-provisions adapter credentials through macOS Keychain or Linux Secret Service,
+provisions core state and the dedicated Desktop credential through macOS
+Keychain or Linux Secret Service before enrolling the fixed source clients,
 adds a LaunchAgent or `systemd --user` service, and adds only its own hook
 handlers. Existing settings are backed up before a hook or owned service-file
 change. Linux requires a working user systemd manager, `XDG_RUNTIME_DIR`, and
@@ -327,8 +371,11 @@ node scripts/local-setup/measurably-local-setup.mjs uninstall
 node scripts/local-setup/measurably-local-setup.mjs uninstall --apply
 ```
 
-`status` reports installed files, service lifecycle, hook configuration, and an
-authenticated agent-health round trip when the service is running. It does not
+`status` reports installed files, service lifecycle, a content-free Desktop
+credential state, hook configuration, and an authenticated agent-health round
+trip when the service is running. Desktop credential presence does not prove an
+ad-hoc macOS Tauri artifact can pass Keychain ACL checks; physical acceptance of
+the exact desktop artifact remains required. It does not
 submit a prompt through either provider hook, so hook status remains a separate
 configuration result. Setup always reports a valid Codex hook as
 `trust-required` because it cannot observe Codex's per-project trust decision.

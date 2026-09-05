@@ -11,6 +11,7 @@
  *   login --token-stdin   Read and save an auth token from bounded stdin
  *   status          Show current config and recent stats
  *   doctor          Report content-free local integration readiness
+ *   mcp             Serve deterministic local prompt tools over stdio MCP
  *   help            Show this help message
  */
 
@@ -245,6 +246,7 @@ function printDoctorReport(report, json) {
   console.log(`  Rules             ${readiness(report.local_capabilities.rules.state)}`);
   console.log(`  Local model       ${readiness(report.local_capabilities.local_model_rewrite.state)} ${DIM}(not probed)${RESET}`);
   console.log(`  Local voice       ${readiness(report.local_capabilities.local_voice.state)} ${DIM}(not probed)${RESET}`);
+  console.log(`  Local MCP         ${readiness(report.local_capabilities.local_mcp.state)} ${DIM}(stdio; configuration and host acceptance not checked)${RESET}`);
   console.log();
   console.log(`  ${BOLD}Integrations${RESET}`);
   console.log(`  Local agent       ${readiness(report.local_agent.state)}`);
@@ -502,6 +504,22 @@ async function main() {
       break;
     }
 
+    case "mcp": {
+      if (args.length !== 1) {
+        console.error("measurably_mcp_error: invalid_arguments");
+        process.exitCode = 2;
+        break;
+      }
+      try {
+        const { runMcpServer } = await import("../lib/mcp-server.js");
+        await runMcpServer();
+      } catch {
+        console.error("measurably_mcp_error: server_unavailable");
+        process.exitCode = 1;
+      }
+      break;
+    }
+
     case "help":
     default: {
       console.log();
@@ -523,6 +541,7 @@ async function main() {
       console.log(`    ${TEAL}login${RESET}                 Show login instructions`);
       console.log(`    ${TEAL}status${RESET}                Show config and auth state`);
       console.log(`    ${TEAL}doctor${RESET}                Report content-free local integration readiness`);
+      console.log(`    ${TEAL}mcp${RESET}                   Serve deterministic local tools over stdio MCP`);
       console.log(`    ${TEAL}help${RESET}                  Show this help`);
       console.log();
       console.log(`  ${BOLD}Tools:${RESET} claude-code, cursor, codex, cli`);

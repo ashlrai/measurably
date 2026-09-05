@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { computeWeightedScore, generateHandle, LEADERBOARD_DIMENSIONS } from "@/lib/leaderboard";
+import { loadStreakSnapshotsAsOf } from "@/lib/leaderboard/streak-snapshots";
 
 /** The six non-overall scoring dimensions we track percentiles for. */
 const SCORED_DIMENSIONS = LEADERBOARD_DIMENSIONS.filter((d) => d !== "overall") as string[];
@@ -193,6 +194,31 @@ export async function GET(request: NextRequest) {
     const totalRanked = scored.length;
 
     // -----------------------------------------------------------------------
+    // 7b. Freeze each user's streak as it stood at this period's end.
+    // -----------------------------------------------------------------------
+    // Never copy the live `streaks` row into a historical leaderboard week:
+    // a delayed or repeated cron run would otherwise rewrite history using a
+    // streak from a later date. The RPC derives the snapshot from daily_metrics
+    // with `periodEnd` as its explicit clock.
+    const streakDaysByUser = new Map<string, number>();
+    let persistedSnapshotColumnAvailable = true;
+    if (scored.length > 0) {
+      const result = await loadStreakSnapshotsAsOf(
+        supabase,
+        scored.map((entry) => entry.userId),
+        periodEnd
+      );
+      persistedSnapshotColumnAvailable = result.persistedSnapshotColumnAvailable;
+
+      for (const snapshot of result.snapshots) {
+        streakDaysByUser.set(
+          snapshot.user_id,
+          Math.max(0, snapshot.current_streak_days ?? 0)
+        );
+      }
+    }
+
+    // -----------------------------------------------------------------------
     // 8. Compute per-dimension percentiles using PERCENT_RANK logic
     // -----------------------------------------------------------------------
     // For each dimension, sort all users by their dim score (ascending) and
@@ -241,7 +267,7 @@ export async function GET(request: NextRequest) {
       // Dimension percentiles for this user
       const dimensionPercentiles = dimPercentileMap[entry.userId] ?? {};
 
-      return {
+      const row = {
         user_id: entry.userId,
         period_start: periodStart,
         period_end: periodEnd,
@@ -255,6 +281,13 @@ export async function GET(request: NextRequest) {
         dimension_snapshot: entry.dimensionSnapshot,
         dimension_percentiles: dimensionPercentiles,
       };
+
+      // During the deploy-before-migration window the live table does not yet
+      // have this column. Omitting it keeps the cron operational; reads use the
+      // same daily_metrics derivation until the transactional DDL is applied.
+      return persistedSnapshotColumnAvailable
+        ? { ...row, current_streak_days: streakDaysByUser.get(entry.userId) ?? 0 }
+        : row;
     });
 
     if (rows.length > 0) {
