@@ -149,7 +149,7 @@ export default function PrivacyPage() {
               Chrome Extension Permissions
             </h2>
             <p>
-              The current browser source candidate includes integrations for listed AI-tool domains and any custom HTTPS site you explicitly authorize. It reads submitted prompt text locally to compute the baseline score. Account pairing, cloud sync, and remote AI improvement are disabled in that source candidate while secure device pairing is rebuilt; a verified public browser package is not yet available. The candidate uses the <code className="text-[var(--foreground)] bg-[var(--secondary)] px-1.5 py-0.5 rounded">alarms</code> permission for local background maintenance and <code className="text-[var(--foreground)] bg-[var(--secondary)] px-1.5 py-0.5 rounded">storage</code> for derived local measurements.
+              The current browser developer preview includes integrations for listed AI-tool domains and any custom HTTPS site you explicitly authorize. It reads submitted prompt text locally to compute the baseline score. Account pairing, cloud sync, and remote AI improvement are disabled while secure device pairing is rebuilt. Version 0.7.0 is distributed as a checksummed ZIP loaded unpacked in Chromium browsers; it is not a browser-store release. The preview uses the <code className="text-[var(--foreground)] bg-[var(--secondary)] px-1.5 py-0.5 rounded">alarms</code> permission for local background maintenance and <code className="text-[var(--foreground)] bg-[var(--secondary)] px-1.5 py-0.5 rounded">storage</code> for derived local measurements.
             </p>
           </section>
 

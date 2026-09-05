@@ -47,7 +47,7 @@ A consistent heuristic can make changes in prompt structure easier to see. AES g
 
 ## How Scoring Works
 
-Baseline scoring happens **on your device** using deterministic heuristic analysis. The current hardened browser source candidate keeps automatic measurement local and excludes prompt bodies from score sync. A verified public browser package is not yet available. Separately invoked web AI features have an explicit provider boundary described in the privacy policy.
+Baseline scoring happens **on your device** using deterministic heuristic analysis. The current hardened browser developer preview keeps automatic measurement local and excludes prompt bodies from score sync. A direct checksummed ZIP is available for unpacked installation; it is not a browser-store release. Separately invoked web AI features have an explicit provider boundary described in the privacy policy.
 
 ## What's a Good Score?
 
@@ -130,7 +130,7 @@ We chose a local-first baseline: **automatic measurement runs on your device and
 
 ## How It Works
 
-In the hardened extension source candidate, the intended per-prompt flow is:
+In the hardened extension developer preview, the intended per-prompt flow is:
 
 1. **Captures** the prompt text in the browser tab
 2. **Scores** it locally using our deterministic heuristic engine
@@ -159,11 +159,11 @@ Our heuristic engine isn't perfect — it can't understand semantic meaning the 
 - Prompt length in characters and estimated tokens
 - Timestamp
 
-In the hardened browser source candidate, only these derived fields are eligible for optional cloud sync after secure pairing is restored. Separate, user-invoked web AI and template workflows may process prompt text transiently as described in the main privacy policy.
+In the hardened browser developer preview, only these derived fields are eligible for optional cloud sync after secure pairing is restored. Separate, user-invoked web AI and template workflows may process prompt text transiently as described in the main privacy policy.
 
 ## Verification
 
-The extension and local scoring core remain source candidates in a private, unlicensed repository. Any future community release is gated on an approved license, governance, reproducible packages, and verified release artifacts; none is available today.
+The extension is available as a checksummed developer-preview archive loaded unpacked in Chromium browsers. The repository remains private and unlicensed; any future community source release is gated on an approved license, governance, and verified release artifacts.
     `,
   },
   {

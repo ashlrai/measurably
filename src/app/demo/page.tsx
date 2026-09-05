@@ -603,13 +603,13 @@ export default function DemoPage() {
                 {/* CTA */}
                 <div className="mt-6 text-center">
                   <p className="text-xs text-[var(--muted-foreground)] mb-3">
-                    Get real-time scoring as you prompt with the Chrome extension
+                    Bring local scoring and prompt actions into supported AI websites
                   </p>
                   <Link
-                    href="/auth/signup"
+                    href="/download"
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white text-sm font-medium hover:shadow-lg hover:shadow-teal-500/25 hover:brightness-110 transition-all"
                   >
-                    Sign Up & Install
+                    Download Browser Preview
                     <ArrowRight className="w-3 h-3" />
                   </Link>
                 </div>

@@ -661,17 +661,17 @@ export default function OnboardingPage() {
                   </div>
                   <div className="flex-1 text-center sm:text-left">
                     <h3 className="text-sm font-semibold mb-1">
-                      Browser security release in progress
+                      Browser developer preview available
                     </h3>
                     <p className="text-xs text-[var(--muted-foreground)] leading-relaxed">
-                      Automatic scoring is local by default. Account pairing
-                      and packaged browser distribution remain gated on the
-                      security upgrade.
+                      Local scoring and prompt actions are available in the
+                      checksummed Chromium preview. Account pairing and cloud
+                      sync remain paused.
                     </p>
                   </div>
-                  <a href="mailto:support@ashlr.ai?subject=Measurably%20browser%20release" className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--primary-dark)] text-white text-sm font-medium hover:brightness-110 transition-all flex-shrink-0">
+                  <a href="/download" className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--primary-dark)] text-white text-sm font-medium hover:brightness-110 transition-all flex-shrink-0">
                     <Download className="w-4 h-4" />
-                    Request access
+                    Download preview
                   </a>
                 </div>
               </div>

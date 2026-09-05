@@ -174,7 +174,7 @@ function StaticFallback() {
     {
       num: "01",
       title: "Score a prompt locally",
-      desc: "Use the web scorer today. Browser capture is a security-hardening source candidate and does not yet have a verified public package.",
+      desc: "Use the web scorer today, or install the checksummed Chromium developer preview for local coaching in supported AI websites.",
       color: "#0d9488",
     },
     {

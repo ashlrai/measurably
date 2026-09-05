@@ -10,6 +10,7 @@
  *   track <tool> --stdin  Score from stdin and record metadata for a tool
  *   login --token-stdin   Read and save an auth token from bounded stdin
  *   status          Show current config and recent stats
+ *   doctor          Report content-free local integration readiness
  *   help            Show this help message
  */
 
@@ -31,6 +32,7 @@ import {
   resolveHookClient,
   uninstallHook,
 } from "../lib/hook-config.js";
+import { createDoctorReport } from "../lib/doctor.js";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -218,6 +220,48 @@ function reportRewriteError(error) {
         : "invalid_input";
   console.error(`measurably_rewrite_error: ${code}`);
   process.exitCode = code === "payload_too_large" ? 3 : 2;
+}
+
+function parseDoctorFlags(args) {
+  if (args.length === 0) return { json: false };
+  if (args.length === 1 && args[0] === "--json") return { json: true };
+  throw new Error("invalid_arguments");
+}
+
+function printDoctorReport(report, json) {
+  if (json) {
+    process.stdout.write(`${JSON.stringify(report)}\n`);
+    return;
+  }
+
+  const readiness = (state) => state === "ready" || state === "configured"
+    ? `${GREEN}${state}${RESET}`
+    : `${YELLOW}${state.replaceAll("_", " ")}${RESET}`;
+  console.log();
+  console.log(`${BOLD}  Measurably doctor${RESET}`);
+  console.log(`  ${DIM}Platform:${RESET} ${report.platform} (${report.architecture})`);
+  console.log();
+  console.log(`  ${BOLD}Local capabilities${RESET}`);
+  console.log(`  Rules             ${readiness(report.local_capabilities.rules.state)}`);
+  console.log(`  Local model       ${readiness(report.local_capabilities.local_model_rewrite.state)} ${DIM}(not probed)${RESET}`);
+  console.log(`  Local voice       ${readiness(report.local_capabilities.local_voice.state)} ${DIM}(not probed)${RESET}`);
+  console.log();
+  console.log(`  ${BOLD}Integrations${RESET}`);
+  console.log(`  Local agent       ${readiness(report.local_agent.state)}`);
+  console.log(`  Codex hooks       ${readiness(report.integrations.codex.state)}`);
+  console.log(`  Claude Code hooks ${readiness(report.integrations.claude_code.state)}`);
+  console.log(`  cmux              ${readiness(report.integrations.cmux.state)} ${DIM}(provider-hook coexistence only)${RESET}`);
+  console.log(`  Codex Desktop     ${readiness(report.integrations.codex_desktop.state)}`);
+  console.log(`  Claude Desktop    ${readiness(report.integrations.claude_desktop.state)}`);
+  console.log(`  Claude CoWork     ${readiness(report.integrations.claude_cowork.state)}`);
+  console.log();
+  console.log(`  ${BOLD}Distribution${RESET}`);
+  console.log(`  CLI               ${readiness(report.distribution.cli.state)}`);
+  console.log(`  Desktop           ${readiness(report.distribution.desktop.state)} ${DIM}(trusted installer unavailable)${RESET}`);
+  console.log(`  Browser extension ${readiness(report.distribution.browser_extension.state)} ${DIM}(direct archive available; not live-checked; store package unavailable)${RESET}`);
+  console.log();
+  console.log(`  ${DIM}No prompts, clipboard data, chat history, credentials, processes, or network endpoints were read or changed.${RESET}`);
+  console.log();
 }
 
 function parseHooksCommand(args) {
@@ -447,6 +491,17 @@ async function main() {
       break;
     }
 
+    case "doctor": {
+      try {
+        const flags = parseDoctorFlags(args.slice(1));
+        printDoctorReport(createDoctorReport(), flags.json);
+      } catch {
+        console.error("measurably_doctor_error: invalid_arguments");
+        process.exitCode = 2;
+      }
+      break;
+    }
+
     case "help":
     default: {
       console.log();
@@ -467,6 +522,7 @@ async function main() {
       console.log(`    ${TEAL}login --token-stdin${RESET}   Save a token read from bounded stdin`);
       console.log(`    ${TEAL}login${RESET}                 Show login instructions`);
       console.log(`    ${TEAL}status${RESET}                Show config and auth state`);
+      console.log(`    ${TEAL}doctor${RESET}                Report content-free local integration readiness`);
       console.log(`    ${TEAL}help${RESET}                  Show this help`);
       console.log();
       console.log(`  ${BOLD}Tools:${RESET} claude-code, cursor, codex, cli`);
