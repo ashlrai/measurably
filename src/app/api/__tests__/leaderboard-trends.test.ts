@@ -564,6 +564,72 @@ describe("POST /api/leaderboard/trend-analytics", () => {
     expect(json.momentumScore).toBe(0);
   });
 
+  it("recovers from the pre-migration streak column with metadata-only activity", async () => {
+    setupAuthSuccess();
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
+    const today = new Date().toISOString().split("T")[0];
+
+    function makeChain(value: unknown) {
+      const chain: Record<string, unknown> = {};
+      for (const method of ["select", "eq", "gte", "lte", "in", "not", "order", "gt"]) {
+        chain[method] = vi.fn().mockReturnValue(chain);
+      }
+      chain.single = vi.fn().mockResolvedValue({ data: null, error: null });
+      chain.maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+      chain.then = (resolve: (result: unknown) => void) => resolve(value);
+      return chain;
+    }
+
+    let leaderboardCalls = 0;
+    const authClient = {
+      auth: fakeAuth,
+      from: vi.fn((table: string) => {
+        if (table === "leaderboard_weeks") {
+          leaderboardCalls += 1;
+          if (leaderboardCalls === 1) {
+            return makeChain({
+              data: null,
+              error: {
+                code: "42703",
+                message: "column leaderboard_weeks.current_streak_days does not exist",
+              },
+            });
+          }
+          if (leaderboardCalls === 2) {
+            return makeChain({
+              data: [{
+                user_id: "user-42",
+                avg_aes: 82,
+                weighted_score: 88,
+                prompt_count: 18,
+                period_start: today,
+                period_end: today,
+                dimension_snapshot: {},
+              }],
+              error: null,
+            });
+          }
+          return makeChain({ data: [], error: null });
+        }
+        return makeChain({ data: [], error: null });
+      }),
+    };
+    const serviceFrom = vi.fn(() => makeChain({
+      data: [{ user_id: "user-42", date: today, total_prompts: 4 }],
+      error: null,
+    }));
+    vi.mocked(createClient)
+      .mockReturnValueOnce(authClient as never)
+      .mockReturnValueOnce({ from: serviceFrom } as never);
+
+    const res = await POST(makeRequest({}));
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.momentumScore).toBeGreaterThan(0);
+    expect(serviceFrom).toHaveBeenCalledWith("daily_metrics");
+  });
+
   // ---- Normal user ----
 
   it("returns 200 with all expected fields for a normal user", async () => {

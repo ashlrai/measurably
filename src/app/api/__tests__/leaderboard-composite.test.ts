@@ -562,6 +562,82 @@ describe("GET /api/leaderboard/composite", () => {
     expect(json.meta).toHaveProperty("period", "7d");
   });
 
+  it("recovers from the pre-migration streak column and reads dimensions from the JSON snapshot", async () => {
+    setupAuth();
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "http://localhost";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
+    const today = new Date().toISOString().split("T")[0];
+
+    function makeChain(value: unknown, maybeSingleData: unknown = null) {
+      const chain: Record<string, unknown> = {};
+      for (const method of ["select", "eq", "order", "limit", "gte", "in", "lte", "gt"]) {
+        chain[method] = vi.fn().mockReturnValue(chain);
+      }
+      chain.maybeSingle = vi.fn().mockResolvedValue({ data: maybeSingleData, error: null });
+      chain.then = (resolve: (result: unknown) => void) => resolve(value);
+      return chain;
+    }
+
+    let leaderboardCalls = 0;
+    const authClient = {
+      auth: fakeAuth,
+      from: vi.fn((table: string) => {
+        if (table !== "leaderboard_weeks") return makeChain({ data: null, error: null });
+        leaderboardCalls += 1;
+        if (leaderboardCalls === 1) {
+          return makeChain({
+            data: null,
+            error: {
+              code: "42703",
+              message: "column leaderboard_weeks.current_streak_days does not exist",
+            },
+          });
+        }
+        if (leaderboardCalls === 2) {
+          return makeChain({
+            data: [{
+              user_id: "user-1",
+              handle: "tester",
+              weighted_score: 90,
+              avg_aes: 85,
+              prompt_count: 20,
+              period_end: today,
+              dimension_snapshot: {
+                specificity: 91,
+                contextEngineering: 82,
+                taskDecomposition: 83,
+                iterationQuality: 84,
+                tokenEfficiency: 95,
+                outputSpecification: 86,
+              },
+            }],
+            error: null,
+          });
+        }
+        return makeChain({ data: null, error: null }, { handle: "tester" });
+      }),
+    };
+    const serviceFrom = vi.fn(() => makeChain({
+      data: [{ user_id: "user-1", date: today, total_prompts: 3 }],
+      error: null,
+    }));
+    vi.mocked(createClient)
+      .mockReturnValueOnce(authClient as never)
+      .mockReturnValueOnce({ from: serviceFrom } as never);
+
+    const res = await GET(makeGetRequest({
+      composite_id: "preset_efficient_communicator",
+      period: "current",
+    }));
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.entries).toHaveLength(1);
+    expect(json.entries[0].component_scores.tokenEfficiency).toBe(95);
+    expect(json.entries[0].streak_multiplier).toBeCloseTo(1.1);
+    expect(serviceFrom).toHaveBeenCalledWith("daily_metrics");
+  });
+
   it("falls back to period=7d when period param is unknown", async () => {
     setupAuth();
     vi.mocked(createClient).mockReturnValue({

@@ -135,6 +135,85 @@ export interface Database {
           dimension_averages?: DimensionAverages;
         };
       };
+      streaks: {
+        Row: {
+          user_id: string;
+          current_streak_days: number;
+          last_activity_date: string | null;
+          max_streak_days: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          current_streak_days?: number;
+          last_activity_date?: string | null;
+          max_streak_days?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          current_streak_days?: number;
+          last_activity_date?: string | null;
+          max_streak_days?: number;
+          updated_at?: string;
+        };
+      };
+      leaderboard_weeks: {
+        Row: {
+          id: string;
+          period_start: string;
+          period_end: string;
+          user_id: string;
+          handle: string;
+          avg_aes: number;
+          prompt_count: number;
+          weighted_score: number;
+          rank: number | null;
+          percentile: number | null;
+          percentile_rank: number | null;
+          tool_breakdown: ToolBreakdown | null;
+          dimension_snapshot: DimensionAverages | null;
+          dimension_percentiles: DimensionAverages | null;
+          current_streak_days: number;
+          boost_count: number | null;
+          created_at: string;
+        };
+        Insert: {
+          period_start: string;
+          period_end: string;
+          user_id: string;
+          handle: string;
+          avg_aes: number;
+          prompt_count: number;
+          weighted_score: number;
+          rank?: number | null;
+          percentile?: number | null;
+          percentile_rank?: number | null;
+          tool_breakdown?: ToolBreakdown | null;
+          dimension_snapshot?: DimensionAverages | null;
+          dimension_percentiles?: DimensionAverages | null;
+          current_streak_days?: number;
+          boost_count?: number | null;
+          created_at?: string;
+        };
+        Update: {
+          period_start?: string;
+          period_end?: string;
+          handle?: string;
+          avg_aes?: number;
+          prompt_count?: number;
+          weighted_score?: number;
+          rank?: number | null;
+          percentile?: number | null;
+          percentile_rank?: number | null;
+          tool_breakdown?: ToolBreakdown | null;
+          dimension_snapshot?: DimensionAverages | null;
+          dimension_percentiles?: DimensionAverages | null;
+          current_streak_days?: number;
+          boost_count?: number | null;
+        };
+      };
       improvement_trends: {
         Row: {
           id: string;

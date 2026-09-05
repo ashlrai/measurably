@@ -74,7 +74,10 @@ The installer copies executables with mode `0700`, support files with mode
 `0600`, and keeps the database in a `0700` per-user data directory. Persistent
 credential copies are stored only in macOS Keychain or Linux Secret Service;
 credential command output is discarded. After core provisioning, the installer
-invokes one native `credentials enroll-source-clients --apply` transaction. On
+enables the dedicated Desktop role with `credentials enable desktop --apply`,
+then invokes one native `credentials enroll-source-clients --apply`
+transaction. All three operations have independent 30-second bounds and finish
+before hooks are changed or the service is activated. On
 macOS the agent directly launches only its fixed `measurably-next`,
 `measurably-codex-hook-client`, and `measurably-claude-hook-client` siblings.
 The role value is handled transiently in the agent and client processes and
@@ -84,7 +87,8 @@ the same transaction provisions and verifies the three fixed role credentials
 in Secret Service; it does not establish a per-executable enrollment boundary.
 The content-free command receipt reports these roles as ready rather than
 claiming that three client artifacts were newly enrolled. The installer never
-invokes the legacy per-role enable flow.
+invokes the legacy per-role enable flow for the three fixed source clients.
+Desktop is a separate primary role consumed by the Tauri app.
 
 Codex and Claude Code hook settings are updated through the shared hook manager,
 which preserves unrelated handlers and writes a byte-exact backup when an
@@ -105,9 +109,14 @@ protocol, malformed-response, and process-launch failures fail immediately. A
 timeout enters the same ownership-aware rollback path as any other install
 failure, so a blocked Keychain or Secret Service prompt cannot hang setup
 indefinitely.
-Credentials are deliberately retained on rollback: provisioning and enrollment
-are missing-only. On macOS, if one fixed client commits before a later client
-fails, an exact-artifact Keychain grant can remain after runtime, service,
+Credentials are deliberately retained on rollback and uninstall: core
+provisioning, Desktop enablement, and source-client enrollment are missing-only.
+The rollback receipt therefore reports `credentials_retained: true`, including
+when Desktop enablement succeeded but a later step failed. `status` reports only
+`ready`, `missing`, `unavailable`, or `not-checked` for the Desktop credential;
+it never includes credential command output. On macOS, if one fixed client
+commits before a later client fails, an exact-artifact Keychain grant can remain
+after runtime, service,
 manifest, and hook rollback. It does not authorize a rebuilt or substituted
 client, and there is intentionally no broad revoke command that could delete a
 pre-existing valid grant. Transaction-scoped cleanup requires a future packaged
@@ -115,6 +124,13 @@ installer protocol. A locked Keychain or unavailable Secret Service can be
 fixed and retried, but unlocking does not repair a legacy ad-hoc executable ACL.
 The installer never falls back to plaintext files or environment variables and
 never rotates an already present secret.
+
+The Desktop role being present is not macOS desktop-app acceptance. The source
+helper does not install or sign the Tauri executable, and an ad-hoc executable
+may still be denied access to an agent-created Keychain item. Verify the exact
+desktop artifact on a physical Mac before claiming the dashboard is connected.
+Linux likewise requires a working same-user Secret Service session. The helper
+never weakens storage to a plaintext file or environment-variable fallback.
 On macOS, bounded `launchctl bootstrap` is the only activation command because
 the canonical LaunchAgent uses `RunAtLoad` and `KeepAlive`; setup does not issue
 a redundant `kickstart -k`. The subsequent launchd state query and authenticated

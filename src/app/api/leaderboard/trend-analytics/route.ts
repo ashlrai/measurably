@@ -55,6 +55,10 @@ import {
   linearRegressionForecast,
 } from "@/lib/leaderboard/forecast-engine";
 import { DIMENSION_KEYS } from "@/lib/leaderboard/composite-ranking";
+import {
+  hydrateWeeklyStreakSnapshots,
+  isMissingWeeklyStreakColumn,
+} from "@/lib/leaderboard/streak-snapshots";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -140,7 +144,7 @@ export async function POST(request: NextRequest) {
     // 1. Fetch user's leaderboard_weeks rows within the lookback window
     // -----------------------------------------------------------------------
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: weekRows, error: weekErr } = await (supabase.from("leaderboard_weeks") as any)
+    let { data: weekRows, error: weekErr } = await (supabase.from("leaderboard_weeks") as any)
       .select(
         "user_id, avg_aes, weighted_score, prompt_count, period_start, period_end, " +
         "current_streak_days, dimension_snapshot",
@@ -148,6 +152,31 @@ export async function POST(request: NextRequest) {
       .eq("user_id", user.id)
       .gte("period_start", lookbackStart)
       .order("period_start", { ascending: true });
+
+    if (weekErr && isMissingWeeklyStreakColumn(weekErr)) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const fallback = await (supabase.from("leaderboard_weeks") as any)
+        .select(
+          "user_id, avg_aes, weighted_score, prompt_count, period_start, period_end, dimension_snapshot"
+        )
+        .eq("user_id", user.id)
+        .gte("period_start", lookbackStart)
+        .order("period_start", { ascending: true });
+      if (fallback.error) throw fallback.error;
+
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      if (!serviceRoleKey) throw new Error("streak_fallback_config_error");
+      const streakClient = createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        serviceRoleKey,
+        { auth: { persistSession: false, autoRefreshToken: false } }
+      );
+      weekRows = await hydrateWeeklyStreakSnapshots(
+        streakClient,
+        (fallback.data ?? []) as Array<{ user_id: string; period_end: string | null }>
+      );
+      weekErr = null;
+    }
 
     if (weekErr) throw weekErr;
 
@@ -158,7 +187,7 @@ export async function POST(request: NextRequest) {
       prompt_count: number;
       period_start: string;
       period_end: string | null;
-      current_streak_days: number | null;
+      current_streak_days: number;
       dimension_snapshot: Record<string, number> | null;
     };
     const rows: WeekRow[] = (weekRows ?? []) as WeekRow[];

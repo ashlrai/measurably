@@ -7,6 +7,25 @@
     "measurably": "./bin/measurably.js"
   },
   "type": "module",
+  "files": [
+    "bin/measurably.js",
+    "lib/api.js",
+    "lib/config.js",
+    "lib/doctor.js",
+    "lib/hook-config.js",
+    "lib/hook-bridge.js",
+    "lib/local-model.js",
+    "lib/mcp-server.js",
+    "lib/prompt-actions.js",
+    "lib/prompt-intelligence.js",
+    "lib/scoring-engine.js"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.0.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.0.0"
+  },
   "scripts": {
     "build": "node build.js",
     "build:check": "node build.js --check",

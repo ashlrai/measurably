@@ -451,6 +451,68 @@ describe("POST /api/leaderboard/divisions", () => {
     expect(json.meta.total_users).toBe(20);
   });
 
+  it("hydrates missing pre-migration streak snapshots without exposing activity rows", async () => {
+    setupAuthSuccess();
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
+    const today = new Date().toISOString().split("T")[0];
+
+    function makeThenable(val: unknown) {
+      const chain: Record<string, unknown> = {};
+      for (const method of ["select", "gte", "eq", "in", "not", "lte", "gt", "order"]) {
+        chain[method] = vi.fn().mockReturnValue(chain);
+      }
+      chain.insert = vi.fn().mockResolvedValue({ data: null, error: null });
+      chain.then = (resolve: (v: unknown) => void) => resolve(val);
+      return chain;
+    }
+
+    let leaderboardCalls = 0;
+    const authClient = {
+      auth: fakeAuth,
+      from: vi.fn((table: string) => {
+        if (table === "leaderboard_weeks") {
+          leaderboardCalls += 1;
+          return makeThenable(leaderboardCalls === 1
+            ? {
+                data: null,
+                error: {
+                  code: "42703",
+                  message: "column leaderboard_weeks.current_streak_days does not exist",
+                },
+              }
+            : {
+                data: [{
+                  user_id: "user-1",
+                  handle: "steady-otter",
+                  avg_aes: 82,
+                  prompt_count: 11,
+                  weighted_score: 89,
+                  period_end: today,
+                  dimension_snapshot: {},
+                }],
+                error: null,
+              });
+        }
+        return makeThenable({ data: [], error: null });
+      }),
+    };
+    const serviceFrom = vi.fn(() => makeThenable({
+      data: [{ user_id: "user-1", date: today, total_prompts: 2 }],
+      error: null,
+    }));
+    vi.mocked(createClient)
+      .mockReturnValueOnce(authClient as never)
+      .mockReturnValueOnce({ from: serviceFrom } as never);
+
+    const res = await POST(makeRequest("POST", { period: "current" }));
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.meta.total_users).toBe(1);
+    expect(serviceFrom).toHaveBeenCalledWith("daily_metrics");
+    expect(JSON.stringify(json)).not.toContain("total_prompts");
+  });
+
   it("returns empty divisions when no leaderboard data", async () => {
     setupAuthSuccess();
     vi.mocked(createClient).mockReturnValue(makeFakeSupabase([]) as never);
@@ -771,6 +833,68 @@ describe("GET /api/cron/division-update", () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.success).toBe(true);
+  });
+
+  it("recovers from the pre-migration missing streak column using daily metrics", async () => {
+    const today = new Date().toISOString().split("T")[0];
+    const yesterdayDate = new Date(`${today}T00:00:00.000Z`);
+    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+    const yesterday = yesterdayDate.toISOString().split("T")[0];
+    const weekRows = [{
+      user_id: "user-1",
+      handle: "steady-otter",
+      avg_aes: 80,
+      prompt_count: 12,
+      weighted_score: 91,
+      period_end: today,
+    }];
+
+    function makeThenable(val: unknown) {
+      const chain: Record<string, unknown> = {};
+      for (const method of ["select", "eq", "gte", "in", "not", "lte", "gt"]) {
+        chain[method] = vi.fn().mockReturnValue(chain);
+      }
+      chain.order = vi.fn().mockReturnValue(chain);
+      chain.insert = vi.fn().mockResolvedValue({ data: null, error: null });
+      chain.then = (resolve: (v: unknown) => void) => resolve(val);
+      return chain;
+    }
+
+    let leaderboardCalls = 0;
+    const from = vi.fn((table: string) => {
+      if (table === "leaderboard_weeks") {
+        leaderboardCalls += 1;
+        return makeThenable(leaderboardCalls === 1
+          ? {
+              data: null,
+              error: {
+                code: "42703",
+                message: "column leaderboard_weeks.current_streak_days does not exist",
+              },
+            }
+          : { data: weekRows, error: null });
+      }
+      if (table === "daily_metrics") {
+        return makeThenable({
+          data: [
+            { user_id: "user-1", date: yesterday, total_prompts: 2 },
+            { user_id: "user-1", date: today, total_prompts: 3 },
+          ],
+          error: null,
+        });
+      }
+      return makeThenable({ data: [], error: null });
+    });
+    vi.mocked(createClient).mockReturnValue({ from } as never);
+
+    const res = await cronGET(makeCronRequest());
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.success).toBe(true);
+    expect(json.users_processed).toBe(1);
+    expect(from).toHaveBeenCalledWith("daily_metrics");
+    expect(leaderboardCalls).toBe(2);
   });
 
   it("returns 500 on DB error during leaderboard_weeks fetch", async () => {
