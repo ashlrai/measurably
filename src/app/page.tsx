@@ -9,6 +9,7 @@ import {
   CircleDot,
   Code2,
   Database,
+  Download,
   Gauge,
   Globe2,
   Landmark,
@@ -38,9 +39,9 @@ const surfaces = [
   {
     name: "Browser workflow",
     icon: Gauge,
-    status: "Security upgrade",
-    statusClass: "text-[#b45309] bg-[#f59e0b]/10",
-    description: "Local scoring works; secure account pairing is being rebuilt.",
+    status: "Developer preview",
+    statusClass: "text-[var(--primary-dark)] bg-[#10b981]/10",
+    description: "A checksummed Chromium package now offers local scoring and prompt actions; account pairing remains paused.",
   },
   {
     name: "Terminal agents",
@@ -190,6 +191,7 @@ export default async function LandingPage() {
           </Link>
           <div className="hidden items-center gap-7 text-[13px] text-[var(--muted-foreground)] md:flex">
             <a href="#product" className="transition-colors hover:text-[var(--foreground)]">Product</a>
+            <Link href="/download" className="transition-colors hover:text-[var(--foreground)]">Download</Link>
             <a href="#privacy" className="transition-colors hover:text-[var(--foreground)]">Privacy</a>
             <a href="#community-release" className="transition-colors hover:text-[var(--foreground)]">Community release</a>
             <a href="#organizations" className="transition-colors hover:text-[var(--foreground)]">Organizations</a>
@@ -239,6 +241,9 @@ export default async function LandingPage() {
                   <a href="#availability" className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-5 py-3 text-sm font-medium transition-colors hover:border-[#0d9488]/50">
                     See what ships today <ChevronRight className="h-4 w-4" />
                   </a>
+                  <Link href="/download" className="inline-flex items-center gap-2 rounded-xl border border-[#0d9488]/25 bg-[#0d9488]/8 px-5 py-3 text-sm font-medium text-[var(--primary-dark)] transition-colors hover:bg-[#0d9488]/12">
+                    Download browser preview <Download className="h-4 w-4" />
+                  </Link>
                 </div>
                 <div className="mt-8 flex flex-wrap gap-x-6 gap-y-3 text-xs text-[var(--muted-foreground)]">
                   <span className="flex items-center gap-2"><Check className="h-3.5 w-3.5 text-[var(--primary-dark)]" />Six-dimension scoring</span>
@@ -275,6 +280,10 @@ export default async function LandingPage() {
                   </article>
                 );
               })}
+            </div>
+            <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-[#0d9488]/20 bg-[#0d9488]/[0.055] p-5 sm:flex-row sm:items-center sm:justify-between">
+              <p className="max-w-3xl text-sm leading-6 text-[var(--muted-foreground)]"><span className="font-medium text-[var(--foreground)]">Browser preview 0.7.0 is downloadable now.</span> Install it unpacked in a Chromium browser for local coaching; verify the published SHA-256 receipt before loading it.</p>
+              <Link href="/download" className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold text-[var(--primary-dark)] hover:underline">Install the preview <ArrowUpRight className="h-4 w-4" /></Link>
             </div>
           </div>
         </section>
@@ -416,6 +425,7 @@ export default async function LandingPage() {
               {[
                 ["What is the AI Effectiveness Score?", "AES is a 0–100 composite of six structural-signal dimensions: specificity, context, structure, iteration, efficiency, and output definition."],
                 ["Does Measurably collect my prompts?", "Raw prompt text is not treated as analytics. Local scoring can run on-device. If you explicitly request an AI rewrite or deeper model analysis, the prompt is processed for that request under a separate boundary."],
+                ["Can I use the browser extension today?", "Yes, as a checksummed developer preview loaded unpacked in Chrome or another Chromium browser. Local scoring and prompt actions work without an account; secure pairing, cloud sync, and public browser-store publication remain paused."],
                 ["Can I download the desktop app today?", "Not yet. The macOS, Windows, and Linux architecture is in active engineering validation. We will not call it released until trusted publisher-signed packages, macOS notarization, and physical platform acceptance are complete."],
                 ["Is the project open source?", "Not today. The repository is private and unlicensed. Any future community release remains gated on an approved license, governance, reproducible packages, and verified release artifacts."],
                 ["Do you offer enterprise or government licensing?", "We are evaluating possible design-partner pilots. No production organization deployment, government authorization, or compliance certification is offered today; possible scope and terms would be agreed per engagement."],
@@ -440,6 +450,7 @@ export default async function LandingPage() {
               <p className="mt-5 max-w-2xl text-base leading-7 text-white/90">Try the live score now, or talk with us about shaping the cross-platform community and organization releases.</p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <a href="#try-it" className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-[#075e56]">Try Measurably <ArrowRight className="h-4 w-4" /></a>
+                <Link href="/download" className="inline-flex items-center gap-2 rounded-xl border border-white/30 px-5 py-3 text-sm font-medium text-white hover:bg-white/10">Download browser preview <Download className="h-4 w-4" /></Link>
                 <a href="mailto:support@ashlr.ai?subject=Measurably%20Everywhere" className="inline-flex items-center gap-2 rounded-xl border border-white/30 px-5 py-3 text-sm font-medium text-white hover:bg-white/10">Talk to the team</a>
               </div>
             </div>
@@ -454,6 +465,7 @@ export default async function LandingPage() {
             <Link href="/privacy" className="hover:text-[var(--foreground)]">Privacy</Link>
             <Link href="/terms" className="hover:text-[var(--foreground)]">Terms</Link>
             <Link href="/methodology" className="hover:text-[var(--foreground)]">Methodology</Link>
+            <Link href="/download" className="hover:text-[var(--foreground)]">Download</Link>
             <Link href="/blog" className="hover:text-[var(--foreground)]">Blog</Link>
             <a href="#community-release" className="hover:text-[var(--foreground)]">Community release</a>
           </div>

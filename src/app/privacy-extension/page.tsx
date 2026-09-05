@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Chrome Extension Privacy Policy — Measurably",
   description:
-    "Privacy policy and current availability boundary for the Measurably browser extension source candidate.",
+    "Privacy policy and current availability boundary for the Measurably browser extension developer preview.",
   alternates: {
     canonical: "https://measurably.dev/privacy-extension",
   },
@@ -37,9 +37,9 @@ export default function ExtensionPrivacyPage() {
             <p>
               The Measurably Chrome extension tracks and scores your AI prompt
               effectiveness across supported tools.{" "}
-              The browser extension is being security-hardened and is not yet
-              offered as a verified public package. In the current source
-              candidate, baseline scoring runs on your device, raw prompt text
+              Version 0.7.0 is offered as a checksummed developer-preview ZIP
+              that users load unpacked in a Chromium browser. It is not a
+              browser-store release. In the current preview, baseline scoring runs on your device, raw prompt text
               is excluded from analytics sync and stored history, and account
               pairing plus remote AI features are disabled.
             </p>
@@ -122,7 +122,7 @@ export default function ExtensionPrivacyPage() {
               Supported Tools
             </h2>
             <p>
-              The current source candidate includes integrations for these AI
+              The current developer preview includes integrations for these AI
               tool websites:
             </p>
             <ul className="list-disc list-inside space-y-1 ml-2 mt-2">
@@ -177,7 +177,7 @@ export default function ExtensionPrivacyPage() {
             </h2>
             <p>
               Account pairing and remote AI improvement are disabled in the
-              current browser source candidate while secure, device-bound
+              current browser developer preview while secure, device-bound
               pairing is rebuilt. Automatic baseline scoring remains local and
               does not call a model provider.
             </p>
@@ -213,7 +213,7 @@ export default function ExtensionPrivacyPage() {
                   Local use without an account:
                 </strong>{" "}
                 Account authentication and cloud sync are disabled in the
-                current source candidate. Local derived measurements remain on
+                current developer preview. Local derived measurements remain on
                 your device.
               </li>
               <li>

@@ -615,7 +615,7 @@ function SettingsPageInner() {
                 </div>
                 <div>
                   <div className="text-sm font-medium text-[var(--foreground)]">
-                    Browser source candidate
+                    Browser developer preview
                   </div>
                   <div className="flex items-center gap-2 mt-1">
                     <span className="flex items-center gap-1.5 text-xs text-amber-500">
@@ -624,14 +624,14 @@ function SettingsPageInner() {
                     </span>
                     <span className="text-[var(--muted-foreground)]">&middot;</span>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)]">
-                      source candidate
+                      version 0.7.0
                     </span>
                   </div>
                 </div>
               </div>
-              <span className="text-xs text-[var(--muted-foreground)]">
-                Verified package pending
-              </span>
+              <a href="/download" className="text-xs font-medium text-[var(--primary)] hover:underline">
+                Download preview
+              </a>
             </div>
           </FadeIn>
 

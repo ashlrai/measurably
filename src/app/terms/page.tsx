@@ -42,7 +42,7 @@ export default function TermsPage() {
               2. Description of Service
             </h2>
             <p>
-              Measurably is a prompt-measurement service with an available web scorer, personal dashboard, and coaching features. The browser extension is a security-hardening source candidate without a verified public package. Desktop and terminal components described as previews are not generally available products.
+              Measurably is a prompt-measurement service with an available web scorer, personal dashboard, and coaching features. The browser extension is available as a direct, checksummed developer preview loaded unpacked in Chromium browsers; it is not a browser-store release. Desktop and terminal components described as previews are not generally available products.
             </p>
           </section>
 

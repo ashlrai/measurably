@@ -1,6 +1,7 @@
 # Measurably browser extension
 
-This directory is a Chrome Manifest V3 source candidate. It scores prompts in
+This directory builds the Chrome Manifest V3 developer preview distributed at
+[measurably.dev/download](https://measurably.dev/download). It scores prompts in
 supported AI web applications and offers five deterministic prompt actions:
 Enhance, Polish, Formalize, Shorten, and Structure.
 
@@ -15,16 +16,18 @@ submission, apply/discard, forced hide, SPA reset, and page cleanup. JavaScript
 engines and the host page may retain internal string copies that an extension
 cannot synchronously or comprehensively erase.
 
-## Try the source candidate
+## Try the developer preview
 
-1. Review `manifest.json`, especially the built-in site access and the optional
+1. Download and verify the checksummed archive, or build it with
+   `npm run package:extension`, then unzip it.
+2. Review `manifest.json`, especially the built-in site access and the optional
    HTTPS access used only for sites a user adds explicitly.
-2. Open `chrome://extensions` in Chrome or a Chromium browser.
-3. Enable Developer mode, choose **Load unpacked**, and select this `extension/`
-   directory.
-4. Open a supported AI website and type at least ten characters in its prompt
+3. Open `chrome://extensions` in Chrome or a Chromium browser.
+4. Enable Developer mode, choose **Load unpacked**, and select the extracted
+   `measurably-extension/` directory (or this source `extension/` directory).
+5. Open a supported AI website and type at least ten characters in its prompt
    field. Expand the Measurably badge to inspect the local score and actions.
-5. Select an action, choose **Apply locally**, review the result, then explicitly
+6. Select an action, choose **Apply locally**, review the result, then explicitly
    apply, copy, or discard it. Measurably never submits the result.
 
 Built-in source adapters currently target ChatGPT, Claude, Gemini, Grok,
@@ -54,8 +57,9 @@ rewrite boundary.
   fail closed; local scoring and local prompt actions do not require an account.
 - There is no browser native-messaging host, host manifest, browser allowlist,
   authenticated pairing protocol, installer registration, or accepted
-  uninstall/upgrade path in this source candidate.
-- No Chrome Web Store or Microsoft Edge Add-ons package has been published or
+  uninstall/upgrade path in this developer preview.
+- The direct developer-preview ZIP is reproducible and checksummed, but no
+  Chrome Web Store or Microsoft Edge Add-ons listing has been published or
   acceptance-tested from this repository state.
 - Firefox and Safari packages are not implemented or claimed.
 - Custom sites require an explicit per-origin HTTPS permission grant. The
@@ -63,7 +67,7 @@ rewrite boundary.
 - Copy is user-invoked and writes to the system clipboard, where browser,
   operating-system, or clipboard-manager retention policies apply.
 
-Before distribution, complete the browser/native-host and physical-browser
-gates in `../docs/release/native-acceptance.md`, create reproducible packaged
+Before store or broader distribution, complete the browser/native-host and
+physical-browser gates in `../docs/release/native-acceptance.md`, create reproducible packaged
 artifacts, publish an accurate store privacy disclosure, and verify clean
 install, update, rollback, and removal behavior.

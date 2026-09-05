@@ -2,9 +2,26 @@
   "name": "measurably-release-toolchain",
   "private": true,
   "dependencies": {
-    "vercel": "59.11.2"
+    "vercel": "59.11.7"
   },
   "overrides": {
-    "tar": "7.5.22"
+    "@tootallnate/once": "2.0.1",
+    "@vercel/node": {
+      "path-to-regexp": "6.3.0"
+    },
+    "@vercel/remix-builder": {
+      "path-to-regexp": "6.3.0"
+    },
+    "ajv@8.6.3": "8.18.0",
+    "js-yaml@4.1.1": "4.3.1",
+    "minimatch@10.1.1": "10.2.6",
+    "path-to-regexp": "8.4.0",
+    "smol-toml": "1.6.1",
+    "tar": "7.5.22",
+    "undici@5.28.4": "6.28.0",
+    "vercel": {
+      ".": "$vercel",
+      "undici": "6.28.0"
+    }
   }
 }

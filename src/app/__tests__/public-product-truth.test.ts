@@ -8,6 +8,36 @@ function source(relativePath: string): string {
 }
 
 describe("public product truth", () => {
+  it("offers the checksummed browser preview without implying store publication", () => {
+    const landing = source("src/app/page.tsx");
+    const download = source("src/app/download/page.tsx");
+    const privacy = source("src/app/privacy/page.tsx");
+    const manifest = JSON.parse(source("extension/manifest.json")) as {
+      version: string;
+      manifest_version: number;
+    };
+
+    expect(manifest.manifest_version).toBe(3);
+    expect(download).toContain(`const EXTENSION_VERSION = "${manifest.version}"`);
+    expect(download).toContain("measurably-browser-extension-");
+    expect(download).toContain("SHA-256 checksum");
+    expect(download).toContain("not a Chrome Web Store listing");
+    expect(landing).toContain('href="/download"');
+    expect(landing).toContain("Developer preview");
+    expect(privacy).toContain("checksummed ZIP loaded unpacked");
+    expect(privacy).not.toContain("a verified public browser package is not yet available");
+
+    for (const publicSurface of [
+      "src/app/page.tsx",
+      "src/app/download/page.tsx",
+      "src/app/privacy/page.tsx",
+      "src/app/privacy-extension/page.tsx",
+      "src/app/dashboard/settings/page.tsx",
+    ]) {
+      expect(source(publicSurface), publicSurface).toContain(manifest.version);
+    }
+  });
+
   it("labels the future source release without implying a present license", () => {
     const landing = source("src/app/page.tsx");
     const mobileNav = source("src/components/mobile-nav.tsx");

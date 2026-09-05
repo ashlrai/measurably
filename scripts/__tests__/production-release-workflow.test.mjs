@@ -184,7 +184,7 @@ describe("production release workflow", () => {
 
   it("locks tooling, scopes secrets, and fails closed on release ownership", () => {
     expect(releaseToolchain.packages["node_modules/vercel"].version).toBe(
-      "59.11.2",
+      "59.11.7",
     );
     expect(releaseToolchain.packages["node_modules/tar"].version).toBe("7.5.22");
     expect(workflow).toContain("VERCEL_TOKEN is not configured");

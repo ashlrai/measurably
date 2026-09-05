@@ -157,6 +157,22 @@ for explicit recovery rather than overwriting an external replacement.
 Successful apply requires both the OS service manager to report the unit active
 and an authenticated `measurably-next agent-health` IPC round trip to pass.
 
+The source CLI also provides a non-mutating overview that can be run before or
+after setup:
+
+```bash
+node cli/bin/measurably.js doctor
+node cli/bin/measurably.js doctor --json
+```
+
+This is a content-free configuration report, not a replacement for this
+installer's `status` command. It inspects only Measurably-owned Codex and Claude
+hook configuration and deliberately does not execute the native health client,
+probe a local model or voice runtime, read prompt or clipboard content, scan
+processes, start a service, or change files. A hook marked `configured` or
+`trust-required` is not proof that a prompt hook executed, and cmux detection
+means only that a pre-existing provider hook was preserved.
+
 Linux requires a functioning per-user systemd manager, `XDG_RUNTIME_DIR`, and
 Secret Service session. macOS requires a GUI LaunchAgent domain and an absolute
 `TMPDIR`. Signed installers, notarization, update delivery, and physical device

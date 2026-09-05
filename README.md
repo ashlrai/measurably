@@ -14,7 +14,7 @@ structure across six dimensions without sending the prompt to a model provider.
 | --- | --- | --- |
 | Web prompt coach | Available | Local scoring, action-based enhancement, recommendations, current-prompt follow-ups, and on-device voice on supported browsers. |
 | Web dashboard | Available | Account features are live; browser-device pairing and sync are paused. |
-| Browser extension | Source candidate | Security hardening is implemented in source. No verified public package is currently offered. |
+| Browser extension | Developer preview | A reproducible, checksummed Chromium ZIP is available at [measurably.dev/download](https://measurably.dev/download). It is loaded unpacked; account pairing and cloud sync remain paused. |
 | Terminal and agent hooks | Source preview | Official Codex and Claude Code `UserPromptSubmit` hooks can feed the local agent on macOS and Linux after explicit source setup. Windows setup, signed installers, and broad desktop-app capture are not available. |
 | Native desktop | Source candidate | The owned prompt editor and read-only setup view build from source. Candidate package recipes exist for macOS, Windows, and Linux, but no trusted publisher-signed, notarized, or device-accepted package has shipped. |
 | Community source release | In preparation | This repository is private and has no approved root license yet. |
@@ -71,7 +71,7 @@ The canonical policy is the [Privacy Policy](https://measurably.dev/privacy).
 | `src/lib/voice/` | Fail-closed on-device voice capability boundary |
 | `src/lib/ai/` | Explicit AI feature gates and provider prompts |
 | `src/lib/supabase/` | Database clients, queries, middleware, and types |
-| `extension/` | Browser capture source candidate |
+| `extension/` | Browser developer-preview source and package inputs |
 | `cli/` | Terminal workflow source and contracts |
 | `sdk/` | Integration SDK work |
 | `supabase/migrations/` | Database schema history and pending migrations |
@@ -91,6 +91,23 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+
+## Install the browser developer preview
+
+Download the current Manifest V3 archive and its SHA-256 receipt from
+[measurably.dev/download](https://measurably.dev/download), unzip it, then use
+**Load unpacked** in `chrome://extensions` for Chrome or Brave, or
+`edge://extensions` for Edge. The package supports local scoring
+and deterministic prompt actions without an account. It is not a Chrome Web
+Store or Edge Add-ons release, and secure account pairing remains paused.
+
+Release builds generate the deterministic archive before Next.js copies public
+assets:
+
+```bash
+npm run package:extension
+node --test scripts/__tests__/package-browser-extension.test.mjs
+```
 
 Authenticated, billing, email, sync, cron, and explicit AI features require
 their corresponding services. Copy `.env.local.example` to `.env.local`, add
@@ -128,6 +145,24 @@ browser-host, privacy, and physical-device gates in
 The source-only CLI preview can recommend a deterministic next prompt from an
 explicit conversation envelope. It does not read chat history automatically,
 connect to a model, write the context to disk, or emit analytics.
+
+Before configuring integrations, inspect the current machine's content-free
+readiness report:
+
+```bash
+node cli/bin/measurably.js doctor
+node cli/bin/measurably.js doctor --json
+```
+
+`doctor` inspects only Measurably-owned Codex and Claude hook configuration. It
+does not read prompts, clipboard contents, chat history, credentials, or process
+lists; it does not probe the network, start a service, or change configuration.
+The report keeps configuration separate from execution: local-agent health and
+local model or voice runtimes remain `not_checked`, Codex trust remains an
+explicit project decision, cmux is reported only as provider-hook coexistence,
+and desktop/store package status remains a separate release gate.
+The browser developer archive is reported as available without network-checking
+the live download; it remains distinct from a browser-store publication.
 
 ```bash
 npm --prefix cli run build

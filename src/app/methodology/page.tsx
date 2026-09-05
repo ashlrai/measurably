@@ -266,9 +266,15 @@ export default async function MethodologyPage() {
               Ready to measure your AI effectiveness?
             </h2>
             <p className="text-sm text-[var(--muted-foreground)] mb-6 max-w-md mx-auto">
-              Try the local scorer now. Browser and desktop packages will be released after their security and platform acceptance gates pass.
+              Try the local scorer now, or install the checksummed browser developer preview. Signed desktop packages remain gated on platform acceptance.
             </p>
             <div className="flex items-center justify-center gap-3">
+              <Link
+                href="/download"
+                className="px-6 py-3 rounded-xl border border-[var(--primary)] text-[var(--primary)] font-medium text-sm hover:bg-[var(--primary)]/10 transition-all"
+              >
+                Browser Preview
+              </Link>
               <Link
                 href="/auth/signup"
                 className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#0d9488] to-[#06b6d4] text-white font-medium text-sm hover:shadow-lg hover:shadow-teal-500/25 transition-all"

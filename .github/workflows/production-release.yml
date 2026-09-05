@@ -109,7 +109,7 @@ jobs:
         run: |
           npm ci --prefix .github/release-toolchain --ignore-scripts --omit=dev
           npm audit --prefix .github/release-toolchain --omit=dev --audit-level=high
-          test "$("$VERCEL_CLI" --version)" = "59.11.2"
+          test "$("$VERCEL_CLI" --version)" = "59.11.7"
 
       - name: Require GitHub Actions to be the only automatic release owner
         id: release_owner
