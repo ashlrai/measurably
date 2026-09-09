@@ -147,6 +147,60 @@ export function getDesktopSetupStatus(): Promise<DesktopSetupStatus> {
   return invoke<DesktopSetupStatus>("desktop_setup_status");
 }
 
+export type ComposerOverlayStatus = {
+  schemaVersion: "composer-overlay.status.1";
+  platform: string;
+  support: "available" | "unavailable";
+  permission: "granted" | "required" | "unsupported";
+  enabled: boolean;
+  supportedApps: string[];
+  observesPromptContent: false;
+  readsOnExplicitAction: true;
+  automaticSendEnabled: false;
+};
+
+export type ComposerPrompt = {
+  schemaVersion: "composer-prompt.1";
+  sourceApp: string;
+  prompt: string;
+  applyToken: string;
+};
+
+export type ComposerWriteReceipt = {
+  schemaVersion: "composer-write.1";
+  sourceApp: string;
+  replaced: true;
+  automaticSend: false;
+};
+
+export function getComposerOverlayStatus(): Promise<ComposerOverlayStatus> {
+  return invoke<ComposerOverlayStatus>("composer_overlay_status");
+}
+
+export function requestComposerOverlayAccess(): Promise<ComposerOverlayStatus> {
+  return invoke<ComposerOverlayStatus>("composer_overlay_request_access");
+}
+
+export function setComposerOverlayEnabled(enabled: boolean): Promise<ComposerOverlayStatus> {
+  return invoke<ComposerOverlayStatus>("composer_overlay_set_enabled", { enabled });
+}
+
+export function readComposerPrompt(): Promise<ComposerPrompt> {
+  return invoke<ComposerPrompt>("composer_overlay_read_prompt");
+}
+
+export function replaceComposerPrompt(prompt: string, applyToken: string): Promise<ComposerWriteReceipt> {
+  return invoke<ComposerWriteReceipt>("composer_overlay_replace_prompt", { prompt, applyToken });
+}
+
+export function resizeComposerOverlay(height: number): Promise<void> {
+  return invoke<void>("composer_overlay_resize", { height });
+}
+
+export function dismissComposerOverlay(): Promise<void> {
+  return invoke<void>("composer_overlay_dismiss");
+}
+
 export const desktopVoiceRuntime: DesktopVoiceRuntime = {
   status() {
     return invoke<LocalVoiceRuntimeStatus>("local_voice_status");

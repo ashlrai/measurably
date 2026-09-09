@@ -24,6 +24,7 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 use zeroize::Zeroize;
 
+mod composer_overlay;
 mod local_model;
 mod voice_runtime;
 
@@ -313,9 +314,21 @@ fn setup_status_for(
             },
             SetupStep {
                 id: "focused_field",
-                state: SetupState::Blocked,
-                label: "Not implemented",
-                detail: "Measurably does not read or replace the focused field in another application.",
+                state: if platform == "macos" {
+                    SetupState::ActionRequired
+                } else {
+                    SetupState::Blocked
+                },
+                label: if platform == "macos" {
+                    "Explicit opt-in available"
+                } else {
+                    "Native adapter unavailable"
+                },
+                detail: if platform == "macos" {
+                    "A signed-app allowlisted Claude and Codex overlay is available after explicit Accessibility permission and per-session enablement. Prompt text is read only when Improve is clicked, and Apply never submits."
+                } else {
+                    "Use the owned-editor shortcut on this platform while the native focused-composer adapter remains unavailable."
+                },
             },
             SetupStep {
                 id: "package_trust",
@@ -680,7 +693,10 @@ fn main() {
     tauri::Builder::default()
         .manage(local_model::LocalModelState::default())
         .manage(CompanionRuntimeState::default())
+        .manage(composer_overlay::ComposerOverlayRuntime::new())
         .setup(|app| {
+            composer_overlay::build_window(app)?;
+            composer_overlay::start_monitor(app.handle());
             let shortcut = companion_shortcut();
             let handled_shortcut = shortcut;
             let shortcut_plugin_ready = app
@@ -748,6 +764,13 @@ fn main() {
             desktop_setup_status,
             local_model::local_model_rewrite,
             local_model::local_model_cancel,
+            composer_overlay::composer_overlay_status,
+            composer_overlay::composer_overlay_request_access,
+            composer_overlay::composer_overlay_set_enabled,
+            composer_overlay::composer_overlay_read_prompt,
+            composer_overlay::composer_overlay_replace_prompt,
+            composer_overlay::composer_overlay_resize,
+            composer_overlay::composer_overlay_dismiss,
             local_voice_status,
             local_model_transcribe
         ])
@@ -821,10 +844,18 @@ mod tests {
             assert!(status.companion_mode_enabled);
             assert!(status.companion_tray_available);
             assert!(status.companion_shortcut.is_some() || platform == "unsupported");
-            assert!(
-                status.steps.iter().any(|step| {
-                    step.id == "focused_field" && step.state == SetupState::Blocked
-                })
+            let focused = status
+                .steps
+                .iter()
+                .find(|step| step.id == "focused_field")
+                .unwrap();
+            assert_eq!(
+                focused.state,
+                if platform == "macos" {
+                    SetupState::ActionRequired
+                } else {
+                    SetupState::Blocked
+                }
             );
         }
     }
