@@ -329,7 +329,7 @@ fn credential_status_payload_for(
     serde_json::json!({
         "schema_version": "credential-status.1",
         "status": "ready",
-        "operation": "credential_status",
+        "operation": "credentials_status",
         "core_ready": status.core_ready(),
         "service_ready": status.service_ready_for(requirement),
         "fully_provisioned": status.fully_provisioned_for(requirement),
@@ -1246,7 +1246,7 @@ mod tests {
         let store = MemoryKeyStore::default();
         let absent = credential_status_payload(credential_status(&store).unwrap());
         assert_eq!(absent["schema_version"], "credential-status.1");
-        assert_eq!(absent["operation"], "credential_status");
+        assert_eq!(absent["operation"], "credentials_status");
         assert_eq!(absent["core_ready"], false);
         assert_eq!(absent["service_ready"], false);
         assert_eq!(absent["fully_provisioned"], false);

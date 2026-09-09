@@ -139,8 +139,12 @@ function fakeRunner(failWhen = () => false) {
         status: 0,
         stderr: "",
         stdout: JSON.stringify({
+          schema_version: "credential-status.1",
           status: "ready",
           operation: "credentials_status",
+          core_ready: true,
+          service_ready: true,
+          fully_provisioned: true,
           credentials: { adapter_desktop: { present: true } },
         }),
       };
