@@ -14,12 +14,12 @@ structure across six dimensions without sending the prompt to a model provider.
 | --- | --- | --- |
 | Web prompt coach | Available | Local scoring, action-based enhancement, recommendations, current-prompt follow-ups, and on-device voice on supported browsers. |
 | Web dashboard | Available | Account features are live; browser-device pairing and sync are paused. |
-| Browser extension | Developer preview | A reproducible, checksummed Chromium ZIP is available at [measurably.dev/download](https://measurably.dev/download). It is loaded unpacked; account pairing and cloud sync remain paused. |
+| Browser extension | Developer preview | A reproducible, checksummed Chromium ZIP is available at [measurably.dev/download](https://measurably.dev/download). It adds local scoring, five rewrite actions, and an explicit transient next-prompt preview with safe Tab acceptance. It is loaded unpacked; account pairing and cloud sync remain paused. |
 | Terminal and agent hooks | Source preview | Official Codex and Claude Code `UserPromptSubmit` hooks can feed the local agent on macOS and Linux after explicit source setup. Windows setup, signed installers, and broad desktop-app capture are not available. |
-| Local MCP bridge | Source preview | A bounded stdio server exposes deterministic scoring, rewriting, and next-prompt suggestions to local MCP hosts on macOS, Windows, and Linux. Host configuration and physical acceptance are not bundled or claimed. |
-| Native desktop | Source candidate | The owned prompt editor and read-only setup view build from source. Candidate package recipes exist for macOS, Windows, and Linux, but no trusted publisher-signed, notarized, or device-accepted package has shipped. |
+| Local MCP bridge | Downloadable source preview | A checksummed CLI archive exposes deterministic scoring, rewriting, and next-prompt suggestions to local MCP hosts. macOS is the only host targeted for local acceptance in this release; Windows and Linux remain packaged-source designs pending host and device acceptance. Host configuration remains separate from successful tool invocation. |
+| Native desktop | Source candidate | The owned prompt editor includes tray access and a global shortcut (`Command+Shift+M` on macOS; `Control+Shift+M` on Windows/Linux) without reading the active app. Candidate package recipes exist for all three OS families, but no trusted publisher-signed, notarized, or device-accepted package has shipped. |
 | Community source release | In preparation | This repository is private and has no approved root license yet. |
-| Enterprise and public sector | Design-partner pilots | Deployment, identity, support, and evidence needs are scoped per engagement; this is not a certification claim. |
+| Enterprise and public sector | Exploration | Possible deployment, identity, support, and evidence needs would be scoped per engagement; this is not a current offering or certification claim. |
 
 Source code, passing tests, a built artifact, a deployed web application, and a
 verified native package are different evidence layers. The table above keeps
@@ -110,6 +110,12 @@ npm run package:extension
 node --test scripts/__tests__/package-browser-extension.test.mjs
 ```
 
+Version 0.8.0 also offers an explicit **Suggest next** action. It transiently
+uses the current prompt and latest visible assistant response, shows a preview,
+and accepts Tab only while that preview owns the focused prompt field at a safe
+end caret. It never auto-submits, and raw context is never sent to the
+background worker, analytics, storage, or a network service.
+
 Authenticated, billing, email, sync, cron, and explicit AI features require
 their corresponding services. Copy `.env.local.example` to `.env.local`, add
 only the services you intend to exercise, and never commit that file or real
@@ -141,11 +147,11 @@ Native release candidates must follow the installer, OS credential-store,
 browser-host, privacy, and physical-device gates in
 [`docs/release/native-acceptance.md`](docs/release/native-acceptance.md).
 
-## Preview the local next-prompt CLI
+## Use the local next-prompt CLI preview
 
-The source-only CLI preview can recommend a deterministic next prompt from an
-explicit conversation envelope. It does not read chat history automatically,
-connect to a model, write the context to disk, or emit analytics.
+The direct-download source-preview CLI can recommend a deterministic next prompt
+from an explicit conversation envelope. It does not read chat history
+automatically, connect to a model, write the context to disk, or emit analytics.
 
 Before configuring integrations, inspect the current machine's content-free
 readiness report:
@@ -190,6 +196,62 @@ npm --prefix cli ci
 node cli/bin/measurably.js mcp
 ```
 
+A deterministic npm-compatible archive, checksum, and machine-readable receipt
+are generated for the direct download page. Before installation, verify the
+archive from the directory containing both downloaded files:
+
+```bash
+npm run package:cli
+(cd public/downloads && shasum -a 256 -c measurably-cli-0.3.0.tgz.sha256) # macOS
+# (cd public/downloads && sha256sum -c measurably-cli-0.3.0.tgz.sha256)   # Linux
+npm install --global ./public/downloads/measurably-cli-0.3.0.tgz
+command -v measurably
+measurably status
+measurably integrations plan
+measurably integrations status
+```
+
+On Windows PowerShell, compare `(Get-FileHash
+.\measurably-cli-0.3.0.tgz -Algorithm SHA256).Hash` with the first value in
+`.\measurably-cli-0.3.0.tgz.sha256` before running `npm install --global`.
+Installation uses npm's configured global prefix and may require user-level
+permission. It also resolves the current Node and CLI files to absolute paths;
+moving or replacing either path requires removing and reinstalling the host
+entry.
+
+Configuration changes require both one exact host and `--apply`:
+
+```bash
+measurably integrations install --provider codex --apply
+measurably integrations install --provider claude-code --apply
+```
+
+These commands use the host CLIs with fixed arguments, bounded execution, and
+closed content-free results. They do not overwrite an existing `measurably`
+entry. If an existing entry is stale, remove only that entry, install it again,
+then start a new Codex or Claude Code session and invoke one Measurably tool:
+
+```bash
+measurably integrations uninstall --provider codex --apply
+measurably integrations install --provider codex --apply
+measurably integrations uninstall --provider claude-code --apply
+measurably integrations install --provider claude-code --apply
+```
+
+The guided manager configures Codex and Claude Code only. Codex Desktop may use
+the same user MCP configuration as its Codex CLI on a compatible installed
+version, but configuration plus an in-app tool call must be checked separately.
+The manager does not configure Claude Desktop. This repository ships no Claude
+Desktop `.mcpb` package and no Claude web or Cowork integration. cmux support is
+indirect: a newly started Codex or Claude Code session inside cmux uses its own
+host configuration; Measurably does not inspect panes or terminal processes.
+
+To remove the CLI after removing any host entries you no longer want:
+
+```bash
+npm uninstall --global measurably-cli
+```
+
 The server exposes only `score_prompt`, `rewrite_prompt`, and
 `suggest_next_prompt`. All three use deterministic rules, accept bounded input,
 and make no network request. The bridge does not read chats, prompts, files,
@@ -198,8 +260,9 @@ the arguments for a tool call. Rewritten or suggested prompt text is returned
 to that host and may therefore be processed under the host or model provider's
 own privacy terms. Measurably does not persist or log it.
 
-Codex CLI, including the MCP configuration shared with Codex Desktop, can add
-the source bridge with absolute executable and script paths:
+Codex CLI can add the source bridge with absolute executable and script paths.
+Compatible Codex Desktop versions may read the same user configuration, but
+that must be accepted with an in-app tool call after restarting the app:
 
 ```bash
 codex mcp add measurably -- /absolute/path/to/node /absolute/path/to/measurably/cli/bin/measurably.js mcp
@@ -212,12 +275,12 @@ claude mcp add --transport stdio --scope user measurably -- /absolute/path/to/no
 ```
 
 On Windows, use the absolute path returned by `where.exe node` plus the absolute
-Windows path to `cli\\bin\\measurably.js`. A cmux terminal can run Codex or
-Claude Code with their normal MCP configuration; there is no cmux-specific
-capture or automatic terminal interception. Claude Desktop local developer MCP
-configuration is a source-level option, but a one-click `.mcpb` package has not
-shipped. This unbundled developer-config server is not available in Claude web
-or Cowork; a future MCPB/plugin would be a separate integration. No host
+Windows path to `cli\\bin\\measurably.js`. The guided manager requires native
+Codex or Claude executables and deliberately refuses npm `.cmd` shims; the
+manual absolute-path commands remain the source-level fallback. Windows and
+Linux host and device acceptance has not been completed. Claude Desktop local
+developer configuration is not managed here, and a one-click `.mcpb` package
+has not shipped. This server is not available in Claude web or Cowork. No host
 configuration or end-to-end OS acceptance is asserted here. See
 [`docs/everywhere/local-mcp.md`](docs/everywhere/local-mcp.md) for the exact
 boundary and verification commands.
@@ -247,7 +310,7 @@ Keychain or Secret Service.
 ## Preview local prompt rewriting
 
 The same deterministic Rules-tier transformations used by the web coach and
-desktop owned editor are available from the source-only CLI preview:
+desktop owned editor are available from the direct-download source preview:
 
 ```bash
 printf '%s' 'could you please tighten this project brief' |
@@ -426,16 +489,17 @@ broader availability claim.
 
 ## Open-source release and contributions
 
-Measurably is being prepared for a public open-source release. This private
+Measurably is being prepared for a possible public source release. This private
 repository already includes security reporting, support, issue, and pull-request
 guidance, but it does not yet contain the approved root `LICENSE`, contribution
-policy, code of conduct, governance, trademark policy, or reproducible package
-evidence. Repository access alone does not grant redistribution rights.
+policy, code of conduct, governance, trademark policy, or reproducible native
+package and public community-release evidence. The browser and CLI previews do
+have deterministic package tests and checksummed receipts; that narrower
+evidence does not grant redistribution rights or prove a native release.
 
 Public contributions and redistribution will open only after the license and
-governance package is published together. Apache-2.0 and MIT are under review;
-no selection should be inferred from package metadata before the root license
-is approved.
+governance package is published together. No license family has been approved,
+and no selection should be inferred from package metadata.
 
 For a launch notice, security report, or design-partner discussion, email
 `support@ashlr.ai` with a descriptive subject. Do not include secrets, private
@@ -449,7 +513,7 @@ offerings may add managed deployment, organization policy, identity and access
 controls, fleet administration, audit and retention controls, support, and
 evidence packages.
 
-These capabilities are scoped with design partners. Measurably does not claim
+These capabilities may be scoped with future design partners. Measurably does not claim
 FedRAMP authorization, FIPS validation, SOC 2 certification, Section 508
 conformance, or suitability for controlled government data unless a specific
 offering has separately completed that evidence and approval process.

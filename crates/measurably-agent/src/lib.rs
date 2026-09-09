@@ -40,6 +40,10 @@ use thiserror::Error;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod database_path;
 
+#[cfg(target_os = "windows")]
+#[path = "database_path_windows.rs"]
+mod database_path;
+
 const CHALLENGE_TTL: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -56,12 +60,12 @@ pub enum PersistentAgentError {
     Store(#[from] StoreError),
     #[error("local evaluation core is unavailable")]
     Core(#[from] CoreEvaluationError),
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     #[error("database path is unsafe or unavailable")]
     DatabasePath,
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 impl From<database_path::DatabasePathError> for PersistentAgentError {
     fn from(_: database_path::DatabasePathError) -> Self {
         Self::DatabasePath
@@ -74,18 +78,27 @@ pub enum AgentServiceError {
     Transport,
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 #[derive(Debug, Error)]
 pub enum PersistentAgentServiceOpenError {
     #[error("the database path is unsafe or unavailable")]
     DatabasePath,
     #[error("the per-user service endpoint is unavailable")]
     Endpoint(#[from] measurably_platform::local_ipc::LocalIpcError),
+    #[cfg(target_os = "windows")]
+    #[error("the endpoint-discovery capability is unavailable")]
+    EndpointCapabilityMissing,
+    #[cfg(target_os = "windows")]
+    #[error("the singleton-service lease capability is unavailable")]
+    ServiceLeaseMissing,
+    #[cfg(target_os = "windows")]
+    #[error("the operating-system credential store is unavailable")]
+    KeyStore(#[from] KeyStoreError),
     #[error("the persistent agent is unavailable")]
     Agent(#[from] PersistentAgentError),
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 impl From<database_path::DatabasePathError> for PersistentAgentServiceOpenError {
     fn from(_: database_path::DatabasePathError) -> Self {
         Self::DatabasePath
@@ -156,17 +169,18 @@ impl AdapterAuthenticationKeys {
     }
 }
 
-/// Unix service composition that acquires the per-user singleton lease before
-/// opening the database. The listener and sole mutable writer then share one
-/// lifetime and cannot be separated accidentally.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+/// Local service composition that acquires the platform-owned singleton lease
+/// before opening the database. The listener and sole mutable writer then
+/// share one lifetime and cannot be separated accidentally.
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 pub struct PersistentAgentService {
     agent: PersistentAgent,
-    listener: measurably_platform::local_ipc::UserScopedUnixListener,
+    listener: measurably_platform::local_ipc::UserScopedListener,
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 impl PersistentAgentService {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub fn open_default(
         database_path: impl AsRef<Path>,
         key_store: &(impl KeyStore + ?Sized),
@@ -177,9 +191,28 @@ impl PersistentAgentService {
         Ok(Self { agent, listener })
     }
 
+    #[cfg(target_os = "windows")]
+    pub fn open_default(
+        database_path: impl AsRef<Path>,
+        key_store: &(impl KeyStore + ?Sized),
+    ) -> Result<Self, PersistentAgentServiceOpenError> {
+        database_path::preflight(database_path.as_ref())?;
+        let (endpoint, service_lease) = windows_service_credentials(key_store)?;
+        let listener = endpoint.expose(|endpoint| {
+            service_lease.expose(|service_lease| {
+                measurably_platform::local_ipc::UserScopedListener::bind_default(
+                    endpoint,
+                    service_lease,
+                )
+            })
+        })?;
+        let agent = PersistentAgent::open(database_path, key_store)?;
+        Ok(Self { agent, listener })
+    }
+
     /// Isolated-root constructor for package and integration tests. Production
     /// startup must use `open_default` so endpoint selection is platform-owned.
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
     fn open_in(
         runtime_root: impl AsRef<Path>,
         database_path: impl AsRef<Path>,
@@ -192,12 +225,13 @@ impl PersistentAgentService {
         Ok(Self { agent, listener })
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub fn socket_path(&self) -> &Path {
         self.listener.socket_path()
     }
 
     pub fn serve_next(&mut self) -> Result<(), AgentServiceError> {
-        self.agent.serve_next_unix_connection(&self.listener)
+        self.agent.serve_next_connection(&self.listener)
     }
 
     /// Enables polling in the executable so SIGINT/SIGTERM can be observed
@@ -225,6 +259,19 @@ impl PersistentAgentService {
     }
 }
 
+#[cfg(target_os = "windows")]
+fn windows_service_credentials(
+    key_store: &(impl KeyStore + ?Sized),
+) -> Result<(KeyMaterial, KeyMaterial), PersistentAgentServiceOpenError> {
+    let endpoint = key_store
+        .load(SecretPurpose::IpcEndpointCapability)?
+        .ok_or(PersistentAgentServiceOpenError::EndpointCapabilityMissing)?;
+    let service_lease = key_store
+        .load(SecretPurpose::IpcServiceLease)?
+        .ok_or(PersistentAgentServiceOpenError::ServiceLeaseMissing)?;
+    Ok((endpoint, service_lease))
+}
+
 impl PersistentAgent {
     /// Opens an encrypted store using already-provisioned credential material.
     ///
@@ -247,9 +294,11 @@ impl PersistentAgent {
             .load(SecretPurpose::MeasurementIdentity)?
             .ok_or(PersistentAgentError::MeasurementIdentityKeyMissing)?;
 
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         database_path::prepare(path.as_ref())?;
-        let store = sqlcipher.expose(|key| Store::open(path, key))?;
+        let store = sqlcipher.expose(|key| Store::open(path.as_ref(), key))?;
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        database_path::preflight(path.as_ref())?;
         let (evaluator, canonical_aes_evaluator) = measurement_identity.expose(|key| {
             Ok::<_, CoreEvaluationError>((
                 CorePromptEvaluatorV1::new(
@@ -325,13 +374,13 @@ impl PersistentAgent {
         }
     }
 
-    /// Serves one already peer-verified Unix connection synchronously. Holding
+    /// Serves one already peer-verified local connection synchronously. Holding
     /// `&mut self` across the session prevents concurrent access to the sole
     /// SQLCipher writer.
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
-    fn serve_next_unix_connection(
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    fn serve_next_connection(
         &mut self,
-        listener: &measurably_platform::local_ipc::UserScopedUnixListener,
+        listener: &measurably_platform::local_ipc::UserScopedListener,
     ) -> Result<(), AgentServiceError> {
         let mut stream = listener
             .accept()
@@ -947,7 +996,7 @@ impl<'a> AgentSession<'a> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "windows")))]
 mod tests {
     use std::{
         fs,
@@ -1900,5 +1949,40 @@ mod tests {
             client.join().unwrap(),
             measurably_ipc::AgentIpcV2ClientPhase::Authenticated
         );
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod windows_tests {
+    use measurably_keystore::{KeyMaterial, MemoryKeyStore};
+
+    use super::*;
+
+    #[test]
+    fn service_credentials_fail_closed_and_are_independently_required() {
+        let store = MemoryKeyStore::default();
+        assert!(matches!(
+            windows_service_credentials(&store),
+            Err(PersistentAgentServiceOpenError::EndpointCapabilityMissing)
+        ));
+
+        store
+            .store(
+                SecretPurpose::IpcEndpointCapability,
+                &KeyMaterial::generate().unwrap(),
+            )
+            .unwrap();
+        assert!(matches!(
+            windows_service_credentials(&store),
+            Err(PersistentAgentServiceOpenError::ServiceLeaseMissing)
+        ));
+
+        store
+            .store(
+                SecretPurpose::IpcServiceLease,
+                &KeyMaterial::generate().unwrap(),
+            )
+            .unwrap();
+        assert!(windows_service_credentials(&store).is_ok());
     }
 }

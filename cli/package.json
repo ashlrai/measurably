@@ -1,6 +1,6 @@
 {
   "name": "measurably-cli",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Track your AI effectiveness from the terminal. Score prompts, sync data, and monitor Claude Code, Cursor, and Codex sessions.",
   "private": true,
   "bin": {
@@ -14,6 +14,7 @@
     "lib/doctor.js",
     "lib/hook-config.js",
     "lib/hook-bridge.js",
+    "lib/integrations.js",
     "lib/local-model.js",
     "lib/mcp-server.js",
     "lib/prompt-actions.js",

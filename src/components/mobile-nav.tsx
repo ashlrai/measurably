@@ -32,7 +32,7 @@ export function MobileNavToggle() {
     <>
       <button
         ref={buttonRef}
-        className="md:hidden p-2 -mr-2 rounded-lg hover:bg-white/[0.06] transition-colors"
+        className="lg:hidden p-2 -mr-2 rounded-lg hover:bg-white/[0.06] transition-colors"
         onClick={() => setOpen(!open)}
         aria-label={open ? "Close menu" : "Open menu"}
         aria-expanded={open}
@@ -49,7 +49,7 @@ export function MobileNavToggle() {
       {open && (
         <div
           id="mobile-navigation-menu"
-          className="md:hidden absolute top-full left-0 right-0 border-b border-white/[0.04] py-4 px-6 space-y-1"
+          className="lg:hidden absolute top-full left-0 right-0 border-b border-white/[0.04] py-4 px-6 space-y-1"
           style={{
             background: "color-mix(in srgb, var(--background) 95%, transparent)",
             backdropFilter: "blur(16px)",

@@ -716,9 +716,12 @@ pub struct UnknownAdapterIdentity;
 pub enum SecretPurpose {
     SqlCipher,
     MeasurementIdentity,
-    /// Ephemeral Windows IPC discovery capability. This is not an
-    /// authentication or encryption key.
+    /// Windows IPC discovery capability. This is not an authentication or
+    /// encryption key.
     IpcEndpointCapability,
+    /// Windows singleton-service lease capability. Client code never loads
+    /// this purpose, which is deliberately distinct from endpoint discovery.
+    IpcServiceLease,
     AdapterAuthentication(AdapterIdentity),
 }
 
@@ -728,15 +731,22 @@ impl SecretPurpose {
             Self::SqlCipher => "sqlcipher-v1",
             Self::MeasurementIdentity => "measurement-identity-v1",
             Self::IpcEndpointCapability => "ipc-endpoint-capability-v2",
+            Self::IpcServiceLease => "ipc-service-lease-v2",
             Self::AdapterAuthentication(identity) => identity.credential_account(),
         }
     }
 }
 
 pub const CORE_CREDENTIAL_COUNT: u8 = 2;
+pub const SERVICE_CREDENTIAL_COUNT: u8 = 2;
 
 const CORE_CREDENTIALS: [SecretPurpose; CORE_CREDENTIAL_COUNT as usize] =
     [SecretPurpose::SqlCipher, SecretPurpose::MeasurementIdentity];
+
+const SERVICE_CREDENTIALS: [SecretPurpose; SERVICE_CREDENTIAL_COUNT as usize] = [
+    SecretPurpose::IpcEndpointCapability,
+    SecretPurpose::IpcServiceLease,
+];
 
 /// Presence-only view of the credential set required by an installed agent.
 /// It intentionally carries no secret bytes, identifiers, or backend details.
@@ -744,6 +754,8 @@ const CORE_CREDENTIALS: [SecretPurpose; CORE_CREDENTIAL_COUNT as usize] =
 pub struct CredentialStatus {
     sql_cipher_present: bool,
     measurement_identity_present: bool,
+    endpoint_capability_present: bool,
+    service_lease_present: bool,
     adapter_present: [bool; AdapterIdentity::ALL.len()],
 }
 
@@ -754,6 +766,18 @@ impl CredentialStatus {
 
     pub const fn measurement_identity_present(self) -> bool {
         self.measurement_identity_present
+    }
+
+    pub const fn endpoint_capability_present(self) -> bool {
+        self.endpoint_capability_present
+    }
+
+    pub const fn service_lease_present(self) -> bool {
+        self.service_lease_present
+    }
+
+    pub const fn service_ready(self) -> bool {
+        self.endpoint_capability_present && self.service_lease_present
     }
 
     pub const fn adapter_present(self, identity: AdapterIdentity) -> bool {
@@ -925,6 +949,8 @@ pub fn credential_status<K: KeyStore + ?Sized>(
 ) -> Result<CredentialStatus, KeyStoreError> {
     let sql_cipher_present = store.load(SecretPurpose::SqlCipher)?.is_some();
     let measurement_identity_present = store.load(SecretPurpose::MeasurementIdentity)?.is_some();
+    let endpoint_capability_present = store.load(SecretPurpose::IpcEndpointCapability)?.is_some();
+    let service_lease_present = store.load(SecretPurpose::IpcServiceLease)?.is_some();
     let mut adapter_present = [false; AdapterIdentity::ALL.len()];
     for identity in AdapterIdentity::ALL {
         adapter_present[adapter_index(identity)] = store
@@ -934,7 +960,46 @@ pub fn credential_status<K: KeyStore + ?Sized>(
     Ok(CredentialStatus {
         sql_cipher_present,
         measurement_identity_present,
+        endpoint_capability_present,
+        service_lease_present,
         adapter_present,
+    })
+}
+
+/// Creates only the missing capabilities required by the Windows named-pipe
+/// service. Callers must hold the platform credential-provisioning lease for
+/// the complete operation; this crate intentionally cannot acquire it because
+/// the platform crate depends on this credential boundary. Endpoint discovery
+/// is published last, so a partial failure never advertises an endpoint without
+/// a durable singleton-service lease.
+pub fn provision_missing_service_credentials<K: KeyStore + ?Sized>(
+    store: &K,
+) -> Result<ProvisioningReceipt, KeyStoreError> {
+    let mut created = 0_u8;
+    let mut retained = 0_u8;
+
+    for purpose in SERVICE_CREDENTIALS.into_iter().rev() {
+        if store.load(purpose)?.is_some() {
+            retained += 1;
+            continue;
+        }
+        let generated = KeyMaterial::generate()?;
+        store.store(purpose, &generated)?;
+        drop(generated);
+        let authoritative = store.load(purpose)?.ok_or(KeyStoreError::Unavailable)?;
+        drop(authoritative);
+        created += 1;
+    }
+
+    for purpose in SERVICE_CREDENTIALS {
+        let authoritative = store.load(purpose)?.ok_or(KeyStoreError::Unavailable)?;
+        drop(authoritative);
+    }
+
+    Ok(ProvisioningReceipt {
+        created,
+        retained,
+        required: SERVICE_CREDENTIAL_COUNT,
     })
 }
 
@@ -1206,9 +1271,9 @@ fn create_client_entry_exclusive(
 
 fn map_keyring_error(error: keyring::Error) -> KeyStoreError {
     match error {
-        keyring::Error::NoStorageAccess(error) => {
+        keyring::Error::NoStorageAccess(_error) => {
             #[cfg(target_os = "macos")]
-            if macos_interaction_required(error.as_ref()) {
+            if macos_interaction_required(_error.as_ref()) {
                 return KeyStoreError::Locked;
             }
             KeyStoreError::Locked
@@ -1223,9 +1288,9 @@ fn map_keyring_error(error: keyring::Error) -> KeyStoreError {
             KeyStoreError::Corrupt
         }
         keyring::Error::BadStoreFormat(_) | keyring::Error::Ambiguous(_) => KeyStoreError::Corrupt,
-        keyring::Error::PlatformFailure(error) => {
+        keyring::Error::PlatformFailure(_error) => {
             #[cfg(target_os = "macos")]
-            if macos_interaction_required(error.as_ref()) {
+            if macos_interaction_required(_error.as_ref()) {
                 return KeyStoreError::Locked;
             }
             KeyStoreError::Unavailable
@@ -1356,6 +1421,7 @@ mod tests {
         let database = KeyMaterial::from_bytes([7_u8; KEY_MATERIAL_BYTES]);
         let measurement_identity = KeyMaterial::from_bytes([8_u8; KEY_MATERIAL_BYTES]);
         let endpoint = KeyMaterial::from_bytes([10_u8; KEY_MATERIAL_BYTES]);
+        let service_lease = KeyMaterial::from_bytes([12_u8; KEY_MATERIAL_BYTES]);
         let codex = KeyMaterial::from_bytes([9_u8; KEY_MATERIAL_BYTES]);
         let browser = KeyMaterial::from_bytes([11_u8; KEY_MATERIAL_BYTES]);
         store.store(SecretPurpose::SqlCipher, &database).unwrap();
@@ -1364,6 +1430,9 @@ mod tests {
             .unwrap();
         store
             .store(SecretPurpose::IpcEndpointCapability, &endpoint)
+            .unwrap();
+        store
+            .store(SecretPurpose::IpcServiceLease, &service_lease)
             .unwrap();
         store
             .store(
@@ -1394,6 +1463,11 @@ mod tests {
             .unwrap()
             .expose(|bytes| assert!(*bytes == [10_u8; KEY_MATERIAL_BYTES]));
         store
+            .load(SecretPurpose::IpcServiceLease)
+            .unwrap()
+            .unwrap()
+            .expose(|bytes| assert!(*bytes == [12_u8; KEY_MATERIAL_BYTES]));
+        store
             .load(SecretPurpose::AdapterAuthentication(
                 AdapterIdentity::CodexHook,
             ))
@@ -1421,6 +1495,9 @@ mod tests {
         let empty = credential_status(&store).unwrap();
         assert!(!empty.sql_cipher_present());
         assert!(!empty.measurement_identity_present());
+        assert!(!empty.endpoint_capability_present());
+        assert!(!empty.service_lease_present());
+        assert!(!empty.service_ready());
         assert!(!empty.complete());
         assert!(
             AdapterIdentity::ALL
@@ -1479,6 +1556,74 @@ mod tests {
             .unwrap()
             .unwrap()
             .expose(|bytes| assert_eq!(*bytes, [17_u8; KEY_MATERIAL_BYTES]));
+    }
+
+    #[test]
+    fn service_provisioning_is_separate_missing_only_and_retry_safe() {
+        let store = MemoryKeyStore::default();
+        let existing_lease = KeyMaterial::from_bytes([19_u8; KEY_MATERIAL_BYTES]);
+        store
+            .store(SecretPurpose::IpcServiceLease, &existing_lease)
+            .unwrap();
+
+        let first = provision_missing_service_credentials(&store).unwrap();
+        assert_eq!(first.required(), SERVICE_CREDENTIAL_COUNT);
+        assert_eq!(first.created, SERVICE_CREDENTIAL_COUNT - 1);
+        assert_eq!(first.retained, 1);
+        let status = credential_status(&store).unwrap();
+        assert!(status.service_ready());
+        assert!(!status.core_ready());
+        assert!(!status.complete());
+        store
+            .load(SecretPurpose::IpcServiceLease)
+            .unwrap()
+            .unwrap()
+            .expose(|bytes| assert_eq!(*bytes, [19_u8; KEY_MATERIAL_BYTES]));
+
+        let retry = provision_missing_service_credentials(&store).unwrap();
+        assert_eq!(retry.created, 0);
+        assert_eq!(retry.retained, SERVICE_CREDENTIAL_COUNT);
+    }
+
+    #[derive(Default)]
+    struct EndpointWriteFailureStore(MemoryKeyStore);
+
+    impl KeyStore for EndpointWriteFailureStore {
+        fn load(&self, purpose: SecretPurpose) -> Result<Option<KeyMaterial>, KeyStoreError> {
+            self.0.load(purpose)
+        }
+
+        fn store(
+            &self,
+            purpose: SecretPurpose,
+            material: &KeyMaterial,
+        ) -> Result<(), KeyStoreError> {
+            if purpose == SecretPurpose::IpcEndpointCapability {
+                return Err(KeyStoreError::Denied);
+            }
+            self.0.store(purpose, material)
+        }
+    }
+
+    #[test]
+    fn endpoint_discovery_is_published_only_after_the_private_lease() {
+        let store = EndpointWriteFailureStore::default();
+        assert_eq!(
+            provision_missing_service_credentials(&store),
+            Err(KeyStoreError::Denied)
+        );
+        assert!(
+            store
+                .load(SecretPurpose::IpcServiceLease)
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            store
+                .load(SecretPurpose::IpcEndpointCapability)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
@@ -1589,6 +1734,10 @@ mod tests {
             provision_missing_credentials(&AcknowledgedButUnreadableStore),
             Err(KeyStoreError::Unavailable)
         );
+        assert_eq!(
+            provision_missing_service_credentials(&AcknowledgedButUnreadableStore),
+            Err(KeyStoreError::Unavailable)
+        );
     }
 
     struct LoadFailure(KeyStoreError);
@@ -1620,6 +1769,10 @@ mod tests {
                 provision_missing_credentials(&LoadFailure(error)),
                 Err(error)
             );
+            assert_eq!(
+                provision_missing_service_credentials(&LoadFailure(error)),
+                Err(error)
+            );
         }
     }
 
@@ -1649,6 +1802,10 @@ mod tests {
         ] {
             assert_eq!(
                 provision_missing_credentials(&StoreFailure(error)),
+                Err(error)
+            );
+            assert_eq!(
+                provision_missing_service_credentials(&StoreFailure(error)),
                 Err(error)
             );
         }
@@ -1695,6 +1852,14 @@ mod tests {
         assert_eq!(
             SecretPurpose::IpcEndpointCapability.account(),
             "ipc-endpoint-capability-v2"
+        );
+        assert_eq!(
+            SecretPurpose::IpcServiceLease.account(),
+            "ipc-service-lease-v2"
+        );
+        assert_ne!(
+            SecretPurpose::IpcEndpointCapability.account(),
+            SecretPurpose::IpcServiceLease.account()
         );
         assert_ne!(
             SecretPurpose::SqlCipher.account(),

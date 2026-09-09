@@ -355,6 +355,7 @@ export default function OnboardingPage() {
   const [showCelebration, setShowCelebration] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Trigger ring animation when step 0 is active
   useEffect(() => {
@@ -408,10 +409,11 @@ export default function OnboardingPage() {
   async function completeOnboarding() {
     if (!user || saving) return;
     setSaving(true);
+    setSaveError(null);
     try {
       const supabase = createBrowserClient();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (supabase.from("users") as any)
+      const { error: updateError } = await (supabase.from("users") as any)
         .update({
           preferred_tools: [...connectedTools],
           selected_goals: [...selectedGoals],
@@ -419,10 +421,10 @@ export default function OnboardingPage() {
           onboarding_completed_at: new Date().toISOString(),
         })
         .eq("id", user.id);
+      if (updateError) throw updateError;
       router.push("/dashboard");
     } catch {
-      // Still redirect on error — don't block the user
-      router.push("/dashboard");
+      setSaveError("We could not save your setup choices. Nothing was marked connected; please try again.");
     } finally {
       setSaving(false);
     }
@@ -434,18 +436,20 @@ export default function OnboardingPage() {
       return;
     }
     setSaving(true);
+    setSaveError(null);
     try {
       const supabase = createBrowserClient();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      await (supabase.from("users") as any)
+      const { error: updateError } = await (supabase.from("users") as any)
         .update({
           onboarding_completed: true,
           onboarding_completed_at: new Date().toISOString(),
         })
         .eq("id", user.id);
+      if (updateError) throw updateError;
       router.push("/dashboard");
     } catch {
-      router.push("/dashboard");
+      setSaveError("We could not save your choice to skip onboarding. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -496,7 +500,14 @@ export default function OnboardingPage() {
 
       {/* Progress bar */}
       <div className="relative z-20 max-w-4xl mx-auto px-6">
-        <div className="h-1 rounded-full bg-white/[0.04] overflow-hidden">
+        <div
+          className="h-1 rounded-full bg-white/[0.04] overflow-hidden"
+          role="progressbar"
+          aria-label="Onboarding progress"
+          aria-valuemin={1}
+          aria-valuemax={STEP_COUNT}
+          aria-valuenow={step + 1}
+        >
           <div
             className="h-full rounded-full transition-all duration-700 ease-out"
             style={{
@@ -532,14 +543,17 @@ export default function OnboardingPage() {
                   <span className="text-gradient">Measurably</span>
                 </h1>
                 <p className="text-lg text-[var(--muted-foreground)] max-w-xl mx-auto leading-relaxed">
-                  Your personal AI effectiveness tracker. Every prompt scored,
-                  every improvement measured, every milestone celebrated.
+                  Your local-first AI effectiveness coach. Score prompts you
+                  choose, improve their structure, and review derived progress.
                 </p>
               </div>
 
               {/* AES Ring Demo */}
               <div className="mb-10">
                 <AnimatedAESRing animate={animateRing} />
+                <p className="mt-3 text-center text-xs text-[var(--muted-foreground)]">
+                  Illustrative score example
+                </p>
               </div>
 
               {/* Value props */}
@@ -547,18 +561,18 @@ export default function OnboardingPage() {
                 {[
                   {
                     icon: BarChart3,
-                    title: "Score Every Prompt",
-                    desc: "6 product-defined dimensions analyzed in real time",
+                    title: "Score on demand",
+                    desc: "Review six product-defined dimensions for prompts you submit",
                   },
                   {
                     icon: TrendingUp,
                     title: "Track Progress",
-                    desc: "Watch your AES climb with daily, weekly, and monthly trends",
+                    desc: "Review trends for measurements recorded by supported sources",
                   },
                   {
                     icon: Brain,
                     title: "Get Smarter",
-                    desc: "Personalized coaching tips after every interaction",
+                    desc: "Get structural coaching when you explicitly score a prompt",
                   },
                 ].map((v, i) => (
                   <div
@@ -579,7 +593,7 @@ export default function OnboardingPage() {
             </div>
           )}
 
-          {/* ═══ STEP 2: CONNECT TOOLS ═══ */}
+          {/* ═══ STEP 2: CHOOSE WORK SURFACES ═══ */}
           {step === 1 && (
             <div className="animate-fade-in">
               <div className="text-center mb-10">
@@ -588,8 +602,8 @@ export default function OnboardingPage() {
                   Step 2 of 4
                 </div>
                 <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-4">
-                  Connect Your{" "}
-                  <span className="text-gradient">AI Tools</span>
+                  Where You{" "}
+                  <span className="text-gradient">Use AI</span>
                 </h1>
                 <p className="text-[var(--muted-foreground)] max-w-lg mx-auto leading-relaxed">
                   Select the AI tools you plan to use. Automatic browser
@@ -599,7 +613,7 @@ export default function OnboardingPage() {
               </div>
 
               {/* Tool cards grid */}
-              <div className="grid grid-cols-3 gap-3 max-w-2xl mx-auto mb-8">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-w-2xl mx-auto mb-8">
                 {aiTools.map((tool, i) => {
                   const connected = connectedTools.has(tool.id);
                   const ToolIcon = tool.Icon;
@@ -607,6 +621,7 @@ export default function OnboardingPage() {
                     <button
                       key={tool.id}
                       onClick={() => toggleTool(tool.id)}
+                      aria-pressed={connected}
                       className={`group relative rounded-2xl p-5 text-left transition-all duration-300 animate-reveal-up border ${
                         connected
                           ? "border-transparent"
@@ -698,8 +713,8 @@ export default function OnboardingPage() {
                   <span className="text-gradient">Goals</span>
                 </h1>
                 <p className="text-[var(--muted-foreground)] max-w-lg mx-auto leading-relaxed">
-                  Pick the goals that matter to you. We&apos;ll track your
-                  progress and celebrate your wins along the way.
+                  Pick the goals that matter to you. Measurably can track
+                  progress for measurements you record through a supported source.
                 </p>
               </div>
 
@@ -712,6 +727,7 @@ export default function OnboardingPage() {
                     <button
                       key={goal.id}
                       onClick={() => toggleGoal(goal.id)}
+                      aria-pressed={selected}
                       className={`group relative text-left rounded-xl p-5 transition-all duration-300 animate-reveal-up ${
                         selected
                           ? "ring-2 ring-[var(--primary)]/60 bg-[var(--primary)]/[0.06]"
@@ -840,7 +856,7 @@ export default function OnboardingPage() {
                       Your Profile
                     </div>
                     <div className="text-sm text-[var(--foreground)]">
-                      Ready to start tracking
+                      Ready to start coaching
                     </div>
                   </div>
 
@@ -849,7 +865,7 @@ export default function OnboardingPage() {
                     {connectedTools.size > 0 && (
                       <div className="flex items-center justify-between py-2 border-b border-white/[0.04]">
                         <span className="text-xs text-[var(--muted-foreground)]">
-                          Connected Tools
+                          Selected Work Surfaces
                         </span>
                         <div className="flex items-center gap-1.5">
                           {Array.from(connectedTools).map((id) => {
@@ -898,9 +914,9 @@ export default function OnboardingPage() {
                 </div>
                 <div className="space-y-2">
                   {[
-                    "Open ChatGPT, Claude, or any supported tool and start prompting",
-                    "Check your dashboard after a few sessions to see your first AES score",
-                    "Review your dimension breakdown to find areas for improvement",
+                    "Use the local web coach now, or install the browser developer preview from Download",
+                    "Follow the local MCP setup for Codex, Claude Code, and cmux-hosted sessions",
+                    "The dashboard updates only after a supported source records a derived measurement event",
                   ].map((tip, i) => (
                     <div
                       key={i}
@@ -969,6 +985,16 @@ export default function OnboardingPage() {
             </button>
           )}
         </div>
+
+        {saveError ? (
+          <p
+            className="max-w-2xl mx-auto mt-4 text-center text-sm text-red-400"
+            role="alert"
+            aria-live="assertive"
+          >
+            {saveError}
+          </p>
+        ) : null}
 
         {/* Skip link */}
         {step < STEP_COUNT - 1 && (

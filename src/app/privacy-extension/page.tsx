@@ -37,7 +37,7 @@ export default function ExtensionPrivacyPage() {
             <p>
               The Measurably Chrome extension tracks and scores your AI prompt
               effectiveness across supported tools.{" "}
-              Version 0.7.0 is offered as a checksummed developer-preview ZIP
+              Version 0.8.0 is offered as a checksummed developer-preview ZIP
               that users load unpacked in a Chromium browser. It is not a
               browser-store release. In the current preview, baseline scoring runs on your device, raw prompt text
               is excluded from analytics sync and stored history, and account

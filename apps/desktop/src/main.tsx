@@ -1,5 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import { listen } from "@tauri-apps/api/event";
 import {
   desktopVoiceRuntime,
   getDesktopSnapshot,
@@ -44,6 +45,8 @@ import {
   type VoiceInputView,
 } from "./voice-input";
 import "./styles.css";
+
+const COMPANION_EVENT = "measurably://open-coach";
 
 const stateLabels: Record<ComponentState, string> = {
   ready: "Ready",
@@ -110,6 +113,7 @@ function SetupPanel({ status }: { status: DesktopSetupStatus }) {
         <span>Trusted installer<strong>{status.trustedInstallerAvailable ? "Available" : "Not available"}</strong></span>
         <span>Device acceptance<strong>{status.physicalAcceptance.replace("_", " ")}</strong></span>
         <span>Package recipes<strong>{targets}</strong></span>
+        <span>Companion shortcut<strong>{status.companionModeEnabled ? status.companionShortcut : "Unavailable"}</strong></span>
       </div>
       <ol className="setup-list">
         {status.steps.map((step) => <SetupRow key={step.id} step={step} />)}
@@ -196,6 +200,23 @@ function PromptCoach() {
   const voiceController = React.useRef<VoiceInputController | null>(null);
   const promptRef = React.useRef(prompt);
   const assessment = React.useMemo(() => assessOwnedPrompt(prompt), [prompt]);
+  React.useEffect(() => {
+    let disposed = false;
+    let release: (() => void) | undefined;
+    void listen(COMPANION_EVENT, () => {
+      document.getElementById("coach")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.requestAnimationFrame(() => {
+        (document.getElementById("prompt-editor") as HTMLTextAreaElement | null)?.focus();
+      });
+    }).then((unlisten) => {
+      if (disposed) unlisten();
+      else release = unlisten;
+    });
+    return () => {
+      disposed = true;
+      release?.();
+    };
+  }, []);
   const invalidateActiveRequest = React.useCallback(() => {
     const invalidated = requestLifecycle.cancelActive();
     if (invalidated) {

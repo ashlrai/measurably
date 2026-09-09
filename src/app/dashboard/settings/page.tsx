@@ -624,7 +624,7 @@ function SettingsPageInner() {
                     </span>
                     <span className="text-[var(--muted-foreground)]">&middot;</span>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--muted-foreground)] border border-[var(--border)]">
-                      version 0.7.0
+                      version 0.8.0
                     </span>
                   </div>
                 </div>

@@ -206,7 +206,7 @@ test("CLI package excludes legacy capture sources and test files", () => {
   const files = packageReceipt.files.map((entry) => entry.path).sort();
 
   assert.equal(packageReceipt.name, "measurably-cli");
-  assert.equal(packageReceipt.version, "0.2.0");
+  assert.equal(packageReceipt.version, "0.3.0");
   assert.ok(packageReceipt.unpackedSize < 1_000_000);
   assert.deepEqual(files, [
     "bin/measurably.js",
@@ -215,6 +215,7 @@ test("CLI package excludes legacy capture sources and test files", () => {
     "lib/doctor.js",
     "lib/hook-bridge.js",
     "lib/hook-config.js",
+    "lib/integrations.js",
     "lib/local-model.js",
     "lib/mcp-server.js",
     "lib/prompt-actions.js",

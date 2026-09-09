@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Measurably",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Score AI prompts locally by default and track derived effectiveness metrics.",
   "permissions": ["storage", "alarms", "scripting", "notifications", "clipboardWrite"],
   "optional_host_permissions": ["https://*/*"],
@@ -27,47 +27,47 @@
   "content_scripts": [
     {
       "matches": ["https://chat.openai.com/*", "https://chatgpt.com/*"],
-      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/chatgpt.js"],
+      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "next-prompt-engine.js", "next-prompt-ui.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/chatgpt.js"],
       "run_at": "document_idle"
     },
     {
       "matches": ["https://claude.ai/*"],
-      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/claude.js"],
+      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "next-prompt-engine.js", "next-prompt-ui.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/claude.js"],
       "run_at": "document_idle"
     },
     {
       "matches": ["https://gemini.google.com/*"],
-      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/gemini.js"],
+      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "next-prompt-engine.js", "next-prompt-ui.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/gemini.js"],
       "run_at": "document_idle"
     },
     {
       "matches": ["https://grok.com/*", "https://grok.x.ai/*", "https://x.com/i/grok*"],
-      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/grok.js"],
+      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "next-prompt-engine.js", "next-prompt-ui.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/grok.js"],
       "run_at": "document_idle"
     },
     {
       "matches": ["https://chat.deepseek.com/*"],
-      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/deepseek.js"],
+      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "next-prompt-engine.js", "next-prompt-ui.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/deepseek.js"],
       "run_at": "document_idle"
     },
     {
       "matches": ["https://www.perplexity.ai/*", "https://perplexity.ai/*"],
-      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/perplexity.js"],
+      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "next-prompt-engine.js", "next-prompt-ui.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/perplexity.js"],
       "run_at": "document_idle"
     },
     {
       "matches": ["https://github.com/copilot*"],
-      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/github-copilot.js"],
+      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "next-prompt-engine.js", "next-prompt-ui.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/github-copilot.js"],
       "run_at": "document_idle"
     },
     {
       "matches": ["https://copilot.microsoft.com/*"],
-      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/microsoft-copilot.js"],
+      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "next-prompt-engine.js", "next-prompt-ui.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/microsoft-copilot.js"],
       "run_at": "document_idle"
     },
     {
       "matches": ["https://codex.openai.com/*"],
-      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/openai-codex.js"],
+      "js": ["scoring-engine.js", "suggestion-engine.js", "prompt-actions.js", "next-prompt-engine.js", "next-prompt-ui.js", "suggestion-ui.js", "content-scripts/_base.js", "content-scripts/openai-codex.js"],
       "run_at": "document_idle"
     }
   ],

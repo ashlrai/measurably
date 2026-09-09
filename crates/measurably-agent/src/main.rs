@@ -11,14 +11,14 @@ use std::{
     path::PathBuf,
 };
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     thread,
     time::Duration,
 };
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 use measurably_agent::{
     PersistentAgentError, PersistentAgentService, PersistentAgentServiceOpenError,
 };
@@ -28,16 +28,18 @@ use measurably_core::{
 };
 #[cfg(target_os = "macos")]
 use measurably_keystore::SecretPurpose;
+#[cfg(target_os = "windows")]
+use measurably_keystore::provision_missing_service_credentials;
 use measurably_keystore::{
     AdapterIdentity, CredentialStatus, KeyStore, KeyStoreError, OsKeyStore, ProvisioningReceipt,
     credential_status, provision_missing_credentials,
 };
 
 const MAX_STDIN_LINE_BYTES: usize = 65_536;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 const SERVICE_IDLE_POLL: Duration = Duration::from_millis(50);
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 static SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, PartialEq, Eq)]
@@ -46,6 +48,7 @@ enum Command {
     Help,
     CredentialsStatus,
     CredentialsProvision,
+    CredentialsPrepareService,
     CredentialsEnable(AdapterIdentity),
     CredentialsEnrollSourceClients,
     Serve { database_path: PathBuf },
@@ -64,19 +67,19 @@ enum CommandError {
     #[cfg(target_os = "macos")]
     LegacyKeychainApprovalRequired,
     ClientEnrollmentFailed,
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     CredentialProvisioningGuardUnavailable,
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     DatabasePathUnsafe,
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     ServiceEndpointUnavailable,
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     CredentialsUnavailable,
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     EncryptedStoreUnavailable,
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     SignalHandlerUnavailable,
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     LocalIpcUnavailable,
     DevelopmentInputRejected,
 }
@@ -94,21 +97,21 @@ impl CommandError {
             #[cfg(target_os = "macos")]
             Self::LegacyKeychainApprovalRequired => "legacy_keychain_approval_required",
             Self::ClientEnrollmentFailed => "client_enrollment_failed",
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             Self::CredentialProvisioningGuardUnavailable => {
                 "credential_provisioning_guard_unavailable"
             }
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             Self::DatabasePathUnsafe => "database_path_unsafe",
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             Self::ServiceEndpointUnavailable => "service_endpoint_unavailable",
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             Self::CredentialsUnavailable => "credentials_unavailable",
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             Self::EncryptedStoreUnavailable => "encrypted_store_unavailable",
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             Self::SignalHandlerUnavailable => "signal_handler_unavailable",
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
             Self::LocalIpcUnavailable => "local_ipc_unavailable",
             Self::DevelopmentInputRejected => "development_input_rejected",
         }
@@ -164,6 +167,7 @@ fn run(arguments: impl IntoIterator<Item = OsString>) -> Result<(), CommandError
         }
         Command::CredentialsStatus => report_credential_status(&OsKeyStore::new()),
         Command::CredentialsProvision => provision_os_credentials(None),
+        Command::CredentialsPrepareService => provision_os_service_credentials(),
         Command::CredentialsEnable(identity) => provision_os_credentials(Some(identity)),
         Command::CredentialsEnrollSourceClients => enroll_source_clients(),
         Command::Serve { database_path } => serve(database_path),
@@ -217,6 +221,12 @@ fn parse_command(arguments: impl IntoIterator<Item = OsString>) -> Result<Comman
             && arguments.next().is_none()
         {
             return Ok(Command::CredentialsProvision);
+        }
+        if operation == OsStr::new("prepare-service")
+            && arguments.next().as_deref() == Some(OsStr::new("--apply"))
+            && arguments.next().is_none()
+        {
+            return Ok(Command::CredentialsPrepareService);
         }
         if operation == OsStr::new("enable") {
             let identity = parse_adapter_name(
@@ -285,6 +295,7 @@ fn help_payload() -> serde_json::Value {
             "health",
             "credentials status",
             "credentials provision --apply",
+            "credentials prepare-service --apply",
             "credentials enable <browser-host|claude-hook|cli|codex-hook|desktop> --apply",
             "credentials enroll-source-clients --apply",
             "serve --database <absolute-path>",
@@ -305,10 +316,13 @@ fn credential_status_payload(status: CredentialStatus) -> serde_json::Value {
         "status": "ready",
         "operation": "credentials_status",
         "core_ready": status.core_ready(),
+        "service_ready": status.service_ready(),
         "all_adapters_enabled": status.all_adapters_enabled(),
         "credentials": {
             "sqlcipher": {"present": status.sql_cipher_present()},
             "measurement_identity": {"present": status.measurement_identity_present()},
+            "ipc_endpoint_capability": {"present": status.endpoint_capability_present()},
+            "ipc_service_lease": {"present": status.service_lease_present()},
             "adapter_browser_host": {"present": status.adapter_present(AdapterIdentity::BrowserHost)},
             "adapter_claude_hook": {"present": status.adapter_present(AdapterIdentity::ClaudeHook)},
             "adapter_cli": {"present": status.adapter_present(AdapterIdentity::Cli)},
@@ -316,6 +330,31 @@ fn credential_status_payload(status: CredentialStatus) -> serde_json::Value {
             "adapter_desktop": {"present": status.adapter_present(AdapterIdentity::Desktop)}
         }
     })
+}
+
+#[cfg(target_os = "windows")]
+fn provision_os_service_credentials() -> Result<(), CommandError> {
+    let _lease = measurably_platform::local_ipc::CredentialProvisioningLease::acquire()
+        .map_err(|_| CommandError::CredentialProvisioningGuardUnavailable)?;
+    let receipt =
+        provision_missing_service_credentials(&OsKeyStore::new()).map_err(map_key_store_error)?;
+    println!(
+        "{}",
+        serde_json::json!({
+            "status": "ready",
+            "operation": "service_credentials_prepare",
+            "created": receipt.created,
+            "retained": receipt.retained,
+            "required": receipt.required(),
+            "rotation": "not_performed"
+        })
+    );
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn provision_os_service_credentials() -> Result<(), CommandError> {
+    Err(CommandError::UnsupportedPlatform)
 }
 
 fn provisioning_receipt_payload(receipt: ProvisioningReceipt) -> serde_json::Value {
@@ -360,11 +399,19 @@ fn provision_os_credentials(identity: Option<AdapterIdentity>) -> Result<(), Com
     Ok(())
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(target_os = "windows")]
 fn provision_os_credentials(identity: Option<AdapterIdentity>) -> Result<(), CommandError> {
-    // Windows service startup is not implemented. Concurrent explicit writers
-    // still converge on the authoritative Credential Manager value because the
-    // workflow re-reads every write and never returns generated material.
+    // Serialize every explicit Credential Manager mutation under the same
+    // current-logon guard used by service-capability preparation.
+    let _lease = measurably_platform::local_ipc::CredentialProvisioningLease::acquire()
+        .map_err(|_| CommandError::CredentialProvisioningGuardUnavailable)?;
+    let payload = provisioning_payload(&OsKeyStore::new(), identity)?;
+    println!("{payload}");
+    Ok(())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+fn provision_os_credentials(identity: Option<AdapterIdentity>) -> Result<(), CommandError> {
     let payload = provisioning_payload(&OsKeyStore::new(), identity)?;
     println!("{payload}");
     Ok(())
@@ -716,11 +763,11 @@ fn map_key_store_error(error: KeyStoreError) -> CommandError {
 }
 
 fn current_platform_supports_service() -> bool {
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
         true
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     {
         false
     }
@@ -730,18 +777,28 @@ fn validate_platform(command: &Command, service_supported: bool) -> Result<(), C
     if matches!(command, Command::Serve { .. }) && !service_supported {
         return Err(CommandError::UnsupportedPlatform);
     }
+    if matches!(command, Command::CredentialsPrepareService) && !cfg!(target_os = "windows") {
+        return Err(CommandError::UnsupportedPlatform);
+    }
     Ok(())
 }
 
 fn implemented_transport() -> &'static str {
-    if current_platform_supports_service() {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
         "authenticated_unix_socket_v2"
-    } else {
+    }
+    #[cfg(target_os = "windows")]
+    {
+        "authenticated_named_pipe_v2"
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
         "unsupported"
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 fn serve(database_path: PathBuf) -> Result<(), CommandError> {
     let key_store = OsKeyStore::new();
     let mut service = PersistentAgentService::open_default(database_path, &key_store)
@@ -756,7 +813,7 @@ fn serve(database_path: PathBuf) -> Result<(), CommandError> {
         serde_json::json!({
             "status": "ready",
             "protocol": "agent-ipc.2",
-            "transport": "unix_socket",
+            "transport": service_transport(),
             "capabilities": ["health", "evaluate", "desktop_history"]
         })
     );
@@ -773,15 +830,19 @@ fn serve(database_path: PathBuf) -> Result<(), CommandError> {
     Ok(())
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
 fn serve(_database_path: PathBuf) -> Result<(), CommandError> {
     Err(CommandError::UnsupportedPlatform)
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 fn map_service_open_error(error: PersistentAgentServiceOpenError) -> CommandError {
     match error {
         PersistentAgentServiceOpenError::Endpoint(_) => CommandError::ServiceEndpointUnavailable,
+        #[cfg(target_os = "windows")]
+        PersistentAgentServiceOpenError::EndpointCapabilityMissing
+        | PersistentAgentServiceOpenError::ServiceLeaseMissing
+        | PersistentAgentServiceOpenError::KeyStore(_) => CommandError::CredentialsUnavailable,
         PersistentAgentServiceOpenError::Agent(
             PersistentAgentError::SqlCipherKeyMissing
             | PersistentAgentError::AdapterAuthenticationKeysMissing
@@ -799,6 +860,16 @@ fn map_service_open_error(error: PersistentAgentServiceOpenError) -> CommandErro
         }
         PersistentAgentServiceOpenError::DatabasePath => CommandError::DatabasePathUnsafe,
     }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const fn service_transport() -> &'static str {
+    "unix_socket"
+}
+
+#[cfg(target_os = "windows")]
+const fn service_transport() -> &'static str {
+    "named_pipe"
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -824,6 +895,38 @@ fn install_shutdown_handlers() -> Result<(), CommandError> {
     if unsafe { libc::sigaction(libc::SIGINT, &action, std::ptr::null_mut()) } != 0
         || unsafe { libc::sigaction(libc::SIGTERM, &action, std::ptr::null_mut()) } != 0
     {
+        return Err(CommandError::SignalHandlerUnavailable);
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+unsafe extern "system" fn request_windows_shutdown(control: u32) -> i32 {
+    use windows_sys::Win32::System::Console::{
+        CTRL_BREAK_EVENT, CTRL_C_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT,
+    };
+    if matches!(
+        control,
+        CTRL_C_EVENT
+            | CTRL_BREAK_EVENT
+            | CTRL_CLOSE_EVENT
+            | CTRL_LOGOFF_EVENT
+            | CTRL_SHUTDOWN_EVENT
+    ) {
+        SHUTDOWN_REQUESTED.store(true, Ordering::Relaxed);
+        1
+    } else {
+        0
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn install_shutdown_handlers() -> Result<(), CommandError> {
+    use windows_sys::Win32::Foundation::TRUE;
+    use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
+
+    SHUTDOWN_REQUESTED.store(false, Ordering::Relaxed);
+    if unsafe { SetConsoleCtrlHandler(Some(request_windows_shutdown), TRUE) } == 0 {
         return Err(CommandError::SignalHandlerUnavailable);
     }
     Ok(())
@@ -956,6 +1059,10 @@ mod tests {
             Ok(Command::CredentialsProvision)
         );
         assert_eq!(
+            parse_command(args(&["credentials", "prepare-service", "--apply"])),
+            Ok(Command::CredentialsPrepareService)
+        );
+        assert_eq!(
             parse_command(args(&["credentials", "enable", "browser-host", "--apply"])),
             Ok(Command::CredentialsEnable(AdapterIdentity::BrowserHost))
         );
@@ -971,6 +1078,8 @@ mod tests {
             vec!["credentials"],
             vec!["credentials", "provision"],
             vec!["credentials", "provision", "--dry-run"],
+            vec!["credentials", "prepare-service"],
+            vec!["credentials", "prepare-service", "--dry-run"],
             vec!["credentials", "enroll-source-clients"],
             vec!["credentials", "enroll-source-clients", "--dry-run"],
             vec!["credentials", "enable"],
@@ -1069,6 +1178,7 @@ mod tests {
                     "health",
                     "credentials status",
                     "credentials provision --apply",
+                    "credentials prepare-service --apply",
                     "credentials enable <browser-host|claude-hook|cli|codex-hook|desktop> --apply",
                     "credentials enroll-source-clients --apply",
                     "serve --database <absolute-path>",
@@ -1084,12 +1194,18 @@ mod tests {
         let store = MemoryKeyStore::default();
         let absent = credential_status_payload(credential_status(&store).unwrap());
         assert_eq!(absent["core_ready"], false);
+        assert_eq!(absent["service_ready"], false);
         assert_eq!(absent["all_adapters_enabled"], false);
         assert_eq!(absent["credentials"]["sqlcipher"]["present"], false);
         assert_eq!(
             absent["credentials"]["measurement_identity"]["present"],
             false
         );
+        assert_eq!(
+            absent["credentials"]["ipc_endpoint_capability"]["present"],
+            false
+        );
+        assert_eq!(absent["credentials"]["ipc_service_lease"]["present"], false);
 
         let receipt = provision_missing_credentials(&store).unwrap();
         let receipt_payload = provisioning_receipt_payload(receipt);
@@ -1155,7 +1271,7 @@ mod tests {
     }
 
     #[test]
-    fn windows_and_unknown_platforms_fail_closed_before_service_execution() {
+    fn unsupported_platforms_fail_closed_before_service_execution() {
         let command = Command::Serve {
             database_path: PathBuf::from("/absolute/events.db"),
         };
@@ -1179,6 +1295,12 @@ mod tests {
             validate_platform(&Command::CredentialsEnable(AdapterIdentity::Desktop), false),
             Ok(())
         );
+        if !cfg!(target_os = "windows") {
+            assert_eq!(
+                validate_platform(&Command::CredentialsPrepareService, true),
+                Err(CommandError::UnsupportedPlatform)
+            );
+        }
     }
 
     #[test]

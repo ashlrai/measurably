@@ -12,15 +12,19 @@ import {
   Terminal,
 } from "lucide-react";
 
-const EXTENSION_VERSION = "0.7.0";
+const EXTENSION_VERSION = "0.8.0";
 const EXTENSION_ARCHIVE = `/downloads/measurably-browser-extension-${EXTENSION_VERSION}.zip`;
 const EXTENSION_CHECKSUM = `${EXTENSION_ARCHIVE}.sha256`;
 const EXTENSION_RECEIPT = `/downloads/measurably-browser-extension-${EXTENSION_VERSION}.json`;
+const CLI_VERSION = "0.3.0";
+const CLI_ARCHIVE = `/downloads/measurably-cli-${CLI_VERSION}.tgz`;
+const CLI_CHECKSUM = `${CLI_ARCHIVE}.sha256`;
+const CLI_RECEIPT = `/downloads/measurably-cli-${CLI_VERSION}.json`;
 
 export const metadata: Metadata = {
-  title: "Download the Measurably browser preview",
+  title: "Download Measurably",
   description:
-    "Download the checksummed Measurably browser extension developer preview for local prompt scoring and enhancement.",
+    "Download checksummed Measurably browser and terminal previews for local prompt scoring, enhancement, and next-prompt suggestions.",
   alternates: { canonical: "https://measurably.dev/download" },
 };
 
@@ -28,7 +32,7 @@ const steps = [
   ["Download and unzip", "Keep the measurably-extension folder intact after extracting the archive."],
   ["Open extensions", "Use chrome://extensions in Chrome or Brave, edge://extensions in Edge, or your Chromium browser’s extensions page."],
   ["Enable Developer mode", "Choose Load unpacked and select the extracted measurably-extension folder."],
-  ["Coach a prompt", "Type at least ten characters in a supported AI prompt field and open the Measurably badge."],
+  ["Coach a prompt", "Type at least ten characters, open the badge, or choose Suggest next. Tab accepts only a visible preview at a safe end caret and never submits it."],
 ] as const;
 
 const platforms = [
@@ -42,9 +46,9 @@ const platforms = [
   {
     icon: Terminal,
     name: "Terminal agents",
-    status: "Source setup",
-    description: "Codex and Claude Code hooks are available from source on macOS and Linux; Windows setup is not released.",
-    active: false,
+    status: "CLI archive available",
+    description: "A checksummed CLI configures local MCP tools for Codex and Claude Code; macOS is locally accepted while Windows and Linux await native host acceptance.",
+    active: true,
   },
   {
     icon: Laptop,
@@ -77,7 +81,7 @@ export default function DownloadPage() {
                 Put the prompt coach where you already write.
               </h1>
               <p className="mt-6 max-w-2xl text-base leading-7 text-[var(--muted-foreground)] sm:text-lg">
-                Version {EXTENSION_VERSION} brings six-dimension scoring, recommendations, and Enhance, Polish, Formalize, Shorten, and Structure actions into supported AI websites. Baseline coaching stays in the active tab.
+                Version {EXTENSION_VERSION} brings six-dimension scoring, five prompt actions, and an explicit next-prompt preview into supported AI websites. It uses the current prompt and latest visible assistant response, and never auto-submits.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <a
@@ -114,15 +118,65 @@ export default function DownloadPage() {
           </div>
         </section>
 
+        <section className="grid gap-10 border-b border-[var(--border)] py-16 lg:grid-cols-[0.82fr_1.18fr] lg:py-20">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#0d9488]/25 bg-[#0d9488]/8 px-3 py-1.5 text-xs font-medium text-[var(--primary-dark)]">
+              <Terminal className="h-3.5 w-3.5" /> Terminal and MCP source preview
+            </div>
+            <h2 className="mt-5 font-display text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">
+              Give Codex and Claude a local prompt coach.
+            </h2>
+            <p className="mt-4 max-w-lg text-sm leading-6 text-[var(--muted-foreground)]">
+              Version {CLI_VERSION} packages Score, Enhance, Polish, Formalize, Shorten, Structure, and next-prompt suggestions into a bounded local MCP server. It does not read chats on its own or persist tool arguments.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <a href={CLI_ARCHIVE} download className="inline-flex items-center gap-2 rounded-xl bg-[#0f766e] px-5 py-3 text-sm font-semibold text-white transition-transform hover:-translate-y-0.5">
+                <Download className="h-4 w-4" /> Download CLI {CLI_VERSION}
+              </a>
+              <a href={CLI_CHECKSUM} className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--background)] px-5 py-3 text-sm font-medium hover:border-[#0d9488]/50">
+                <FileCheck2 className="h-4 w-4" /> SHA-256 checksum
+              </a>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-[#07121d] p-6 text-slate-100 shadow-2xl shadow-[#07121d]/15">
+            <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-4">
+              <span className="text-sm font-medium">Install from the downloaded archive</span>
+              <span className="rounded-full bg-teal-300/10 px-2.5 py-1 text-[11px] text-teal-200">Node.js 22+</span>
+            </div>
+            <pre className="mt-5 overflow-x-auto rounded-xl bg-black/30 p-4 text-xs leading-6 text-slate-200"><code>{`# macOS: verify the downloaded archive
+shasum -a 256 -c measurably-cli-${CLI_VERSION}.tgz.sha256
+
+npm install --global ./measurably-cli-${CLI_VERSION}.tgz
+measurably --version
+measurably integrations plan
+measurably integrations status
+measurably integrations install --provider codex --apply
+measurably integrations install --provider claude-code --apply`}</code></pre>
+            <p className="mt-4 text-xs leading-5 text-slate-400">
+              Verify the checksum before installation. Install never overwrites an existing named entry. Configuration proves setup only: restart the host, then invoke a tool to prove execution. macOS is locally accepted; Windows and Linux remain native-validation targets. In cmux, Codex or Claude Code launches the same configured server—Measurably does not inspect panes or terminal processes. Guided setup does not configure Claude Desktop.
+            </p>
+            <p className="mt-3 text-xs leading-5 text-slate-400">
+              On Linux use <code>sha256sum -c</code>; on Windows compare <code>Get-FileHash -Algorithm SHA256</code> with the downloaded sidecar. If Node or the global npm prefix changes, uninstall and reinstall the named integration so its absolute paths stay current. Remove the package with <code>npm uninstall --global measurably-cli</code>.
+            </p>
+            <a href={CLI_RECEIPT} className="mt-5 inline-flex items-center gap-2 text-xs font-medium text-teal-200 hover:text-white">
+              View machine-readable CLI receipt
+            </a>
+          </div>
+        </section>
+
         <section className="grid gap-10 py-16 lg:grid-cols-[0.72fr_1.28fr] lg:py-20">
           <div>
             <h2 className="font-display text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">Install it in four deliberate steps.</h2>
             <p className="mt-4 max-w-lg text-sm leading-6 text-[var(--muted-foreground)]">
               This is a direct developer-preview package, not a Chrome Web Store listing. Chromium browsers require Developer mode for unpacked extensions.
             </p>
+            <p className="mt-3 max-w-lg text-xs leading-5 text-[var(--muted-foreground)]">
+              Next-prompt context exists only in page and extension JavaScript memory while the preview is active. The host page itself may retain visible chat content under its own policy.
+            </p>
           </div>
           <ol className="border-t border-[var(--border)]">
-            {steps.map(([title, description], index) => (
+              {steps.map(([title, description], index) => (
               <li key={title} className="grid gap-3 border-b border-[var(--border)] py-5 sm:grid-cols-[3rem_1fr] sm:gap-5">
                 <span className="text-sm font-semibold text-[var(--primary-dark)]">{String(index + 1).padStart(2, "0")}</span>
                 <div><h3 className="font-medium">{title}</h3><p className="mt-1 text-sm leading-6 text-[var(--muted-foreground)]">{description}</p></div>
@@ -134,7 +188,7 @@ export default function DownloadPage() {
         <section className="border-y border-[var(--border)] py-16 lg:py-20">
           <div className="mb-8 max-w-2xl">
             <h2 className="font-display text-3xl font-semibold tracking-[-0.035em] sm:text-4xl">One product, three release states.</h2>
-            <p className="mt-4 text-sm leading-6 text-[var(--muted-foreground)]">A downloadable archive is evidence for the browser preview only. It does not turn unsigned desktop source into a released installer.</p>
+            <p className="mt-4 text-sm leading-6 text-[var(--muted-foreground)]">The two downloadable archives prove only their browser and CLI source-preview layers. They do not turn unsigned desktop source into a released installer.</p>
           </div>
           <div className="grid gap-px overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--border)] md:grid-cols-3">
             {platforms.map((platform) => {
@@ -155,14 +209,14 @@ export default function DownloadPage() {
             <ShieldCheck className="h-6 w-6 text-[var(--primary-dark)]" />
             <h2 className="mt-6 text-xl font-semibold">What stays local</h2>
             <ul className="mt-5 space-y-3 text-sm leading-6 text-[var(--muted-foreground)]">
-              {["Baseline scoring and prompt transformations", "Raw prompt text used transiently in the active tab", "Apply, copy, discard, and send remain user actions"].map((item) => <li key={item} className="flex gap-2"><Check className="mt-1 h-4 w-4 shrink-0 text-[var(--primary-dark)]" />{item}</li>)}
+              {["Baseline scoring and prompt transformations", "Browser context remains transient in the active tab", "MCP arguments stay in the local server process", "Apply, copy, discard, and send remain user actions"].map((item) => <li key={item} className="flex gap-2"><Check className="mt-1 h-4 w-4 shrink-0 text-[var(--primary-dark)]" />{item}</li>)}
             </ul>
           </div>
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 sm:p-8">
             <LockKeyhole className="h-6 w-6 text-[#8b5cf6]" />
             <h2 className="mt-6 text-xl font-semibold">Preview boundaries</h2>
             <p className="mt-5 text-sm leading-6 text-[var(--muted-foreground)]">
-              Account pairing and cloud sync are paused. Third-party sites can change their prompt fields without notice. This package is checksummed but is not store-reviewed or publisher-signed.
+              Account pairing and cloud sync are paused. Third-party sites can change their prompt fields without notice. A browser page, MCP host, or model provider may separately retain content under its own policy. These packages are checksummed but are not store-reviewed or publisher-signed.
             </p>
             <Link href="/privacy-extension" className="mt-5 inline-flex text-sm font-medium text-[var(--primary-dark)] hover:underline">Read the extension privacy policy</Link>
           </div>

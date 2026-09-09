@@ -32,7 +32,18 @@ tested. It copies already-built binaries into a private per-user directory,
 provisions credentials through the OS credential store, composes official
 Codex and Claude Code hooks, and registers a LaunchAgent or `systemd --user`
 service. Windows returns `unsupported_platform` before changing files or
-services.
+services. This statement applies to the macOS/Linux source helper, not the
+Windows agent binary: Windows agent source now composes authenticated named-pipe
+serving but has no helper, installer-created data directory and ACL, per-user
+startup registration, or accepted lifecycle.
+
+The Windows source agent requires the fixed database path
+`%LOCALAPPDATA%\Measurably\data\events.db` and explicit missing-only service
+credentials through `credentials prepare-service --apply`. Those commands are
+not an installation procedure. Do not attempt a Windows native-support claim
+until an authorized installer creates and verifies the current-user directory
+ACL, registers startup, provisions the intended credentials, and the exact
+package completes the Windows gates below.
 
 The source helper provisions core credentials, then the dedicated Desktop role,
 then the fixed source-client roles, all through bounded native commands before

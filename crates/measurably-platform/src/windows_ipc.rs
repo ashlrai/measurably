@@ -61,6 +61,7 @@ pub const ENDPOINT_CAPABILITY_BYTES: usize = 32;
 const CONNECTION_IO_TIMEOUT_MS: u32 = 5_000;
 const SERVER_MAX_INSTANCES: u32 = 1;
 const SERVICE_LEASE_PREFIX: &str = r"Local\MeasurablyAgentLeaseV2-";
+const CREDENTIAL_PROVISIONING_LEASE_NAME: &str = r"Local\MeasurablyCredentialProvisioningLeaseV2";
 const ENDPOINT_NAME_CONTEXT: &[u8] = b"dev.measurably.windows-ipc.endpoint-name.v2";
 const SERVICE_LEASE_CONTEXT: &[u8] = b"dev.measurably.windows-ipc.service-lease.v2";
 const CLIENT_DATA_ACCESS: u32 = FILE_READ_DATA | FILE_WRITE_DATA | SYNCHRONIZE;
@@ -335,6 +336,35 @@ pub fn connect_default(
 
 struct PrivateServiceLease {
     _handle: OwnedHandle,
+}
+
+/// Current-logon-scoped guard for the explicit operation that creates the
+/// endpoint-discovery and singleton-service capabilities. Keeping this guard
+/// alive serializes cooperating provisioners without exporting either secret.
+pub struct CredentialProvisioningLease {
+    _handle: OwnedHandle,
+}
+
+impl CredentialProvisioningLease {
+    pub fn acquire() -> Result<Self, LocalIpcError> {
+        let logon_sid = current_logon_sid()?;
+        let descriptor = SecurityDescriptor::for_logon_sid(&logon_sid)?;
+        let attributes = SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: descriptor.0,
+            bInheritHandle: FALSE,
+        };
+        let name = wide_null(CREDENTIAL_PROVISIONING_LEASE_NAME);
+        let raw = unsafe { CreateEventW(&attributes, TRUE, FALSE, name.as_ptr()) };
+        if raw.is_null() {
+            return Err(LocalIpcError::EndpointUnavailable);
+        }
+        let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+        if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+            return Err(LocalIpcError::AlreadyRunning);
+        }
+        Ok(Self { _handle: handle })
+    }
 }
 
 impl PrivateServiceLease {
@@ -940,6 +970,17 @@ mod tests {
         assert!(!descriptor.0.is_null());
         let lease_descriptor = SecurityDescriptor::for_service_lease().unwrap();
         assert!(!lease_descriptor.0.is_null());
+    }
+
+    #[test]
+    fn credential_provisioning_is_serialized_per_logon_session() {
+        let first = CredentialProvisioningLease::acquire().unwrap();
+        assert!(matches!(
+            CredentialProvisioningLease::acquire(),
+            Err(LocalIpcError::AlreadyRunning)
+        ));
+        drop(first);
+        CredentialProvisioningLease::acquire().unwrap();
     }
 
     #[test]

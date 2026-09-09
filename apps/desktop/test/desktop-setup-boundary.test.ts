@@ -25,12 +25,20 @@ function platformTargets(platform: "macos" | "windows" | "linux") {
 describe("desktop setup boundary", () => {
   it("exposes a read-only setup command with automation disabled", () => {
     expect(backendSource).toContain('const SETUP_SCHEMA_VERSION: &str = "desktop.setup.1"');
-    expect(backendSource).toContain("fn desktop_setup_status() -> DesktopSetupStatus");
+    expect(backendSource).toContain("fn desktop_setup_status(state: tauri::State<'_, CompanionRuntimeState>) -> DesktopSetupStatus");
     expect(backendSource).toContain("desktop_setup_status,");
     expect(backendSource).toContain("automatic_capture_enabled: false");
     expect(backendSource).toContain("automatic_send_enabled: false");
     expect(backendSource).toContain("trusted_installer_available: false");
     expect(backendSource).toContain('physical_acceptance: "not_run"');
+  });
+
+  it("opens the owned editor from a tray and shortcut without enabling capture", () => {
+    expect(backendSource).toContain('const COMPANION_EVENT: &str = "measurably://open-coach"');
+    expect(backendSource).toContain("tauri_plugin_global_shortcut::Builder::new()");
+    expect(backendSource).toContain('TrayIconBuilder::with_id("measurably-companion")');
+    expect(backendSource).toContain("open_prompt_coach(app)");
+    expect(backendSource).not.toMatch(/read_clipboard|focused_field_read|auto_send/u);
   });
 
   it("keeps release updater activation off and network access closed", () => {
