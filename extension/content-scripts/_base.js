@@ -10,7 +10,6 @@
  * - Cleanup on pagehide
  */
 
-// eslint-disable-next-line no-unused-vars
 var MeasurablyBase = (function () {
   "use strict";
 
