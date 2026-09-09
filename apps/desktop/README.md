@@ -8,24 +8,55 @@ window and focuses the owned prompt editor. A tray menu can open, hide, or quit
 the app. The Hide item states that it keeps the volatile editor draft in memory;
 closing or quitting the app uses the normal process lifecycle instead of
 silently converting close into background retention.
-Companion mode does not read the focused app, clipboard, accessibility tree,
-keystrokes, or chat history; users paste into Measurably and explicitly copy a
-result back. If the shortcut is already owned by another application, the
-Device setup surface reports it as unavailable while the normal app remains
-usable. Registration is covered by source tests and the frontend and Rust
-components build on macOS, but those checks do not exercise the operating-system
-shortcut or tray. Physical shortcut/tray acceptance on macOS, Windows, and
-Linux remains a release gate.
+The shortcut/owned-editor path does not read the focused app, clipboard,
+accessibility tree, keystrokes, or chat history; users paste into Measurably and
+explicitly copy a result back. If the shortcut is already owned by another
+application, the Device setup surface reports it as unavailable while the normal
+app remains usable. Registration is covered by source tests and the frontend and
+Rust components build on macOS, but those checks do not exercise the
+operating-system shortcut or tray. Physical shortcut/tray acceptance on macOS,
+Windows, and Linux remains a release gate.
 
-The read-only Device setup surface uses a separate `desktop_setup_status`
-command to distinguish what works in the owned editor from the installation and
-release gates that remain. It does not scan other applications, processes,
-browser profiles, or user files. It reports automatic capture and automatic send
-as off, the trusted installer as unavailable, and physical acceptance as not
-run. Platform-specific Tauri configuration declares candidate package recipes
-for macOS (`app`, `dmg`), Windows (`nsis`, `msi`), and Linux (`deb`, `rpm`,
-`appimage`); those recipes are not signed packages and do not establish
-installability, publisher trust, or device acceptance.
+The Device setup surface uses a read-only `desktop_setup_status` command to
+distinguish what works in the owned editor from the installation and release
+gates that remain. That status command does not scan other applications,
+processes, browser profiles, or user files. A separate explicit control manages
+the macOS composer-overlay permission and session state. The surface reports
+automatic capture and automatic send as off, the trusted installer as
+unavailable, and physical acceptance as not run. Platform-specific Tauri
+configuration declares candidate package recipes for macOS (`app`, `dmg`),
+Windows (`nsis`, `msi`), and Linux (`deb`, `rpm`, `appimage`); those recipes are
+not signed packages and do not establish installability, publisher trust, or
+device acceptance.
+
+## Native composer overlay candidate
+
+The macOS source contains an opt-in overlay candidate for prompt fields in
+signed Claude Desktop and Codex Desktop processes. It is off at every process
+start. Enabling it requires macOS Accessibility permission plus explicit
+session enablement in **Device setup**. While enabled, it observes eligible
+focused-element metadata and geometry so it can place an **Improve** control;
+it reads the current draft only after **Improve** is clicked.
+
+The overlay accepts drafts up to 10,000 UTF-8 bytes, performs scoring and the
+five deterministic Rules rewrites locally, and displays a read-only preview.
+Apply uses a short-lived one-use capability and refuses to replace the field if
+the original draft changed. It sets text only and never presses Enter, clicks
+Send, synthesizes keystrokes, uses the clipboard, or automatically submits.
+It does not read chat history, assistant output, screenshots, files, clipboard
+contents, or keystrokes, and raw draft text is not added to analytics or
+derived history.
+
+Accessibility permission itself is broader than this self-imposed product
+boundary and can persist after Measurably exits. Prompt text is transient but is
+copied through native, IPC, webview, and target-app memory that cannot be
+synchronously erased. No macOS overlay path has completed physical app-version,
+permission, display, accessibility, package-signing, or notarization acceptance.
+
+Windows and Linux report the native overlay as unavailable. Their current path
+is the `Control+Shift+M` owned-editor fallback, which requires explicit
+paste/copy and does not inspect another application. See the canonical
+[overlay privacy, setup, failure, and acceptance contract](../../docs/native-composer-overlay.md).
 
 The owned editor exposes Enhance, Polish, Formalize, Shorten, and Structure
 actions, plus a next-prompt recommendation from user-pasted current context.
@@ -38,8 +69,9 @@ connect and request timeouts plus explicit cancellation. Model output remains
 editor text that must be reviewed; it is never auto-sent or executed.
 
 Measurably does not discover, download, start, authenticate to, or configure a
-model runtime. It does not read other apps or the clipboard, save editor
-content or runtime settings, emit analytics, or fall back to a remote provider.
+model runtime. The owned-editor/local-model path does not read other apps or the
+clipboard, save editor content or runtime settings, emit analytics, or fall
+back to a remote provider.
 The selected local runtime is a separate process and may have its own logging
 or history behavior. Its user-entered model ID is not verified provenance or a
 model hash. Undo and Copy are explicit. Copy places prompt text on the
@@ -184,6 +216,12 @@ owned editor, tray Open/Hide/Quit behave as labeled, a hidden draft remains only
 while the process is alive, and quitting then restarting begins without that
 draft. Record the exact OS, architecture, desktop artifact, and results; one
 development-machine check is not package acceptance.
+
+For the macOS overlay candidate, also run the consent, identity, stale-draft,
+no-auto-send, privacy, focus/geometry, VoiceOver, and resilience cases in the
+[native composer overlay acceptance matrix](../../docs/native-composer-overlay.md#acceptance-matrix).
+Windows and Linux verification must confirm that the native overlay stays
+unavailable and that the owned-editor shortcut remains the fallback.
 
 Dependency installation changes only this directory's lockfile. Do not describe
 a successful macOS build as Windows or Linux runtime acceptance.

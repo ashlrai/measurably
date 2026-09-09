@@ -1,0 +1,147 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const rustSource = readFileSync(
+  new URL("../src-tauri/src/composer_overlay.rs", import.meta.url),
+  "utf8",
+);
+const overlaySource = readFileSync(
+  new URL("../src/composer-overlay.tsx", import.meta.url),
+  "utf8",
+);
+const mainSource = readFileSync(
+  new URL("../src/main.tsx", import.meta.url),
+  "utf8",
+);
+const overlayCapability = JSON.parse(readFileSync(
+  new URL("../src-tauri/capabilities/composer-overlay.json", import.meta.url),
+  "utf8",
+)) as { windows: string[]; permissions: string[] };
+const mainCapability = JSON.parse(readFileSync(
+  new URL("../src-tauri/capabilities/default.json", import.meta.url),
+  "utf8",
+)) as { windows: string[]; permissions: string[] };
+
+function rustCommandBody(name: string): string {
+  const start = rustSource.indexOf(`pub fn ${name}(`);
+  expect(start, `${name} must remain registered as a native command`).toBeGreaterThan(-1);
+  const nextCommand = rustSource.indexOf("\n#[tauri::command]", start);
+  return rustSource.slice(start, nextCommand === -1 ? rustSource.length : nextCommand);
+}
+
+describe("native composer overlay boundaries", () => {
+  it("isolates prompt-bearing commands to the dedicated overlay window", () => {
+    expect(overlayCapability.windows).toEqual(["composer-overlay"]);
+    expect(mainCapability.windows).toEqual(["main"]);
+    expect(overlayCapability.windows).not.toContain("*");
+
+    for (const command of [
+      "composer_overlay_read_prompt",
+      "composer_overlay_replace_prompt",
+      "composer_overlay_resize",
+      "composer_overlay_dismiss",
+    ]) {
+      expect(rustCommandBody(command)).toContain(
+        "require_window(&window, OVERLAY_LABEL)?",
+      );
+    }
+
+    for (const command of [
+      "composer_overlay_request_access",
+      "composer_overlay_set_enabled",
+    ]) {
+      expect(rustCommandBody(command)).toContain(
+        'require_window(&window, "main")?',
+      );
+    }
+  });
+
+  it("renders one surface at a time and does not expose the dashboard in the overlay", () => {
+    expect(mainSource).toContain(
+      'const surface = new URLSearchParams(window.location.search).get("surface")',
+    );
+    expect(mainSource).toContain(
+      'surface === "composer-overlay" ? <ComposerOverlay /> : <App />',
+    );
+  });
+
+  it("keeps reads and writes explicit and never submits or uses the clipboard", () => {
+    const nativeAndOverlay = `${rustSource}\n${overlaySource}`;
+    for (const forbidden of [
+      /AXPress/iu,
+      /perform_action/iu,
+      /kAXPressAction/iu,
+      /navigator\.clipboard/iu,
+      /clipboard\.read/iu,
+      /clipboard\.write/iu,
+      /dispatchEvent\([^)]*(?:key|submit)/iu,
+      /requestSubmit/iu,
+      /\.submit\(/iu,
+    ]) {
+      expect(nativeAndOverlay).not.toMatch(forbidden);
+    }
+
+    expect(overlaySource.match(/readComposerPrompt\(\)/gu)).toHaveLength(1);
+    expect(overlaySource).toContain(
+      '<button type="button" disabled={phase === "reading"} onClick={() => void inspect()}>',
+    );
+    expect(rustSource).toMatch(
+      /target\s*\.element\s*\.set_attribute_value\(&CFString::from_static_str\("AXValue"\), value\.as_ref\(\)\)/u,
+    );
+    expect(rustSource).toContain("automatic_send: false");
+    expect(rustSource).toContain("automatic_send_enabled: false");
+  });
+
+  it("does not read prompt text during background focus and geometry polling", () => {
+    const scanStart = rustSource.indexOf("match platform::focused_target()");
+    const scanEnd = rustSource.indexOf("if active_lease", scanStart);
+    expect(scanStart).toBeGreaterThan(-1);
+    expect(scanEnd).toBeGreaterThan(scanStart);
+    expect(rustSource.slice(scanStart, scanEnd)).not.toContain("read_prompt");
+
+    const readBranch = rustSource.slice(
+      rustSource.indexOf("Ok(WorkerRequest::Read(reply))"),
+      rustSource.indexOf("Ok(WorkerRequest::Replace"),
+    );
+    expect(readBranch).toContain("platform::read_prompt(target)?");
+  });
+
+  it("consumes the apply capability before revalidating text and target", () => {
+    const replaceBranch = rustSource.slice(
+      rustSource.indexOf("Ok(WorkerRequest::Replace"),
+      rustSource.indexOf("Ok(WorkerRequest::Resize"),
+    );
+
+    expect(replaceBranch).toContain("let lease = active_lease.take()");
+    expect(replaceBranch).toContain("lease.expires_at < Instant::now()");
+    expect(replaceBranch).toContain("lease.token.as_str() != apply_token");
+    expect(replaceBranch).toMatch(
+      /lease\.target_key\s*!= target\.rect\.key\(target\.pid, target\.process_instance\)/u,
+    );
+    expect(replaceBranch).toContain("platform::read_prompt(target)? != *lease.original");
+    expect(replaceBranch).toContain("platform::focus_is_target_or_overlay(target)");
+    expect(replaceBranch).toContain("platform::same_target(target, &lease.native_target)");
+    expect(replaceBranch).not.toContain("active_lease = Some");
+  });
+
+  it("starts session opt-in disabled and requests access only from the setup action", () => {
+    expect(rustSource).toContain("enabled: AtomicBool::new(false)");
+    expect(rustCommandBody("composer_overlay_request_access")).not.toContain("enabled.store");
+    expect(rustCommandBody("composer_overlay_set_enabled")).toContain("enabled.store");
+
+    const actionStart = mainSource.indexOf("const requestOrToggle = async () =>");
+    const setupAction = mainSource.slice(
+      actionStart,
+      mainSource.indexOf("return (", actionStart),
+    );
+    expect(setupAction).toContain("requestComposerOverlayAccess()");
+    expect(mainSource.match(/requestComposerOverlayAccess\(\)/gu)).toHaveLength(1);
+  });
+
+  it("accepts focus only from this process's exact overlay window", () => {
+    expect(rustSource.match(/pid == std::process::id\(\) as i32/gu)).toHaveLength(2);
+    expect(rustSource).toContain('const OVERLAY_TITLE: &str = "Measurably prompt coach"');
+    expect(rustSource).toContain("focused_element_is_overlay(&element)");
+    expect(rustSource).toContain("focused_element_is_overlay(&focused)");
+  });
+});

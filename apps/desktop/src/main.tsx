@@ -3,8 +3,12 @@ import ReactDOM from "react-dom/client";
 import { listen } from "@tauri-apps/api/event";
 import {
   desktopVoiceRuntime,
+  getComposerOverlayStatus,
   getDesktopSnapshot,
   getDesktopSetupStatus,
+  requestComposerOverlayAccess,
+  setComposerOverlayEnabled,
+  type ComposerOverlayStatus,
   type ComponentState,
   type ComponentStatus,
   type DerivedHistoryEvent,
@@ -44,6 +48,7 @@ import {
   type VoiceInputController,
   type VoiceInputView,
 } from "./voice-input";
+import { ComposerOverlay } from "./composer-overlay";
 import "./styles.css";
 
 const COMPANION_EVENT = "measurably://open-coach";
@@ -93,7 +98,66 @@ function SetupRow({ step }: { step: SetupStep }) {
   );
 }
 
-function SetupPanel({ status }: { status: DesktopSetupStatus }) {
+function ComposerOverlaySetup({
+  status,
+  onChange,
+}: {
+  status: ComposerOverlayStatus;
+  onChange: (status: ComposerOverlayStatus) => void;
+}) {
+  const [busy, setBusy] = React.useState(false);
+  const supported = status.support === "available";
+  const requestOrToggle = async () => {
+    setBusy(true);
+    try {
+      if (status.permission !== "granted") {
+        const next = await requestComposerOverlayAccess();
+        onChange(next);
+        window.setTimeout(() => {
+          void getComposerOverlayStatus().then(onChange).catch(() => undefined);
+        }, 1200);
+      } else {
+        onChange(await setComposerOverlayEnabled(!status.enabled));
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="composer-setup" aria-label="Native prompt overlay setup">
+      <div>
+        <span className={`setup-marker setup-${status.enabled ? "ready" : supported ? "action_required" : "blocked"}`} aria-hidden="true" />
+        <div>
+          <strong>Claude &amp; Codex prompt overlay</strong>
+          <p>{supported
+            ? "Shows a private Improve control beside a verified prompt box. Geometry is observed while enabled; draft text is read once only when you click Improve. Apply revalidates the unchanged draft and never sends it."
+            : "This build keeps the owned-editor shortcut because a native focused-composer adapter is not yet available on this platform."}</p>
+          <small>{status.supportedApps.length ? status.supportedApps.join(" · ") : `${status.platform} fallback`} · Prompt content observed automatically: no</small>
+        </div>
+      </div>
+      <button type="button" disabled={!supported || busy} onClick={() => void requestOrToggle()}>
+        {busy
+          ? "Checking…"
+          : status.permission !== "granted"
+            ? "Enable accessibility…"
+            : status.enabled
+              ? "Pause for this session"
+              : "Turn on for this session"}
+      </button>
+    </div>
+  );
+}
+
+function SetupPanel({
+  status,
+  overlay,
+  onOverlayChange,
+}: {
+  status: DesktopSetupStatus;
+  overlay: ComposerOverlayStatus;
+  onOverlayChange: (status: ComposerOverlayStatus) => void;
+}) {
   const targets = status.packageTargets.length > 0
     ? status.packageTargets.join(", ")
     : "none";
@@ -116,6 +180,7 @@ function SetupPanel({ status }: { status: DesktopSetupStatus }) {
         <span>Companion shortcut<strong>{status.companionModeEnabled ? status.companionShortcut : "Unavailable"}</strong></span>
         <span>Tray access<strong>{status.companionTrayAvailable ? "Available" : "Unavailable"}</strong></span>
       </div>
+      <ComposerOverlaySetup status={overlay} onChange={onOverlayChange} />
       <ol className="setup-list">
         {status.steps.map((step) => <SetupRow key={step.id} step={step} />)}
       </ol>
@@ -729,6 +794,7 @@ function PromptCoach() {
 function App() {
   const [snapshot, setSnapshot] = React.useState<DesktopSnapshot | null>(null);
   const [setupStatus, setSetupStatus] = React.useState<DesktopSetupStatus | null>(null);
+  const [composerOverlay, setComposerOverlay] = React.useState<ComposerOverlayStatus | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
 
@@ -736,15 +802,18 @@ function App() {
     setLoading(true);
     setError(null);
     try {
-      const [nextSnapshot, nextSetupStatus] = await Promise.all([
+      const [nextSnapshot, nextSetupStatus, nextComposerOverlay] = await Promise.all([
         getDesktopSnapshot(),
         getDesktopSetupStatus(),
+        getComposerOverlayStatus(),
       ]);
       setSnapshot(nextSnapshot);
       setSetupStatus(nextSetupStatus);
+      setComposerOverlay(nextComposerOverlay);
     } catch {
       setSnapshot(null);
       setSetupStatus(null);
+      setComposerOverlay(null);
       setError("The desktop shell did not answer. No prompt content was read or sent.");
     } finally {
       setLoading(false);
@@ -815,7 +884,13 @@ function App() {
 
           <PromptCoach />
 
-          {setupStatus ? <SetupPanel status={setupStatus} /> : null}
+          {setupStatus && composerOverlay ? (
+            <SetupPanel
+              status={setupStatus}
+              overlay={composerOverlay}
+              onOverlayChange={setComposerOverlay}
+            />
+          ) : null}
 
           {snapshot ? (
             <>
@@ -858,8 +933,10 @@ function App() {
   );
 }
 
+const surface = new URLSearchParams(window.location.search).get("surface");
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    {surface === "composer-overlay" ? <ComposerOverlay /> : <App />}
   </React.StrictMode>
 );
