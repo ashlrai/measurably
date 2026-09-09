@@ -1,12 +1,212 @@
 # Production release runbook
 
-Measurably production releases must promote the exact `main` revision whose
-GitHub CI completed successfully. A successful Vercel build is not a substitute
-for CI, and a successful CI run does not prove that a deployment was promoted.
+Measurably production releases are currently owned by a local operator. GitHub
+Actions is not a release gate or production owner. Every release must promote
+an immutable deployment built from the exact current `main` revision, retain
+the prior deployment as a rollback target, and verify the public aliases and
+required routes after promotion.
 
-## One-time cutover
+## Current local-operator release path
 
-The workflow can be merged while inert. Automated promotion remains disabled
+Run this path from the repository root in one Bash or zsh session. Prerequisites
+are Node.js 22 or newer (the hosted project currently uses Node.js 24), npm,
+`jq`, Git access to `origin/main`, an authenticated and
+linked Vercel project, and Vercel CLI 59.15.0 or a separately reviewed newer
+version. Upgrading a global CLI is a real machine mutation; inspect `npm config
+get prefix` before running `npm install --global vercel@59.15.0`. Never pass
+secrets in command arguments, logs, or deployment metadata.
+
+### 1. Freeze and prove the source
+
+Freeze merges, then require a clean, exact `main` checkout:
+
+```bash
+set -euo pipefail
+git fetch origin main
+test "$(git branch --show-current)" = "main"
+release_sha="$(git rev-parse HEAD)"
+test "$release_sha" = "$(git rev-parse origin/main)"
+test -z "$(git status --porcelain)"
+vercel --version
+vercel whoami
+test -f .vercel/project.json
+project_id="$(jq -r '.projectId' .vercel/project.json)"
+owner_id="$(jq -r '.orgId' .vercel/project.json)"
+test -n "$project_id" && test "$project_id" != "null"
+test -n "$owner_id" && test "$owner_id" != "null"
+```
+
+Stop if the CLI version, account, project, owner, branch, SHA, or dirty state is
+not the intended release target.
+
+### 2. Run the local gates and package receipts
+
+```bash
+npm ci
+npm run typecheck
+npm test
+npm run lint
+npm audit --omit=dev
+npm run build
+node --test scripts/__tests__/package-browser-extension.test.mjs
+node --test scripts/__tests__/package-local-cli.test.mjs
+(cd public/downloads && shasum -a 256 -c measurably-browser-extension-0.8.0.zip.sha256)
+(cd public/downloads && shasum -a 256 -c measurably-cli-0.3.0.tgz.sha256)
+git diff --check
+```
+
+Record any skipped or unavailable check as a release exception; do not convert
+it into a pass. `npm run build` must generate both archives, checksums, and JSON
+receipts before Next.js builds the deployment.
+
+### 3. Record the rollback deployment
+
+```bash
+previous_json="$(vercel inspect measurably.dev --json)"
+previous_host="$(jq -r '.url' <<<"$previous_json")"
+previous_id="$(jq -r '.id' <<<"$previous_json")"
+previous_url="https://$previous_host"
+previous_api="$(vercel api "/v13/deployments/$previous_id" --raw)"
+test "$(jq -r '.projectId' <<<"$previous_api")" = "$project_id"
+test "$(jq -r '.ownerId' <<<"$previous_api")" = "$owner_id"
+test "$(jq -r '.readyState' <<<"$previous_api")" = "READY"
+test "$(jq -r '.target' <<<"$previous_api")" = "production"
+```
+
+Keep `previous_id`, `previous_url`, and all three current alias targets in the
+release receipt. Stop if the deployment is not an owned, ready Production
+deployment.
+
+### 4. Stage and inspect the exact build
+
+This creates an unaliased Production-environment deployment; it must not move a
+public domain:
+
+```bash
+staged_url="$(vercel deploy --prod --skip-domain --yes \
+  --meta "githubCommitSha=$release_sha" \
+  --meta "releaseOwner=local-operator")"
+staged_json="$(vercel inspect "$staged_url" --json)"
+staged_id="$(jq -r '.id' <<<"$staged_json")"
+staged_host="${staged_url#https://}"
+test "$(jq -r '.readyState' <<<"$staged_json")" = "READY"
+test "$(jq -r '.target' <<<"$staged_json")" = "production"
+staged_api="$(vercel api "/v13/deployments/$staged_id" --raw)"
+test "$(jq -r '.projectId' <<<"$staged_api")" = "$project_id"
+test "$(jq -r '.ownerId' <<<"$staged_api")" = "$owner_id"
+test "$(jq -r '.meta.githubCommitSha' <<<"$staged_api")" = "$release_sha"
+test "$(jq -r '.meta.releaseOwner' <<<"$staged_api")" = "local-operator"
+```
+
+Do not continue while Vercel reports `QUEUED`, `BUILDING`, an absent target, or
+indeterminate metadata.
+
+### 5. Smoke-test the staged deployment
+
+Use Vercel's authenticated client so deployment protection does not turn an
+authorization page into a false pass:
+
+```bash
+response_file="$(mktemp)"
+trap 'rm -f "$response_file"' EXIT
+for route in \
+  / /download /privacy /privacy-extension /terms /methodology \
+  /downloads/measurably-browser-extension-0.8.0.zip \
+  /downloads/measurably-browser-extension-0.8.0.zip.sha256 \
+  /downloads/measurably-browser-extension-0.8.0.json \
+  /downloads/measurably-cli-0.3.0.tgz \
+  /downloads/measurably-cli-0.3.0.tgz.sha256 \
+  /downloads/measurably-cli-0.3.0.json; do
+  : > "$response_file"
+  vercel curl "$route" --deployment "$staged_url" -- \
+    --fail-with-body --location --max-redirs 3 \
+    --connect-timeout 10 --max-time 30 --silent --show-error \
+    --output "$response_file"
+  test -s "$response_file"
+done
+```
+
+### 6. Revalidate immediately before promotion
+
+```bash
+git fetch origin main
+test "$release_sha" = "$(git rev-parse origin/main)"
+test "$(vercel inspect "$previous_id" --json | jq -r '.url')" = "$previous_host"
+for domain in measurably.dev www.measurably.dev prompt-trackr.vercel.app; do
+  test "$(vercel inspect "$domain" --json | jq -r '.url')" = "$previous_host"
+done
+```
+
+If `main`, the rollback deployment, or any alias changed, end the attempt and
+reconcile ownership before issuing a production mutation.
+
+### 7. Promote, reconcile, and verify
+
+```bash
+vercel promote "$staged_url" --yes --timeout=10m
+for domain in measurably.dev www.measurably.dev prompt-trackr.vercel.app; do
+  test "$(vercel inspect "$domain" --json | jq -r '.url')" = "$staged_host"
+  for route in \
+    / /download /privacy /privacy-extension /terms /methodology \
+    /downloads/measurably-browser-extension-0.8.0.zip \
+    /downloads/measurably-browser-extension-0.8.0.zip.sha256 \
+    /downloads/measurably-browser-extension-0.8.0.json \
+    /downloads/measurably-cli-0.3.0.tgz \
+    /downloads/measurably-cli-0.3.0.tgz.sha256 \
+    /downloads/measurably-cli-0.3.0.json; do
+    curl --fail-with-body --location --max-redirs 3 \
+      --connect-timeout 10 --max-time 30 --silent --show-error \
+      --output /dev/null "https://$domain$route"
+  done
+done
+git fetch origin main
+test "$release_sha" = "$(git rev-parse origin/main)"
+```
+
+A CLI timeout or unknown promotion result is indeterminate. Hold the release
+freeze and inspect the deployment and every alias until the control plane reaches
+a terminal state; do not immediately retry or roll back while a request may
+still be active.
+
+### 8. Guarded rollback
+
+Rollback is authorized only for this release attempt and only if all managed
+aliases still point to `staged_host`. Re-read them immediately before restoring
+the recorded target:
+
+```bash
+for domain in measurably.dev www.measurably.dev prompt-trackr.vercel.app; do
+  test "$(vercel inspect "$domain" --json | jq -r '.url')" = "$staged_host"
+done
+vercel promote "$previous_url" --yes --timeout=10m
+for domain in measurably.dev www.measurably.dev prompt-trackr.vercel.app; do
+  test "$(vercel inspect "$domain" --json | jq -r '.url')" = "$previous_host"
+  for route in / /download /privacy /privacy-extension /terms /methodology; do
+    curl --fail-with-body --location --max-redirs 3 \
+      --connect-timeout 10 --max-time 30 --silent --show-error \
+      --output /dev/null "https://$domain$route"
+  done
+done
+```
+
+Refuse rollback if another deployment owns any alias. After either a successful
+promotion or rollback, record the verifier, timestamps, `release_sha`, CLI
+version, project and owner IDs, previous and staged deployment IDs/URLs, all
+artifact hashes, every passed/skipped gate, final aliases, and final public
+route checks. End the merge freeze only after that receipt is complete.
+
+## Dormant GitHub Actions design
+
+The workflow below is retained as a reviewed future design but is not activated
+or used for current releases. It must remain inert unless a separately approved
+cutover explicitly transfers production ownership to GitHub Actions.
+
+<details>
+<summary>Show the dormant workflow design and historical cutover notes</summary>
+
+### One-time cutover
+
+The workflow remains inert. Automated promotion remains disabled
 unless `PRODUCTION_RELEASE_OWNER` is exactly `github-actions`; manual dispatches
 from `main` always stop after staging and smoke tests.
 
@@ -72,7 +272,7 @@ owner. Do not create a state where neither path can release or both paths can
 race to update the domain. If cutover cannot be completed, unset
 `PRODUCTION_RELEASE_OWNER` before restoring Vercel's automatic Git promotion.
 
-## Release sequence
+### Release sequence
 
 The automatic workflow:
 
@@ -118,7 +318,7 @@ during installation. Upgrade the lock in a reviewed pull request rather than
 using `latest` in the release job. Secrets are scoped only to steps that need
 them and are supplied through environment variables, not command arguments.
 
-## Failure and rollback
+### Failure and rollback
 
 - A failure before promotion leaves the existing production domains untouched.
 - A stale SHA is refused even when its earlier CI run was green.
@@ -144,15 +344,19 @@ them and are supplied through environment variables, not command arguments.
 - Do not print environment values, access tokens, prompt content, or request
   bodies into Actions logs or deployment metadata.
 
-## Current external prerequisites
+### Historical external prerequisites
 
-At the time this runbook was introduced, the repository had no Actions secret
-named `VERCEL_TOKEN` and no Actions variables named `VERCEL_ORG_ID` or
-`VERCEL_PROJECT_ID`. The existing `Production` environment had no protection
-rules or deployment-branch policy, and Vercel reported automatic custom-domain
-assignment enabled. GitHub Actions was also rejecting jobs before execution due
-to the account billing or Actions spending limit. The latest locked Vercel CLI
-also reported 27 production dependency advisories (1 low, 12 moderate, 14 high),
+This snapshot was recorded when the runbook was introduced on 2026-09-04. It is
+not evidence of current provider state. At that time, the repository had no
+Actions secret named `VERCEL_TOKEN` and no Actions variables named
+`VERCEL_ORG_ID` or `VERCEL_PROJECT_ID`. The existing `Production` environment
+had no protection rules or deployment-branch policy, and Vercel reported
+automatic custom-domain assignment enabled. GitHub Actions was also rejecting
+jobs before execution due to the account billing or Actions spending limit. The
+latest locked Vercel CLI also reported 27 production dependency advisories (1
+low, 12 moderate, 14 high),
 so its enforced high-severity audit was red. Those are external or toolchain
 gates, not application source-code failures, and the release workflow must
 remain inactive until they are resolved.
+
+</details>

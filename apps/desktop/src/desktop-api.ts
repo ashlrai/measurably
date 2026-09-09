@@ -76,6 +76,8 @@ export type SetupState = "ready" | "action_required" | "blocked" | "not_verified
 export type SetupStep = {
   id:
     | "owned_editor"
+    | "companion_access"
+    | "tray_access"
     | "agent_runtime"
     | "credentials"
     | "capture_adapters"
@@ -99,6 +101,9 @@ export type DesktopSetupStatus = {
   trustedInstallerAvailable: false;
   physicalAcceptance: "not_run";
   packageTargets: string[];
+  companionModeEnabled: boolean;
+  companionShortcut: string | null;
+  companionTrayAvailable: boolean;
   steps: SetupStep[];
 };
 

@@ -38,6 +38,21 @@ describe("public product truth", () => {
     }
   });
 
+  it("offers a checksummed CLI preview without implying native package acceptance", () => {
+    const download = source("src/app/download/page.tsx");
+    const cliManifest = JSON.parse(source("cli/package.json")) as { version: string };
+
+    expect(download).toContain(`const CLI_VERSION = "${cliManifest.version}"`);
+    expect(download).toContain("measurably-cli-");
+    expect(download).toContain("measurably integrations install --provider codex --apply");
+    expect(download).toContain("measurably integrations install --provider claude-code --apply");
+    expect(download).toContain("Configuration proves setup only");
+    expect(download).toContain("macOS is locally accepted");
+    expect(download).toContain("Windows and Linux remain native-validation targets");
+    expect(download).toContain("Guided setup does not configure Claude Desktop");
+    expect(download).toContain("unsigned desktop source");
+  });
+
   it("labels the future source release without implying a present license", () => {
     const landing = source("src/app/page.tsx");
     const mobileNav = source("src/components/mobile-nav.tsx");
@@ -48,6 +63,24 @@ describe("public product truth", () => {
     );
     expect(landing).not.toContain(">Open source</a>");
     expect(mobileNav).toContain('label: "Community release"');
+  });
+
+  it("treats onboarding tool choices as preferences rather than live connections", () => {
+    const onboarding = source("src/app/onboarding/page.tsx");
+
+    expect(onboarding).toContain("Where You");
+    expect(onboarding).toContain("Selected Work Surfaces");
+    expect(onboarding).toContain("Automatic browser");
+    expect(onboarding).toContain("capture is paused");
+    expect(onboarding).toContain("if (updateError) throw updateError");
+    expect(onboarding).toContain("Nothing was marked connected");
+    expect(onboarding).toContain("aria-pressed={connected}");
+    expect(onboarding).toContain("aria-pressed={selected}");
+    expect(onboarding).toContain("Illustrative score example");
+    expect(onboarding).not.toContain("Connected Tools");
+    expect(onboarding).not.toContain("Open ChatGPT, Claude, or any supported tool and start prompting");
+    expect(onboarding).not.toContain("Every prompt scored");
+    expect(onboarding).not.toContain("after every interaction");
   });
 
   it("states AES and organization-offering limitations near their claims", () => {

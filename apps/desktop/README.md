@@ -2,6 +2,21 @@
 
 This is a cross-platform source candidate, not a released desktop product. It provides a responsive local prompt coach plus Overview, System, Privacy, and History surfaces through a closed, non-sensitive `desktop_snapshot` command. The owned editor derives a six-dimension readiness score and two improvement recommendations entirely in-process; the derived assessment has no prompt content, fingerprint, timestamp, or persistent identifier.
 
+The desktop shell also runs as an explicit companion while the process is open.
+`Command+Shift+M` on macOS or `Control+Shift+M` on Windows and Linux shows the
+window and focuses the owned prompt editor. A tray menu can open, hide, or quit
+the app. The Hide item states that it keeps the volatile editor draft in memory;
+closing or quitting the app uses the normal process lifecycle instead of
+silently converting close into background retention.
+Companion mode does not read the focused app, clipboard, accessibility tree,
+keystrokes, or chat history; users paste into Measurably and explicitly copy a
+result back. If the shortcut is already owned by another application, the
+Device setup surface reports it as unavailable while the normal app remains
+usable. Registration is covered by source tests and the frontend and Rust
+components build on macOS, but those checks do not exercise the operating-system
+shortcut or tray. Physical shortcut/tray acceptance on macOS, Windows, and
+Linux remains a release gate.
+
 The read-only Device setup surface uses a separate `desktop_setup_status`
 command to distinguish what works in the owned editor from the installation and
 release gates that remain. It does not scan other applications, processes,
@@ -106,7 +121,39 @@ been physically accepted in this source slice.
 
 The snapshot loads the dedicated `adapter-auth-v2-desktop` key, connects to the local agent, authenticates over `agent-ipc.2`, and requests health plus bounded derived-only history. Missing credentials, a stopped service, or a protocol failure produce closed unavailable states without exposing underlying details. The desktop app never provisions fallback keys, opens the store directly, or substitutes sample activity.
 
-The persistent capture service is the separate `measurably-agent` workspace binary. It must not become a child of the dashboard process. On macOS/Linux, that binary exposes explicit `serve --database <absolute-path>` for authenticated evaluation and history over a verified Unix socket with load-only OS credentials. The separate source helper provisions the dedicated Desktop credential before source-client enrollment and service activation; the dashboard itself remains read-only and never provisions credentials. The helper does not install or sign the Tauri executable, and a `ready` credential status does not prove that an ad-hoc macOS desktop artifact can pass Keychain ACL checks. Windows named-pipe client/server transport source exists and compiles on its native target, but Windows `serve` returns `unsupported_platform` until service composition and native acceptance are complete. Per-user packaged startup, installed desktop artifacts, accessibility, trusted publisher signing, macOS notarization, packaging, and physical macOS/Windows/Linux acceptance remain implementation gates.
+The persistent capture service is the separate `measurably-agent` workspace
+binary. It must not become a child of the dashboard process. On macOS and Linux,
+that binary exposes explicit `serve --database <absolute-path>` for
+authenticated evaluation and history over a verified Unix socket with load-only
+OS credentials. The separate source helper provisions the dedicated Desktop
+credential before source-client enrollment and service activation; the
+dashboard itself remains read-only and never provisions credentials. The helper
+does not install or sign the Tauri executable, and a `ready` credential status
+does not prove that an ad-hoc macOS desktop artifact can pass Keychain ACL
+checks.
+
+Windows source now composes the same authenticated service contract over a
+same-logon named pipe. It requires explicit missing-only service credential
+provisioning with `measurably-agent credentials prepare-service --apply`, the
+Desktop adapter credential, and the fixed database path
+`%LOCALAPPDATA%\Measurably\data\events.db`. The product-owned directory must
+already exist with installer-created current-user ACL provenance and no reparse
+points. The repository does not yet create that directory securely, register or
+start a per-user service, install the desktop artifact, or provide an accepted
+upgrade/uninstall lifecycle on Windows. Therefore the Windows service is an
+implemented source design, not an end-user setup path or device-accepted
+feature.
+
+The current Windows source supports one interactive logon session per user at a
+time. Its singleton leases are session-scoped while the endpoint capability,
+pipe name, and encrypted database are user-scoped. A simultaneous second RDP or
+Fast User Switching session therefore fails closed instead of sharing or
+starting another agent. Multi-session ownership and database lifecycle require
+an explicit design and native acceptance before enterprise Windows release.
+
+Per-user packaged startup, installed desktop artifacts, accessibility, trusted
+publisher signing, macOS notarization, packaging, and physical
+macOS/Windows/Linux acceptance remain implementation gates.
 
 ## Local verification
 
@@ -126,4 +173,17 @@ npm run tauri -- build --no-bundle
 npm run check
 ```
 
-Dependency installation changes only this directory's lockfile. Do not describe a successful macOS build as Windows or Linux runtime acceptance.
+For an interactive source session on the current development machine, run:
+
+```bash
+npm run tauri -- dev
+```
+
+Keep the terminal process open. Verify that the shortcut opens and focuses the
+owned editor, tray Open/Hide/Quit behave as labeled, a hidden draft remains only
+while the process is alive, and quitting then restarting begins without that
+draft. Record the exact OS, architecture, desktop artifact, and results; one
+development-machine check is not package acceptance.
+
+Dependency installation changes only this directory's lockfile. Do not describe
+a successful macOS build as Windows or Linux runtime acceptance.

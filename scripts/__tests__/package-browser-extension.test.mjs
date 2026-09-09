@@ -67,7 +67,7 @@ test("builds a deterministic, checksummed Manifest V3 developer-preview archive"
       outputDirectory: secondOutput,
     });
 
-    assert.equal(first.version, "0.7.0");
+    assert.equal(first.version, "0.8.0");
     assert.ok(first.fileCount >= 20);
     assert.equal(first.digest, second.digest);
     assert.equal(first.bytes, second.bytes);

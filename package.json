@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/package-browser-extension.mjs && next build",
+    "build": "node scripts/package-browser-extension.mjs && node scripts/package-local-cli.mjs && next build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
@@ -13,6 +13,7 @@
     "test:local-setup": "node --test scripts/__tests__/local-setup.test.mjs",
     "test:native-validation": "node --test scripts/__tests__/assemble-native-validation.test.mjs scripts/__tests__/local-model-runtime-contract.test.mjs scripts/__tests__/local-rewrite-contract.test.mjs scripts/__tests__/native-validation-workflow.test.mjs && vitest run --config scripts/vitest.release.config.mjs",
     "package:extension": "node scripts/package-browser-extension.mjs",
+    "package:cli": "node scripts/package-local-cli.mjs",
     "test:watch": "vitest"
   },
   "dependencies": {

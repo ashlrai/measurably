@@ -39,6 +39,7 @@ yarn-error.log*
 # vercel
 .vercel
 public/downloads/measurably-browser-extension-*
+public/downloads/measurably-cli-*
 
 # typescript
 *.tsbuildinfo

@@ -10,7 +10,6 @@
  * - Cleanup on pagehide
  */
 
-// eslint-disable-next-line no-unused-vars
 var MeasurablyBase = (function () {
   "use strict";
 
@@ -40,6 +39,7 @@ var MeasurablyBase = (function () {
     var _suggestTimer = null;
     var _lastUrl = location.href;
     var _urlPollInterval = null;
+    var _nextPromptController = null;
 
     // Selector validation with caching
     var _selectorFailCount = 0;
@@ -206,6 +206,7 @@ var MeasurablyBase = (function () {
     // -- Event Listeners --
     function onSubmit() {
       try {
+        if (_nextPromptController) _nextPromptController.reset();
         var input = getValidInput();
         var text = extractPromptText(input);
         if (text && text !== lastCapturedText) {
@@ -222,6 +223,7 @@ var MeasurablyBase = (function () {
         var form = Selectors.form();
         if (form && !form.dataset.measurablyBound) {
           form.addEventListener("submit", function () {
+            if (_nextPromptController) _nextPromptController.reset();
             setTimeout(onSubmit, 0);
           });
           form.dataset.measurablyBound = "true";
@@ -229,9 +231,18 @@ var MeasurablyBase = (function () {
         }
 
         var input = getValidInput();
+        if (input && self.MeasurablyNextPrompt) {
+          if (!_nextPromptController) {
+            _nextPromptController = self.MeasurablyNextPrompt.createController({
+              getPromptText: extractPromptText,
+            });
+          }
+          _nextPromptController.attach(input, Selectors.inputContainer());
+        }
         if (input && !input.dataset.measurablyBound) {
           input.addEventListener("keydown", function (e) {
             if (e.key === "Enter" && !e.shiftKey) {
+              if (_nextPromptController) _nextPromptController.reset();
               var text = extractPromptText(input);
               if (text && text.length >= 2) {
                 lastCapturedText = text;
@@ -299,6 +310,7 @@ var MeasurablyBase = (function () {
         var sendBtn = Selectors.sendButton();
         if (sendBtn && !sendBtn.dataset.measurablyBound) {
           sendBtn.addEventListener("click", function () {
+            if (_nextPromptController) _nextPromptController.reset();
             setTimeout(onSubmit, 0);
           });
           sendBtn.dataset.measurablyBound = "true";
@@ -359,6 +371,7 @@ var MeasurablyBase = (function () {
           clearTimeout(_suggestTimer);
           _turnCount = 0;
           if (self.SuggestionPanel) self.SuggestionPanel.reset();
+          if (_nextPromptController) _nextPromptController.reset();
         }
       }, 1000);
       window.addEventListener("popstate", function () {
@@ -368,6 +381,7 @@ var MeasurablyBase = (function () {
           clearTimeout(_suggestTimer);
           _turnCount = 0;
           if (self.SuggestionPanel) self.SuggestionPanel.reset();
+          if (_nextPromptController) _nextPromptController.reset();
         }
       });
 
@@ -391,6 +405,10 @@ var MeasurablyBase = (function () {
       }
       if (self.SuggestionPanel) {
         try { self.SuggestionPanel.hide(true); } catch (e) { /* ignore */ }
+      }
+      if (_nextPromptController) {
+        try { _nextPromptController.cleanup(); } catch (e) { /* ignore */ }
+        _nextPromptController = null;
       }
     });
   }

@@ -602,7 +602,8 @@ function desktopCredentialState(result) {
     const payload = JSON.parse((result.stdout || "").trim());
     const present = payload?.credentials?.adapter_desktop?.present;
     if (
-      payload?.status !== "ready"
+      payload?.schema_version !== "credential-status.1"
+      || payload?.status !== "ready"
       || payload?.operation !== "credentials_status"
       || typeof present !== "boolean"
     ) {

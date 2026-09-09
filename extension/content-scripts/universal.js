@@ -257,9 +257,11 @@
   var _suggestTimerU = null;
   var _lastUrlU = location.href;
   var _urlPollIntervalU = null;
+  var _nextPromptControllerU = null;
 
   function onSubmit() {
     try {
+      if (_nextPromptControllerU) _nextPromptControllerU.reset();
       var input = Selectors.promptInput();
       var text = extractPromptText(input);
       if (text && text !== lastCapturedText) {
@@ -276,6 +278,7 @@
       var form = Selectors.form();
       if (form && !form.dataset.measurablyBound) {
         form.addEventListener("submit", function () {
+          if (_nextPromptControllerU) _nextPromptControllerU.reset();
           setTimeout(onSubmit, 0);
         });
         form.dataset.measurablyBound = "true";
@@ -283,9 +286,18 @@
       }
 
       var input = Selectors.promptInput();
+      if (input && self.MeasurablyNextPrompt) {
+        if (!_nextPromptControllerU) {
+          _nextPromptControllerU = self.MeasurablyNextPrompt.createController({
+            getPromptText: extractPromptText,
+          });
+        }
+        _nextPromptControllerU.attach(input, Selectors.inputContainer());
+      }
       if (input && !input.dataset.measurablyBound) {
         input.addEventListener("keydown", function (e) {
           if (e.key === "Enter" && !e.shiftKey) {
+            if (_nextPromptControllerU) _nextPromptControllerU.reset();
             var text = extractPromptText(input);
             if (text && text.length >= 2) {
               lastCapturedText = text;
@@ -347,6 +359,7 @@
       var sendBtn = Selectors.sendButton();
       if (sendBtn && !sendBtn.dataset.measurablyBound) {
         sendBtn.addEventListener("click", function () {
+          if (_nextPromptControllerU) _nextPromptControllerU.reset();
           setTimeout(onSubmit, 0);
         });
         sendBtn.dataset.measurablyBound = "true";
@@ -397,6 +410,7 @@
         clearTimeout(_suggestTimerU);
         _turnCount = 0;
         if (self.SuggestionPanel) self.SuggestionPanel.reset();
+        if (_nextPromptControllerU) _nextPromptControllerU.reset();
       }
     }, 1000);
     window.addEventListener("popstate", function () {
@@ -406,6 +420,7 @@
         clearTimeout(_suggestTimerU);
         _turnCount = 0;
         if (self.SuggestionPanel) self.SuggestionPanel.reset();
+        if (_nextPromptControllerU) _nextPromptControllerU.reset();
       }
     });
 
@@ -425,6 +440,10 @@
     if (_observer) { _observer.disconnect(); _observer = null; }
     if (self.SuggestionPanel) {
       try { self.SuggestionPanel.hide(true); } catch (e) { /* ignore */ }
+    }
+    if (_nextPromptControllerU) {
+      try { _nextPromptControllerU.cleanup(); } catch (e) { /* ignore */ }
+      _nextPromptControllerU = null;
     }
   });
 })();

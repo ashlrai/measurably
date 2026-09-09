@@ -13,8 +13,8 @@ import {
   parseNextPromptContext,
   suggestNextPrompt,
 } from "./prompt-intelligence.js";
+import { CLI_VERSION } from "./package-metadata.js";
 
-const SERVER_VERSION = "0.2.0";
 const MAX_MESSAGE_BYTES = 131_072;
 const encoder = new TextEncoder();
 const UNSAFE_CONTROL_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
@@ -215,7 +215,7 @@ function runTool(name, value) {
 
 export function createMcpServer() {
   const server = new Server(
-    { name: "measurably", version: SERVER_VERSION },
+    { name: "measurably", version: CLI_VERSION },
     {
       capabilities: { tools: {} },
       instructions: "Measurably provides explicit, deterministic local prompt scoring, rewriting, and next-prompt suggestions. Call tools only when requested or directly useful. The server does not persist content, access history, mutate configuration, call models, or use the network. Rewritten and suggested prompt text is returned only to this MCP host.",

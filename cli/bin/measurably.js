@@ -11,7 +11,9 @@
  *   login --token-stdin   Read and save an auth token from bounded stdin
  *   status          Show current config and recent stats
  *   doctor          Report content-free local integration readiness
+ *   integrations    Plan, inspect, install, or remove local MCP host configuration
  *   mcp             Serve deterministic local prompt tools over stdio MCP
+ *   --version       Print the installed CLI version
  *   help            Show this help message
  */
 
@@ -34,6 +36,7 @@ import {
   uninstallHook,
 } from "../lib/hook-config.js";
 import { createDoctorReport } from "../lib/doctor.js";
+import { CLI_VERSION } from "../lib/package-metadata.js";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,7 +48,6 @@ const TEAL = "\x1b[36m";
 const GREEN = "\x1b[32m";
 const YELLOW = "\x1b[33m";
 const RED = "\x1b[31m";
-
 function scoreColor(score) {
   if (score >= 75) return GREEN;
   if (score >= 50) return YELLOW;
@@ -374,11 +376,68 @@ async function manageHooks(args) {
   printHookResults(options.action, results, options.json);
 }
 
+function printIntegrationReport(report, json) {
+  if (json) {
+    process.stdout.write(`${JSON.stringify(report)}\n`);
+    return;
+  }
+
+  console.log();
+  console.log(`${BOLD}  Measurably integrations${RESET} ${DIM}(${report.action})${RESET}`);
+  for (const result of report.results) {
+    if (report.action === "plan") {
+      console.log(`  ${BOLD}${result.provider}${RESET}`);
+      console.log(`    ${DIM}node:${RESET} ${result.runtime.node}`);
+      console.log(`    ${DIM}cli:${RESET}  ${result.runtime.cli}`);
+      console.log(`    ${DIM}install argv:${RESET} ${JSON.stringify(result.commands.install)}`);
+      console.log(`    ${DIM}remove argv:${RESET}  ${JSON.stringify(result.commands.uninstall)}`);
+      continue;
+    }
+    const state = result.state === "configured" || result.state === "removed"
+      ? `${GREEN}${result.state}${RESET}`
+      : result.state === "error"
+        ? `${RED}error (${result.error_code})${RESET}`
+        : `${YELLOW}${result.state.replaceAll("_", " ")}${RESET}`;
+    console.log(`  ${result.provider.padEnd(11)} ${state}`);
+  }
+  console.log(`  ${DIM}cmux support is indirect; no panes, prompts, history, credentials, or host output are returned.${RESET}`);
+  console.log();
+}
+
+async function manageIntegrations(args) {
+  let options;
+  try {
+    const { parseIntegrationCommand, runIntegrationFlow } = await import("../lib/integrations.js");
+    options = parseIntegrationCommand(args);
+    const report = await runIntegrationFlow(options);
+    printIntegrationReport(report, options.json);
+    if (report.results.some((result) => result.state === "error")) process.exitCode = 1;
+  } catch (error) {
+    const allowed = new Set(["invalid_arguments", "apply_required", "runtime_unavailable"]);
+    const code = error && typeof error === "object" && allowed.has(error.code)
+      ? error.code
+      : "integration_failed";
+    console.error(`measurably_integrations_error: ${code}`);
+    process.exitCode = code === "integration_failed" || code === "runtime_unavailable" ? 1 : 2;
+  }
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const command = args[0] || "help";
 
   switch (command) {
+    case "--version":
+    case "-v": {
+      if (args.length !== 1) {
+        console.error("measurably_version_error: invalid_arguments");
+        process.exitCode = 2;
+        break;
+      }
+      process.stdout.write(`${CLI_VERSION}\n`);
+      break;
+    }
+
     case "score": {
       try {
         requireExactFlag(args.slice(1), "--stdin");
@@ -427,6 +486,11 @@ async function main() {
 
     case "hooks": {
       await manageHooks(args.slice(1));
+      break;
+    }
+
+    case "integrations": {
+      await manageIntegrations(args.slice(1));
       break;
     }
 
@@ -486,7 +550,7 @@ async function main() {
       const { loadConfig } = await import("../lib/config.js");
       const config = loadConfig();
       console.log();
-      console.log(`${BOLD}  Measurably CLI${RESET} ${DIM}v0.2.0${RESET}`);
+      console.log(`${BOLD}  Measurably CLI${RESET} ${DIM}v${CLI_VERSION}${RESET}`);
       console.log(`  ${DIM}API:${RESET} ${config.apiUrl || "https://measurably.dev"}`);
       console.log(`  ${DIM}Auth:${RESET} ${config.token ? `${GREEN}logged in${RESET}` : `${YELLOW}not logged in${RESET}`}`);
       console.log();
@@ -523,7 +587,7 @@ async function main() {
     case "help":
     default: {
       console.log();
-      console.log(`${BOLD}  ${TEAL}Measurably CLI${RESET} ${DIM}— Track AI effectiveness from your terminal${RESET}`);
+      console.log(`${BOLD}  ${TEAL}Measurably CLI${RESET} ${DIM}v${CLI_VERSION} — Track AI effectiveness from your terminal${RESET}`);
       console.log();
       console.log(`  ${BOLD}Commands:${RESET}`);
       console.log(`    ${TEAL}score --stdin${RESET}         Score a prompt from bounded UTF-8 stdin`);
@@ -536,12 +600,19 @@ async function main() {
       console.log(`    ${TEAL}hooks install${RESET}        Add non-destructive Codex and Claude Code hooks`);
       console.log(`    ${TEAL}hooks status${RESET}         Inspect Codex and Claude Code hook state`);
       console.log(`    ${TEAL}hooks uninstall${RESET}      Remove only Measurably-owned hook handlers`);
+      console.log(`    ${TEAL}integrations plan${RESET}    Preview exact local MCP host commands`);
+      console.log(`    ${TEAL}integrations status${RESET}  Check Codex and Claude Code MCP configuration`);
+      console.log(`    ${TEAL}integrations install --provider <host> --apply${RESET}`);
+      console.log(`                          Configure one host after explicit mutation consent`);
+      console.log(`    ${TEAL}integrations uninstall --provider <host> --apply${RESET}`);
+      console.log(`                          Remove only the Measurably MCP entry from one host`);
       console.log(`    ${TEAL}track${RESET} <tool> --stdin Score stdin and sync content-free metadata`);
       console.log(`    ${TEAL}login --token-stdin${RESET}   Save a token read from bounded stdin`);
       console.log(`    ${TEAL}login${RESET}                 Show login instructions`);
       console.log(`    ${TEAL}status${RESET}                Show config and auth state`);
       console.log(`    ${TEAL}doctor${RESET}                Report content-free local integration readiness`);
       console.log(`    ${TEAL}mcp${RESET}                   Serve deterministic local tools over stdio MCP`);
+      console.log(`    ${TEAL}--version${RESET}             Print the installed CLI version`);
       console.log(`    ${TEAL}help${RESET}                  Show this help`);
       console.log();
       console.log(`  ${BOLD}Tools:${RESET} claude-code, cursor, codex, cli`);
