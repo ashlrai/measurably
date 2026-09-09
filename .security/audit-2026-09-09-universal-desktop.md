@@ -17,7 +17,7 @@ vulnerabilities.
 **Risk rating:** Low for the reviewed source-preview surfaces. Native package
 production readiness remains unverified.
 
-**Findings:** 0 critical, 0 high, 0 medium, 3 informational.
+**Findings:** 0 critical, 0 high, 0 medium, 4 informational.
 
 ## Findings
 
@@ -69,6 +69,15 @@ environmental verification gap, not evidence of a code vulnerability. Native
 Windows build, tests, installer lifecycle, and physical acceptance remain
 mandatory.
 
+#### I-04: Windows source is single-interactive-session per user
+
+The service and provisioning leases use session-local kernel objects, while the
+endpoint capability, named-pipe name, and encrypted database are user-scoped.
+A simultaneous second RDP or Fast User Switching session for the same user
+cannot safely share the first session's pipe and cannot start an independent
+agent. The path fails closed, but multi-session lifecycle and database ownership
+must be explicitly designed and accepted before enterprise Windows release.
+
 ## Verified controls
 
 | Area | Result | Evidence |
@@ -83,7 +92,7 @@ mandatory.
 | Desktop companion | Pass | Shortcut/tray handlers only show, focus, hide, or quit the owned window and emit a data-free event; they do not inspect the active app, clipboard, accessibility tree, or keystrokes. |
 | Windows local IPC | Pass at source level | Same-logon DACL, remote-client rejection, client process/session verification, one-instance service lease, separate endpoint/lease capabilities, bounded authenticated protocol, and content-free errors are preserved. |
 | Windows database path | Pass with documented same-user limit | Fixed LocalAppData path; current-owner and non-null DACL required; non-owner mutation ACEs, unknown ACE types, reparse points, and unsafe sidecars fail closed; pre/post-open validation is enforced. I-01 remains. |
-| Focused regression tests | Pass | CLI suite: 71/71; browser next-prompt: 10/10; deterministic CLI package: 1/1. |
+| Focused regression tests | Pass | CLI suite: 71/71; browser next-prompt: 26/26; local setup: 49/49; deterministic CLI package: 1/1. |
 
 ## Manual OWASP coverage
 
@@ -94,7 +103,7 @@ mandatory.
 | A03 Injection | CLI subprocess execution is shell-free with closed commands; browser output uses DOM `textContent`; no SQL construction was added. |
 | A04 Insecure Design | Automatic capture/send remains disabled; source-preview and installer boundaries are explicit. |
 | A05 Security Misconfiguration | Tauri retains a restrictive CSP; Windows storage fails closed on unsafe ownership, DACLs, or reparse points. Installer creation and physical acceptance are still unverified. |
-| A06 Vulnerable Components | npm audits clean; pre-existing Rust warnings recorded in I-01. |
+| A06 Vulnerable Components | npm audits clean; pre-existing Rust warnings recorded in I-02. |
 | A07 Authentication Failures | MCP status/mutation state fails closed; local IPC retains role-key mutual authentication. Physical credential-store policy remains an acceptance gate. |
 | A08 Software/Data Integrity | CLI archive is deterministic and checksummed. It is unsigned and correctly labelled source preview. |
 | A09 Logging Failures | New errors/status are bounded and content-free; prompt/chat/credential text is not logged. |

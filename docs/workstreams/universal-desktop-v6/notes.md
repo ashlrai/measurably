@@ -56,10 +56,10 @@
 
 ## Current acceptance evidence
 
-- Root: 89 test files and 3,031 tests passed; typecheck, lint (zero errors),
+- Root: 89 test files and 3,034 tests passed; typecheck, lint (zero errors),
   production build, and dependency audit passed.
 - CLI: 71 tests passed; deterministic build and package checks passed.
-- Browser: 23 extension tests passed; versioned package test passed.
+- Browser: 26 extension tests passed; versioned package test passed.
 - Desktop: 48 frontend tests and 26 Rust desktop tests passed; a macOS `.app`
   bundle built, was installed at `/Users/masonwyatt/Applications/Measurably.app`,
   locally ad-hoc signed, verified, launched, and relaunched. Shortcut/tray UI

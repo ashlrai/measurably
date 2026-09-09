@@ -210,6 +210,10 @@ pass.
 - Confirm the operating-system trust UI shows the approved publisher identity.
 - Launch from the normal OS surface rather than the build directory.
 - Reboot and confirm the per-user agent lifecycle starts exactly once.
+- On Windows, start a simultaneous second RDP or Fast User Switching session
+  for the same user and confirm the candidate fails closed. Do not approve the
+  native release until a deliberate single-session policy or multi-session
+  ownership/database design is documented and accepted.
 - Exercise same-version repair, supported upgrade, interrupted-upgrade recovery,
   and downgrade rejection.
 - Uninstall and confirm removal of binaries, startup registration, native-host

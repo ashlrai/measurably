@@ -144,6 +144,13 @@ upgrade/uninstall lifecycle on Windows. Therefore the Windows service is an
 implemented source design, not an end-user setup path or device-accepted
 feature.
 
+The current Windows source supports one interactive logon session per user at a
+time. Its singleton leases are session-scoped while the endpoint capability,
+pipe name, and encrypted database are user-scoped. A simultaneous second RDP or
+Fast User Switching session therefore fails closed instead of sharing or
+starting another agent. Multi-session ownership and database lifecycle require
+an explicit design and native acceptance before enterprise Windows release.
+
 Per-user packaged startup, installed desktop artifacts, accessibility, trusted
 publisher signing, macOS notarization, packaging, and physical
 macOS/Windows/Linux acceptance remain implementation gates.

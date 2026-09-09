@@ -26,7 +26,7 @@ export default function ExtensionPrivacyPage() {
           Chrome Extension Privacy Policy
         </h1>
         <p className="text-sm text-[var(--muted-foreground)] mb-10">
-          Last updated: September 2, 2026
+          Last updated: September 9, 2026
         </p>
 
         <div className="space-y-8 text-sm text-[var(--muted-foreground)] leading-relaxed">
@@ -83,10 +83,18 @@ export default function ExtensionPrivacyPage() {
             </h2>
             <ul className="list-disc list-inside space-y-2 ml-2">
               <li>Raw prompt text as analytics or stored prompt history</li>
-              <li>AI-generated responses or output</li>
+              <li>
+                AI-generated responses as analytics or stored history. The
+                explicit Suggest next action may read the latest visible
+                response transiently in the page; it is not stored, logged, or sent.
+              </li>
               <li>Browsing history, cookies, or activity on other websites</li>
               <li>Personal files, documents, or screenshots</li>
-              <li>Keystrokes outside of prompt submission events</li>
+              <li>
+                Typed keystroke content. A local key handler recognizes only
+                Tab to accept a visible suggestion and Escape to dismiss it;
+                those control keys are not recorded or sent.
+              </li>
             </ul>
           </section>
 
