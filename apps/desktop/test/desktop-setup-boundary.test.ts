@@ -38,10 +38,6 @@ describe("desktop setup boundary", () => {
     expect(backendSource).toContain("tauri_plugin_global_shortcut::Builder::new()");
     expect(backendSource).toContain('TrayIconBuilder::with_id("measurably-companion")');
     expect(backendSource).toContain("open_prompt_coach(app)");
-    expect(backendSource).toContain("let shortcut_plugin_ready = app");
-    expect(backendSource).toContain("let tray_available = (|| -> tauri::Result<()> {");
-    expect(backendSource).toContain(".tray_available");
-    expect(backendSource).toContain(".store(tray_available, Ordering::Relaxed)");
     expect(backendSource).not.toMatch(/read_clipboard|focused_field_read|auto_send/u);
   });
 

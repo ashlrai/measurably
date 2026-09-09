@@ -24,7 +24,8 @@
 - The download page distributes only the Chromium ZIP. CLI/MCP, native desktop, and Claude Desktop remain source/manual flows.
 - The desktop app lacked an always-reachable tray/global-shortcut companion mode even though its owned editor is already useful across workflows through explicit paste/copy.
 - The browser extension lacked assistant-context next-prompt suggestions and safe Tab acceptance.
-- Windows named-pipe and credential foundations exist, but `measurably-agent serve` and source setup deliberately remain disabled.
+- Windows authenticated named-pipe serving is implemented in source, while the
+  installer-managed service lifecycle, source setup, and native acceptance remain unavailable.
 - Onboarding stored `preferred_tools` but labeled them “Connected Tools” and promised dashboard results despite paused pairing/capture.
 
 ### Scope and release truth
@@ -74,7 +75,7 @@
 
 ## Operational notes
 
-- Vercel CLI was upgraded from 59.13.1 to 59.14.0 before release work.
+- Vercel CLI was upgraded from 59.13.1 through 59.14.0 to 59.15.0 before release work.
 - The first raw Tauri bundle had only a linker-generated ad-hoc signature and
   failed strict resource verification. The installed local copy was explicitly
   ad-hoc signed with sealed resources and then passed strict verification.

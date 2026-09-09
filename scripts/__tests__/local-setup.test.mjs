@@ -1025,6 +1025,38 @@ test("status collapses malformed desktop credential output without exposing it",
   assert.doesNotMatch(JSON.stringify(report), new RegExp(sensitiveMarker, "u"));
 });
 
+test("status rejects missing or incompatible credential schemas", async () => {
+  const ctx = fixture();
+  const installed = await install(
+    { ...ctx.options, apply: true },
+    { platform: "linux", homeDirectory: ctx.home, env: {}, runner: fakeRunner(), manager: fakeManager() },
+  );
+
+  for (const schemaVersion of [undefined, "credential-status.2"]) {
+    const serviceRunner = fakeRunner();
+    const runner = (command, args, options) => {
+      if (command === installed.files.agent && args.join(" ") === "credentials status") {
+        return {
+          status: 0,
+          stderr: "",
+          stdout: JSON.stringify({
+            schema_version: schemaVersion,
+            status: "ready",
+            operation: "credentials_status",
+            credentials: { adapter_desktop: { present: true } },
+          }),
+        };
+      }
+      return serviceRunner(command, args, options);
+    };
+    const report = await status(
+      {},
+      { platform: "linux", homeDirectory: ctx.home, env: {}, runner, manager: fakeManager() },
+    );
+    assert.deepEqual(report.credentials, { desktop: "unavailable", retainedOnUninstall: true });
+  }
+});
+
 test("status bounds a hung desktop credential probe and reports only unavailable", async () => {
   const ctx = fixture();
   const installed = await install(

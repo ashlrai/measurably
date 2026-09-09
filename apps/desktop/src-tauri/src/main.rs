@@ -228,8 +228,8 @@ fn setup_status_for(
             SetupStep {
                 id: "agent_runtime",
                 state: SetupState::Blocked,
-                label: "Service unavailable",
-                detail: "The desktop named-pipe client exists, but the persistent Windows agent service is not implemented or accepted.",
+                label: "Installation not accepted",
+                detail: "Authenticated named-pipe agent source is implemented, but the installer-managed service lifecycle and native device acceptance are not complete.",
             },
         ),
         _ => (
@@ -841,11 +841,13 @@ mod tests {
 
         let linux = setup_status_for("linux", false, false);
         assert_eq!(linux.package_targets, ["deb", "rpm", "appimage"]);
+        assert!(!linux.companion_tray_available);
         assert_eq!(linux.steps[1].state, SetupState::ActionRequired);
         assert_eq!(linux.steps[2].state, SetupState::ActionRequired);
 
         let windows = setup_status_for("windows", true, true);
         assert_eq!(windows.package_targets, ["nsis", "msi"]);
+        assert_eq!(windows.steps[3].label, "Installation not accepted");
         assert_eq!(windows.steps[3].state, SetupState::Blocked);
 
         let unsupported = setup_status_for("unsupported", false, false);

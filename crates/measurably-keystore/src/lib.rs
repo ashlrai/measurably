@@ -761,14 +761,16 @@ pub enum ServiceCredentialRequirement {
     Unsupported,
 }
 
-/// Presence-only view of the credential set required by an installed agent.
-/// It intentionally carries no secret bytes, identifiers, or backend details.
+/// Content-free view of the credential set required by an installed agent.
+/// It intentionally carries no secret bytes, identifiers, or backend details,
+/// and distinguishes an absent credential from one not inspected on this platform.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CredentialStatus {
     sql_cipher_present: bool,
     measurement_identity_present: bool,
     endpoint_capability_present: bool,
     service_lease_present: bool,
+    windows_service_credentials_inspected: bool,
     adapter_present: [bool; AdapterIdentity::ALL.len()],
 }
 
@@ -787,6 +789,10 @@ impl CredentialStatus {
 
     pub const fn service_lease_present(self) -> bool {
         self.service_lease_present
+    }
+
+    pub const fn windows_service_credentials_inspected(self) -> bool {
+        self.windows_service_credentials_inspected
     }
 
     pub const fn windows_service_credentials_ready(self) -> bool {
@@ -989,10 +995,28 @@ pub trait KeyStore: Send + Sync {
 pub fn credential_status<K: KeyStore + ?Sized>(
     store: &K,
 ) -> Result<CredentialStatus, KeyStoreError> {
+    credential_status_for(store, ServiceCredentialRequirement::WindowsNamedPipe)
+}
+
+/// Reads only the credentials relevant to the target service requirement.
+/// Unix status must not fail because of an inaccessible stale Windows-only
+/// credential left by a migrated profile.
+pub fn credential_status_for<K: KeyStore + ?Sized>(
+    store: &K,
+    requirement: ServiceCredentialRequirement,
+) -> Result<CredentialStatus, KeyStoreError> {
     let sql_cipher_present = store.load(SecretPurpose::SqlCipher)?.is_some();
     let measurement_identity_present = store.load(SecretPurpose::MeasurementIdentity)?.is_some();
-    let endpoint_capability_present = store.load(SecretPurpose::IpcEndpointCapability)?.is_some();
-    let service_lease_present = store.load(SecretPurpose::IpcServiceLease)?.is_some();
+    let (endpoint_capability_present, service_lease_present, inspected) = match requirement {
+        ServiceCredentialRequirement::WindowsNamedPipe => (
+            store.load(SecretPurpose::IpcEndpointCapability)?.is_some(),
+            store.load(SecretPurpose::IpcServiceLease)?.is_some(),
+            true,
+        ),
+        ServiceCredentialRequirement::None | ServiceCredentialRequirement::Unsupported => {
+            (false, false, false)
+        }
+    };
     let mut adapter_present = [false; AdapterIdentity::ALL.len()];
     for identity in AdapterIdentity::ALL {
         adapter_present[adapter_index(identity)] = store
@@ -1004,6 +1028,7 @@ pub fn credential_status<K: KeyStore + ?Sized>(
         measurement_identity_present,
         endpoint_capability_present,
         service_lease_present,
+        windows_service_credentials_inspected: inspected,
         adapter_present,
     })
 }
@@ -1765,9 +1790,53 @@ mod tests {
 
         provision_missing_service_credentials(&store).unwrap();
         let windows_ready = credential_status(&store).unwrap();
+        assert!(windows_ready.windows_service_credentials_inspected());
         assert!(windows_ready.service_ready_for(ServiceCredentialRequirement::WindowsNamedPipe));
         assert!(
             windows_ready.fully_provisioned_for(ServiceCredentialRequirement::WindowsNamedPipe)
+        );
+
+        let unix_after_windows =
+            credential_status_for(&store, ServiceCredentialRequirement::None).unwrap();
+        assert!(!unix_after_windows.windows_service_credentials_inspected());
+        assert!(!unix_after_windows.endpoint_capability_present());
+        assert!(!unix_after_windows.service_lease_present());
+    }
+
+    struct WindowsCredentialFailureStore(MemoryKeyStore);
+
+    impl KeyStore for WindowsCredentialFailureStore {
+        fn load(&self, purpose: SecretPurpose) -> Result<Option<KeyMaterial>, KeyStoreError> {
+            match purpose {
+                SecretPurpose::IpcEndpointCapability | SecretPurpose::IpcServiceLease => {
+                    Err(KeyStoreError::Denied)
+                }
+                _ => self.0.load(purpose),
+            }
+        }
+
+        fn store(
+            &self,
+            purpose: SecretPurpose,
+            material: &KeyMaterial,
+        ) -> Result<(), KeyStoreError> {
+            self.0.store(purpose, material)
+        }
+    }
+
+    #[test]
+    fn unix_status_ignores_inaccessible_windows_only_credentials() {
+        let store = WindowsCredentialFailureStore(MemoryKeyStore::default());
+        provision_missing_credentials(&store).unwrap();
+        provision_adapter_credential(&store, AdapterIdentity::Cli).unwrap();
+
+        let unix = credential_status_for(&store, ServiceCredentialRequirement::None).unwrap();
+        assert!(unix.service_ready_for(ServiceCredentialRequirement::None));
+        assert!(!unix.endpoint_capability_present());
+        assert!(!unix.service_lease_present());
+        assert_eq!(
+            credential_status_for(&store, ServiceCredentialRequirement::WindowsNamedPipe),
+            Err(KeyStoreError::Denied)
         );
     }
 

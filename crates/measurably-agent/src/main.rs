@@ -28,11 +28,13 @@ use measurably_core::{
 };
 #[cfg(target_os = "macos")]
 use measurably_keystore::SecretPurpose;
+#[cfg(test)]
+use measurably_keystore::credential_status;
 #[cfg(target_os = "windows")]
 use measurably_keystore::provision_missing_service_credentials;
 use measurably_keystore::{
     AdapterIdentity, CredentialStatus, KeyStore, KeyStoreError, OsKeyStore, ProvisioningReceipt,
-    ServiceCredentialRequirement, credential_status, provision_missing_credentials,
+    ServiceCredentialRequirement, credential_status_for, provision_missing_credentials,
 };
 
 const MAX_STDIN_LINE_BYTES: usize = 65_536;
@@ -306,7 +308,8 @@ fn help_payload() -> serde_json::Value {
 }
 
 fn report_credential_status<K: KeyStore + ?Sized>(store: &K) -> Result<(), CommandError> {
-    let status = credential_status(store).map_err(map_key_store_error)?;
+    let status = credential_status_for(store, current_service_credential_requirement())
+        .map_err(map_key_store_error)?;
     println!("{}", credential_status_payload(status));
     Ok(())
 }
@@ -343,11 +346,13 @@ fn credential_status_payload_for(
             "sqlcipher": {"present": status.sql_cipher_present()},
             "measurement_identity": {"present": status.measurement_identity_present()},
             "ipc_endpoint_capability": {
-                "present": status.endpoint_capability_present(),
+                "present": status.windows_service_credentials_inspected().then(|| status.endpoint_capability_present()),
+                "inspected": status.windows_service_credentials_inspected(),
                 "required": windows_service_credentials_required
             },
             "ipc_service_lease": {
-                "present": status.service_lease_present(),
+                "present": status.windows_service_credentials_inspected().then(|| status.service_lease_present()),
+                "inspected": status.windows_service_credentials_inspected(),
                 "required": windows_service_credentials_required
             },
             "adapter_browser_host": {"present": status.adapter_present(AdapterIdentity::BrowserHost)},
@@ -1244,7 +1249,11 @@ mod tests {
     #[test]
     fn status_and_provision_receipts_are_content_free() {
         let store = MemoryKeyStore::default();
-        let absent = credential_status_payload(credential_status(&store).unwrap());
+        let absent = credential_status_payload_for(
+            credential_status_for(&store, ServiceCredentialRequirement::None).unwrap(),
+            ServiceCredentialRequirement::None,
+            "authenticated_unix_socket_v2",
+        );
         assert_eq!(absent["schema_version"], "credential-status.1");
         assert_eq!(absent["operation"], "credentials_status");
         assert_eq!(absent["core_ready"], false);
@@ -1258,12 +1267,19 @@ mod tests {
         );
         assert_eq!(
             absent["credentials"]["ipc_endpoint_capability"]["present"],
+            serde_json::Value::Null
+        );
+        assert_eq!(
+            absent["credentials"]["ipc_endpoint_capability"]["inspected"],
             false
         );
-        assert_eq!(absent["credentials"]["ipc_service_lease"]["present"], false);
+        assert_eq!(
+            absent["credentials"]["ipc_service_lease"]["present"],
+            serde_json::Value::Null
+        );
 
         let unix_absent = credential_status_payload_for(
-            credential_status(&store).unwrap(),
+            credential_status_for(&store, ServiceCredentialRequirement::None).unwrap(),
             ServiceCredentialRequirement::None,
             "authenticated_unix_socket_v2",
         );
@@ -1328,7 +1344,7 @@ mod tests {
         let present = credential_status_payload(credential_status(&store).unwrap());
         assert_eq!(present["credentials"]["adapter_desktop"]["present"], true);
         let unix_present = credential_status_payload_for(
-            credential_status(&store).unwrap(),
+            credential_status_for(&store, ServiceCredentialRequirement::None).unwrap(),
             ServiceCredentialRequirement::None,
             "authenticated_unix_socket_v2",
         );
