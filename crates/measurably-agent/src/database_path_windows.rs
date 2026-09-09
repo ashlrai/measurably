@@ -337,8 +337,11 @@ fn is_reparse_point(metadata: &fs::Metadata) -> bool {
 }
 
 fn sqlite_sidecars(path: &Path) -> [PathBuf; SQLITE_SIDECAR_SUFFIXES.len()] {
-    let base = path.as_os_str().to_string_lossy();
-    SQLITE_SIDECAR_SUFFIXES.map(|suffix| PathBuf::from(format!("{base}{suffix}")))
+    SQLITE_SIDECAR_SUFFIXES.map(|suffix| {
+        let mut sidecar = path.as_os_str().to_os_string();
+        sidecar.push(suffix);
+        PathBuf::from(sidecar)
+    })
 }
 
 #[cfg(test)]
@@ -379,6 +382,28 @@ mod tests {
                 PathBuf::from(format!("{}-journal", path.display())),
             ]
         );
+    }
+
+    #[test]
+    fn sqlite_sidecars_preserve_non_unicode_windows_path_units() {
+        let mut path_units: Vec<u16> = r"C:\Users\example\AppData\Local\Measurably\data\events"
+            .encode_utf16()
+            .collect();
+        path_units.push(0xd800);
+        path_units.extend(".db".encode_utf16());
+        let path = PathBuf::from(OsString::from_wide(&path_units));
+
+        for (sidecar, suffix) in sqlite_sidecars(&path)
+            .into_iter()
+            .zip(SQLITE_SIDECAR_SUFFIXES)
+        {
+            let mut expected = path_units.clone();
+            expected.extend(suffix.encode_utf16());
+            assert_eq!(
+                sidecar.as_os_str().encode_wide().collect::<Vec<_>>(),
+                expected
+            );
+        }
     }
 
     #[test]

@@ -35,7 +35,8 @@
 ## Implemented in this tranche
 
 - Browser preview 0.8.0 adds an explicit next-prompt preview using only the
-  current prompt and latest visible assistant response. Safe Tab acceptance is
+  current draft and latest visible assistant response, or the latest visible
+  preceding user/assistant pair when the composer is empty. Safe Tab acceptance is
   focus-, caret-, IME-, modifier-, indentation-, and code-fence-aware and never
   submits the prompt.
 - CLI 0.3.0 packages the three deterministic local MCP tools and explicit,

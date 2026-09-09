@@ -32,7 +32,7 @@ use measurably_keystore::SecretPurpose;
 use measurably_keystore::provision_missing_service_credentials;
 use measurably_keystore::{
     AdapterIdentity, CredentialStatus, KeyStore, KeyStoreError, OsKeyStore, ProvisioningReceipt,
-    credential_status, provision_missing_credentials,
+    ServiceCredentialRequirement, credential_status, provision_missing_credentials,
 };
 
 const MAX_STDIN_LINE_BYTES: usize = 65_536;
@@ -312,17 +312,44 @@ fn report_credential_status<K: KeyStore + ?Sized>(store: &K) -> Result<(), Comma
 }
 
 fn credential_status_payload(status: CredentialStatus) -> serde_json::Value {
+    credential_status_payload_for(
+        status,
+        current_service_credential_requirement(),
+        implemented_transport(),
+    )
+}
+
+fn credential_status_payload_for(
+    status: CredentialStatus,
+    requirement: ServiceCredentialRequirement,
+    transport: &'static str,
+) -> serde_json::Value {
+    let windows_service_credentials_required =
+        requirement == ServiceCredentialRequirement::WindowsNamedPipe;
     serde_json::json!({
+        "schema_version": "credential-status.1",
         "status": "ready",
-        "operation": "credentials_status",
+        "operation": "credential_status",
         "core_ready": status.core_ready(),
-        "service_ready": status.service_ready(),
+        "service_ready": status.service_ready_for(requirement),
+        "fully_provisioned": status.fully_provisioned_for(requirement),
         "all_adapters_enabled": status.all_adapters_enabled(),
+        "platform_service": {
+            "transport": transport,
+            "credential_requirement": service_credential_requirement_name(requirement),
+            "credentials_ready": status.platform_service_credentials_ready(requirement)
+        },
         "credentials": {
             "sqlcipher": {"present": status.sql_cipher_present()},
             "measurement_identity": {"present": status.measurement_identity_present()},
-            "ipc_endpoint_capability": {"present": status.endpoint_capability_present()},
-            "ipc_service_lease": {"present": status.service_lease_present()},
+            "ipc_endpoint_capability": {
+                "present": status.endpoint_capability_present(),
+                "required": windows_service_credentials_required
+            },
+            "ipc_service_lease": {
+                "present": status.service_lease_present(),
+                "required": windows_service_credentials_required
+            },
             "adapter_browser_host": {"present": status.adapter_present(AdapterIdentity::BrowserHost)},
             "adapter_claude_hook": {"present": status.adapter_present(AdapterIdentity::ClaudeHook)},
             "adapter_cli": {"present": status.adapter_present(AdapterIdentity::Cli)},
@@ -330,6 +357,16 @@ fn credential_status_payload(status: CredentialStatus) -> serde_json::Value {
             "adapter_desktop": {"present": status.adapter_present(AdapterIdentity::Desktop)}
         }
     })
+}
+
+const fn service_credential_requirement_name(
+    requirement: ServiceCredentialRequirement,
+) -> &'static str {
+    match requirement {
+        ServiceCredentialRequirement::None => "none",
+        ServiceCredentialRequirement::WindowsNamedPipe => "windows_named_pipe",
+        ServiceCredentialRequirement::Unsupported => "unsupported",
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -773,6 +810,21 @@ fn current_platform_supports_service() -> bool {
     }
 }
 
+const fn current_service_credential_requirement() -> ServiceCredentialRequirement {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        ServiceCredentialRequirement::None
+    }
+    #[cfg(target_os = "windows")]
+    {
+        ServiceCredentialRequirement::WindowsNamedPipe
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+    {
+        ServiceCredentialRequirement::Unsupported
+    }
+}
+
 fn validate_platform(command: &Command, service_supported: bool) -> Result<(), CommandError> {
     if matches!(command, Command::Serve { .. }) && !service_supported {
         return Err(CommandError::UnsupportedPlatform);
@@ -1193,8 +1245,11 @@ mod tests {
     fn status_and_provision_receipts_are_content_free() {
         let store = MemoryKeyStore::default();
         let absent = credential_status_payload(credential_status(&store).unwrap());
+        assert_eq!(absent["schema_version"], "credential-status.1");
+        assert_eq!(absent["operation"], "credential_status");
         assert_eq!(absent["core_ready"], false);
         assert_eq!(absent["service_ready"], false);
+        assert_eq!(absent["fully_provisioned"], false);
         assert_eq!(absent["all_adapters_enabled"], false);
         assert_eq!(absent["credentials"]["sqlcipher"]["present"], false);
         assert_eq!(
@@ -1206,6 +1261,39 @@ mod tests {
             false
         );
         assert_eq!(absent["credentials"]["ipc_service_lease"]["present"], false);
+
+        let unix_absent = credential_status_payload_for(
+            credential_status(&store).unwrap(),
+            ServiceCredentialRequirement::None,
+            "authenticated_unix_socket_v2",
+        );
+        assert_eq!(
+            unix_absent["platform_service"]["credential_requirement"],
+            "none"
+        );
+        assert_eq!(unix_absent["platform_service"]["credentials_ready"], true);
+        assert_eq!(
+            unix_absent["credentials"]["ipc_endpoint_capability"]["required"],
+            false
+        );
+
+        let windows_absent = credential_status_payload_for(
+            credential_status(&store).unwrap(),
+            ServiceCredentialRequirement::WindowsNamedPipe,
+            "authenticated_named_pipe_v2",
+        );
+        assert_eq!(
+            windows_absent["platform_service"]["credential_requirement"],
+            "windows_named_pipe"
+        );
+        assert_eq!(
+            windows_absent["platform_service"]["credentials_ready"],
+            false
+        );
+        assert_eq!(
+            windows_absent["credentials"]["ipc_service_lease"]["required"],
+            true
+        );
 
         let receipt = provision_missing_credentials(&store).unwrap();
         let receipt_payload = provisioning_receipt_payload(receipt);
@@ -1239,6 +1327,18 @@ mod tests {
 
         let present = credential_status_payload(credential_status(&store).unwrap());
         assert_eq!(present["credentials"]["adapter_desktop"]["present"], true);
+        let unix_present = credential_status_payload_for(
+            credential_status(&store).unwrap(),
+            ServiceCredentialRequirement::None,
+            "authenticated_unix_socket_v2",
+        );
+        assert_eq!(unix_present["service_ready"], true);
+        let windows_without_service_credentials = credential_status_payload_for(
+            credential_status(&store).unwrap(),
+            ServiceCredentialRequirement::WindowsNamedPipe,
+            "authenticated_named_pipe_v2",
+        );
+        assert_eq!(windows_without_service_credentials["service_ready"], false);
         let serialized = serde_json::to_string(&present).unwrap();
         assert!(!serialized.contains("material"));
         assert!(!serialized.contains("account"));

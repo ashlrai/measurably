@@ -114,6 +114,7 @@ function SetupPanel({ status }: { status: DesktopSetupStatus }) {
         <span>Device acceptance<strong>{status.physicalAcceptance.replace("_", " ")}</strong></span>
         <span>Package recipes<strong>{targets}</strong></span>
         <span>Companion shortcut<strong>{status.companionModeEnabled ? status.companionShortcut : "Unavailable"}</strong></span>
+        <span>Tray access<strong>{status.companionTrayAvailable ? "Available" : "Unavailable"}</strong></span>
       </div>
       <ol className="setup-list">
         {status.steps.map((step) => <SetupRow key={step.id} step={step} />)}

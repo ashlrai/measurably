@@ -455,12 +455,6 @@ export default function OnboardingPage() {
     }
   }
 
-  const canProceed =
-    step === 0 ||
-    step === 1 || // tools are optional
-    step === 2 || // goals are optional
-    step === 3;
-
   return (
     <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] relative overflow-hidden">
       {/* Background atmosphere */}
@@ -956,8 +950,7 @@ export default function OnboardingPage() {
           {step < STEP_COUNT - 1 ? (
             <button
               onClick={() => goTo(step + 1)}
-              disabled={!canProceed}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[var(--primary)] text-white text-sm font-medium hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed animate-pulse-glow"
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[var(--primary)] text-white text-sm font-medium hover:brightness-110 transition-all animate-pulse-glow"
             >
               Continue
               <ArrowRight className="w-4 h-4" />

@@ -111,7 +111,8 @@ node --test scripts/__tests__/package-browser-extension.test.mjs
 ```
 
 Version 0.8.0 also offers an explicit **Suggest next** action. It transiently
-uses the current prompt and latest visible assistant response, shows a preview,
+uses the current draft and latest visible assistant response, or—when the
+composer is empty—the latest visible preceding user/assistant pair, and shows a preview,
 and accepts Tab only while that preview owns the focused prompt field at a safe
 end caret. It never auto-submits, and raw context is never sent to the
 background worker, analytics, storage, or a network service.

@@ -81,7 +81,7 @@ export default function DownloadPage() {
                 Put the prompt coach where you already write.
               </h1>
               <p className="mt-6 max-w-2xl text-base leading-7 text-[var(--muted-foreground)] sm:text-lg">
-                Version {EXTENSION_VERSION} brings six-dimension scoring, five prompt actions, and an explicit next-prompt preview into supported AI websites. It uses the current prompt and latest visible assistant response, and never auto-submits.
+                Version {EXTENSION_VERSION} brings six-dimension scoring, five prompt actions, and an explicit next-prompt preview into supported AI websites. It uses the current draft and latest visible assistant response or, from an empty composer, the latest visible preceding user/assistant pair. It never auto-submits.
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <a

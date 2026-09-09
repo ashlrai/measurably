@@ -11,9 +11,9 @@ required routes after promotion.
 Run this path from the repository root in one Bash or zsh session. Prerequisites
 are Node.js 22 or newer (the hosted project currently uses Node.js 24), npm,
 `jq`, Git access to `origin/main`, an authenticated and
-linked Vercel project, and Vercel CLI 59.14.0 or a separately reviewed newer
+linked Vercel project, and Vercel CLI 59.15.0 or a separately reviewed newer
 version. Upgrading a global CLI is a real machine mutation; inspect `npm config
-get prefix` before running `npm install --global vercel@59.14.0`. Never pass
+get prefix` before running `npm install --global vercel@59.15.0`. Never pass
 secrets in command arguments, logs, or deployment metadata.
 
 ### 1. Freeze and prove the source

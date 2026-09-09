@@ -218,6 +218,7 @@ test("CLI package excludes legacy capture sources and test files", () => {
     "lib/integrations.js",
     "lib/local-model.js",
     "lib/mcp-server.js",
+    "lib/package-metadata.js",
     "lib/prompt-actions.js",
     "lib/prompt-intelligence.js",
     "lib/scoring-engine.js",

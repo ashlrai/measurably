@@ -173,12 +173,14 @@ struct DesktopSetupStatus {
     package_targets: Vec<&'static str>,
     companion_mode_enabled: bool,
     companion_shortcut: Option<&'static str>,
+    companion_tray_available: bool,
     steps: Vec<SetupStep>,
 }
 
 #[derive(Default)]
 struct CompanionRuntimeState {
     shortcut_registered: AtomicBool,
+    tray_available: AtomicBool,
 }
 
 fn companion_shortcut_label(platform: &str) -> Option<&'static str> {
@@ -197,7 +199,11 @@ fn companion_shortcut() -> Shortcut {
     Shortcut::new(Some(modifier), Code::KeyM)
 }
 
-fn setup_status_for(platform: &'static str, companion_mode_enabled: bool) -> DesktopSetupStatus {
+fn setup_status_for(
+    platform: &'static str,
+    companion_mode_enabled: bool,
+    companion_tray_available: bool,
+) -> DesktopSetupStatus {
     let (package_targets, agent_step) = match platform {
         "macos" => (
             vec!["app", "dmg"],
@@ -248,6 +254,7 @@ fn setup_status_for(platform: &'static str, companion_mode_enabled: bool) -> Des
         package_targets,
         companion_mode_enabled,
         companion_shortcut: companion_shortcut_label(platform),
+        companion_tray_available,
         steps: vec![
             SetupStep {
                 id: "owned_editor",
@@ -271,6 +278,24 @@ fn setup_status_for(platform: &'static str, companion_mode_enabled: bool) -> Des
                     "The global shortcut opens and focuses the owned editor without reading the active app or clipboard."
                 } else {
                     "The owned editor remains available in the app, but its global shortcut could not be registered."
+                },
+            },
+            SetupStep {
+                id: "tray_access",
+                state: if companion_tray_available {
+                    SetupState::Ready
+                } else {
+                    SetupState::ActionRequired
+                },
+                label: if companion_tray_available {
+                    "Tray ready"
+                } else {
+                    "Tray unavailable"
+                },
+                detail: if companion_tray_available {
+                    "The tray can open, hide, or quit Measurably without reading another application."
+                } else {
+                    "The owned editor remains available even though this desktop session could not create a tray item."
                 },
             },
             agent_step,
@@ -600,6 +625,7 @@ fn desktop_setup_status(state: tauri::State<'_, CompanionRuntimeState>) -> Deskt
     setup_status_for(
         measurably_platform::current_platform_plan().os,
         state.shortcut_registered.load(Ordering::Relaxed),
+        state.tray_available.load(Ordering::Relaxed),
     )
 }
 
@@ -657,52 +683,64 @@ fn main() {
         .setup(|app| {
             let shortcut = companion_shortcut();
             let handled_shortcut = shortcut;
-            app.handle().plugin(
-                tauri_plugin_global_shortcut::Builder::new()
-                    .with_handler(move |app, registered, event| {
-                        if registered == &handled_shortcut
-                            && event.state() == ShortcutState::Pressed
-                        {
-                            open_prompt_coach(app);
-                        }
-                    })
-                    .build(),
-            )?;
+            let shortcut_plugin_ready = app
+                .handle()
+                .plugin(
+                    tauri_plugin_global_shortcut::Builder::new()
+                        .with_handler(move |app, registered, event| {
+                            if registered == &handled_shortcut
+                                && event.state() == ShortcutState::Pressed
+                            {
+                                open_prompt_coach(app);
+                            }
+                        })
+                        .build(),
+                )
+                .is_ok();
 
-            let registered = app.global_shortcut().register(shortcut).is_ok();
+            let registered =
+                shortcut_plugin_ready && app.global_shortcut().register(shortcut).is_ok();
             app.state::<CompanionRuntimeState>()
                 .shortcut_registered
                 .store(registered, Ordering::Relaxed);
 
-            let open_item =
-                MenuItem::with_id(app, "open-coach", "Open Prompt Coach", true, None::<&str>)?;
-            let hide_item = MenuItem::with_id(
-                app,
-                "hide",
-                "Hide Window (Keeps Draft in Memory)",
-                true,
-                None::<&str>,
-            )?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit Measurably", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open_item, &hide_item, &quit_item])?;
-            let mut tray = TrayIconBuilder::with_id("measurably-companion")
-                .tooltip("Measurably prompt coach")
-                .menu(&menu)
-                .show_menu_on_left_click(true)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "open-coach" => open_prompt_coach(app),
-                    "hide" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.hide();
+            let tray_available = (|| -> tauri::Result<()> {
+                let open_item =
+                    MenuItem::with_id(app, "open-coach", "Open Prompt Coach", true, None::<&str>)?;
+                let hide_item = MenuItem::with_id(
+                    app,
+                    "hide",
+                    "Hide Window (Keeps Draft in Memory)",
+                    true,
+                    None::<&str>,
+                )?;
+                let quit_item =
+                    MenuItem::with_id(app, "quit", "Quit Measurably", true, None::<&str>)?;
+                let menu = Menu::with_items(app, &[&open_item, &hide_item, &quit_item])?;
+                let mut tray = TrayIconBuilder::with_id("measurably-companion")
+                    .tooltip("Measurably prompt coach")
+                    .menu(&menu)
+                    .show_menu_on_left_click(true)
+                    .on_menu_event(|app, event| match event.id.as_ref() {
+                        "open-coach" => open_prompt_coach(app),
+                        "hide" => {
+                            if let Some(window) = app.get_webview_window("main") {
+                                let _ = window.hide();
+                            }
                         }
-                    }
-                    "quit" => app.exit(0),
-                    _ => {}
-                });
-            if let Some(icon) = app.default_window_icon() {
-                tray = tray.icon(icon.clone());
-            }
-            tray.build(app)?;
+                        "quit" => app.exit(0),
+                        _ => {}
+                    });
+                if let Some(icon) = app.default_window_icon() {
+                    tray = tray.icon(icon.clone());
+                }
+                tray.build(app)?;
+                Ok(())
+            })()
+            .is_ok();
+            app.state::<CompanionRuntimeState>()
+                .tray_available
+                .store(tray_available, Ordering::Relaxed);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -770,7 +808,7 @@ mod tests {
     #[test]
     fn setup_status_is_explicit_and_non_enabling_on_every_target() {
         for platform in ["macos", "windows", "linux", "unsupported"] {
-            let status = setup_status_for(platform, true);
+            let status = setup_status_for(platform, true, true);
             assert_eq!(status.schema_version, SETUP_SCHEMA_VERSION);
             assert_eq!(status.platform, platform);
             assert_eq!(status.release_stage, "source_candidate");
@@ -781,6 +819,7 @@ mod tests {
             assert_eq!(status.steps[0].id, "owned_editor");
             assert_eq!(status.steps[0].state, SetupState::Ready);
             assert!(status.companion_mode_enabled);
+            assert!(status.companion_tray_available);
             assert!(status.companion_shortcut.is_some() || platform == "unsupported");
             assert!(
                 status.steps.iter().any(|step| {
@@ -792,24 +831,26 @@ mod tests {
 
     #[test]
     fn setup_status_reports_platform_specific_package_and_service_limits() {
-        let macos = setup_status_for("macos", true);
+        let macos = setup_status_for("macos", true, true);
         assert_eq!(macos.package_targets, ["app", "dmg"]);
         assert_eq!(macos.steps[1].id, "companion_access");
         assert_eq!(macos.steps[1].state, SetupState::Ready);
-        assert_eq!(macos.steps[2].state, SetupState::ActionRequired);
+        assert_eq!(macos.steps[2].id, "tray_access");
+        assert_eq!(macos.steps[2].state, SetupState::Ready);
+        assert_eq!(macos.steps[3].state, SetupState::ActionRequired);
 
-        let linux = setup_status_for("linux", false);
+        let linux = setup_status_for("linux", false, false);
         assert_eq!(linux.package_targets, ["deb", "rpm", "appimage"]);
         assert_eq!(linux.steps[1].state, SetupState::ActionRequired);
         assert_eq!(linux.steps[2].state, SetupState::ActionRequired);
 
-        let windows = setup_status_for("windows", true);
+        let windows = setup_status_for("windows", true, true);
         assert_eq!(windows.package_targets, ["nsis", "msi"]);
-        assert_eq!(windows.steps[2].state, SetupState::Blocked);
+        assert_eq!(windows.steps[3].state, SetupState::Blocked);
 
-        let unsupported = setup_status_for("unsupported", false);
+        let unsupported = setup_status_for("unsupported", false, false);
         assert!(unsupported.package_targets.is_empty());
-        assert_eq!(unsupported.steps[2].state, SetupState::Blocked);
+        assert_eq!(unsupported.steps[3].state, SetupState::Blocked);
         assert_eq!(unsupported.companion_shortcut, None);
     }
 
@@ -820,7 +861,7 @@ mod tests {
         assert_eq!(companion_shortcut_label("linux"), Some("Control+Shift+M"));
         assert_eq!(companion_shortcut_label("unsupported"), None);
 
-        let status = setup_status_for("macos", true);
+        let status = setup_status_for("macos", true, true);
         assert!(status.companion_mode_enabled);
         assert!(!status.automatic_capture_enabled);
         assert!(!status.automatic_send_enabled);

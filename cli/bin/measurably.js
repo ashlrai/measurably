@@ -36,6 +36,7 @@ import {
   uninstallHook,
 } from "../lib/hook-config.js";
 import { createDoctorReport } from "../lib/doctor.js";
+import { CLI_VERSION } from "../lib/package-metadata.js";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,8 +48,6 @@ const TEAL = "\x1b[36m";
 const GREEN = "\x1b[32m";
 const YELLOW = "\x1b[33m";
 const RED = "\x1b[31m";
-const CLI_VERSION = "0.3.0";
-
 function scoreColor(score) {
   if (score >= 75) return GREEN;
   if (score >= 50) return YELLOW;

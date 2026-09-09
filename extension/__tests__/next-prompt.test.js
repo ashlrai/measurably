@@ -93,22 +93,38 @@ function createView() {
   };
 }
 
-function createControllerHarness({ prompt = "Build the endpoint.", assistant = "I implemented the endpoint.", focused = true } = {}) {
+function createControllerHarness({
+  prompt = "Build the endpoint.",
+  previousUser = "Build the endpoint.",
+  assistant = "I implemented the endpoint.",
+  focused = true,
+} = {}) {
   const { ui } = loadRuntime();
   const input = createInput(prompt);
   const view = createView();
   const apply = vi.fn(() => true);
   const getPromptText = vi.fn((element) => element.value);
   const getAssistantResponse = vi.fn(() => assistant);
+  const getConversationContext = vi.fn(() => ({ user: previousUser, assistant }));
   const controller = ui.createController({
     view,
     getPromptText,
     getAssistantResponse,
+    getConversationContext,
     ownsFocus: () => focused,
     replacePromptText: apply,
   });
   controller.attach(input, {});
-  return { ui, input, view, apply, getPromptText, getAssistantResponse, controller };
+  return {
+    ui,
+    input,
+    view,
+    apply,
+    getPromptText,
+    getAssistantResponse,
+    getConversationContext,
+    controller,
+  };
 }
 
 function tabEvent(input, overrides = {}) {
@@ -204,6 +220,52 @@ describe("browser next-prompt engine", () => {
     expect(ui.findLatestVisibleAssistantResponse({})).toBe("Latest visible response");
   });
 
+  it("pairs the latest visible assistant response with the latest visible preceding user turn", () => {
+    const { context, ui } = loadRuntime();
+    function candidate(text, order, { visible = true } = {}) {
+      return {
+        isConnected: true,
+        hidden: false,
+        innerText: text,
+        getAttribute() { return null; },
+        getBoundingClientRect() {
+          return visible
+            ? { width: 300, height: 40, top: 10, bottom: 50, left: 10, right: 310 }
+            : { width: 0, height: 0, top: 10, bottom: 10, left: 10, right: 10 };
+        },
+        contains() { return false; },
+        closest() { return null; },
+        matches() { return false; },
+        compareDocumentPosition(other) { return order < other.order ? 4 : 2; },
+        order,
+      };
+    }
+    const olderUser = candidate("Older user turn", 1);
+    const latestUser = candidate("Latest user turn", 3);
+    const hiddenUser = candidate("Hidden user turn", 4, { visible: false });
+    const latestAssistant = candidate("Latest assistant response", 5);
+    const laterUser = candidate("Unpaired later user turn", 6);
+    context.document = {
+      querySelectorAll(selector) {
+        if (selector === '[data-message-author-role="assistant"]') return [latestAssistant];
+        if (selector === '[data-message-author-role="user"]') {
+          return [olderUser, latestUser, hiddenUser, laterUser];
+        }
+        return [];
+      },
+    };
+    context.window = {
+      getComputedStyle() { return { display: "block", visibility: "visible", opacity: "1" }; },
+      innerHeight: 800,
+      innerWidth: 1200,
+    };
+
+    expect(ui.findLatestVisibleConversationContext({})).toEqual({
+      user: "Latest user turn",
+      assistant: "Latest assistant response",
+    });
+  });
+
   it("loads the engine and UI before adapters for every built-in and custom tool", () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(extensionDirectory, "manifest.json"), "utf8"));
     for (const contentScript of manifest.content_scripts) {
@@ -222,12 +284,43 @@ describe("browser next-prompt interaction", () => {
     const harness = createControllerHarness();
     expect(harness.getPromptText).not.toHaveBeenCalled();
     expect(harness.getAssistantResponse).not.toHaveBeenCalled();
+    expect(harness.getConversationContext).not.toHaveBeenCalled();
     expect(harness.apply).not.toHaveBeenCalled();
 
     harness.view.handlers.request();
     expect(harness.getPromptText).toHaveBeenCalledTimes(1);
     expect(harness.getAssistantResponse).toHaveBeenCalledTimes(1);
+    expect(harness.getConversationContext).not.toHaveBeenCalled();
     expect(harness.view.visible).toBe(true);
+    expect(harness.apply).not.toHaveBeenCalled();
+  });
+
+  it("uses a visible preceding user/assistant pair when the composer is empty", () => {
+    const harness = createControllerHarness({
+      prompt: "",
+      previousUser: "Build the endpoint.",
+      assistant: "I implemented the endpoint.",
+    });
+
+    harness.view.handlers.request();
+
+    expect(harness.getPromptText).toHaveBeenCalledOnce();
+    expect(harness.getAssistantResponse).not.toHaveBeenCalled();
+    expect(harness.getConversationContext).toHaveBeenCalledOnce();
+    expect(harness.view.prompt).toBe(
+      "Verify the implementation above against my original requirements. Report the available evidence, call out any remaining gaps, and propose the next safe check.",
+    );
+    expect(harness.apply).not.toHaveBeenCalled();
+  });
+
+  it("fails closed for an empty composer when no visible preceding pair is available", () => {
+    const harness = createControllerHarness({ prompt: "" });
+    harness.getConversationContext.mockReturnValue(null);
+
+    harness.controller.requestSuggestion();
+
+    expect(harness.view.visible).toBe(false);
+    expect(harness.view.error).toBe("Type a prompt, or keep the latest user and assistant turns visible.");
     expect(harness.apply).not.toHaveBeenCalled();
   });
 

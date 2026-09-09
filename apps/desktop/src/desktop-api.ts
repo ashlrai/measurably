@@ -77,6 +77,7 @@ export type SetupStep = {
   id:
     | "owned_editor"
     | "companion_access"
+    | "tray_access"
     | "agent_runtime"
     | "credentials"
     | "capture_adapters"
@@ -102,6 +103,7 @@ export type DesktopSetupStatus = {
   packageTargets: string[];
   companionModeEnabled: boolean;
   companionShortcut: string | null;
+  companionTrayAvailable: boolean;
   steps: SetupStep[];
 };
 

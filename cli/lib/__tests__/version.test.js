@@ -5,12 +5,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
+import { CLI_VERSION } from "../package-metadata.js";
+
 const here = dirname(fileURLToPath(import.meta.url));
 const cliRoot = join(here, "..", "..");
 const cliPath = join(cliRoot, "bin", "measurably.js");
 const packageVersion = JSON.parse(readFileSync(join(cliRoot, "package.json"), "utf8")).version;
 
 test("version flags print only the installed package version", () => {
+  assert.equal(CLI_VERSION, packageVersion);
   for (const flag of ["--version", "-v"]) {
     const output = execFileSync(process.execPath, [cliPath, flag], { encoding: "utf8" });
     assert.equal(output, `${packageVersion}\n`);

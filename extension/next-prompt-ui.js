@@ -1,9 +1,10 @@
 /**
  * Explicit, content-local next-prompt preview for supported web chat editors.
  *
- * Privacy boundary: current prompt and visible assistant text are read only after
- * the user presses "Suggest next", passed synchronously to the deterministic
- * registry, and never sent to extension messaging, storage, logs, or a network.
+ * Privacy boundary: the current prompt, or the latest visible user/assistant
+ * pair when the composer is empty, is read only after the user presses "Suggest
+ * next". Context is passed synchronously to the deterministic registry and
+ * never sent to extension messaging, storage, logs, or a network.
  */
 (function () {
   "use strict";
@@ -25,6 +26,18 @@
     '[data-testid="copilot-chat-assistant-message"]',
     '[class*="response-content" i]',
   ];
+  var USER_SELECTORS = [
+    '[data-message-author-role="user"]',
+    '[data-author="user"]',
+    '[data-role="user"]',
+    '[data-testid*="user-message" i]',
+    '[class*="user-message" i]',
+    '[class*="userMessage"]',
+    '[data-content="user-message"]',
+    '[data-testid="copilot-chat-user-message"]',
+    '.user-query-bubble-with-background',
+    'user-query',
+  ];
 
   function fail(code) {
     throw new Error(code);
@@ -43,7 +56,7 @@
     assertSafeContext(prompt, assistant);
     if (!self.MeasurablyNextPromptEngine) fail("runtime_unavailable");
     return self.MeasurablyNextPromptEngine.suggestNextPrompt({
-      schema_version: "next-context.1",
+      schema_version: self.MeasurablyNextPromptEngine.NEXT_CONTEXT_SCHEMA,
       turns: [
         { role: "user", content: prompt },
         { role: "assistant", content: assistant },
@@ -64,12 +77,12 @@
     }
   }
 
-  function findLatestVisibleAssistantResponse(inputElement) {
+  function collectVisibleMessageCandidates(selectors, inputElement) {
     var candidates = [];
-    for (var selectorIndex = 0; selectorIndex < ASSISTANT_SELECTORS.length; selectorIndex++) {
+    for (var selectorIndex = 0; selectorIndex < selectors.length; selectorIndex++) {
       var matches;
       try {
-        matches = document.querySelectorAll(ASSISTANT_SELECTORS[selectorIndex]);
+        matches = document.querySelectorAll(selectors[selectorIndex]);
       } catch {
         matches = [];
       }
@@ -84,13 +97,37 @@
         candidates.push(candidate);
       }
     }
-    if (!candidates.length) return "";
     candidates.sort(function (left, right) {
       if (left === right || !left.compareDocumentPosition) return 0;
       return left.compareDocumentPosition(right) & 4 ? -1 : 1;
     });
+    return candidates;
+  }
+
+  function messageText(element) {
+    return element ? (element.innerText || element.textContent || "").trim() : "";
+  }
+
+  function findLatestVisibleAssistantResponse(inputElement) {
+    var candidates = collectVisibleMessageCandidates(ASSISTANT_SELECTORS, inputElement);
+    if (!candidates.length) return "";
     var latest = candidates[candidates.length - 1];
-    return (latest.innerText || latest.textContent || "").trim();
+    return messageText(latest);
+  }
+
+  function findLatestVisibleConversationContext(inputElement) {
+    var assistants = collectVisibleMessageCandidates(ASSISTANT_SELECTORS, inputElement);
+    if (!assistants.length) return null;
+    var assistant = assistants[assistants.length - 1];
+    var users = collectVisibleMessageCandidates(USER_SELECTORS, inputElement).filter(function (candidate) {
+      if (candidate === assistant || candidate.contains(assistant) || assistant.contains(candidate)) return false;
+      return !!(candidate.compareDocumentPosition && (candidate.compareDocumentPosition(assistant) & 4));
+    });
+    if (!users.length) return null;
+    return {
+      user: messageText(users[users.length - 1]),
+      assistant: messageText(assistant),
+    };
   }
 
   function ownsFocus(inputElement) {
@@ -298,7 +335,7 @@
   }
 
   function friendlyError(code) {
-    if (code === "context_unavailable") return "Type a prompt and make sure the latest assistant response is visible.";
+    if (code === "context_unavailable") return "Type a prompt, or keep the latest user and assistant turns visible.";
     if (code === "payload_too_large") return "The visible context is too large for the local 64 KB safety limit.";
     if (code === "unsafe_control_character") return "The visible context contains unsafe invisible control characters.";
     if (code === "runtime_unavailable") return "The local next-prompt engine is unavailable. Reload the page.";
@@ -311,6 +348,7 @@
     var suggestion = null;
     var view = options.view || createDomView();
     var getAssistantResponse = options.getAssistantResponse || findLatestVisibleAssistantResponse;
+    var getConversationContext = options.getConversationContext || findLatestVisibleConversationContext;
     var focusOwned = options.ownsFocus || ownsFocus;
     var applyText = options.replacePromptText || replacePromptText;
 
@@ -325,10 +363,17 @@
       var assistant = "";
       try {
         prompt = options.getPromptText(input);
-        assistant = getAssistantResponse(input);
+        if (typeof prompt === "string" && prompt.trim()) {
+          assistant = getAssistantResponse(input);
+        } else {
+          var conversationContext = getConversationContext(input);
+          if (!conversationContext) fail("context_unavailable");
+          prompt = conversationContext.user;
+          assistant = conversationContext.assistant;
+        }
         var result = suggestFromVisibleContext(prompt, assistant);
         suggestion = result.prompt;
-        view.showSuggestion(result.prompt, result.reason_id);
+        view.showSuggestion(result.prompt);
       } catch (error) {
         suggestion = null;
         view.showError(friendlyError(error && error.message));
@@ -424,6 +469,7 @@
     assertSafeContext: assertSafeContext,
     suggestFromVisibleContext: suggestFromVisibleContext,
     findLatestVisibleAssistantResponse: findLatestVisibleAssistantResponse,
+    findLatestVisibleConversationContext: findLatestVisibleConversationContext,
     isCaretAtSafeAcceptancePoint: isCaretAtSafeAcceptancePoint,
     shouldAcceptTab: shouldAcceptTab,
     replacePromptText: replacePromptText,

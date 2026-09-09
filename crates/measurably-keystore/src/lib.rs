@@ -743,10 +743,23 @@ pub const SERVICE_CREDENTIAL_COUNT: u8 = 2;
 const CORE_CREDENTIALS: [SecretPurpose; CORE_CREDENTIAL_COUNT as usize] =
     [SecretPurpose::SqlCipher, SecretPurpose::MeasurementIdentity];
 
+// Provision the private singleton lease before publishing the discoverable
+// endpoint capability. The order is a security invariant: a partial failure
+// must never advertise an endpoint that cannot enforce single ownership.
 const SERVICE_CREDENTIALS: [SecretPurpose; SERVICE_CREDENTIAL_COUNT as usize] = [
-    SecretPurpose::IpcEndpointCapability,
     SecretPurpose::IpcServiceLease,
+    SecretPurpose::IpcEndpointCapability,
 ];
+
+/// Platform-specific credential requirement for starting the local service.
+/// Unix sockets use filesystem ownership and need no extra service credential;
+/// Windows named pipes need both dedicated capabilities.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServiceCredentialRequirement {
+    None,
+    WindowsNamedPipe,
+    Unsupported,
+}
 
 /// Presence-only view of the credential set required by an installed agent.
 /// It intentionally carries no secret bytes, identifiers, or backend details.
@@ -776,8 +789,21 @@ impl CredentialStatus {
         self.service_lease_present
     }
 
-    pub const fn service_ready(self) -> bool {
+    pub const fn windows_service_credentials_ready(self) -> bool {
         self.endpoint_capability_present && self.service_lease_present
+    }
+
+    pub const fn platform_service_credentials_ready(
+        self,
+        requirement: ServiceCredentialRequirement,
+    ) -> bool {
+        match requirement {
+            ServiceCredentialRequirement::None => true,
+            ServiceCredentialRequirement::WindowsNamedPipe => {
+                self.windows_service_credentials_ready()
+            }
+            ServiceCredentialRequirement::Unsupported => false,
+        }
     }
 
     pub const fn adapter_present(self, identity: AdapterIdentity) -> bool {
@@ -792,8 +818,24 @@ impl CredentialStatus {
         self.adapter_present.into_iter().all(|present| present)
     }
 
-    pub fn complete(self) -> bool {
-        self.core_ready() && self.all_adapters_enabled()
+    pub fn any_adapter_enabled(self) -> bool {
+        self.adapter_present.into_iter().any(|present| present)
+    }
+
+    /// Whether the credential set can start the local service on a target.
+    /// Only one explicitly enabled adapter is needed for a runnable service.
+    pub fn service_ready_for(self, requirement: ServiceCredentialRequirement) -> bool {
+        self.core_ready()
+            && self.any_adapter_enabled()
+            && self.platform_service_credentials_ready(requirement)
+    }
+
+    /// Whether every first-party adapter and every platform-required service
+    /// capability has been provisioned. This is stronger than service readiness.
+    pub fn fully_provisioned_for(self, requirement: ServiceCredentialRequirement) -> bool {
+        self.core_ready()
+            && self.all_adapters_enabled()
+            && self.platform_service_credentials_ready(requirement)
     }
 }
 
@@ -975,32 +1017,7 @@ pub fn credential_status<K: KeyStore + ?Sized>(
 pub fn provision_missing_service_credentials<K: KeyStore + ?Sized>(
     store: &K,
 ) -> Result<ProvisioningReceipt, KeyStoreError> {
-    let mut created = 0_u8;
-    let mut retained = 0_u8;
-
-    for purpose in SERVICE_CREDENTIALS.into_iter().rev() {
-        if store.load(purpose)?.is_some() {
-            retained += 1;
-            continue;
-        }
-        let generated = KeyMaterial::generate()?;
-        store.store(purpose, &generated)?;
-        drop(generated);
-        let authoritative = store.load(purpose)?.ok_or(KeyStoreError::Unavailable)?;
-        drop(authoritative);
-        created += 1;
-    }
-
-    for purpose in SERVICE_CREDENTIALS {
-        let authoritative = store.load(purpose)?.ok_or(KeyStoreError::Unavailable)?;
-        drop(authoritative);
-    }
-
-    Ok(ProvisioningReceipt {
-        created,
-        retained,
-        required: SERVICE_CREDENTIAL_COUNT,
-    })
+    provision_missing_set(store, &SERVICE_CREDENTIALS, SERVICE_CREDENTIAL_COUNT)
 }
 
 /// Creates only absent core credentials. Adapter credentials are deliberately
@@ -1012,10 +1029,19 @@ pub fn provision_missing_service_credentials<K: KeyStore + ?Sized>(
 pub fn provision_missing_credentials<K: KeyStore + ?Sized>(
     store: &K,
 ) -> Result<ProvisioningReceipt, KeyStoreError> {
+    provision_missing_set(store, &CORE_CREDENTIALS, CORE_CREDENTIAL_COUNT)
+}
+
+fn provision_missing_set<K: KeyStore + ?Sized>(
+    store: &K,
+    purposes: &[SecretPurpose],
+    required: u8,
+) -> Result<ProvisioningReceipt, KeyStoreError> {
+    debug_assert_eq!(purposes.len(), usize::from(required));
     let mut created = 0_u8;
     let mut retained = 0_u8;
 
-    for purpose in CORE_CREDENTIALS {
+    for &purpose in purposes {
         if store.load(purpose)?.is_some() {
             retained += 1;
             continue;
@@ -1032,8 +1058,9 @@ pub fn provision_missing_credentials<K: KeyStore + ?Sized>(
         created += 1;
     }
 
-    // Do not issue a success receipt unless the core set can be read now.
-    for purpose in CORE_CREDENTIALS {
+    // Do not issue a success receipt unless the complete authoritative set can
+    // be read now. This also closes partial or acknowledged-but-unreadable writes.
+    for &purpose in purposes {
         let authoritative = store.load(purpose)?.ok_or(KeyStoreError::Unavailable)?;
         drop(authoritative);
     }
@@ -1041,7 +1068,7 @@ pub fn provision_missing_credentials<K: KeyStore + ?Sized>(
     Ok(ProvisioningReceipt {
         created,
         retained,
-        required: CORE_CREDENTIAL_COUNT,
+        required,
     })
 }
 
@@ -1497,8 +1524,14 @@ mod tests {
         assert!(!empty.measurement_identity_present());
         assert!(!empty.endpoint_capability_present());
         assert!(!empty.service_lease_present());
-        assert!(!empty.service_ready());
-        assert!(!empty.complete());
+        assert!(!empty.windows_service_credentials_ready());
+        assert!(empty.platform_service_credentials_ready(ServiceCredentialRequirement::None));
+        assert!(
+            !empty
+                .platform_service_credentials_ready(ServiceCredentialRequirement::WindowsNamedPipe)
+        );
+        assert!(!empty.service_ready_for(ServiceCredentialRequirement::None));
+        assert!(!empty.fully_provisioned_for(ServiceCredentialRequirement::None));
         assert!(
             AdapterIdentity::ALL
                 .into_iter()
@@ -1514,7 +1547,7 @@ mod tests {
         let partial = credential_status(&store).unwrap();
         assert!(partial.measurement_identity_present());
         assert!(!partial.sql_cipher_present());
-        assert!(!partial.complete());
+        assert!(!partial.fully_provisioned_for(ServiceCredentialRequirement::None));
     }
 
     #[test]
@@ -1529,7 +1562,7 @@ mod tests {
         assert_eq!(first.retained, 1);
         let status = credential_status(&store).unwrap();
         assert!(status.core_ready());
-        assert!(!status.complete());
+        assert!(!status.fully_provisioned_for(ServiceCredentialRequirement::None));
         assert!(
             AdapterIdentity::ALL
                 .into_iter()
@@ -1571,9 +1604,10 @@ mod tests {
         assert_eq!(first.created, SERVICE_CREDENTIAL_COUNT - 1);
         assert_eq!(first.retained, 1);
         let status = credential_status(&store).unwrap();
-        assert!(status.service_ready());
+        assert!(status.windows_service_credentials_ready());
         assert!(!status.core_ready());
-        assert!(!status.complete());
+        assert!(!status.service_ready_for(ServiceCredentialRequirement::WindowsNamedPipe));
+        assert!(!status.fully_provisioned_for(ServiceCredentialRequirement::WindowsNamedPipe));
         store
             .load(SecretPurpose::IpcServiceLease)
             .unwrap()
@@ -1705,11 +1739,36 @@ mod tests {
                 .filter(|identity| *identity != AdapterIdentity::Cli)
                 .all(|identity| !status.adapter_present(identity))
         );
-        assert!(!status.complete());
+        assert!(status.service_ready_for(ServiceCredentialRequirement::None));
+        assert!(!status.service_ready_for(ServiceCredentialRequirement::WindowsNamedPipe));
+        assert!(!status.fully_provisioned_for(ServiceCredentialRequirement::None));
 
         let retry = provision_adapter_credential(&store, AdapterIdentity::Cli).unwrap();
         assert_eq!(retry.created, 0);
         assert_eq!(retry.retained, 1);
+    }
+
+    #[test]
+    fn full_provisioning_includes_only_platform_required_service_credentials() {
+        let store = MemoryKeyStore::default();
+        provision_missing_credentials(&store).unwrap();
+        for identity in AdapterIdentity::ALL {
+            provision_adapter_credential(&store, identity).unwrap();
+        }
+
+        let unix_ready = credential_status(&store).unwrap();
+        assert!(unix_ready.service_ready_for(ServiceCredentialRequirement::None));
+        assert!(unix_ready.fully_provisioned_for(ServiceCredentialRequirement::None));
+        assert!(!unix_ready.service_ready_for(ServiceCredentialRequirement::WindowsNamedPipe));
+        assert!(!unix_ready.fully_provisioned_for(ServiceCredentialRequirement::WindowsNamedPipe));
+        assert!(!unix_ready.service_ready_for(ServiceCredentialRequirement::Unsupported));
+
+        provision_missing_service_credentials(&store).unwrap();
+        let windows_ready = credential_status(&store).unwrap();
+        assert!(windows_ready.service_ready_for(ServiceCredentialRequirement::WindowsNamedPipe));
+        assert!(
+            windows_ready.fully_provisioned_for(ServiceCredentialRequirement::WindowsNamedPipe)
+        );
     }
 
     struct AcknowledgedButUnreadableStore;

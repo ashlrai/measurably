@@ -4,7 +4,8 @@ This directory builds the Chrome Manifest V3 developer preview distributed at
 [measurably.dev/download](https://measurably.dev/download). It scores prompts in
 supported AI web applications and offers five deterministic prompt actions:
 Enhance, Polish, Formalize, Shorten, and Structure. A separate **Suggest next**
-control can inspect the currently visible assistant response and current prompt
+control can inspect the current draft and visible assistant response, or the
+latest visible preceding user/assistant pair when the composer is empty,
 only after the user invokes it, then select a follow-up from Measurably's closed
 local prompt registry.
 
