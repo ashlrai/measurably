@@ -6,9 +6,9 @@ Deliver the highest-value production-ready tranche toward a private, local-first
 ## Phases
 - [x] Phase 1: Protect in-flight work and establish an isolated branch
 - [x] Phase 2: Map current architecture, platform coverage, and release gaps
-- [ ] Phase 3: Choose and implement the highest-impact bounded product tranche
-- [ ] Phase 4: Verify privacy, security, cross-platform behavior, and documentation
-- [ ] Phase 5: Review, simplify, commit, push, release, and verify production where authorized and feasible
+- [x] Phase 3: Choose and implement the highest-impact bounded product tranche
+- [x] Phase 4: Verify privacy, security, cross-platform behavior, and documentation
+- [x] Phase 5: Review, simplify, commit, push, release, and verify production where authorized and feasible
 
 ## Key Questions
 1. Which workflows are already genuinely usable in Codex Desktop/CLI, Claude Desktop/Code, cmux, and the browser?
@@ -33,4 +33,9 @@ Deliver the highest-value production-ready tranche toward a private, local-first
 - The first local browser render failed because the isolated worktree intentionally had no ignored environment file. Resolved with a local ignored link to the existing checkout's environment file; no credential contents were read or printed.
 
 ## Status
-**Currently in Phase 4** - The selected slices are implemented; running independent security, documentation, UI, package, desktop, and cross-platform verification.
+**Complete for this tranche** - PR #160 is merged and exact merged `main` SHA
+`097ec935c105dd09df455a0178de1ac6c5b20f16` is deployed and verified on all
+three public aliases. Native Windows/Linux distribution and acceptance, trusted
+macOS signing/notarization, browser-store distribution, Claude Desktop/CoWork,
+and a Windows multi-session design remain explicit follow-up gates rather than
+being represented as completed.
