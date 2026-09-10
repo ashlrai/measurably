@@ -55,7 +55,7 @@ const surfaces = [
     icon: Laptop,
     status: "Engineering preview",
     statusClass: "text-[#6d28d9] bg-[#8b5cf6]/10",
-    description: "The cross-platform shell is not yet available as a trusted publisher-signed public download.",
+    description: "Source now includes an encrypted private prompt library, keyword recall, and optional local vector recall; trusted signed downloads are still gated.",
   },
 ] as const;
 
@@ -80,15 +80,15 @@ const capabilities = [
   },
   {
     icon: Network,
-    title: "One scoring contract across every surface",
+    title: "A memory you choose",
     description:
-      "Browser, terminal, and desktop adapters converge on the same versioned scoring contract instead of inventing a different metric for every tool.",
+      "The desktop source can save named prompts in a separate encrypted vault and recall them by words or local embeddings—only after an explicit action.",
   },
 ] as const;
 
 const roadmap = [
   ["Now", "Local web and browser scoring, prompt actions, next-prompt previews, on-device voice where supported, and a downloadable MCP CLI for Codex and Claude Code."],
-  ["In validation", "Authenticated local agent, encrypted local history, GUI companion mode, browser native pairing, and broader desktop integrations."],
+  ["In validation", "Encrypted explicit-save prompt library, local semantic recall, authenticated local agent, GUI companion mode, browser native pairing, and broader desktop integrations."],
   ["Release gate", "Trusted publisher-signed installers, macOS notarization, and physical acceptance on macOS, Windows, Linux, x64, and ARM64."],
 ] as const;
 
@@ -345,6 +345,7 @@ export default async function LandingPage() {
                 {[
                   [LockKeyhole, "Local by default", "Deterministic scoring can run without sending the prompt to a model provider."],
                   [Database, "Derived history", "Store the score, dimensions, source tool, and time—not the sentence that produced them."],
+                  [Brain, "Explicit private memory", "Saved prompts and embeddings use a separate encrypted desktop vault and never become measurement analytics."],
                   [Sparkles, "AI only when invoked", "A rewrite or deeper model analysis is a separate, explicit action with its own processing boundary."],
                   [Code2, "Inspectable contracts", "Versioned schemas and privacy tests make the intended data boundary reviewable."],
                 ].map(([Icon, title, description]) => (
@@ -436,6 +437,7 @@ export default async function LandingPage() {
                 ["Can I use the browser extension today?", "Yes, as a checksummed developer preview loaded unpacked in Chrome or another Chromium browser. Local scoring and prompt actions work without an account; secure pairing, cloud sync, and public browser-store publication remain paused."],
                 ["Can I use Codex, Claude Code, or cmux today?", "Yes on the locally accepted macOS path. Install the checksummed CLI, explicitly configure its local MCP server for Codex or Claude Code, restart the host, and invoke a tool to prove execution. Windows and Linux are packaged source-preview targets pending native host acceptance. cmux inherits host configuration; Measurably does not automatically read chat history, inspect panes, or submit prompts."],
                 ["Can I download the desktop app today?", "Not yet. The macOS, Windows, and Linux architecture is in active engineering validation. We will not call it released until trusted publisher-signed packages, macOS notarization, and physical platform acceptance are complete."],
+                ["Can Measurably remember useful prompts?", "The desktop source candidate now has an explicit encrypted prompt library with keyword recall and optional semantic recall through a user-configured local Ollama or OpenAI-compatible embedding model. It never indexes prompts automatically, and it is not yet a trusted signed public download."],
                 ["Is the project open source?", "Not today. The repository is private and unlicensed. Any future community release remains gated on an approved license, governance, reproducible packages, and verified release artifacts."],
                 ["Do you offer enterprise or government licensing?", "We are evaluating possible design-partner pilots. No production organization deployment, government authorization, or compliance certification is offered today; possible scope and terms would be agreed per engagement."],
               ].map(([question, answer]) => (

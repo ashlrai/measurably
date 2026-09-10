@@ -1,6 +1,7 @@
 import React from "react";
 import {
   dismissComposerOverlay,
+  openPromptVaultWithDraft,
   readComposerPrompt,
   replaceComposerPrompt,
   resizeComposerOverlay,
@@ -130,7 +131,7 @@ export function ComposerOverlay() {
       setActiveAction(null);
       setPhase("review");
       setMessage("Measured locally. Nothing saved.");
-      await resizeComposerOverlay(356);
+      await resizeComposerOverlay(440);
     } catch (error) {
       setSession(null);
       setPhase("error");
@@ -172,6 +173,18 @@ export function ComposerOverlay() {
       setMessage(errorMessage(error));
       setSession(null);
       await resizeComposerOverlay(54).catch(() => undefined);
+    }
+  };
+
+  const openLibrary = async () => {
+    if (!session) return;
+    setMessage("Opening the private library. Nothing is saved or searched yet.");
+    try {
+      await openPromptVaultWithDraft(session.preview);
+      await dismiss();
+    } catch {
+      setPhase("error");
+      setMessage("The private library could not open. Nothing was saved.");
     }
   };
 
@@ -265,6 +278,9 @@ export function ComposerOverlay() {
       />
 
       <footer>
+        <button className="composer-library" type="button" disabled={phase === "applying"} onClick={() => void openLibrary()}>
+          Save / Recall
+        </button>
         <span
           role={phase === "error" ? "alert" : "status"}
           aria-live={phase === "error" ? "assertive" : "polite"}

@@ -7,6 +7,7 @@ use std::{
 
 use reqwest::{Client, StatusCode, Url, header, redirect::Policy};
 use serde::{Deserialize, Serialize};
+use tauri::WebviewWindow;
 use tokio::sync::watch;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -17,6 +18,9 @@ const MAX_PENDING_CANCELLATIONS: usize = 64;
 const MAX_PROMPT_BYTES: usize = 10_000;
 const MAX_ASSISTANT_RESPONSE_BYTES: usize = 49_152;
 const MAX_RESPONSE_BYTES: usize = 65_536;
+const MAX_EMBEDDING_RESPONSE_BYTES: usize = 524_288;
+const MIN_EMBEDDING_DIMENSIONS: usize = 64;
+const MAX_EMBEDDING_DIMENSIONS: usize = 4_096;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -94,6 +98,44 @@ pub(crate) struct LocalModelResult {
     text: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct LocalEmbeddingRequest {
+    enabled: bool,
+    request_id: String,
+    runtime: LocalModelRuntime,
+    endpoint: String,
+    model: String,
+    text: String,
+}
+
+impl Drop for LocalEmbeddingRequest {
+    fn drop(&mut self) {
+        self.endpoint.zeroize();
+        self.model.zeroize();
+        self.request_id.zeroize();
+        self.text.zeroize();
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LocalEmbeddingResult {
+    request_id: String,
+    runtime: LocalModelRuntime,
+    model: String,
+    dimensions: usize,
+    embedding: Vec<f32>,
+}
+
+impl Drop for LocalEmbeddingResult {
+    fn drop(&mut self) {
+        self.request_id.zeroize();
+        self.model.zeroize();
+        self.embedding.zeroize();
+    }
+}
+
 impl Drop for LocalModelResult {
     fn drop(&mut self) {
         self.request_id.zeroize();
@@ -156,11 +198,34 @@ pub(crate) struct LocalModelState {
 
 #[derive(Default)]
 struct LocalModelStateInner {
+    enabled: bool,
     active: HashMap<String, Cancellation>,
     pending_cancellations: VecDeque<String>,
 }
 
 impl LocalModelState {
+    fn set_enabled(&self, enabled: bool) -> Result<(), LocalModelError> {
+        let mut inner = self
+            .inner
+            .lock()
+            .map_err(|_| LocalModelError::RuntimeUnavailable)?;
+        inner.enabled = enabled;
+        if !enabled {
+            for cancellation in inner.active.values() {
+                cancellation.cancel();
+            }
+            inner.pending_cancellations.clear();
+        }
+        Ok(())
+    }
+
+    fn is_enabled(&self) -> Result<bool, LocalModelError> {
+        self.inner
+            .lock()
+            .map(|inner| inner.enabled)
+            .map_err(|_| LocalModelError::RuntimeUnavailable)
+    }
+
     fn register(
         &self,
         request_id: String,
@@ -248,11 +313,37 @@ impl Cancellation {
     }
 }
 
+fn require_main_window(window: &WebviewWindow) -> Result<(), String> {
+    (window.label() == "main")
+        .then_some(())
+        .ok_or_else(|| LocalModelError::Disabled.code().to_owned())
+}
+
+#[tauri::command]
+pub(crate) fn local_model_set_enabled(
+    window: WebviewWindow,
+    state: tauri::State<'_, LocalModelState>,
+    enabled: bool,
+) -> Result<(), String> {
+    require_main_window(&window)?;
+    state
+        .set_enabled(enabled)
+        .map_err(|error| error.code().to_owned())
+}
+
 #[tauri::command]
 pub(crate) async fn local_model_rewrite(
+    window: WebviewWindow,
     state: tauri::State<'_, LocalModelState>,
     request: LocalModelRequest,
 ) -> Result<LocalModelResult, String> {
+    require_main_window(&window)?;
+    if !state
+        .is_enabled()
+        .map_err(|error| error.code().to_owned())?
+    {
+        return Err(LocalModelError::Disabled.code().to_owned());
+    }
     let request_id = validate_request_id(&request.request_id)
         .map_err(|error| error.code().to_owned())?
         .to_owned();
@@ -270,10 +361,41 @@ pub(crate) async fn local_model_rewrite(
 }
 
 #[tauri::command]
+pub(crate) async fn local_model_embed(
+    window: WebviewWindow,
+    state: tauri::State<'_, LocalModelState>,
+    request: LocalEmbeddingRequest,
+) -> Result<LocalEmbeddingResult, String> {
+    require_main_window(&window)?;
+    if !state
+        .is_enabled()
+        .map_err(|error| error.code().to_owned())?
+    {
+        return Err(LocalModelError::Disabled.code().to_owned());
+    }
+    let request_id = validate_request_id(&request.request_id)
+        .map_err(|error| error.code().to_owned())?
+        .to_owned();
+    let cancellation = Cancellation::default();
+    let cancelled_before_start = state
+        .register(request_id.clone(), cancellation.clone())
+        .map_err(|error| error.code().to_owned())?;
+    if cancelled_before_start {
+        return Err(LocalModelError::Cancelled.code().to_owned());
+    }
+
+    let result = execute_embedding_request(request, cancellation, REQUEST_TIMEOUT).await;
+    state.remove(&request_id);
+    result.map_err(|error| error.code().to_owned())
+}
+
+#[tauri::command]
 pub(crate) fn local_model_cancel(
+    window: WebviewWindow,
     state: tauri::State<'_, LocalModelState>,
     request_id: String,
 ) -> Result<bool, String> {
+    require_main_window(&window)?;
     validate_request_id(&request_id).map_err(|error| error.code().to_owned())?;
     state
         .cancel(&request_id)
@@ -321,11 +443,64 @@ async fn execute_request(
     Ok(result)
 }
 
+async fn execute_embedding_request(
+    mut request: LocalEmbeddingRequest,
+    cancellation: Cancellation,
+    timeout: Duration,
+) -> Result<LocalEmbeddingResult, LocalModelError> {
+    if !request.enabled {
+        return Err(LocalModelError::Disabled);
+    }
+    validate_request_id(&request.request_id)?;
+    validate_model(&request.model)?;
+    normalize_crlf(&mut request.text)?;
+    validate_text(&request.text, MAX_PROMPT_BYTES)?;
+    let url = validated_embedding_url(&request.endpoint, request.runtime)?;
+    let body = serialize_embedding_request(request.runtime, &request.model, &request.text)?;
+    let client = Client::builder()
+        .no_proxy()
+        .redirect(Policy::none())
+        .connect_timeout(CONNECT_TIMEOUT)
+        .build()
+        .map_err(|_| LocalModelError::RuntimeUnavailable)?;
+    let network = send_and_read_bounded(
+        &client,
+        url,
+        body,
+        cancellation.clone(),
+        MAX_EMBEDDING_RESPONSE_BYTES,
+    );
+    let response_bytes = Zeroizing::new(tokio::select! {
+        _ = cancellation.cancelled() => Err(LocalModelError::Cancelled),
+        outcome = tokio::time::timeout(timeout, network) => {
+            outcome.map_err(|_| LocalModelError::TimedOut)?
+        }
+    }?);
+    let embedding = parse_embedding_response(request.runtime, &response_bytes)?;
+    Ok(LocalEmbeddingResult {
+        request_id: request.request_id.clone(),
+        runtime: request.runtime,
+        model: request.model.clone(),
+        dimensions: embedding.len(),
+        embedding,
+    })
+}
+
 async fn send_and_read(
     client: &Client,
     url: Url,
     body: Vec<u8>,
     cancellation: Cancellation,
+) -> Result<Vec<u8>, LocalModelError> {
+    send_and_read_bounded(client, url, body, cancellation, MAX_RESPONSE_BYTES).await
+}
+
+async fn send_and_read_bounded(
+    client: &Client,
+    url: Url,
+    body: Vec<u8>,
+    cancellation: Cancellation,
+    max_response_bytes: usize,
 ) -> Result<Vec<u8>, LocalModelError> {
     let response = tokio::select! {
         _ = cancellation.cancelled() => return Err(LocalModelError::Cancelled),
@@ -346,7 +521,7 @@ async fn send_and_read(
     }
     if response
         .content_length()
-        .is_some_and(|size| size > MAX_RESPONSE_BYTES as u64)
+        .is_some_and(|size| size > max_response_bytes as u64)
     {
         return Err(LocalModelError::ResponseTooLarge);
     }
@@ -371,7 +546,7 @@ async fn send_and_read(
             chunk = response.chunk() => chunk.map_err(|_| LocalModelError::MalformedResponse)?,
         };
         let Some(chunk) = chunk else { break };
-        if bytes.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
+        if bytes.len().saturating_add(chunk.len()) > max_response_bytes {
             bytes.zeroize();
             return Err(LocalModelError::ResponseTooLarge);
         }
@@ -433,6 +608,18 @@ fn validated_runtime_url(
     url.set_path(match runtime {
         LocalModelRuntime::Ollama => "/api/chat",
         LocalModelRuntime::OpenaiCompatible => "/v1/chat/completions",
+    });
+    Ok(url)
+}
+
+fn validated_embedding_url(
+    endpoint: &str,
+    runtime: LocalModelRuntime,
+) -> Result<Url, LocalModelError> {
+    let mut url = validated_runtime_url(endpoint, runtime)?;
+    url.set_path(match runtime {
+        LocalModelRuntime::Ollama => "/api/embed",
+        LocalModelRuntime::OpenaiCompatible => "/v1/embeddings",
     });
     Ok(url)
 }
@@ -539,6 +726,38 @@ struct OpenaiBody<'a> {
     temperature: f32,
 }
 
+#[derive(Serialize)]
+struct OllamaEmbeddingBody<'a> {
+    model: &'a str,
+    input: &'a str,
+    truncate: bool,
+}
+
+#[derive(Serialize)]
+struct OpenaiEmbeddingBody<'a> {
+    model: &'a str,
+    input: [&'a str; 1],
+}
+
+fn serialize_embedding_request(
+    runtime: LocalModelRuntime,
+    model: &str,
+    text: &str,
+) -> Result<Vec<u8>, LocalModelError> {
+    match runtime {
+        LocalModelRuntime::Ollama => serde_json::to_vec(&OllamaEmbeddingBody {
+            model,
+            input: text,
+            truncate: false,
+        }),
+        LocalModelRuntime::OpenaiCompatible => serde_json::to_vec(&OpenaiEmbeddingBody {
+            model,
+            input: [text],
+        }),
+    }
+    .map_err(|_| LocalModelError::InvalidInput)
+}
+
 fn serialize_request_body(
     runtime: LocalModelRuntime,
     model: &str,
@@ -624,6 +843,75 @@ struct OpenaiChoice {
 #[derive(Deserialize)]
 struct OpenaiMessage {
     content: String,
+}
+
+#[derive(Deserialize)]
+struct OllamaEmbeddingResponse {
+    embeddings: Vec<Vec<f32>>,
+}
+
+#[derive(Deserialize)]
+struct OpenaiEmbeddingResponse {
+    data: Vec<OpenaiEmbeddingData>,
+}
+
+#[derive(Deserialize)]
+struct OpenaiEmbeddingData {
+    index: usize,
+    embedding: Vec<f32>,
+}
+
+fn parse_embedding_response(
+    runtime: LocalModelRuntime,
+    bytes: &[u8],
+) -> Result<Vec<f32>, LocalModelError> {
+    let vector = match runtime {
+        LocalModelRuntime::Ollama => {
+            let mut response = serde_json::from_slice::<OllamaEmbeddingResponse>(bytes)
+                .map_err(|_| LocalModelError::MalformedResponse)?;
+            if response.embeddings.len() != 1 {
+                for embedding in &mut response.embeddings {
+                    embedding.zeroize();
+                }
+                return Err(LocalModelError::MalformedResponse);
+            }
+            response.embeddings.swap_remove(0)
+        }
+        LocalModelRuntime::OpenaiCompatible => {
+            let mut response = serde_json::from_slice::<OpenaiEmbeddingResponse>(bytes)
+                .map_err(|_| LocalModelError::MalformedResponse)?;
+            if response.data.len() != 1 || response.data[0].index != 0 {
+                for item in &mut response.data {
+                    item.embedding.zeroize();
+                }
+                return Err(LocalModelError::MalformedResponse);
+            }
+            response.data.swap_remove(0).embedding
+        }
+    };
+    normalize_embedding(vector)
+}
+
+fn normalize_embedding(mut vector: Vec<f32>) -> Result<Vec<f32>, LocalModelError> {
+    if !(MIN_EMBEDDING_DIMENSIONS..=MAX_EMBEDDING_DIMENSIONS).contains(&vector.len())
+        || vector.iter().any(|value| !value.is_finite())
+    {
+        vector.zeroize();
+        return Err(LocalModelError::MalformedResponse);
+    }
+    let squared_norm = vector
+        .iter()
+        .map(|value| f64::from(*value) * f64::from(*value))
+        .sum::<f64>();
+    if !squared_norm.is_finite() || squared_norm <= f64::EPSILON {
+        vector.zeroize();
+        return Err(LocalModelError::MalformedResponse);
+    }
+    let norm = squared_norm.sqrt() as f32;
+    for value in &mut vector {
+        *value /= norm;
+    }
+    Ok(vector)
 }
 
 fn parse_response(runtime: LocalModelRuntime, bytes: &[u8]) -> Result<String, LocalModelError> {
@@ -793,6 +1081,100 @@ mod tests {
                 "{invalid}"
             );
         }
+        assert_eq!(
+            validated_embedding_url("http://127.0.0.1:11434", LocalModelRuntime::Ollama,)
+                .unwrap()
+                .path(),
+            "/api/embed",
+        );
+        assert_eq!(
+            validated_embedding_url("http://127.0.0.1:1234", LocalModelRuntime::OpenaiCompatible,)
+                .unwrap()
+                .path(),
+            "/v1/embeddings",
+        );
+    }
+
+    #[test]
+    fn parses_and_normalizes_one_bounded_embedding() {
+        let values = (0..MIN_EMBEDDING_DIMENSIONS)
+            .map(|index| {
+                if index == 0 {
+                    3.0
+                } else if index == 1 {
+                    4.0
+                } else {
+                    0.0
+                }
+            })
+            .collect::<Vec<_>>();
+        let ollama = serde_json::json!({ "embeddings": [values] });
+        let embedding =
+            parse_embedding_response(LocalModelRuntime::Ollama, ollama.to_string().as_bytes())
+                .unwrap();
+        assert_eq!(embedding.len(), MIN_EMBEDDING_DIMENSIONS);
+        assert!((embedding[0] - 0.6).abs() < 0.0001);
+        assert!((embedding[1] - 0.8).abs() < 0.0001);
+
+        let openai = serde_json::json!({
+            "data": [{ "index": 0, "embedding": vec![1.0; MIN_EMBEDDING_DIMENSIONS] }]
+        });
+        let embedding = parse_embedding_response(
+            LocalModelRuntime::OpenaiCompatible,
+            openai.to_string().as_bytes(),
+        )
+        .unwrap();
+        assert_eq!(embedding.len(), MIN_EMBEDDING_DIMENSIONS);
+        assert!((embedding.iter().map(|value| value * value).sum::<f32>() - 1.0).abs() < 0.0001);
+    }
+
+    #[test]
+    fn rejects_empty_multiple_small_and_zero_embeddings() {
+        for body in [
+            serde_json::json!({ "embeddings": [] }),
+            serde_json::json!({ "embeddings": [vec![1.0; 64], vec![1.0; 64]] }),
+            serde_json::json!({ "embeddings": [vec![1.0; 8]] }),
+            serde_json::json!({ "embeddings": [vec![0.0; 64]] }),
+        ] {
+            assert_eq!(
+                parse_embedding_response(LocalModelRuntime::Ollama, body.to_string().as_bytes())
+                    .err(),
+                Some(LocalModelError::MalformedResponse),
+            );
+        }
+    }
+
+    #[test]
+    fn embedding_request_uses_explicit_loopback_endpoint_and_never_echoes_input() {
+        let body = serde_json::json!({
+            "embeddings": [vec![1.0; MIN_EMBEDDING_DIMENSIONS]]
+        });
+        let (listener, handle) = one_response_server(json_response(&body.to_string()));
+        let request_id = "018f47ec-7d2a-4bf8-a7f0-f2b45c7c9107";
+        let result = tauri::async_runtime::block_on(execute_embedding_request(
+            LocalEmbeddingRequest {
+                enabled: true,
+                request_id: request_id.to_owned(),
+                runtime: LocalModelRuntime::Ollama,
+                endpoint: endpoint_for(&listener),
+                model: "nomic-embed-text".to_owned(),
+                text: "EXPLICIT_QUERY_CANARY".to_owned(),
+            },
+            Cancellation::default(),
+            Duration::from_secs(2),
+        ))
+        .unwrap();
+        assert_eq!(result.request_id, request_id);
+        assert_eq!(result.dimensions, MIN_EMBEDDING_DIMENSIONS);
+        assert!(
+            !serde_json::to_string(&result)
+                .unwrap()
+                .contains("EXPLICIT_QUERY_CANARY")
+        );
+        let request = handle.join().unwrap();
+        assert!(request.starts_with("POST /api/embed HTTP/1.1"));
+        assert!(request.contains("EXPLICIT_QUERY_CANARY"));
+        assert!(request.contains("\"truncate\":false"));
     }
 
     #[test]
@@ -974,6 +1356,25 @@ mod tests {
         assert_eq!(state.cancel(request_id), Ok(true));
         assert!(original.is_cancelled());
         assert!(!impostor.is_cancelled());
+    }
+
+    #[test]
+    fn native_session_opt_in_defaults_off_and_disabling_cancels_active_work() {
+        let state = LocalModelState::default();
+        assert_eq!(state.is_enabled(), Ok(false));
+        assert_eq!(state.set_enabled(true), Ok(()));
+        assert_eq!(state.is_enabled(), Ok(true));
+
+        let cancellation = Cancellation::default();
+        state
+            .register(
+                "018f47ec-7d2a-4bf8-a7f0-f2b45c7c9101".to_owned(),
+                cancellation.clone(),
+            )
+            .unwrap();
+        assert_eq!(state.set_enabled(false), Ok(()));
+        assert!(cancellation.is_cancelled());
+        assert_eq!(state.is_enabled(), Ok(false));
     }
 
     #[test]

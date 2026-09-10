@@ -9,6 +9,7 @@ members = [
   "crates/measurably-cli",
   "crates/measurably-native-host",
   "crates/measurably-store",
+  "crates/measurably-vault",
   "crates/measurably-keystore",
   "apps/desktop/src-tauri",
 ]

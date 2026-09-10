@@ -16,6 +16,7 @@ measurably-contracts = { path = "../../../crates/measurably-contracts" }
 measurably-ipc = { path = "../../../crates/measurably-ipc" }
 measurably-keystore = { path = "../../../crates/measurably-keystore" }
 measurably-platform = { path = "../../../crates/measurably-platform" }
+measurably-vault = { path = "../../../crates/measurably-vault" }
 base64.workspace = true
 getrandom.workspace = true
 hmac.workspace = true
@@ -28,8 +29,13 @@ tauri-plugin-global-shortcut = "2"
 tokio.workspace = true
 zeroize.workspace = true
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 libc.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSRunningApplication", "NSWindow", "libc"] }
 objc2-application-services = { version = "0.3.2", default-features = false, features = ["std", "HIServices", "AXError", "AXUIElement", "AXValue", "libc", "objc2", "objc2-core-graphics"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes", "CFDictionary", "CFNumber", "CFString", "objc2"] }

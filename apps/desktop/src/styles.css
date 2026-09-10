@@ -273,15 +273,15 @@ h1 { margin: 0; color: var(--text); font-size: clamp(36px, 5.2vw, 61px); font-we
 .composer-card button:disabled { cursor: wait; opacity: .62; }
 .composer-pill.composer-error { border-color: var(--composer-danger-line); }
 .composer-pill.composer-error .composer-pill-copy small { color: var(--composer-danger); }
-.composer-card { display: flex; flex-direction: column; padding: 11px 12px 9px; border-radius: 18px; outline: none; }
-.composer-card header { min-height: 34px; display: flex; align-items: center; gap: 9px; }
+.composer-card { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 12px 13px 10px; border-radius: 18px; outline: none; }
+.composer-card header { min-height: 36px; display: flex; align-items: center; gap: 9px; }
 .composer-card header .composer-mark { width: 30px; height: 30px; border-radius: 9px; }
 .composer-identity { display: grid; min-width: 0; flex: 1; gap: 2px; }
 .composer-identity strong { font-size: 12px; font-weight: 720; letter-spacing: -.015em; }
-.composer-identity small { display: flex; align-items: center; gap: 6px; color: var(--composer-quiet); font-size: 9px; }
+.composer-identity small { display: flex; align-items: center; gap: 6px; color: var(--composer-quiet); font-size: 10px; }
 .composer-identity small span { color: var(--composer-muted); }
 .composer-identity small i { width: 3px; height: 3px; border-radius: 50%; background: var(--composer-accent); }
-.composer-card .composer-close { width: 34px; height: 34px; display: grid; place-items: center; flex: 0 0 auto; padding: 0; border-color: transparent; color: var(--composer-quiet); background: transparent; font-size: 20px; line-height: 1; }
+.composer-card .composer-close { width: 36px; height: 36px; display: grid; place-items: center; flex: 0 0 auto; padding: 0; border-color: transparent; color: var(--composer-quiet); background: transparent; font-size: 20px; line-height: 1; }
 .composer-card .composer-close:hover { color: var(--composer-text); border-color: var(--composer-line-soft); background: var(--composer-accent-soft); }
 .composer-score { min-height: 70px; display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 7px; padding: 7px 10px 7px 7px; border: 1px solid var(--composer-line-soft); border-radius: 13px; background: var(--composer-surface-inset); }
 .composer-score-dial { --composer-score: 0%; width: 56px; height: 56px; display: grid; place-content: center; position: relative; overflow: hidden; border-radius: 50%; background: conic-gradient(var(--composer-accent) var(--composer-score), var(--composer-line-soft) 0); }
@@ -289,25 +289,27 @@ h1 { margin: 0; color: var(--text); font-size: clamp(36px, 5.2vw, 61px); font-we
 .composer-score-dial strong,
 .composer-score-dial small { position: relative; z-index: 1; text-align: center; }
 .composer-score-dial strong { color: var(--composer-text); font-size: 21px; font-weight: 720; line-height: .9; letter-spacing: -.05em; }
-.composer-score-dial small { margin-top: 2px; color: var(--composer-quiet); font-size: 7px; }
+.composer-score-dial small { margin-top: 2px; color: var(--composer-quiet); font-size: 8px; }
 .composer-score-copy { min-width: 0; }
-.composer-score-copy > span { color: var(--composer-accent); font-size: 9px; font-weight: 720; }
-.composer-score-copy > strong { display: block; margin-top: 2px; color: var(--composer-text); font-size: 11px; font-weight: 690; letter-spacing: -.01em; }
-.composer-score-copy p { max-height: 27px; overflow: hidden; margin: 3px 0 0; color: var(--composer-muted); font-size: 9px; line-height: 1.35; }
+.composer-score-copy > span { color: var(--composer-accent); font-size: 10px; font-weight: 720; }
+.composer-score-copy > strong { display: block; margin-top: 2px; color: var(--composer-text); font-size: 12px; font-weight: 690; letter-spacing: -.01em; }
+.composer-score-copy p { margin: 3px 0 0; color: var(--composer-muted); font-size: 10px; line-height: 1.4; }
 .composer-actions { display: flex; gap: 4px; margin-top: 7px; }
-.composer-actions button { min-width: 0; min-height: 34px; flex: 1 1 0; overflow: hidden; padding: 5px 3px; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.composer-actions button { min-width: 0; min-height: 36px; flex: 1 1 0; overflow: hidden; padding: 5px 3px; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .composer-actions button:hover:not(:disabled) { color: var(--composer-text); border-color: var(--composer-accent); }
 .composer-actions button.is-active { border-color: var(--composer-accent); color: var(--composer-accent-ink); background: var(--composer-accent); font-weight: 740; }
 .composer-preview-heading { min-height: 22px; display: flex; align-items: end; justify-content: space-between; gap: 10px; margin-top: 6px; }
-.composer-preview-heading label { color: var(--composer-muted); font-size: 9px; font-weight: 690; }
-.composer-preview-heading span { color: var(--composer-quiet); font-size: 9px; }
-.composer-preview-heading button { min-height: 28px; padding: 2px 7px; border-color: transparent; color: var(--composer-accent); background: transparent; font-size: 9px; }
+.composer-preview-heading label { color: var(--composer-muted); font-size: 10px; font-weight: 690; }
+.composer-preview-heading span { color: var(--composer-quiet); font-size: 10px; }
+.composer-preview-heading button { min-height: 28px; padding: 3px 8px; border-color: transparent; color: var(--composer-accent); background: transparent; font-size: 10px; }
 .composer-preview-heading button:hover { border-color: var(--composer-line-soft); background: var(--composer-accent-soft); }
-.composer-card textarea { width: 100%; min-height: 65px; flex: 1 1 auto; resize: none; padding: 8px 9px; border: 1px solid var(--composer-line-soft); border-radius: 10px; color: var(--composer-text); background: var(--composer-surface-inset); font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.composer-card textarea { width: 100%; min-height: 76px; flex: 1 0 76px; resize: none; padding: 9px 10px; border: 1px solid var(--composer-line-soft); border-radius: 10px; color: var(--composer-text); background: var(--composer-surface-inset); font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .composer-card footer { min-height: 38px; display: flex; align-items: center; gap: 9px; margin-top: 7px; }
-.composer-card footer > span { min-width: 0; flex: 1; color: var(--composer-muted); font-size: 9px; line-height: 1.3; }
-.composer-card footer .composer-primary { flex: 0 0 auto; min-height: 34px; max-width: 154px; overflow: hidden; padding: 6px 10px; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
-.composer-boundary { display: flex; justify-content: space-between; gap: 10px; margin: 2px 0 0; color: var(--composer-quiet); font-size: 8px; line-height: 1.25; }
+.composer-card footer > span { min-width: 0; flex: 1; color: var(--composer-muted); font-size: 10px; line-height: 1.35; }
+.composer-card footer .composer-library { flex: 0 0 auto; min-height: 36px; padding: 6px 9px; color: var(--composer-accent); background: transparent; font-size: 10px; }
+.composer-card footer .composer-library:hover:not(:disabled) { border-color: var(--composer-accent); background: var(--composer-accent-soft); }
+.composer-card footer .composer-primary { flex: 0 0 auto; min-height: 36px; max-width: 164px; overflow: hidden; padding: 6px 11px; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.composer-boundary { display: flex; justify-content: space-between; gap: 10px; margin: 3px 0 0; color: var(--composer-quiet); font-size: 9px; line-height: 1.3; }
 .composer-boundary span:last-child { text-align: right; }
 .composer-card button:focus-visible,
 .composer-card textarea:focus-visible,
@@ -389,4 +391,210 @@ h1 { margin: 0; color: var(--text); font-size: clamp(36px, 5.2vw, 61px); font-we
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .voice-status > i { animation: none; }
+}
+
+/* Explicit prompt library. Prompt-bearing actions in this surface are always user-triggered. */
+.library-handoff { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin: 16px 0 -1px; padding: 13px 16px; border: 1px solid var(--mint-deep); border-radius: 13px 13px 0 0; color: var(--muted); background: #10231d; }
+.library-handoff span { display: grid; gap: 3px; font-size: 12px; line-height: 1.45; }
+.library-handoff strong { color: var(--mint); font-size: 13px; }
+.library-handoff button { flex: 0 0 auto; min-height: 36px; padding: 7px 11px; border: 1px solid var(--mint-deep); border-radius: 8px; color: var(--text); background: #0b1915; cursor: pointer; }
+.library-handoff + .prompt-library { margin-top: 0; border-radius: 0 0 15px 15px; }
+.prompt-library { margin-top: 16px; overflow: hidden; border: 1px solid var(--line-soft); border-radius: 15px; background: var(--panel); }
+.prompt-library button, .prompt-library input { font: inherit; }
+.prompt-library button { min-height: 36px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); background: #0b1915; cursor: pointer; }
+.prompt-library button:hover:not(:disabled) { color: var(--text); border-color: var(--mint-deep); }
+.prompt-library button:disabled { cursor: not-allowed; opacity: .46; }
+.prompt-library button:focus-visible, .prompt-library input:focus-visible, .vault-preview pre:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+.prompt-library-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 20px 22px 17px; border-bottom: 1px solid var(--line-soft); }
+.prompt-library-heading h2, .vault-action-heading h3, .vault-results-heading h3, .vault-preview h3 { margin: 0; color: var(--text); }
+.prompt-library-heading h2 { font-size: 17px; font-weight: 650; letter-spacing: -.012em; }
+.prompt-library-heading p, .vault-action-heading p { margin: 5px 0 0; color: var(--quiet); font-size: 12px; line-height: 1.5; }
+.prompt-library-heading-actions { display: flex; align-items: center; gap: 9px; }
+.prompt-library-heading-actions button { padding: 7px 10px; font-size: 11px; }
+.vault-state { color: var(--quiet); font-size: 11px; white-space: nowrap; }
+.vault-state.is-ready { color: var(--mint); }
+.vault-state.is-unavailable { color: var(--rose); }
+.vault-unavailable { padding: 24px 22px 26px; }
+.vault-unavailable strong { color: var(--rose); font-size: 14px; }
+.vault-unavailable p { max-width: 66ch; margin: 6px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.prompt-library-workspace { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(250px, .92fr); }
+.vault-actions-pane { padding: 21px 22px 23px; border-right: 1px solid var(--line-soft); }
+.vault-action-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.vault-action-heading h3, .vault-results-heading h3, .vault-preview h3 { font-size: 14px; font-weight: 640; letter-spacing: -.005em; }
+.vault-action-heading > button { flex: 0 0 auto; padding: 7px 12px; color: #092019; border-color: var(--mint); background: var(--mint); font-size: 11px; font-weight: 700; }
+.vault-save-form { display: grid; gap: 9px; margin-top: 15px; padding: 15px; border: 1px solid #315e51; border-radius: 11px; background: #0a1714; }
+.vault-save-form > label:not(.vault-consent), .vault-recall > label { color: var(--muted); font-size: 11px; font-weight: 650; }
+.vault-save-form input[type="text"], .vault-search-row input { width: 100%; min-width: 0; min-height: 38px; padding: 8px 10px; border: 1px solid #29463e; border-radius: 8px; color: var(--text); background: #07120f; font-size: 13px; }
+.vault-save-form input::placeholder, .vault-search-row input::placeholder { color: #6f8a82; }
+.vault-consent { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 9px; align-items: start; color: var(--text); font-size: 12px; line-height: 1.48; }
+.vault-consent input { margin: 3px 0 0; accent-color: var(--mint); }
+.vault-save-form > p, .vault-recall > p { margin: 0; color: var(--quiet); font-size: 11px; line-height: 1.5; }
+.vault-form-actions, .vault-preview-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.vault-form-actions button, .vault-preview-actions button { padding: 7px 11px; font-size: 11px; }
+.prompt-library .vault-primary { color: #092019; border-color: var(--mint); background: var(--mint); font-weight: 700; }
+.prompt-library .vault-primary:hover:not(:disabled) { color: #092019; border-color: #a4ebd2; background: #a4ebd2; }
+.vault-recall { margin-top: 21px; padding-top: 19px; border-top: 1px solid var(--line-soft); }
+.vault-recall > label { display: block; margin-top: 13px; }
+.vault-search-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 7px 0; }
+.vault-search-row button { min-width: 82px; padding: 7px 12px; font-size: 11px; }
+.vault-results-pane { min-width: 0; background: #0a1613; }
+.vault-results-heading { display: flex; align-items: center; justify-content: space-between; padding: 17px 18px 13px; border-bottom: 1px solid var(--line-soft); }
+.vault-results-heading span { min-width: 26px; padding: 3px 7px; border-radius: 999px; color: var(--mint); background: #10231d; font-size: 10px; text-align: center; }
+.vault-list { max-height: 342px; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.vault-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 7px; padding: 8px 9px; border-bottom: 1px solid var(--line-soft); }
+.vault-item { min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 10px; border-color: transparent !important; text-align: left; }
+.vault-item > span:first-child { min-width: 0; display: grid; gap: 3px; }
+.vault-item strong { overflow: hidden; color: var(--text); font-size: 12px; font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
+.vault-item small { color: var(--quiet); font-size: 10px; }
+.vault-item.is-selected { border-color: var(--mint-deep) !important; background: #10231d; }
+.vault-index-state { flex: 0 0 auto; color: var(--quiet); font-size: 10px; }
+.vault-delete { min-height: 34px !important; padding: 6px 8px; border-color: transparent !important; color: var(--quiet) !important; background: transparent !important; font-size: 10px; }
+.vault-delete:hover { color: var(--rose) !important; border-color: #623c3c !important; background: #211514 !important; }
+.vault-empty { padding: 29px 20px 32px; }
+.vault-empty strong { color: var(--text); font-size: 13px; }
+.vault-empty p { max-width: 40ch; margin: 7px 0 13px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.vault-empty button { padding: 7px 10px; font-size: 11px; }
+.vault-preview { display: grid; gap: 12px; padding: 18px 22px; border-top: 1px solid #315e51; background: #0d211a; }
+.vault-preview > div:first-child > span { display: block; margin-bottom: 3px; color: var(--mint); font-size: 11px; font-weight: 650; }
+.vault-preview pre { max-height: 180px; overflow: auto; margin: 0; padding: 12px 13px; border: 1px solid var(--line-soft); border-radius: 9px; color: var(--text); background: #07120f; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vault-confirm { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 15px 22px; border-top: 1px solid #623c3c; background: #211514; }
+.vault-confirm strong { color: var(--rose); font-size: 13px; }
+.vault-confirm p { margin: 4px 0 0; color: #d2aaaa; font-size: 11px; line-height: 1.45; }
+.vault-confirm > div:last-child { display: flex; flex: 0 0 auto; gap: 8px; }
+.vault-confirm button { padding: 7px 10px; font-size: 11px; }
+.prompt-library .vault-danger { color: #211514; border-color: var(--rose); background: var(--rose); font-weight: 700; }
+.prompt-library .vault-delete-library { color: var(--rose); border-color: color-mix(in srgb, var(--rose) 55%, var(--line)); }
+.vault-erase-confirm > div:first-child { flex: 1; }
+.vault-erase-confirm label { display: block; margin-top: 10px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.vault-erase-confirm input { width: min(100%, 360px); margin-top: 5px; }
+.vault-notice { margin: 0; padding: 11px 22px 13px; border-top: 1px solid var(--line-soft); color: var(--muted); background: #081310; font-size: 11px; line-height: 1.45; }
+
+@media (max-width: 760px) {
+  .prompt-library-heading, .vault-confirm { align-items: flex-start; flex-direction: column; }
+  .prompt-library-heading-actions { width: 100%; justify-content: space-between; }
+  .prompt-library-workspace { grid-template-columns: 1fr; }
+  .vault-actions-pane { border-right: 0; border-bottom: 1px solid var(--line-soft); }
+  .vault-list { max-height: none; }
+}
+
+@media (max-width: 460px) {
+  .library-handoff { align-items: stretch; flex-direction: column; }
+  .prompt-library-heading, .vault-actions-pane, .vault-preview, .vault-confirm { padding-inline: 16px; }
+  .prompt-library-heading-actions, .vault-action-heading, .vault-form-actions, .vault-preview-actions { align-items: stretch; flex-direction: column; }
+  .vault-search-row { grid-template-columns: 1fr; }
+  .vault-search-row button { width: 100%; }
+  .vault-list li { grid-template-columns: 1fr; }
+  .vault-delete { justify-self: start; }
+}
+
+/* A 396-point native overlay becomes roughly 198 CSS pixels at 200% zoom. */
+@media (max-width: 300px) {
+  .composer-card { padding: 10px; }
+  .composer-score { grid-template-columns: 48px minmax(0, 1fr); gap: 9px; }
+  .composer-score-dial { width: 46px; height: 46px; }
+  .composer-score-dial strong { font-size: 18px; }
+  .composer-actions { flex-wrap: wrap; }
+  .composer-actions button { flex: 1 1 calc(50% - 4px); }
+  .composer-preview-heading { align-items: flex-start; flex-direction: column; }
+  .composer-card footer { flex-wrap: wrap; }
+  .composer-card footer > span { order: 3; flex-basis: 100%; }
+  .composer-card footer .composer-library,
+  .composer-card footer .composer-primary { flex: 1 1 auto; max-width: none; }
+  .composer-boundary { flex-direction: column; }
+  .composer-boundary span:last-child { text-align: left; }
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not(.composer-overlay-document) {
+    color: #17251f;
+    background: #f3f8f6;
+    color-scheme: light;
+    --canvas: #f3f8f6;
+    --sidebar: #edf4f1;
+    --panel: #ffffff;
+    --line: #a7beb5;
+    --line-soft: #d3e1dc;
+    --text: #17251f;
+    --muted: #405c52;
+    --quiet: #516a61;
+    --mint: #18785f;
+    --mint-deep: #12664f;
+    --sky: #256f8f;
+    --rose: #9e3439;
+  }
+  :root:not(.composer-overlay-document) .nav-link:hover { background: #e1ece7; }
+  :root:not(.composer-overlay-document) .nav-link.active { border-color: #9bbcaf; background: #dcebe5; }
+  :root:not(.composer-overlay-document) .topbar { background: rgb(243 248 246 / 88%); }
+  :root:not(.composer-overlay-document) .refresh-button,
+  :root:not(.composer-overlay-document) .error-panel button,
+  :root:not(.composer-overlay-document) .voice-button,
+  :root:not(.composer-overlay-document) .voice-cancel,
+  :root:not(.composer-overlay-document) .action-row button,
+  :root:not(.composer-overlay-document) .editor-controls button,
+  :root:not(.composer-overlay-document) .suggest-button,
+  :root:not(.composer-overlay-document) .suggestion-card button,
+  :root:not(.composer-overlay-document) .library-handoff button,
+  :root:not(.composer-overlay-document) .prompt-library button { background: #f7fbf9; }
+  :root:not(.composer-overlay-document) .privacy-seal,
+  :root:not(.composer-overlay-document) .offline-badge,
+  :root:not(.composer-overlay-document) .mode-badge,
+  :root:not(.composer-overlay-document) .composer-setup > button,
+  :root:not(.composer-overlay-document) .vault-results-heading span,
+  :root:not(.composer-overlay-document) .vault-item.is-selected { border-color: #9bbcaf !important; background: #dceee7; }
+  :root:not(.composer-overlay-document) .coach-panel { background: linear-gradient(145deg, #eef7f3 0%, var(--panel) 48%); }
+  :root:not(.composer-overlay-document) .model-settings,
+  :root:not(.composer-overlay-document) .model-check button,
+  :root:not(.composer-overlay-document) .voice-status,
+  :root:not(.composer-overlay-document) .release-truth,
+  :root:not(.composer-overlay-document) .setup-boundary,
+  :root:not(.composer-overlay-document) .privacy-rail,
+  :root:not(.composer-overlay-document) .empty-mark,
+  :root:not(.composer-overlay-document) .library-handoff,
+  :root:not(.composer-overlay-document) .vault-results-pane { background: #f7fbf9; }
+  :root:not(.composer-overlay-document) .model-settings-grid input[type="text"],
+  :root:not(.composer-overlay-document) .model-settings-grid input[type="url"],
+  :root:not(.composer-overlay-document) .model-settings-grid select,
+  :root:not(.composer-overlay-document) .prompt-editor,
+  :root:not(.composer-overlay-document) .response-editor,
+  :root:not(.composer-overlay-document) .vault-save-form input[type="text"],
+  :root:not(.composer-overlay-document) .vault-search-row input,
+  :root:not(.composer-overlay-document) .vault-preview pre { color: var(--text); border-color: var(--line); background: #ffffff; }
+  :root:not(.composer-overlay-document) .prompt-editor::placeholder,
+  :root:not(.composer-overlay-document) .response-editor::placeholder,
+  :root:not(.composer-overlay-document) .vault-save-form input::placeholder,
+  :root:not(.composer-overlay-document) .vault-search-row input::placeholder { color: #627970; }
+  :root:not(.composer-overlay-document) .prompt-assessment { background: #f7fbf9; }
+  :root:not(.composer-overlay-document) .assessment-score,
+  :root:not(.composer-overlay-document) .suggestion-card,
+  :root:not(.composer-overlay-document) .vault-preview { background: #eef7f3; }
+  :root:not(.composer-overlay-document) .dimension-meter > i { background: #d7e6df; }
+  :root:not(.composer-overlay-document) .composer-setup { background: linear-gradient(90deg, #eef7f3, #f7fbf9); }
+  :root:not(.composer-overlay-document) .loading-line { background: #d7e6df; }
+  :root:not(.composer-overlay-document) .vault-save-form { border-color: #9bbcaf; background: #f7fbf9; }
+  :root:not(.composer-overlay-document) .vault-notice { background: #edf5f1; }
+  :root:not(.composer-overlay-document) .action-row button:first-child,
+  :root:not(.composer-overlay-document) .vault-action-heading > button,
+  :root:not(.composer-overlay-document) .prompt-library .vault-primary { color: #ffffff; border-color: var(--mint); background: var(--mint); }
+  :root:not(.composer-overlay-document) .action-row button:first-child:hover,
+  :root:not(.composer-overlay-document) .prompt-library .vault-primary:hover:not(:disabled) { color: #ffffff; border-color: #0f624d; background: #0f624d; }
+  :root:not(.composer-overlay-document) .voice-button.is-recording,
+  :root:not(.composer-overlay-document) .error-panel,
+  :root:not(.composer-overlay-document) .cancel-button,
+  :root:not(.composer-overlay-document) .editor-controls .cancel-button,
+  :root:not(.composer-overlay-document) .vault-delete:hover,
+  :root:not(.composer-overlay-document) .vault-confirm { border-color: #d9a6a8 !important; background: #fff2f2 !important; }
+  :root:not(.composer-overlay-document) .voice-button.is-recording,
+  :root:not(.composer-overlay-document) .prompt-library .vault-danger { color: #ffffff; background: var(--rose); }
+  :root:not(.composer-overlay-document) .error-panel p,
+  :root:not(.composer-overlay-document) .vault-confirm p { color: #7d4548; }
+}
+
+@media (forced-colors: active) {
+  .sidebar, .topbar, .system-panel, .setup-panel, .history-panel, .error-panel, .loading-panel, .coach-panel,
+  .library-handoff, .library-handoff button, .prompt-library, .prompt-library button, .prompt-library input, .vault-save-form, .vault-preview pre,
+  .composer-pill, .composer-card, .composer-score, .composer-card button, .composer-card textarea { border-color: CanvasText; background: Canvas; color: CanvasText; box-shadow: none; }
+  .composer-pill, .composer-card { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .prompt-library .vault-primary, .prompt-library .vault-danger, .vault-item.is-selected,
+  .composer-primary, .composer-actions button.is-active { forced-color-adjust: none; color: HighlightText; border-color: Highlight; background: Highlight; }
+  .vault-state.is-ready, .vault-state.is-unavailable { color: CanvasText; }
 }

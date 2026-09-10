@@ -17,7 +17,7 @@ structure across six dimensions without sending the prompt to a model provider.
 | Browser extension | Developer preview | A reproducible, checksummed Chromium ZIP is available at [measurably.dev/download](https://measurably.dev/download). It adds local scoring, five rewrite actions, and an explicit transient next-prompt preview with safe Tab acceptance. It is loaded unpacked; account pairing and cloud sync remain paused. |
 | Terminal and agent hooks | Source preview | Official Codex and Claude Code `UserPromptSubmit` hooks can feed the local agent on macOS and Linux after explicit source setup. Windows setup, signed installers, and broad desktop-app capture are not available. |
 | Local MCP bridge | Downloadable source preview | A checksummed CLI archive exposes deterministic scoring, rewriting, and next-prompt suggestions to local MCP hosts. macOS is the only host targeted for local acceptance in this release; Windows and Linux remain packaged-source designs pending host and device acceptance. Host configuration remains separate from successful tool invocation. |
-| Native desktop | Source candidate | The owned prompt editor includes tray access and a global shortcut on macOS, Windows, and Linux. macOS source also contains an opt-in Accessibility overlay candidate for signed Claude and Codex apps; its full physical acceptance matrix is incomplete and it is not released. Windows and Linux use the owned-editor fallback because no native focused-composer adapter is available there. No trusted publisher-signed, notarized, or device-accepted package has shipped. |
+| Native desktop | Source candidate | The owned prompt editor now includes an explicitly saved SQLCipher prompt library, keyword recall, optional local vector recall through Ollama or an OpenAI-compatible loopback runtime, tray access, and a global shortcut on macOS, Windows, and Linux. macOS source also contains an opt-in Accessibility overlay candidate for signed Claude and Codex apps; its full physical acceptance matrix is incomplete and it is not released. Windows and Linux use the owned-editor fallback because no native focused-composer adapter is available there. No trusted publisher-signed, notarized, or device-accepted package has shipped. |
 | Community source release | In preparation | This repository is private and has no approved root license yet. |
 | Enterprise and public sector | Exploration | Possible deployment, identity, support, and evidence needs would be scoped per engagement; this is not a current offering or certification claim. |
 
@@ -57,8 +57,10 @@ details.
   submits it.
 - Windows and Linux do not have a native focused-composer overlay; their
   desktop fallback opens Measurably's owned editor.
-- Explicitly saved templates or versions are separate, user-invoked content
-  features.
+- Explicitly saved prompts are a separate user-invoked content class in a
+  physically separate encrypted local vault. They never enter measurement
+  history, analytics, hosted dashboards, or sync. See
+  [`docs/local-prompt-library.md`](docs/local-prompt-library.md).
 - Explicit AI features may process prompt text through the application and the
   named provider for that request; this boundary is disclosed before use.
 - Legacy browser authentication fails closed while secure, device-bound pairing

@@ -22,12 +22,14 @@ import {
   attemptLocalModel,
   createLocalModelRequestLifecycle,
   defaultLocalModelConfig,
+  embedWithLocalModel,
   localModelStatusLabel,
   newLocalModelRequestId,
   probeLocalModel,
   resolveLocalModelAttempt,
   resolveLocalModelProbe,
   rulesEngineState,
+  setNativeLocalModelEnabled,
   type LocalModelConfig,
 } from "./local-model-client";
 import {
@@ -49,9 +51,11 @@ import {
   type VoiceInputView,
 } from "./voice-input";
 import { ComposerOverlay } from "./composer-overlay";
+import { PromptLibrary } from "./prompt-library";
 import "./styles.css";
 
 const COMPANION_EVENT = "measurably://open-coach";
+const LIBRARY_DRAFT_EVENT = "measurably://open-library-with-draft";
 
 const stateLabels: Record<ComponentState, string> = {
   ready: "Ready",
@@ -283,11 +287,13 @@ function EmptyHistory({ snapshot }: { snapshot: DesktopSnapshot }) {
 
 function PromptCoach() {
   const [prompt, setPrompt] = React.useState("");
+  const [libraryDraft, setLibraryDraft] = React.useState<string | null>(null);
   const [assistantResponse, setAssistantResponse] = React.useState("");
   const [undoStack, setUndoStack] = React.useState<string[]>([]);
   const [suggestion, setSuggestion] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [localModel, setLocalModel] = React.useState<LocalModelConfig>(defaultLocalModelConfig);
+  const [embeddingModel, setEmbeddingModel] = React.useState("nomic-embed-text");
   const [modelState, setModelState] = React.useState<"rules" | "working" | "local_model" | "fallback">("rules");
   const [modelProbe, setModelProbe] = React.useState<"idle" | "checking" | "ready" | "unavailable">("idle");
   const [activeRequestId, setActiveRequestId] = React.useState<string | null>(null);
@@ -300,6 +306,9 @@ function PromptCoach() {
   const voiceController = React.useRef<VoiceInputController | null>(null);
   const promptRef = React.useRef(prompt);
   const assessment = React.useMemo(() => assessOwnedPrompt(prompt), [prompt]);
+  React.useEffect(() => () => {
+    void setNativeLocalModelEnabled(false);
+  }, []);
   React.useEffect(() => {
     let disposed = false;
     let release: (() => void) | undefined;
@@ -387,6 +396,26 @@ function PromptCoach() {
     setPrompt(next);
     setSuggestion(null);
   }, [prompt]);
+
+  React.useEffect(() => {
+    let disposed = false;
+    let release: (() => void) | undefined;
+    void listen<string>(LIBRARY_DRAFT_EVENT, (event) => {
+      setLibraryDraft(event.payload);
+      setNotice("Prompt popup draft staged in the private library. Your Workbench draft was not changed.");
+      window.requestAnimationFrame(() => {
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        document.getElementById("library")?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+      });
+    }).then((unlisten) => {
+      if (disposed) unlisten();
+      else release = unlisten;
+    });
+    return () => {
+      disposed = true;
+      release?.();
+    };
+  }, []);
 
   const rewriteWithRules = (action: PromptAction, fallbackMessage?: string) => {
     setModelState(rulesEngineState(fallbackMessage));
@@ -572,7 +601,32 @@ function PromptCoach() {
     setNotice("Editor, response context, suggestion, and undo history cleared from app state.");
   };
 
+  const embedForLibrary = React.useCallback(async (text: string) => {
+    if (!localModel.enabled) throw new Error("local_model_disabled");
+    const result = await embedWithLocalModel(
+      { ...localModel, model: embeddingModel },
+      newLocalModelRequestId(),
+      text,
+    );
+    return result.embedding;
+  }, [embeddingModel, localModel]);
+
+  const addLibraryContext = React.useCallback((context: string) => {
+    const current = promptRef.current;
+    const appended = appendTranscriptWithinUtf8Limit(
+      current,
+      `Context from a saved prompt:\n${context}`,
+      promptByteLimit,
+    );
+    replacePrompt(appended.text);
+    setNotice(appended.omitted
+      ? "Saved context added locally; some text was omitted at the editor limit."
+      : "Saved context added to the owned editor. Review it before use.");
+    return { omitted: appended.omitted };
+  }, [replacePrompt]);
+
   return (
+    <>
     <section className="coach-panel" id="coach" aria-labelledby="coach-title">
       <div className="coach-heading">
         <div>
@@ -592,12 +646,21 @@ function PromptCoach() {
               checked={localModel.enabled}
               disabled={interactionBusy}
               onChange={(event) => {
-                setLocalModel((config) => ({ ...config, enabled: event.target.checked }));
+                const enabled = event.target.checked;
+                setLocalModel((config) => ({ ...config, enabled }));
                 setModelProbe("idle");
                 setModelState("rules");
-                setNotice(event.target.checked
-                  ? "Local-model use is opted in for this app session. Nothing has been sent yet."
+                setNotice(enabled
+                  ? "Enabling local-model access for this app session…"
                   : "Local-model use disabled. Rules remain available offline.");
+                void setNativeLocalModelEnabled(enabled).then(() => {
+                  if (enabled) {
+                    setNotice("Local-model use is opted in for this app session. Nothing has been sent yet.");
+                  }
+                }).catch(() => {
+                  setLocalModel((config) => ({ ...config, enabled: false }));
+                  setNotice("Local-model access could not be enabled. Rules remain available offline.");
+                });
               }}
             />
             <span><strong>Use a local runtime for explicit actions</strong><small>Off by default · Session only · Rules fallback stays on</small></span>
@@ -650,6 +713,20 @@ function PromptCoach() {
                 setModelProbe("idle");
                 setModelState("rules");
                 setNotice("Local-model configuration changed. Check the runtime before sending editor content.");
+              }}
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </label>
+          <label>
+            Embedding model ID
+            <input
+              type="text"
+              value={embeddingModel}
+              disabled={!localModel.enabled || interactionBusy}
+              onChange={(event) => {
+                setEmbeddingModel(event.target.value);
+                setNotice("Embedding configuration changed. Recall will use it only when you click Save or Recall.");
               }}
               spellCheck={false}
               autoComplete="off"
@@ -820,8 +897,31 @@ function PromptCoach() {
         </div>
         <span className="coach-notice" role="status">{notice ?? "Nothing is auto-sent or executed."}</span>
       </div>
-      <p className="memory-note">JavaScript, HTTP clients, local-model runtimes, and operating-system audio services cannot guarantee immediate erasure of every prompt or audio byte from memory. Measurably does not persist this editor, model traffic, or recordings. Explicit local-model actions transmit the current editor content only to the configured loopback process; voice uses only an explicitly enabled, authenticated loopback adapter with no browser-speech or cloud fallback. Copying places content on the operating-system clipboard, where clipboard tools may retain or sync it.</p>
+      <p className="memory-note">JavaScript, HTTP clients, local-model runtimes, and operating-system audio services cannot guarantee immediate erasure of every prompt or audio byte from memory. Measurably does not persist this editor unless you explicitly save the current draft to the encrypted private library; it never persists model traffic or recordings. Explicit local-model actions transmit the current editor content only to the configured loopback process; voice uses only an explicitly enabled, authenticated loopback adapter with no browser-speech or cloud fallback. Copying places content on the operating-system clipboard, where clipboard tools may retain or sync it.</p>
     </section>
+    {libraryDraft ? (
+      <div className="library-handoff" role="status">
+        <span><strong>Prompt popup draft staged</strong>Your Workbench draft is unchanged. Save or search with the staged draft below.</span>
+        <button type="button" onClick={() => setLibraryDraft(null)}>Use Workbench draft instead</button>
+      </div>
+    ) : null}
+    <PromptLibrary
+      prompt={libraryDraft ?? prompt}
+      sourceSurface={libraryDraft ? "composer_overlay" : "owned_editor"}
+      onUsePrompt={(next) => {
+        replacePrompt(next);
+        setLibraryDraft(null);
+      }}
+      onAddContext={addLibraryContext}
+      embeddingConfig={{
+        enabled: localModel.enabled,
+        runtime: localModel.runtime,
+        endpoint: localModel.endpoint,
+        model: embeddingModel,
+      }}
+      embedText={localModel.enabled ? embedForLibrary : undefined}
+    />
+    </>
   );
 }
 
@@ -876,6 +976,7 @@ function App() {
         <nav aria-label="Desktop sections">
           <a className="nav-link active" href="#overview"><Mark name="pulse" />Overview</a>
           <a className="nav-link" href="#coach"><Mark name="spark" />Coach</a>
+          <a className="nav-link" href="#library"><Mark name="history" />Library</a>
           <a className="nav-link" href="#setup"><Mark name="setup" />Setup</a>
           <a className="nav-link" href="#history"><Mark name="history" />History</a>
           <a className="nav-link" href="#privacy"><Mark name="shield" />Privacy</a>
@@ -948,9 +1049,9 @@ function App() {
                   <StatusRow name="Cloud network" status={snapshot.network} />
                 </div>
                 <div className="privacy-rail">
-                  <span><i aria-hidden="true" />Prompt content stored<strong>No</strong></span>
+                  <span><i aria-hidden="true" />Automatic prompt storage<strong>No</strong></span>
                   <span><i aria-hidden="true" />Local model access<strong>Explicit opt-in</strong></span>
-                  <span><i aria-hidden="true" />History type<strong>Derived events</strong></span>
+                  <span><i aria-hidden="true" />Private library<strong>Explicit saves only</strong></span>
                 </div>
               </section>
 

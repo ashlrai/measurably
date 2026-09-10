@@ -22,6 +22,14 @@ export type LocalModelResult = {
   text: string;
 };
 
+export type LocalEmbeddingResult = {
+  requestId: string;
+  runtime: LocalModelRuntime;
+  model: string;
+  dimensions: number;
+  embedding: number[];
+};
+
 export type LocalModelAttempt =
   | { kind: "local_model"; result: LocalModelResult }
   | { kind: "rules_fallback"; message: string }
@@ -122,6 +130,27 @@ export function runLocalModel(
       job,
     },
   });
+}
+
+export function embedWithLocalModel(
+  config: LocalModelConfig,
+  requestId: string,
+  text: string,
+): Promise<LocalEmbeddingResult> {
+  return invoke<LocalEmbeddingResult>("local_model_embed", {
+    request: {
+      enabled: config.enabled,
+      requestId,
+      runtime: config.runtime,
+      endpoint: config.endpoint,
+      model: config.model,
+      text,
+    },
+  });
+}
+
+export function setNativeLocalModelEnabled(enabled: boolean): Promise<void> {
+  return invoke<void>("local_model_set_enabled", { enabled });
 }
 
 export function cancelLocalModel(requestId: string): Promise<boolean> {

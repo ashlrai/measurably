@@ -47,6 +47,10 @@ updated score are calculated locally. The overlay does not call a model or use
 chat history, assistant output, or next-prompt context.
 **Apply** remains disabled until a selected rewrite changes the draft, and
 **Keep original** restores the initial preview.
+The expanded overlay also exposes **Save / Recall**, which moves the reviewed
+draft transiently into the owned desktop Library after an explicit click. That
+handoff does not persist or search the draft; the user must still confirm Save
+or click Recall in the main app.
 
 Drafts are capped at 10,000 UTF-8 bytes. **Apply** uses a short-lived one-use
 capability and refuses to replace the field if the original draft changed. It
@@ -106,6 +110,27 @@ verification before any editor content is sent. Model settings remain
 session-only. **Clear** drops the prompt, pasted response, suggestion, and undo
 history from application state; JavaScript cannot guarantee immediate memory
 erasure.
+
+## Private prompt library
+
+The owned editor includes a separate explicitly saved prompt library backed by
+its own SQLCipher database and OS-keystore key. A title and consent checkbox are
+required for every save. Typing, scoring, rewriting, voice, focus, hook capture,
+and the native overlay never save or index a prompt automatically.
+
+Keyword recall is always available after a save. If a local runtime is enabled,
+the separately configured embedding model uses Ollama `/api/embed` or an
+OpenAI-compatible `/v1/embeddings` endpoint on the same numeric-loopback-only,
+no-proxy, no-redirect transport boundary. Indexing failure leaves the saved
+prompt available through keyword recall. Semantic Recall happens only on click,
+and returned prompts require **Replace draft** or **Add as context** before they
+change the editor. Nothing is submitted automatically.
+
+The library is not part of derived history, agent IPC, browser or terminal hook
+capture, Supabase sync, or analytics. Its danger zone can revoke the dedicated
+credential and remove active encrypted vault files. Export/import, cross-device
+transfer, and grounded generation remain future separately gated contracts. See
+[`../../docs/local-prompt-library.md`](../../docs/local-prompt-library.md).
 
 The owned editor also has explicit local voice input. Measurably checks a
 configured transcription runtime before it asks for microphone permission, so

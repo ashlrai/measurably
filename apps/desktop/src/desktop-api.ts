@@ -201,6 +201,97 @@ export function dismissComposerOverlay(): Promise<void> {
   return invoke<void>("composer_overlay_dismiss");
 }
 
+export type PromptVaultState = "disabled" | "locked" | "ready";
+
+export type PromptVaultSourceSurface = "owned_editor" | "composer_overlay" | "manual_note";
+
+export type PromptVaultStatus = {
+  schemaVersion: "prompt-vault.status.1";
+  state: PromptVaultState;
+  code: string;
+  itemCount: number;
+  contentStored: boolean;
+  embeddingsStored: boolean;
+};
+
+export type PromptVaultEmbedding = {
+  runtime: "ollama" | "openai_compatible";
+  model: string;
+  vector: number[];
+};
+
+export type PromptVaultItemSummary = {
+  id: string;
+  title: string;
+  sourceSurface: PromptVaultSourceSurface;
+  createdAtMs: number;
+  updatedAtMs: number;
+  indexed: boolean;
+  embeddingRuntime: "ollama" | "openai_compatible" | null;
+  embeddingModel: string | null;
+};
+
+export type PromptVaultItem = PromptVaultItemSummary & {
+  prompt: string;
+};
+
+export type PromptVaultSearchResult = {
+  item: PromptVaultItem;
+  matchKind: "semantic" | "keyword";
+  similarity: number | null;
+};
+
+export type SavePromptVaultItemRequest = {
+  title: string;
+  prompt: string;
+  sourceSurface: PromptVaultSourceSurface;
+  embedding?: PromptVaultEmbedding;
+};
+
+export type SearchPromptVaultRequest = {
+  query: string;
+  embedding?: number[];
+  runtime?: "ollama" | "openai_compatible";
+  model?: string;
+};
+
+export function getPromptVaultStatus(): Promise<PromptVaultStatus> {
+  return invoke<PromptVaultStatus>("prompt_vault_status");
+}
+
+export function listPromptVaultItems(): Promise<PromptVaultItemSummary[]> {
+  return invoke<PromptVaultItemSummary[]>("prompt_vault_list");
+}
+
+export function getPromptVaultItem(id: string): Promise<PromptVaultItem | null> {
+  return invoke<PromptVaultItem | null>("prompt_vault_get", { id });
+}
+
+export function savePromptVaultItem(request: SavePromptVaultItemRequest): Promise<PromptVaultItem> {
+  return invoke<PromptVaultItem>("prompt_vault_save", { request });
+}
+
+export function deletePromptVaultItem(id: string): Promise<boolean> {
+  return invoke<boolean>("prompt_vault_delete", { id });
+}
+
+export type PromptVaultEraseResult = {
+  keyRevoked: boolean;
+  encryptedFilesRemoved: boolean;
+};
+
+export function deletePromptVaultLibrary(confirmation: string): Promise<PromptVaultEraseResult> {
+  return invoke<PromptVaultEraseResult>("prompt_vault_delete_all", { confirmation });
+}
+
+export function searchPromptVault(request: SearchPromptVaultRequest): Promise<PromptVaultSearchResult[]> {
+  return invoke<PromptVaultSearchResult[]>("prompt_vault_search", { request });
+}
+
+export function openPromptVaultWithDraft(prompt: string): Promise<void> {
+  return invoke<void>("prompt_vault_open_library", { prompt });
+}
+
 export const desktopVoiceRuntime: DesktopVoiceRuntime = {
   status() {
     return invoke<LocalVoiceRuntimeStatus>("local_voice_status");
