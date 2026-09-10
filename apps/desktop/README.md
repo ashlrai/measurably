@@ -35,23 +35,43 @@ The macOS source contains an opt-in overlay candidate for prompt fields in
 signed Claude Desktop and Codex Desktop processes. It is off at every process
 start. Enabling it requires macOS Accessibility permission plus explicit
 session enablement in **Device setup**. While enabled, it observes eligible
-focused-element metadata and geometry so it can place an **Improve** control;
-it reads the current draft only after **Improve** is clicked.
+focused-element metadata and geometry so it can place a compact, branded
+**Improve** control. It does not read the current draft until **Improve** is
+clicked.
 
-The overlay accepts drafts up to 10,000 UTF-8 bytes, performs scoring and the
-five deterministic Rules rewrites locally, and displays a read-only preview.
-Apply uses a short-lived one-use capability and refuses to replace the field if
-the original draft changed. It sets text only and never presses Enter, clicks
-Send, synthesizes keystrokes, uses the clipboard, or automatically submits.
-It does not read chat history, assistant output, screenshots, files, clipboard
-contents, or keystrokes, and raw draft text is not added to analytics or
-derived history.
+After that explicit read, the control expands into an adaptive review card with
+the Measurably M, a local readiness score, score-specific guidance, the leading
+recommendation, and a read-only preview. The user can choose Enhance, Polish,
+Formalize, Shorten, or Structure; the selected deterministic Rules rewrite and
+updated score are calculated locally. The overlay does not call a model or use
+chat history, assistant output, or next-prompt context.
+**Apply** remains disabled until a selected rewrite changes the draft, and
+**Keep original** restores the initial preview.
+
+Drafts are capped at 10,000 UTF-8 bytes. **Apply** uses a short-lived one-use
+capability and refuses to replace the field if the original draft changed. It
+writes the composer text only and never presses Enter, clicks Send, synthesizes
+keystrokes, uses the clipboard, or submits. The overlay does not read
+screenshots, files, clipboard contents, or keystrokes, and raw draft text is not
+added to analytics or derived history.
+
+The macOS window always requests join-all-Spaces and full-screen-auxiliary
+behavior. On macOS 13 and later, a runtime OS-version guard also removes the
+original primary/auxiliary app-group bits and requests cross-application Space
+membership. On macOS 11 and 12, the cross-application bit remains unset and the
+original app-group bits remain intact. This retains the macOS 11/12 runtime code
+path without attempting to activate the macOS 13 behavior; it does not by
+itself establish a pinned minimum-system version or packaged compatibility.
+Automated source tests cover both flag branches, while full-screen, Spaces,
+Stage Manager, multi-display, and packaged-device behavior remain physical
+acceptance gates.
 
 Accessibility permission itself is broader than this self-imposed product
 boundary and can persist after Measurably exits. Prompt text is transient but is
 copied through native, IPC, webview, and target-app memory that cannot be
-synchronously erased. No macOS overlay path has completed physical app-version,
-permission, display, accessibility, package-signing, or notarization acceptance.
+synchronously erased. Development checks and automated tests do not establish
+full app-version, permission, display, accessibility, package-signing, or
+notarization acceptance.
 
 Windows and Linux report the native overlay as unavailable. Their current path
 is the `Control+Shift+M` owned-editor fallback, which requires explicit

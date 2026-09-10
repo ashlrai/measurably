@@ -1,9 +1,11 @@
 # Native composer overlay candidate
 
 The native composer overlay is an opt-in macOS source candidate for reviewing
-and improving the current draft in Claude Desktop or Codex Desktop. It is not a
-released integration and has not completed physical-device, signing,
-notarization, accessibility, or app-version acceptance.
+and improving the current draft in Claude Desktop or Codex Desktop. It presents
+a compact control branded with the Measurably M, then expands into an adaptive
+score-and-rewrite card only after the user selects **Improve**. It is not a
+released integration and has not completed the full physical-device, signing,
+notarization, accessibility, or app-version acceptance matrix.
 
 Windows and Linux do not implement native focused-composer access. On those
 platforms, `Control+Shift+M` opens Measurably's owned editor, where the user can
@@ -40,23 +42,37 @@ visible work area to logical points, and clamps the overlay within it. If the
 monitor or position cannot be resolved, the overlay stays hidden rather than
 falling back to another display or retaining a stale position.
 
+The macOS window always requests join-all-Spaces and full-screen-auxiliary
+behavior. On macOS 13 and later, a runtime OS-version check also removes the
+original primary/auxiliary app-group bits and requests cross-application Space
+membership. On macOS 11 and 12, the cross-application bit remains unset and the
+original app-group bits remain intact. This retains the macOS 11/12 runtime code
+path without attempting to activate the macOS 13 behavior; it does not by
+itself establish a pinned minimum-system version or packaged compatibility.
+Automated flag tests do not replace physical full-screen, Spaces, Stage Manager,
+multi-display, or packaged-device acceptance.
+
 1. Native code reads the focused field's current value, capped at 10,000 UTF-8
    bytes and rejected when empty or when it contains unsafe control or Unicode
    direction characters.
 2. The draft and a short-lived apply capability are serialized to the dedicated
-   local overlay webview. The webview derives the score and deterministic Rules
-   rewrite in volatile application memory.
-3. The user reviews a read-only preview and explicitly selects **Apply**.
+   local overlay webview. The webview derives a readiness score, score-specific
+   guidance, and the leading recommendation in volatile application memory.
+3. The user explicitly chooses one of the five deterministic Rules rewrites and
+   reviews its updated score and read-only preview. **Apply** remains disabled
+   until the preview differs from the original; **Keep original** restores the
+   initial draft.
 4. Native code consumes the one-use capability, checks its 45-second lifetime,
    checks the exact accessibility element plus PID/process-start identity,
    rereads the field, and refuses the write if the original draft changed. It
    reads back the value after replacement.
 
-The overlay does not read conversation history, assistant output, screenshots,
-clipboard contents, files, or keystrokes. It does not call a model or network
-provider, persist raw draft text, add raw text to derived history or analytics,
-or automatically submit. Apply sets field text only: it does not press Enter,
-click Send, synthesize input, or fall back through the clipboard.
+The overlay does not read conversation history, assistant output, next-prompt
+context, screenshots, clipboard contents, files, or keystrokes. It does not
+call a model or network provider, persist raw draft text, add raw text to
+derived history or analytics, or automatically submit. **Apply** sets composer
+text only: it does not press Enter, click Send, synthesize input, or fall back
+through the clipboard.
 
 The native lease uses best-effort zeroizing storage. JavaScript strings, Tauri
 IPC serialization, WebKit, Core Foundation, the allocator, and the target app
@@ -107,8 +123,9 @@ and a macOS user session allowed to grant Accessibility permission.
    **Turn on for this session**. The feature never enables merely because a
    prior operating-system grant exists.
 5. Focus an eligible, non-empty prompt field in Claude Desktop or Codex Desktop.
-6. Select **Improve**, review the local score and preview, choose one of the five
-   Rules actions if desired, and select **Apply** only after checking the text.
+6. Select **Improve**, review the local score and leading recommendation, choose
+   one of the five Rules actions, review the updated score and read-only
+   preview, and select **Apply** only after checking the text.
 7. Use **Pause for this session** or quit Measurably to stop the session feature.
    Revoke the durable operating-system permission separately in macOS System
    Settings when it is no longer wanted.
@@ -131,7 +148,7 @@ permission state, and pass/fail result. Receipts must contain no prompt text.
 | Prompt integrity | Empty draft; 10,000-byte boundary; multibyte UTF-8; multiline and code-heavy text; unsafe C0/C1, bidi, and BOM characters; edit, focus change, app restart, or PID reuse between Improve and Apply; expired and replayed capability; readback mismatch |
 | No automatic action | Confirm Apply changes text only; Enter, Return, Tab, and target-app send shortcuts never accept or submit; dismiss and failures never mutate; no keyboard, mouse, clipboard, or Send-control fallback occurs |
 | Privacy | Canary draft is absent from logs, analytics, derived history, SQLite, crash annotations, receipts, and network traffic; no draft read before Improve; no assistant output, chat history, screenshot, clipboard, file, or keystroke observation |
-| Focus and geometry | Single and multiple Retina displays; different scaling; negative display origins; window move/resize; scroll; full-screen and Spaces; Stage Manager; overlay edge placement; rapid app switching; overlay must not cover or intercept the target Send control |
+| Focus and geometry | Single and multiple Retina displays; different scaling; negative display origins; window move/resize; scroll; macOS 11/12 without cross-application membership; macOS 13+ with cross-application membership; full-screen and Spaces; Stage Manager; overlay edge placement; rapid app switching; overlay must not cover or intercept the target Send control |
 | Accessibility | VoiceOver; keyboard-only navigation; Full Keyboard Access; 200% scale; increased contrast; reduced motion; non-English locale; clear permission-denied and stale-draft announcements |
 | Resilience | Hung or slow Accessibility provider; permission revoked during read/apply; app or overlay crash; malformed attributes; late response; repeated open/dismiss; bounded recovery with content-free errors |
 | Windows/Linux fallback | Windows 11 x64/ARM64 and representative Linux X11/Wayland sessions open the owned editor with `Control+Shift+M`; native overlay remains unavailable; Narrator/Orca, high contrast, fractional scale, virtual desktops, and shortcut collision behavior are recorded |
@@ -148,3 +165,5 @@ available on Windows or Linux. A release claim additionally requires an
 immutable signed/notarized macOS package, accepted target-app versions, the
 completed matrix above, rollback evidence, and the general native gates in
 [`release/native-acceptance.md`](release/native-acceptance.md).
+Any macOS compatibility claim also requires a pinned minimum-system version and
+packaged acceptance on every claimed OS version and architecture.

@@ -264,7 +264,15 @@ function EmptyHistory({ snapshot }: { snapshot: DesktopSnapshot }) {
 
   return (
     <div className="empty-history">
-      <div className="empty-mark" aria-hidden="true"><span /><span /><span /></div>
+      {/* The desktop renderer is Vite-based, so next/image is not available here. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/measurably-mark.svg"
+        alt=""
+        width={54}
+        height={54}
+        aria-hidden="true"
+      />
       <div>
         <h3>{state.title}</h3>
         <p>{state.detail}</p>
@@ -854,7 +862,15 @@ function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <a className="wordmark" href="#overview" aria-label="Measurably overview">
-          <span className="wordmark-glyph" aria-hidden="true"><i /><i /><i /></span>
+          {/* The desktop renderer is Vite-based, so next/image is not available here. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/measurably-mark.svg"
+            alt=""
+            width={23}
+            height={23}
+            aria-hidden="true"
+          />
           <span>Measurably</span>
         </a>
         <nav aria-label="Desktop sections">

@@ -17,7 +17,7 @@ structure across six dimensions without sending the prompt to a model provider.
 | Browser extension | Developer preview | A reproducible, checksummed Chromium ZIP is available at [measurably.dev/download](https://measurably.dev/download). It adds local scoring, five rewrite actions, and an explicit transient next-prompt preview with safe Tab acceptance. It is loaded unpacked; account pairing and cloud sync remain paused. |
 | Terminal and agent hooks | Source preview | Official Codex and Claude Code `UserPromptSubmit` hooks can feed the local agent on macOS and Linux after explicit source setup. Windows setup, signed installers, and broad desktop-app capture are not available. |
 | Local MCP bridge | Downloadable source preview | A checksummed CLI archive exposes deterministic scoring, rewriting, and next-prompt suggestions to local MCP hosts. macOS is the only host targeted for local acceptance in this release; Windows and Linux remain packaged-source designs pending host and device acceptance. Host configuration remains separate from successful tool invocation. |
-| Native desktop | Source candidate | The owned prompt editor includes tray access and a global shortcut on macOS, Windows, and Linux. macOS source also contains an opt-in Accessibility overlay candidate for signed Claude and Codex apps; it is not physically accepted or released. Windows and Linux use the owned-editor fallback because no native focused-composer adapter is available there. No trusted publisher-signed, notarized, or device-accepted package has shipped. |
+| Native desktop | Source candidate | The owned prompt editor includes tray access and a global shortcut on macOS, Windows, and Linux. macOS source also contains an opt-in Accessibility overlay candidate for signed Claude and Codex apps; its full physical acceptance matrix is incomplete and it is not released. Windows and Linux use the owned-editor fallback because no native focused-composer adapter is available there. No trusted publisher-signed, notarized, or device-accepted package has shipped. |
 | Community source release | In preparation | This repository is private and has no approved root license yet. |
 | Enterprise and public sector | Exploration | Possible deployment, identity, support, and evidence needs would be scoped per engagement; this is not a current offering or certification claim. |
 
@@ -52,7 +52,9 @@ details.
 - Prompt text is not written to analytics logs or measurement history.
 - The macOS composer-overlay candidate is off at process start and reads the
   current draft only after the user enables Accessibility for the session and
-  clicks **Improve**. It does not read chat history and never sends a prompt.
+  clicks **Improve**. Local deterministic scoring and rewrites use no chat
+  history or next-prompt context. **Apply** writes the composer but never
+  submits it.
 - Windows and Linux do not have a native focused-composer overlay; their
   desktop fallback opens Measurably's owned editor.
 - Explicitly saved templates or versions are separate, user-invoked content
@@ -343,18 +345,28 @@ for signed Claude Desktop and Codex Desktop processes. macOS Accessibility
 permission is broad; Measurably's source self-limits its use to detecting an
 eligible focused prompt field while the feature is enabled. It observes field
 geometry to place the control, but does not read draft text until the user
-clicks **Improve**. The current draft is then copied into volatile native and
-webview memory, scored and rewritten with deterministic local Rules, and shown
-for review. **Apply** replaces an unchanged draft after native revalidation; it
-does not press Enter, invoke a Send control, synthesize keystrokes, or use the
-clipboard.
+clicks **Improve**. The branded control then expands into an adaptive card with
+a local score, score-specific guidance, a leading recommendation, five
+deterministic Rules rewrites, and a read-only preview. It uses only the current
+draft—not chat history, assistant output, or next-prompt context. **Apply**
+replaces an unchanged draft after native revalidation; it writes the composer
+but does not press Enter, invoke a Send control, synthesize keystrokes, use the
+clipboard, or submit.
+
+On macOS 13 and later, a runtime guard requests cross-application Space
+membership alongside join-all-Spaces and full-screen-auxiliary behavior. macOS
+11 and 12 omit that newer flag and retain their original app-group bits. This
+retains the older runtime code path without proving a packaged minimum-system
+version. Automated coverage of those flag branches is not physical full-screen,
+Spaces, packaging, or notarization acceptance.
 
 The feature is disabled again on each process start. Granting Accessibility at
 the operating-system level may persist until the user revokes it in System
 Settings, and framework-managed memory copies cannot be synchronously erased.
-No physical macOS acceptance has been recorded, so this is not a released or
-supported native integration. Windows and Linux report the native overlay as
-unavailable and retain the `Control+Shift+M` owned-editor fallback. See the
+Development checks do not establish full physical or notarization acceptance,
+so this is not a released or supported native integration. Windows and Linux
+report the native overlay as unavailable and retain the `Control+Shift+M`
+owned-editor fallback. See the
 [native composer overlay contract and acceptance matrix](docs/native-composer-overlay.md).
 
 The desktop source candidate also includes an optional session-only adapter for
