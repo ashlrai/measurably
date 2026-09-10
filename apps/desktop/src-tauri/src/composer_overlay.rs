@@ -833,11 +833,14 @@ mod platform {
         };
         let mut attributes = GuestAttributes::new();
         attributes.set_pid(pid);
-        let flags = Flags::BASIC_VALIDATE_ONLY | Flags::NO_NETWORK_ACCESS;
-        let Ok(code) = SecCode::copy_guest_with_attribues(None, &attributes, flags) else {
+        // Guest lookup accepts discovery flags, not the static-code-only
+        // BASIC_VALIDATE_ONLY flag. Passing validation flags here makes the
+        // live SecCode lookup fail closed with errSecCSInvalidFlags.
+        let Ok(code) = SecCode::copy_guest_with_attribues(None, &attributes, Flags::NONE) else {
             return false;
         };
-        code.check_validity(flags, &requirement).is_ok()
+        code.check_validity(Flags::NO_NETWORK_ACCESS, &requirement)
+            .is_ok()
     }
 
     fn geometry_value(

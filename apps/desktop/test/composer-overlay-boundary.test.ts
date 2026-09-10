@@ -138,6 +138,27 @@ describe("native composer overlay boundaries", () => {
     expect(mainSource.match(/requestComposerOverlayAccess\(\)/gu)).toHaveLength(1);
   });
 
+  it("refreshes permission status on every supported return without enabling the session", () => {
+    const setupStart = mainSource.indexOf("function ComposerOverlaySetup(");
+    const effectStart = mainSource.indexOf("React.useEffect(() => {", setupStart);
+    const effectEnd = mainSource.indexOf("const requestOrToggle = async () =>", effectStart);
+    const permissionRefreshEffect = mainSource.slice(effectStart, effectEnd);
+
+    expect(effectStart).toBeGreaterThan(-1);
+    expect(effectEnd).toBeGreaterThan(effectStart);
+    expect(permissionRefreshEffect).toContain("if (!supported)");
+    expect(permissionRefreshEffect).not.toContain('status.permission === "granted"');
+    expect(permissionRefreshEffect).toContain("}, [onChange, supported]);");
+    expect(permissionRefreshEffect).toContain('document.visibilityState !== "visible"');
+    expect(permissionRefreshEffect).toContain('window.addEventListener("focus", refreshPermissionStatus)');
+    expect(permissionRefreshEffect).toContain('document.addEventListener("visibilitychange", refreshPermissionStatus)');
+    expect(permissionRefreshEffect).toContain('window.removeEventListener("focus", refreshPermissionStatus)');
+    expect(permissionRefreshEffect).toContain('document.removeEventListener("visibilitychange", refreshPermissionStatus)');
+    expect(permissionRefreshEffect).toContain("getComposerOverlayStatus()");
+    expect(permissionRefreshEffect).not.toContain("setComposerOverlayEnabled");
+    expect(permissionRefreshEffect).not.toContain("requestComposerOverlayAccess");
+  });
+
   it("accepts focus only from this process's exact overlay window", () => {
     expect(rustSource.match(/pid == std::process::id\(\) as i32/gu)).toHaveLength(2);
     expect(rustSource).toContain('const OVERLAY_TITLE: &str = "Measurably prompt coach"');
@@ -154,6 +175,16 @@ describe("native composer overlay boundaries", () => {
     expect(rustSource).toContain('"Write your prompt to Claude"');
     expect(rustSource).toContain('"Do anything"');
     expect(rustSource.match(/composer_description_is_allowed\(&bundle_id, description\.as_deref\(\)\)/gu)).toHaveLength(2);
+  });
+
+  it("uses only API-appropriate flags for live application identity checks", () => {
+    expect(rustSource).toContain(
+      "SecCode::copy_guest_with_attribues(None, &attributes, Flags::NONE)",
+    );
+    expect(rustSource).toContain(
+      "code.check_validity(Flags::NO_NETWORK_ACCESS, &requirement)",
+    );
+    expect(rustSource).not.toContain("Flags::BASIC_VALIDATE_ONLY");
   });
 
   it("positions against the target monitor and hides on placement failure", () => {
