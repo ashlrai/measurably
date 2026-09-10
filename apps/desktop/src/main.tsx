@@ -107,15 +107,41 @@ function ComposerOverlaySetup({
 }) {
   const [busy, setBusy] = React.useState(false);
   const supported = status.support === "available";
+
+  React.useEffect(() => {
+    if (!supported) {
+      return;
+    }
+
+    let active = true;
+    const refreshPermissionStatus = () => {
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+      void getComposerOverlayStatus()
+        .then((next) => {
+          if (active) {
+            onChange(next);
+          }
+        })
+        .catch(() => undefined);
+    };
+
+    window.addEventListener("focus", refreshPermissionStatus);
+    document.addEventListener("visibilitychange", refreshPermissionStatus);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", refreshPermissionStatus);
+      document.removeEventListener("visibilitychange", refreshPermissionStatus);
+    };
+  }, [onChange, supported]);
+
   const requestOrToggle = async () => {
     setBusy(true);
     try {
       if (status.permission !== "granted") {
         const next = await requestComposerOverlayAccess();
         onChange(next);
-        window.setTimeout(() => {
-          void getComposerOverlayStatus().then(onChange).catch(() => undefined);
-        }, 1200);
       } else {
         onChange(await setComposerOverlayEnabled(!status.enabled));
       }

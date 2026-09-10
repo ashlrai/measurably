@@ -13,6 +13,8 @@ const COLLAPSED_HEIGHT: u64 = 54;
 const MIN_EXPANDED_HEIGHT: u64 = 220;
 const MAX_EXPANDED_HEIGHT: u64 = 380;
 const OVERLAY_WIDTH: f64 = 396.0;
+const OVERLAY_MARGIN: f64 = 8.0;
+const OVERLAY_GAP: f64 = 8.0;
 const PROMPT_BYTE_LIMIT: usize = 10_000;
 const POLL_INTERVAL: Duration = Duration::from_millis(260);
 const LEASE_TTL: Duration = Duration::from_secs(45);
@@ -35,6 +37,14 @@ struct TargetRect {
     height: f64,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct LogicalWorkArea {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
 impl TargetRect {
     fn key(self, pid: i32, process_instance: u128) -> TargetKey {
         TargetKey {
@@ -46,6 +56,58 @@ impl TargetRect {
             height: self.height.round() as i32,
         }
     }
+}
+
+fn overlay_position(
+    rect: TargetRect,
+    work: LogicalWorkArea,
+    height: f64,
+) -> Result<tauri::LogicalPosition<f64>, &'static str> {
+    let values = [
+        rect.x,
+        rect.y,
+        rect.width,
+        rect.height,
+        work.x,
+        work.y,
+        work.width,
+        work.height,
+        height,
+    ];
+    if values.iter().any(|value| !value.is_finite())
+        || rect.width <= 0.0
+        || rect.height <= 0.0
+        || height <= 0.0
+    {
+        return Err("overlay_position_unavailable");
+    }
+
+    let min_x = work.x + OVERLAY_MARGIN;
+    let max_x = work.x + work.width - OVERLAY_MARGIN - OVERLAY_WIDTH;
+    let min_y = work.y + OVERLAY_MARGIN;
+    let max_y = work.y + work.height - OVERLAY_MARGIN - height;
+    if max_x < min_x || max_y < min_y {
+        return Err("overlay_position_unavailable");
+    }
+
+    let x = (rect.x + rect.width - OVERLAY_WIDTH).clamp(min_x, max_x);
+    let above = rect.y - height - OVERLAY_GAP;
+    let below = rect.y + rect.height + OVERLAY_GAP;
+    let y = if above >= min_y {
+        above.min(max_y)
+    } else if below <= max_y {
+        below.max(min_y)
+    } else {
+        let room_above = rect.y - OVERLAY_GAP - min_y;
+        let room_below = max_y - rect.y - rect.height - OVERLAY_GAP;
+        if room_above >= room_below {
+            above.clamp(min_y, max_y)
+        } else {
+            below.clamp(min_y, max_y)
+        }
+    };
+
+    Ok(tauri::LogicalPosition::new(x, y))
 }
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
@@ -315,20 +377,39 @@ fn position_overlay(app: &AppHandle, rect: TargetRect, height: u64) -> Result<()
     let window = app
         .get_webview_window(OVERLAY_LABEL)
         .ok_or("overlay_window_unavailable")?;
-    let x = (rect.x + rect.width - OVERLAY_WIDTH).max(8.0);
-    let above = rect.y - height as f64 - 8.0;
-    let y = if above >= 8.0 {
-        above
-    } else {
-        rect.y + rect.height + 8.0
-    };
-    window
-        .set_size(tauri::LogicalSize::new(OVERLAY_WIDTH, height as f64))
-        .map_err(|_| "overlay_window_unavailable")?;
-    window
-        .set_position(tauri::LogicalPosition::new(x, y))
-        .map_err(|_| "overlay_window_unavailable")?;
-    window.show().map_err(|_| "overlay_window_unavailable")
+    let result = (|| {
+        let monitor = window
+            .monitor_from_point(rect.x + rect.width / 2.0, rect.y + rect.height / 2.0)
+            .map_err(|_| "overlay_position_unavailable")?
+            .ok_or("overlay_position_unavailable")?;
+        let scale = monitor.scale_factor();
+        if !scale.is_finite() || scale <= 0.0 {
+            return Err("overlay_position_unavailable");
+        }
+        let work_position = monitor.work_area().position.to_logical::<f64>(scale);
+        let work_size = monitor.work_area().size.to_logical::<f64>(scale);
+        let position = overlay_position(
+            rect,
+            LogicalWorkArea {
+                x: work_position.x,
+                y: work_position.y,
+                width: work_size.width,
+                height: work_size.height,
+            },
+            height as f64,
+        )?;
+        window
+            .set_size(tauri::LogicalSize::new(OVERLAY_WIDTH, height as f64))
+            .map_err(|_| "overlay_window_unavailable")?;
+        window
+            .set_position(position)
+            .map_err(|_| "overlay_window_unavailable")?;
+        window.show().map_err(|_| "overlay_window_unavailable")
+    })();
+    if result.is_err() {
+        let _ = window.hide();
+    }
+    result
 }
 
 pub fn build_window(app: &tauri::App) -> tauri::Result<()> {
@@ -525,6 +606,7 @@ mod platform {
         CFBoolean, CFDictionary, CFRetained, CFString, CFType, CGPoint, CGSize, ConcreteType,
         kCFBooleanTrue,
     };
+    use objc2_foundation::{NSBundle, NSString};
     use security_framework::os::macos::code_signing::{
         Flags, GuestAttributes, SecCode, SecRequirement,
     };
@@ -536,6 +618,35 @@ mod platform {
     const CLAUDE_BUNDLE_ID: &str = "com.anthropic.claudefordesktop";
     const CODEX_BUNDLE_ID: &str = "com.openai.codex";
     const MEASURABLY_BUNDLE_ID: &str = "dev.measurably.desktop";
+    const CLAUDE_COMPOSER_DESCRIPTIONS: &[&str] = &[
+        "Prompt",
+        "Write your prompt to Claude",
+        "Schreiben Sie Ihre Anfrage an Claude",
+        "Escriba su mensaje para Claude",
+        "Escriba su consulta a Claude",
+        "Escriba su consulta para Claude",
+        "Écrivez votre prompt à Claude",
+        "Écrivez votre invite à Claude.",
+        "क्लॉड को अपना प्रॉम्प्ट लिखें",
+        "Claude को अपना प्रॉम्प्ट लिखें",
+        "Tulis prompt Anda untuk Claude",
+        "Tulis prompt Anda ke Claude",
+        "Scrivi il tuo prompt per Claude",
+        "クロードにプロンプトを入力してください",
+        "클로드에게 프롬프트를 작성하세요",
+        "Claude에게 프롬프트를 입력하세요.",
+        "Escreva seu comando para o Claude",
+        "Escreva as instruções para o Claude",
+    ];
+    const CODEX_COMPOSER_DESCRIPTIONS: &[&str] = &[
+        "Prompt",
+        "Do anything",
+        "Message ChatGPT",
+        "Work with ChatGPT",
+    ];
+    const CLAUDE_SUPPORTED_VERSIONS: &[&str] = &["1.49585.0"];
+    const CODEX_SUPPORTED_VERSIONS: &[&str] = &["26.901.51231"];
+    const MIN_COMPOSER_HEIGHT: f64 = 32.0;
 
     pub struct PlatformTarget {
         element: CFRetained<AXUIElement>,
@@ -670,6 +781,44 @@ mod platform {
         }
     }
 
+    fn composer_description_is_allowed(bundle_id: &str, description: Option<&str>) -> bool {
+        let Some(description) = description else {
+            return false;
+        };
+        // These are exact, versioned labels shipped by the two signed apps. A
+        // generic text-area match would make unrelated editors eligible.
+        match bundle_id {
+            CLAUDE_BUNDLE_ID => CLAUDE_COMPOSER_DESCRIPTIONS.contains(&description),
+            CODEX_BUNDLE_ID => CODEX_COMPOSER_DESCRIPTIONS.contains(&description),
+            _ => false,
+        }
+    }
+
+    fn composer_version_is_allowed(bundle_id: &str, version: &str) -> bool {
+        match bundle_id {
+            CLAUDE_BUNDLE_ID => CLAUDE_SUPPORTED_VERSIONS.contains(&version),
+            CODEX_BUNDLE_ID => CODEX_SUPPORTED_VERSIONS.contains(&version),
+            _ => false,
+        }
+    }
+
+    fn running_app_version(pid: i32) -> Option<String> {
+        let running = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
+        let bundle_url = running.bundleURL()?;
+        let bundle = NSBundle::bundleWithURL(&bundle_url)?;
+        let value =
+            bundle.objectForInfoDictionaryKey(&NSString::from_str("CFBundleShortVersionString"))?;
+        value
+            .downcast::<NSString>()
+            .ok()
+            .map(|value| value.to_string())
+    }
+
+    fn running_app_version_is_allowed(pid: i32, bundle_id: &str) -> bool {
+        running_app_version(pid)
+            .is_some_and(|version| composer_version_is_allowed(bundle_id, &version))
+    }
+
     fn signed_identity_is_allowed(pid: i32, bundle_id: &str) -> bool {
         let team_id = match bundle_id {
             CLAUDE_BUNDLE_ID => "Q6L2SF6YDW",
@@ -684,11 +833,14 @@ mod platform {
         };
         let mut attributes = GuestAttributes::new();
         attributes.set_pid(pid);
-        let flags = Flags::BASIC_VALIDATE_ONLY | Flags::NO_NETWORK_ACCESS;
-        let Ok(code) = SecCode::copy_guest_with_attribues(None, &attributes, flags) else {
+        // Guest lookup accepts discovery flags, not the static-code-only
+        // BASIC_VALIDATE_ONLY flag. Passing validation flags here makes the
+        // live SecCode lookup fail closed with errSecCSInvalidFlags.
+        let Ok(code) = SecCode::copy_guest_with_attribues(None, &attributes, Flags::NONE) else {
             return false;
         };
-        code.check_validity(flags, &requirement).is_ok()
+        code.check_validity(Flags::NO_NETWORK_ACCESS, &requirement)
+            .is_ok()
     }
 
     fn geometry_value(
@@ -717,6 +869,9 @@ mod platform {
         if !signed_identity_is_allowed(pid, &bundle_id) {
             return Err("application_identity_unverified");
         }
+        if !running_app_version_is_allowed(pid, &bundle_id) {
+            return Err("application_version_unverified");
+        }
         let role = copy_attribute::<CFString>(&element, "AXRole")?.to_string();
         let description = copy_attribute::<CFString>(&element, "AXDescription")
             .map(|value| value.to_string())
@@ -731,7 +886,7 @@ mod platform {
             .map(|value| value.as_bool())
             .unwrap_or(false);
         if role != "AXTextArea"
-            || description.as_deref() != Some("Prompt")
+            || !composer_description_is_allowed(&bundle_id, description.as_deref())
             || subrole.as_deref() == Some("AXSecureTextField")
             || !enabled
             || !focused
@@ -759,7 +914,7 @@ mod platform {
             || !size.width.is_finite()
             || !size.height.is_finite()
             || size.width < 280.0
-            || size.height < 48.0
+            || size.height < MIN_COMPOSER_HEIGHT
         {
             return Err("focused_composer_unavailable");
         }
@@ -821,12 +976,23 @@ mod platform {
         if !signed_identity_is_allowed(target.pid, &bundle_id) {
             return Err("application_identity_unverified");
         }
+        if !running_app_version_is_allowed(target.pid, &bundle_id) {
+            return Err("application_version_unverified");
+        }
         let role = copy_attribute::<CFString>(&target.element, "AXRole")?.to_string();
         let description = copy_attribute::<CFString>(&target.element, "AXDescription")
             .map(|value| value.to_string())
             .ok();
+        let subrole = copy_attribute::<CFString>(&target.element, "AXSubrole")
+            .map(|value| value.to_string())
+            .ok();
+        let enabled = copy_attribute::<CFBoolean>(&target.element, "AXEnabled")
+            .map(|value| value.as_bool())
+            .unwrap_or(false);
         if role != "AXTextArea"
-            || description.as_deref() != Some("Prompt")
+            || !composer_description_is_allowed(&bundle_id, description.as_deref())
+            || subrole.as_deref() == Some("AXSecureTextField")
+            || !enabled
             || !is_settable(&target.element)
         {
             return Err("focused_composer_changed");
@@ -891,6 +1057,77 @@ mod platform {
             || (pid == target.pid
                 && process_instance_for(pid).ok() == Some(target.process_instance)
                 && focused == target.element)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn composer_descriptions_remain_exact_and_app_scoped() {
+            assert!(composer_description_is_allowed(
+                CLAUDE_BUNDLE_ID,
+                Some("Prompt")
+            ));
+            assert!(composer_description_is_allowed(
+                CLAUDE_BUNDLE_ID,
+                Some("Write your prompt to Claude")
+            ));
+            assert!(composer_description_is_allowed(
+                CODEX_BUNDLE_ID,
+                Some("Prompt")
+            ));
+            assert!(composer_description_is_allowed(
+                CODEX_BUNDLE_ID,
+                Some("Do anything")
+            ));
+            assert!(composer_description_is_allowed(
+                CODEX_BUNDLE_ID,
+                Some("Message ChatGPT")
+            ));
+            assert!(composer_description_is_allowed(
+                CODEX_BUNDLE_ID,
+                Some("Work with ChatGPT")
+            ));
+            for description in CLAUDE_COMPOSER_DESCRIPTIONS {
+                assert!(composer_description_is_allowed(
+                    CLAUDE_BUNDLE_ID,
+                    Some(description)
+                ));
+            }
+
+            assert!(!composer_description_is_allowed(
+                CODEX_BUNDLE_ID,
+                Some("Write your prompt to Claude")
+            ));
+            assert!(!composer_description_is_allowed(
+                CLAUDE_BUNDLE_ID,
+                Some("Search")
+            ));
+            assert!(!composer_description_is_allowed(
+                CLAUDE_BUNDLE_ID,
+                Some("prompt")
+            ));
+            assert!(!composer_description_is_allowed(
+                CLAUDE_BUNDLE_ID,
+                Some(" Prompt ")
+            ));
+            assert!(!composer_description_is_allowed(CLAUDE_BUNDLE_ID, Some("")));
+            assert!(!composer_description_is_allowed(
+                "com.example.untrusted",
+                Some("Prompt")
+            ));
+            assert!(!composer_description_is_allowed(CLAUDE_BUNDLE_ID, None));
+
+            assert!(composer_version_is_allowed(CLAUDE_BUNDLE_ID, "1.49585.0"));
+            assert!(composer_version_is_allowed(CODEX_BUNDLE_ID, "26.901.51231"));
+            assert!(!composer_version_is_allowed(CLAUDE_BUNDLE_ID, "1.49586.0"));
+            assert!(!composer_version_is_allowed(CODEX_BUNDLE_ID, "26.902.0"));
+            assert!(!composer_version_is_allowed(
+                "com.example.untrusted",
+                "1.49585.0"
+            ));
+        }
     }
 }
 
@@ -961,6 +1198,80 @@ mod tests {
                 width: 650,
                 height: 85
             }
+        );
+    }
+
+    #[test]
+    fn overlay_position_clamps_to_each_logical_work_area() {
+        let target = TargetRect {
+            x: -1180.0,
+            y: 180.0,
+            width: 680.0,
+            height: 40.0,
+        };
+        let work = LogicalWorkArea {
+            x: -1280.0,
+            y: 24.0,
+            width: 1280.0,
+            height: 776.0,
+        };
+        let position = overlay_position(target, work, 54.0).unwrap();
+        assert_eq!(position.x, -896.0);
+        assert_eq!(position.y, 118.0);
+
+        let right_edge = overlay_position(
+            TargetRect {
+                x: 1800.0,
+                y: 20.0,
+                width: 300.0,
+                height: 40.0,
+            },
+            LogicalWorkArea {
+                x: 0.0,
+                y: 24.0,
+                width: 1920.0,
+                height: 1016.0,
+            },
+            356.0,
+        )
+        .unwrap();
+        assert_eq!(right_edge.x, 1516.0);
+        assert_eq!(right_edge.y, 68.0);
+    }
+
+    #[test]
+    fn overlay_position_fails_closed_for_invalid_or_tiny_work_areas() {
+        let target = TargetRect {
+            x: 10.0,
+            y: 10.0,
+            width: 400.0,
+            height: 40.0,
+        };
+        assert_eq!(
+            overlay_position(
+                target,
+                LogicalWorkArea {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 400.0,
+                    height: 400.0,
+                },
+                54.0,
+            ),
+            Err("overlay_position_unavailable")
+        );
+        assert_eq!(
+            overlay_position(
+                target,
+                LogicalWorkArea {
+                    x: f64::NAN,
+                    y: 0.0,
+                    width: 1920.0,
+                    height: 1080.0,
+                },
+                54.0,
+            ),
+            Err("overlay_position_unavailable")
         );
     }
 
