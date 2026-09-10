@@ -9,6 +9,10 @@ const overlaySource = readFileSync(
   new URL("../src/composer-overlay.tsx", import.meta.url),
   "utf8",
 );
+const desktopStyles = readFileSync(
+  new URL("../src/styles.css", import.meta.url),
+  "utf8",
+);
 const mainSource = readFileSync(
   new URL("../src/main.tsx", import.meta.url),
   "utf8",
@@ -82,14 +86,49 @@ describe("native composer overlay boundaries", () => {
     }
 
     expect(overlaySource.match(/readComposerPrompt\(\)/gu)).toHaveLength(1);
-    expect(overlaySource).toContain(
-      '<button type="button" disabled={phase === "reading"} onClick={() => void inspect()}>',
+    expect(overlaySource).toMatch(
+      /<button className="composer-primary" type="button" disabled=\{phase === "reading"\} onClick=\{\(\) => void inspect\(\)\}>/u,
     );
     expect(rustSource).toMatch(
       /target\s*\.element\s*\.set_attribute_value\(&CFString::from_static_str\("AXValue"\), value\.as_ref\(\)\)/u,
     );
     expect(rustSource).toContain("automatic_send: false");
     expect(rustSource).toContain("automatic_send_enabled: false");
+  });
+
+  it("keeps the redesigned coach measurable, operable, and privacy-honest", () => {
+    expect(overlaySource).toContain('className="composer-mark"');
+    expect(overlaySource).toContain('src="/measurably-mark.svg"');
+    expect(overlaySource).toContain('className="composer-actions" role="group"');
+    expect(overlaySource).toContain("title={action.description}");
+    expect(overlaySource).toContain("aria-pressed={activeAction === action.id}");
+    expect(overlaySource).toContain("assessOwnedPrompt(session.original)");
+    expect(overlaySource).toContain("assessOwnedPrompt(session.preview)");
+    expect(overlaySource).toContain("Keep original");
+    expect(overlaySource).toContain('disabled={phase === "applying" || !changed}');
+    expect(overlaySource).toContain('setPhase("error")');
+    expect(overlaySource).toContain("reviewRef.current?.focus()");
+    expect(overlaySource).toContain("tabIndex={-1}");
+    expect(overlaySource).toContain('role={phase === "error" ? "alert" : "status"}');
+    expect(overlaySource).toContain('aria-live={phase === "error" ? "assertive" : "polite"}');
+    expect(overlaySource).toContain("Current draft only · not persisted");
+    expect(overlaySource).toContain("Apply edits the composer · never submits");
+
+    expect(desktopStyles).toContain("@media (prefers-color-scheme: light)");
+    expect(desktopStyles).toContain("@media (prefers-reduced-motion: no-preference)");
+    expect(desktopStyles).toContain(".composer-card button:focus-visible");
+    expect(desktopStyles).toMatch(/\.composer-card button \{ min-height: 34px/u);
+    expect(desktopStyles).toMatch(/\.composer-preview-heading button \{ min-height: 28px/u);
+
+    for (const forbidden of [
+      "localStorage",
+      "sessionStorage",
+      "indexedDB",
+      "console.log",
+      "console.error",
+    ]) {
+      expect(overlaySource).not.toContain(forbidden);
+    }
   });
 
   it("does not read prompt text during background focus and geometry polling", () => {
@@ -193,5 +232,20 @@ describe("native composer overlay boundaries", () => {
     expect(rustSource).toContain(".to_logical::<f64>(scale)");
     expect(rustSource).toContain("if result.is_err()");
     expect(rustSource).toContain("let _ = window.hide()");
+  });
+
+  it("joins macOS full-screen spaces as an auxiliary overlay", () => {
+    expect(rustSource).toContain(".visible_on_all_workspaces(true)");
+    expect(rustSource).toContain("NSWindowCollectionBehavior::CanJoinAllSpaces");
+    expect(rustSource).toContain("NSWindowCollectionBehavior::CanJoinAllApplications");
+    expect(rustSource).toContain("NSWindowCollectionBehavior::FullScreenAuxiliary");
+    expect(rustSource).toMatch(
+      /NSProcessInfo::processInfo\(\)\s*\.isOperatingSystemAtLeastVersion/u,
+    );
+    expect(rustSource).toContain("majorVersion: 13");
+    expect(rustSource).toContain("overlay_collection_behavior(");
+    expect(rustSource).toContain("supports_cross_application: bool");
+    expect(rustSource).toContain("NSWindowCollectionBehavior::Primary | NSWindowCollectionBehavior::Auxiliary");
+    expect(rustSource).toContain("native_window.setCollectionBehavior(behavior)");
   });
 });

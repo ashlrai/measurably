@@ -110,6 +110,25 @@ fn overlay_position(
     Ok(tauri::LogicalPosition::new(x, y))
 }
 
+#[cfg(target_os = "macos")]
+fn overlay_collection_behavior(
+    mut behavior: objc2_app_kit::NSWindowCollectionBehavior,
+    supports_cross_application: bool,
+) -> objc2_app_kit::NSWindowCollectionBehavior {
+    use objc2_app_kit::NSWindowCollectionBehavior;
+
+    behavior.insert(
+        NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::FullScreenAuxiliary,
+    );
+    if supports_cross_application {
+        behavior
+            .remove(NSWindowCollectionBehavior::Primary | NSWindowCollectionBehavior::Auxiliary);
+        behavior.insert(NSWindowCollectionBehavior::CanJoinAllApplications);
+    }
+    behavior
+}
+
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum OverlaySupport {
@@ -413,7 +432,7 @@ fn position_overlay(app: &AppHandle, rect: TargetRect, height: u64) -> Result<()
 }
 
 pub fn build_window(app: &tauri::App) -> tauri::Result<()> {
-    WebviewWindowBuilder::new(
+    let window = WebviewWindowBuilder::new(
         app,
         OVERLAY_LABEL,
         WebviewUrl::App("index.html?surface=composer-overlay".into()),
@@ -424,8 +443,33 @@ pub fn build_window(app: &tauri::App) -> tauri::Result<()> {
     .resizable(false)
     .always_on_top(true)
     .skip_taskbar(true)
+    .visible_on_all_workspaces(true)
     .visible(false)
     .build()?;
+
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::NSWindow;
+        use objc2_foundation::{NSOperatingSystemVersion, NSProcessInfo};
+
+        // SAFETY: Tauri owns this NSWindow for the lifetime of `window`, and
+        // setup runs on the macOS main thread before the window is exposed.
+        let native_window = unsafe { &*window.ns_window()?.cast::<NSWindow>() };
+        // Cross-application collection arrived in macOS 13. Keep the app's
+        // existing macOS 11 floor and avoid mutually exclusive app-group bits.
+        let supports_cross_application = NSProcessInfo::processInfo()
+            .isOperatingSystemAtLeastVersion(NSOperatingSystemVersion {
+                majorVersion: 13,
+                minorVersion: 0,
+                patchVersion: 0,
+            });
+        let behavior = overlay_collection_behavior(
+            native_window.collectionBehavior(),
+            supports_cross_application,
+        );
+        native_window.setCollectionBehavior(behavior);
+    }
+
     Ok(())
 }
 
@@ -1179,6 +1223,28 @@ mod platform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn collection_behavior_gates_cross_application_membership() {
+        use objc2_app_kit::NSWindowCollectionBehavior;
+
+        let legacy = overlay_collection_behavior(NSWindowCollectionBehavior::Primary, false);
+        assert!(legacy.contains(NSWindowCollectionBehavior::CanJoinAllSpaces));
+        assert!(legacy.contains(NSWindowCollectionBehavior::FullScreenAuxiliary));
+        assert!(legacy.contains(NSWindowCollectionBehavior::Primary));
+        assert!(!legacy.contains(NSWindowCollectionBehavior::CanJoinAllApplications));
+
+        let modern = overlay_collection_behavior(
+            NSWindowCollectionBehavior::Primary | NSWindowCollectionBehavior::Auxiliary,
+            true,
+        );
+        assert!(modern.contains(NSWindowCollectionBehavior::CanJoinAllSpaces));
+        assert!(modern.contains(NSWindowCollectionBehavior::FullScreenAuxiliary));
+        assert!(modern.contains(NSWindowCollectionBehavior::CanJoinAllApplications));
+        assert!(!modern.contains(NSWindowCollectionBehavior::Primary));
+        assert!(!modern.contains(NSWindowCollectionBehavior::Auxiliary));
+    }
 
     #[test]
     fn target_key_is_stable_at_display_pixel_precision() {
