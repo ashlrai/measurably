@@ -70,14 +70,19 @@ The macOS candidate accepts only these source identities:
 
 The running process must satisfy the matching Apple code-signing requirement.
 The focused element must be an enabled, focused, writable `AXTextArea`, must not
-report the secure-text subrole, must expose the description `Prompt`, and must
-satisfy the candidate geometry bounds. Process names, window titles, and
+report the secure-text subrole, and must satisfy the candidate geometry bounds,
+including a minimum 280-by-32-point frame. Target profiles also require an exact
+known app version and an exact app-scoped accessible description. Claude
+1.49585.0 accepts its shipped localized prompt labels plus the older `Prompt`
+label; Codex 26.901.51231 accepts `Prompt`, `Do anything`, `Message ChatGPT`, or
+`Work with ChatGPT`. Unknown versions, labels assigned to the other app, and
+all other descriptions fail closed. Process names, window titles, and
 executable paths are not accepted as target-app identity.
 
-These checks are a source-level candidate boundary, not proof that the current
-`AXTextArea`/`Prompt` signature identifies the intended composer across all
-Claude and Codex versions. Current supported app versions and negative-field
-cases remain a release blocker until they pass the physical matrix below. If
+These checks are a source-level candidate boundary, not proof that the profiled
+signatures identify the intended composer across every layout or locale of the
+listed app versions. The listed versions and negative-field cases remain a
+release blocker until they pass the physical matrix below. If
 the overlay does not appear, the owned editor remains the supported fallback;
 users should not weaken macOS security settings or grant additional permissions
 to force it.

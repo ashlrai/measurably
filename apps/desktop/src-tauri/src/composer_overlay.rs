@@ -525,6 +525,7 @@ mod platform {
         CFBoolean, CFDictionary, CFRetained, CFString, CFType, CGPoint, CGSize, ConcreteType,
         kCFBooleanTrue,
     };
+    use objc2_foundation::{NSBundle, NSString};
     use security_framework::os::macos::code_signing::{
         Flags, GuestAttributes, SecCode, SecRequirement,
     };
@@ -562,6 +563,8 @@ mod platform {
         "Message ChatGPT",
         "Work with ChatGPT",
     ];
+    const CLAUDE_SUPPORTED_VERSIONS: &[&str] = &["1.49585.0"];
+    const CODEX_SUPPORTED_VERSIONS: &[&str] = &["26.901.51231"];
     const MIN_COMPOSER_HEIGHT: f64 = 32.0;
 
     pub struct PlatformTarget {
@@ -710,6 +713,31 @@ mod platform {
         }
     }
 
+    fn composer_version_is_allowed(bundle_id: &str, version: &str) -> bool {
+        match bundle_id {
+            CLAUDE_BUNDLE_ID => CLAUDE_SUPPORTED_VERSIONS.contains(&version),
+            CODEX_BUNDLE_ID => CODEX_SUPPORTED_VERSIONS.contains(&version),
+            _ => false,
+        }
+    }
+
+    fn running_app_version(pid: i32) -> Option<String> {
+        let running = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)?;
+        let bundle_url = running.bundleURL()?;
+        let bundle = NSBundle::bundleWithURL(&bundle_url)?;
+        let value =
+            bundle.objectForInfoDictionaryKey(&NSString::from_str("CFBundleShortVersionString"))?;
+        value
+            .downcast::<NSString>()
+            .ok()
+            .map(|value| value.to_string())
+    }
+
+    fn running_app_version_is_allowed(pid: i32, bundle_id: &str) -> bool {
+        running_app_version(pid)
+            .is_some_and(|version| composer_version_is_allowed(bundle_id, &version))
+    }
+
     fn signed_identity_is_allowed(pid: i32, bundle_id: &str) -> bool {
         let team_id = match bundle_id {
             CLAUDE_BUNDLE_ID => "Q6L2SF6YDW",
@@ -756,6 +784,9 @@ mod platform {
         let source_app = source_app_for(&bundle_id).ok_or("unsupported_application")?;
         if !signed_identity_is_allowed(pid, &bundle_id) {
             return Err("application_identity_unverified");
+        }
+        if !running_app_version_is_allowed(pid, &bundle_id) {
+            return Err("application_version_unverified");
         }
         let role = copy_attribute::<CFString>(&element, "AXRole")?.to_string();
         let description = copy_attribute::<CFString>(&element, "AXDescription")
@@ -861,12 +892,23 @@ mod platform {
         if !signed_identity_is_allowed(target.pid, &bundle_id) {
             return Err("application_identity_unverified");
         }
+        if !running_app_version_is_allowed(target.pid, &bundle_id) {
+            return Err("application_version_unverified");
+        }
         let role = copy_attribute::<CFString>(&target.element, "AXRole")?.to_string();
         let description = copy_attribute::<CFString>(&target.element, "AXDescription")
             .map(|value| value.to_string())
             .ok();
+        let subrole = copy_attribute::<CFString>(&target.element, "AXSubrole")
+            .map(|value| value.to_string())
+            .ok();
+        let enabled = copy_attribute::<CFBoolean>(&target.element, "AXEnabled")
+            .map(|value| value.as_bool())
+            .unwrap_or(false);
         if role != "AXTextArea"
             || !composer_description_is_allowed(&bundle_id, description.as_deref())
+            || subrole.as_deref() == Some("AXSecureTextField")
+            || !enabled
             || !is_settable(&target.element)
         {
             return Err("focused_composer_changed");
@@ -992,6 +1034,15 @@ mod platform {
                 Some("Prompt")
             ));
             assert!(!composer_description_is_allowed(CLAUDE_BUNDLE_ID, None));
+
+            assert!(composer_version_is_allowed(CLAUDE_BUNDLE_ID, "1.49585.0"));
+            assert!(composer_version_is_allowed(CODEX_BUNDLE_ID, "26.901.51231"));
+            assert!(!composer_version_is_allowed(CLAUDE_BUNDLE_ID, "1.49586.0"));
+            assert!(!composer_version_is_allowed(CODEX_BUNDLE_ID, "26.902.0"));
+            assert!(!composer_version_is_allowed(
+                "com.example.untrusted",
+                "1.49585.0"
+            ));
         }
     }
 }

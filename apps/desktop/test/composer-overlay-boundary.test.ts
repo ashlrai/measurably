@@ -149,6 +149,8 @@ describe("native composer overlay boundaries", () => {
     expect(rustSource).toContain("fn composer_description_is_allowed(");
     expect(rustSource).toContain("CLAUDE_COMPOSER_DESCRIPTIONS.contains(&description)");
     expect(rustSource).toContain("CODEX_COMPOSER_DESCRIPTIONS.contains(&description)");
+    expect(rustSource).toContain("running_app_version_is_allowed(pid, &bundle_id)");
+    expect(rustSource).toContain("running_app_version_is_allowed(target.pid, &bundle_id)");
     expect(rustSource).toContain('"Write your prompt to Claude"');
     expect(rustSource).toContain('"Do anything"');
     expect(rustSource.match(/composer_description_is_allowed\(&bundle_id, description\.as_deref\(\)\)/gu)).toHaveLength(2);
