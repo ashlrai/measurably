@@ -280,16 +280,18 @@ export function PromptLibrary({
       setItems([]);
       setResults(null);
       setSelected(null);
-      setStatus(readyStatus => readyStatus ? {
-        ...readyStatus,
+      setStatus(current => current ? {
+        ...current,
+        state: result.encryptedFilesRemoved ? "ready" : "locked",
+        code: result.encryptedFilesRemoved ? "vault_available_not_created" : "vault_credential_missing",
         itemCount: 0,
         contentStored: false,
         embeddingsStored: false,
-      } : readyStatus);
+      } : current);
       setNotice(result.encryptedFilesRemoved
         ? "The local library key was revoked and its active encrypted files were removed. Backups and physical blocks remain OS-dependent."
-        : "The local library key was revoked. Some unreadable encrypted files could not be removed; backups and physical blocks remain OS-dependent.");
-      setEraseOpen(false);
+        : "The library key was revoked, but unreadable encrypted files remain. Retry Remove unreadable files after closing other Measurably windows.");
+      setEraseOpen(!result.encryptedFilesRemoved);
       setEraseConfirmation("");
     } catch {
       setNotice("The local library could not be erased. No success was assumed.");
@@ -298,7 +300,10 @@ export function PromptLibrary({
     }
   };
 
-  const unavailableCopy = status?.state === "locked"
+  const orphanedVault = status?.state === "locked" && status.code === "vault_credential_missing";
+  const unavailableCopy = orphanedVault
+    ? "The credential is already absent, but unreadable encrypted files remain. Close other Measurably windows, then use Remove unreadable files."
+    : status?.state === "locked"
     ? "Your private library is locked. Unlock the device credential store, then refresh."
     : status?.state === "disabled"
       ? "Private prompt storage is disabled in this build. No prompt can be saved or recalled."
@@ -321,19 +326,19 @@ export function PromptLibrary({
           <button type="button" disabled={busy !== null} onClick={() => void refresh()}>
             {busy === "loading" ? "Checking…" : "Refresh"}
           </button>
-          {libraryReady && status.itemCount > 0 ? (
+          {(libraryReady && status.itemCount > 0) || orphanedVault ? (
             <button className="vault-delete-library" type="button" disabled={busy !== null} onClick={() => {
               setDeleteCandidate(null);
               setEraseConfirmation("");
               setEraseOpen(true);
-            }}>Erase library…</button>
+            }}>{orphanedVault ? "Remove unreadable files…" : "Erase library…"}</button>
           ) : null}
         </div>
       </header>
 
       {!libraryReady ? (
         <div className="vault-unavailable" role="status">
-          <strong>{status?.state === "locked" ? "Unlock your library" : "Local library unavailable"}</strong>
+          <strong>{orphanedVault ? "Vault cleanup required" : status?.state === "locked" ? "Unlock your library" : "Local library unavailable"}</strong>
           <p>{unavailableCopy}</p>
         </div>
       ) : (
@@ -520,8 +525,8 @@ export function PromptLibrary({
           }}
         >
           <div>
-            <strong id="vault-erase-title">Erase the entire private library?</strong>
-            <p>This revokes its device credential and removes active encrypted files. Type <b>DELETE LOCAL LIBRARY</b> to confirm. Backups and physical blocks remain OS-dependent.</p>
+            <strong id="vault-erase-title">{orphanedVault ? "Remove unreadable vault files?" : "Erase the entire private library?"}</strong>
+            <p>{orphanedVault ? "The credential is already absent. Retry removal after closing other Measurably windows." : "This revokes its device credential and removes active encrypted files."} Type <b>DELETE LOCAL LIBRARY</b> to confirm. Backups and physical blocks remain OS-dependent.</p>
             <label htmlFor="vault-erase-confirmation">Confirmation phrase</label>
             <input
               id="vault-erase-confirmation"

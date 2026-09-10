@@ -216,6 +216,12 @@ pub(crate) fn prompt_vault_status(
         return unavailable_status("vault_window_unavailable");
     }
     let _mutation_guard = state.mutation_guard();
+    let Ok(path) = vault_path(&app) else {
+        return unavailable_status("vault_path_unavailable");
+    };
+    let Ok(_process_lease) = prompt_vault_path::acquire_mutation_lease(&path) else {
+        return unavailable_status("vault_busy_or_path_unsafe");
+    };
     let key_store = OsKeyStore::new();
     let key = match key_store.load(SecretPurpose::PromptVaultSqlCipher) {
         Ok(value) => value,
@@ -225,9 +231,6 @@ pub(crate) fn prompt_vault_status(
         Err(KeyStoreError::Unavailable) => {
             return unavailable_status("vault_credential_store_unavailable");
         }
-    };
-    let Ok(path) = vault_path(&app) else {
-        return unavailable_status("vault_path_unavailable");
     };
     let path_exists = match vault_entry_exists(&path) {
         Ok(value) => value,
@@ -362,7 +365,7 @@ pub(crate) fn prompt_vault_delete(
     if !vault_entry_exists(&path)? {
         return Ok(false);
     }
-    with_existing_vault(&app, |vault| {
+    with_existing_vault_locked(&path, |vault| {
         Ok(matches!(vault.delete_item(&id)?, DeleteOutcome::Deleted))
     })
 }
@@ -582,6 +585,15 @@ fn with_existing_vault<T>(
 ) -> Result<T, String> {
     let path = vault_path(app)?;
     prompt_vault_path::preflight(&path).map_err(|_| "vault_path_unsafe".to_owned())?;
+    let _process_lease = prompt_vault_path::acquire_mutation_lease(&path)
+        .map_err(|_| "vault_busy_or_path_unsafe".to_owned())?;
+    with_existing_vault_locked(&path, use_vault)
+}
+
+fn with_existing_vault_locked<T>(
+    path: &std::path::Path,
+    use_vault: impl FnOnce(&mut Vault) -> Result<T, VaultError>,
+) -> Result<T, String> {
     let key = OsKeyStore::new()
         .load(SecretPurpose::PromptVaultSqlCipher)
         .map_err(map_key_store_error)?
