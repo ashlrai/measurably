@@ -144,4 +144,13 @@ describe("native composer overlay boundaries", () => {
     expect(rustSource).toContain("focused_element_is_overlay(&element)");
     expect(rustSource).toContain("focused_element_is_overlay(&focused)");
   });
+
+  it("keeps composer labels exact and scoped to each signed application", () => {
+    expect(rustSource).toContain("fn composer_description_is_allowed(");
+    expect(rustSource).toContain("CLAUDE_COMPOSER_DESCRIPTIONS.contains(&description)");
+    expect(rustSource).toContain("CODEX_COMPOSER_DESCRIPTIONS.contains(&description)");
+    expect(rustSource).toContain('"Write your prompt to Claude"');
+    expect(rustSource).toContain('"Do anything"');
+    expect(rustSource.match(/composer_description_is_allowed\(&bundle_id, description\.as_deref\(\)\)/gu)).toHaveLength(2);
+  });
 });

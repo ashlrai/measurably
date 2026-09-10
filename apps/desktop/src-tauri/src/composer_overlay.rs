@@ -536,6 +536,33 @@ mod platform {
     const CLAUDE_BUNDLE_ID: &str = "com.anthropic.claudefordesktop";
     const CODEX_BUNDLE_ID: &str = "com.openai.codex";
     const MEASURABLY_BUNDLE_ID: &str = "dev.measurably.desktop";
+    const CLAUDE_COMPOSER_DESCRIPTIONS: &[&str] = &[
+        "Prompt",
+        "Write your prompt to Claude",
+        "Schreiben Sie Ihre Anfrage an Claude",
+        "Escriba su mensaje para Claude",
+        "Escriba su consulta a Claude",
+        "Escriba su consulta para Claude",
+        "Écrivez votre prompt à Claude",
+        "Écrivez votre invite à Claude.",
+        "क्लॉड को अपना प्रॉम्प्ट लिखें",
+        "Claude को अपना प्रॉम्प्ट लिखें",
+        "Tulis prompt Anda untuk Claude",
+        "Tulis prompt Anda ke Claude",
+        "Scrivi il tuo prompt per Claude",
+        "クロードにプロンプトを入力してください",
+        "클로드에게 프롬프트를 작성하세요",
+        "Claude에게 프롬프트를 입력하세요.",
+        "Escreva seu comando para o Claude",
+        "Escreva as instruções para o Claude",
+    ];
+    const CODEX_COMPOSER_DESCRIPTIONS: &[&str] = &[
+        "Prompt",
+        "Do anything",
+        "Message ChatGPT",
+        "Work with ChatGPT",
+    ];
+    const MIN_COMPOSER_HEIGHT: f64 = 32.0;
 
     pub struct PlatformTarget {
         element: CFRetained<AXUIElement>,
@@ -670,6 +697,19 @@ mod platform {
         }
     }
 
+    fn composer_description_is_allowed(bundle_id: &str, description: Option<&str>) -> bool {
+        let Some(description) = description else {
+            return false;
+        };
+        // These are exact, versioned labels shipped by the two signed apps. A
+        // generic text-area match would make unrelated editors eligible.
+        match bundle_id {
+            CLAUDE_BUNDLE_ID => CLAUDE_COMPOSER_DESCRIPTIONS.contains(&description),
+            CODEX_BUNDLE_ID => CODEX_COMPOSER_DESCRIPTIONS.contains(&description),
+            _ => false,
+        }
+    }
+
     fn signed_identity_is_allowed(pid: i32, bundle_id: &str) -> bool {
         let team_id = match bundle_id {
             CLAUDE_BUNDLE_ID => "Q6L2SF6YDW",
@@ -731,7 +771,7 @@ mod platform {
             .map(|value| value.as_bool())
             .unwrap_or(false);
         if role != "AXTextArea"
-            || description.as_deref() != Some("Prompt")
+            || !composer_description_is_allowed(&bundle_id, description.as_deref())
             || subrole.as_deref() == Some("AXSecureTextField")
             || !enabled
             || !focused
@@ -759,7 +799,7 @@ mod platform {
             || !size.width.is_finite()
             || !size.height.is_finite()
             || size.width < 280.0
-            || size.height < 48.0
+            || size.height < MIN_COMPOSER_HEIGHT
         {
             return Err("focused_composer_unavailable");
         }
@@ -826,7 +866,7 @@ mod platform {
             .map(|value| value.to_string())
             .ok();
         if role != "AXTextArea"
-            || description.as_deref() != Some("Prompt")
+            || !composer_description_is_allowed(&bundle_id, description.as_deref())
             || !is_settable(&target.element)
         {
             return Err("focused_composer_changed");
@@ -891,6 +931,68 @@ mod platform {
             || (pid == target.pid
                 && process_instance_for(pid).ok() == Some(target.process_instance)
                 && focused == target.element)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn composer_descriptions_remain_exact_and_app_scoped() {
+            assert!(composer_description_is_allowed(
+                CLAUDE_BUNDLE_ID,
+                Some("Prompt")
+            ));
+            assert!(composer_description_is_allowed(
+                CLAUDE_BUNDLE_ID,
+                Some("Write your prompt to Claude")
+            ));
+            assert!(composer_description_is_allowed(
+                CODEX_BUNDLE_ID,
+                Some("Prompt")
+            ));
+            assert!(composer_description_is_allowed(
+                CODEX_BUNDLE_ID,
+                Some("Do anything")
+            ));
+            assert!(composer_description_is_allowed(
+                CODEX_BUNDLE_ID,
+                Some("Message ChatGPT")
+            ));
+            assert!(composer_description_is_allowed(
+                CODEX_BUNDLE_ID,
+                Some("Work with ChatGPT")
+            ));
+            for description in CLAUDE_COMPOSER_DESCRIPTIONS {
+                assert!(composer_description_is_allowed(
+                    CLAUDE_BUNDLE_ID,
+                    Some(description)
+                ));
+            }
+
+            assert!(!composer_description_is_allowed(
+                CODEX_BUNDLE_ID,
+                Some("Write your prompt to Claude")
+            ));
+            assert!(!composer_description_is_allowed(
+                CLAUDE_BUNDLE_ID,
+                Some("Search")
+            ));
+            assert!(!composer_description_is_allowed(
+                CLAUDE_BUNDLE_ID,
+                Some("prompt")
+            ));
+            assert!(!composer_description_is_allowed(
+                CLAUDE_BUNDLE_ID,
+                Some(" Prompt ")
+            ));
+            assert!(!composer_description_is_allowed(CLAUDE_BUNDLE_ID, Some("")));
+            assert!(!composer_description_is_allowed(
+                "com.example.untrusted",
+                Some("Prompt")
+            ));
+            assert!(!composer_description_is_allowed(CLAUDE_BUNDLE_ID, None));
+        }
     }
 }
 
