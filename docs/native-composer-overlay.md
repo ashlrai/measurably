@@ -35,6 +35,11 @@ keystrokes or text-change events and does not read the draft merely because a
 supported field has focus. Prompt content crosses the boundary only after the
 user clicks **Improve**:
 
+Placement selects the monitor containing the composer, converts that monitor's
+visible work area to logical points, and clamps the overlay within it. If the
+monitor or position cannot be resolved, the overlay stays hidden rather than
+falling back to another display or retaining a stale position.
+
 1. Native code reads the focused field's current value, capped at 10,000 UTF-8
    bytes and rejected when empty or when it contains unsafe control or Unicode
    direction characters.

@@ -155,4 +155,12 @@ describe("native composer overlay boundaries", () => {
     expect(rustSource).toContain('"Do anything"');
     expect(rustSource.match(/composer_description_is_allowed\(&bundle_id, description\.as_deref\(\)\)/gu)).toHaveLength(2);
   });
+
+  it("positions against the target monitor and hides on placement failure", () => {
+    expect(rustSource).toContain(".monitor_from_point(");
+    expect(rustSource).toContain(".work_area()");
+    expect(rustSource).toContain(".to_logical::<f64>(scale)");
+    expect(rustSource).toContain("if result.is_err()");
+    expect(rustSource).toContain("let _ = window.hide()");
+  });
 });
