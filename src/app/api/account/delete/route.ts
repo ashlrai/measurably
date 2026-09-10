@@ -13,7 +13,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const accessToken = authHeader.slice(7);
+    const accessToken = authHeader.slice(7).trim();
+    if (!accessToken) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -46,21 +49,38 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Delete user data from all tables using service role (avoids silent RLS failures)
-    const tables = ['personal_records', 'leaderboard_boosts', 'interactions', 'sessions', 'daily_metrics', 'improvement_trends', 'email_logs', 'notification_preferences', 'achievements'];
+    // Delete user data from all tables using service role (avoids silent RLS failures).
+    // Raw prompt versions go first so an account cannot be removed while its
+    // private prompt content remains orphaned by the SET NULL foreign key.
+    const tables = ['prompt_versions', 'personal_records', 'leaderboard_boosts', 'interactions', 'sessions', 'daily_metrics', 'improvement_trends', 'email_logs', 'notification_preferences', 'achievements'];
     for (const table of tables) {
       const { error: delErr } = await adminSupabase.from(table).delete().eq('user_id', user.id);
-      if (delErr) console.error(`Delete failed for ${table}:`, delErr);
+      if (delErr) {
+        console.error(`Delete failed for ${table}`);
+        return NextResponse.json({ error: "account_deletion_failed" }, { status: 500 });
+      }
     }
     // Duels use challenger_id / opponent_id — not user_id, so need two deletes
-    await adminSupabase.from('duels').delete().eq('challenger_id', user.id);
-    await adminSupabase.from('duels').delete().eq('opponent_id', user.id);
+    const { error: challengerDeleteError } = await adminSupabase.from('duels').delete().eq('challenger_id', user.id);
+    const { error: opponentDeleteError } = await adminSupabase.from('duels').delete().eq('opponent_id', user.id);
+    if (challengerDeleteError || opponentDeleteError) {
+      console.error("Delete failed for duels");
+      return NextResponse.json({ error: "account_deletion_failed" }, { status: 500 });
+    }
 
     // Delete from users table
-    await adminSupabase.from('users').delete().eq('id', user.id);
+    const { error: userDeleteError } = await adminSupabase.from('users').delete().eq('id', user.id);
+    if (userDeleteError) {
+      console.error("Delete failed for users");
+      return NextResponse.json({ error: "account_deletion_failed" }, { status: 500 });
+    }
 
     // Delete the auth user
-    await adminSupabase.auth.admin.deleteUser(user.id);
+    const { error: authDeleteError } = await adminSupabase.auth.admin.deleteUser(user.id);
+    if (authDeleteError) {
+      console.error("Delete failed for auth user");
+      return NextResponse.json({ error: "account_deletion_failed" }, { status: 500 });
+    }
 
     return NextResponse.json({ success: true });
   } catch (err) {

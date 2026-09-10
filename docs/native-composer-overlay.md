@@ -67,6 +67,11 @@ multi-display, or packaged-device acceptance.
    rereads the field, and refuses the write if the original draft changed. It
    reads back the value after replacement.
 
+After the explicit read, **Save / Recall** may move the current reviewed preview
+to the owned desktop Library through a transient in-process event. It does not
+save, embed, search, apply, copy, or submit the draft. The Library still requires
+its own explicit action and keeps content out of measurement history.
+
 The overlay does not read conversation history, assistant output, next-prompt
 context, screenshots, clipboard contents, files, or keystrokes. It does not
 call a model or network provider, persist raw draft text, add raw text to

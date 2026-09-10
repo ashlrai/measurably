@@ -9,7 +9,11 @@ prompt coach. It is deliberately narrower than a general OpenAI client.
 | --- | --- | --- |
 | Ollama | `http://127.0.0.1:11434` | `/api/chat` |
 | LM Studio / OpenAI-compatible desktop | `http://127.0.0.1:1234` | `/v1/chat/completions` |
-| LM Studio / OpenAI-compatible CLI | `http://127.0.0.1:1234/v1` | `/v1/chat/completions` |
+
+The desktop's explicit Save and Recall actions can separately use an embedding
+model. Ollama uses `/api/embed`; OpenAI-compatible runtimes use
+`/v1/embeddings`. Generation and embedding model IDs are separate session-only
+settings. See [`local-prompt-library.md`](local-prompt-library.md).
 
 The runtime and model must already be installed and started by the user.
 Measurably does not download models, inspect the machine for runtimes, or add

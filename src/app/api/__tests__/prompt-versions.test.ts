@@ -56,6 +56,7 @@ const IMPROVED_PROMPT =
 const CHAIN_ID = "chain-uuid-abc-123";
 const VERSION_1_ID = "version-id-v1-001";
 const VERSION_2_ID = "version-id-v2-002";
+const USER_ID = "user-uuid-owner-001";
 
 // ---------------------------------------------------------------------------
 // Mock helpers
@@ -96,7 +97,7 @@ const {
   const mockInsert = vi.fn().mockResolvedValue({ data: null, error: null });
   const mockOrder = vi.fn().mockResolvedValue({ data: [], error: null });
   const mockEq = vi.fn().mockReturnValue({ order: vi.fn().mockResolvedValue({ data: [], error: null }) });
-  const mockSelect = vi.fn().mockReturnValue({ eq: mockEq });
+  const mockSelect = vi.fn().mockReturnValue({ match: mockEq });
   const mockFrom = vi.fn().mockReturnValue({ select: mockSelect, insert: mockInsert });
   return { mockInsert, mockSelect, mockOrder, mockEq, mockFrom };
 });
@@ -109,6 +110,10 @@ vi.mock("@/lib/supabase/server", () => ({
   createServerClient: vi.fn().mockReturnValue({ from: mockFrom }),
 }));
 
+vi.mock("@/lib/supabase/api-auth", () => ({
+  verifyApiUser: vi.fn(),
+}));
+
 // ---------------------------------------------------------------------------
 // Import after mocks
 // ---------------------------------------------------------------------------
@@ -116,6 +121,7 @@ vi.mock("@/lib/supabase/server", () => ({
 import { POST } from "../prompts/[prompt_id]/versions/route";
 import { GET } from "../prompts/[prompt_id]/efficacy-report/route";
 import { rateLimitDb } from "@/lib/rate-limit-db";
+import { verifyApiUser } from "@/lib/supabase/api-auth";
 import {
   computeDiff,
   computeVersionDelta,
@@ -129,6 +135,16 @@ import {
   type PromptVersion,
   type DimensionScores,
 } from "@/lib/prompts/version-control";
+
+beforeEach(() => {
+  vi.mocked(verifyApiUser).mockResolvedValue({
+    ok: true,
+    value: {
+      db: { from: mockFrom } as never,
+      user: { id: USER_ID } as never,
+    },
+  });
+});
 
 // ---------------------------------------------------------------------------
 // Helper: build a minimal PromptVersion
@@ -158,6 +174,29 @@ function makeVersion(
   };
 }
 
+describe("prompt version API authentication", () => {
+  it("rejects POST before accepting raw prompt content when authorization fails", async () => {
+    vi.mocked(verifyApiUser).mockResolvedValueOnce({ ok: false, error: "unauthorized" });
+    const res = await POST(
+      makePostRequest(CHAIN_ID, { raw_prompt: RICH_PROMPT, parent_version_id: null }),
+      { params: Promise.resolve({ prompt_id: CHAIN_ID }) }
+    );
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "unauthorized" });
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it("rejects efficacy reports without a verified user", async () => {
+    vi.mocked(verifyApiUser).mockResolvedValueOnce({ ok: false, error: "unauthorized" });
+    const res = await GET(makeGetRequest(CHAIN_ID), {
+      params: Promise.resolve({ prompt_id: CHAIN_ID }),
+    });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "unauthorized" });
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 1. POST — input validation
 // ---------------------------------------------------------------------------
@@ -169,7 +208,7 @@ describe("1. POST /api/prompts/{id}/versions — input validation", () => {
     mockFrom.mockReturnValue({ select: mockSelect, insert: mockInsert });
     const mockOrderFn = vi.fn().mockResolvedValue({ data: [], error: null });
     const mockEqFn = vi.fn().mockReturnValue({ order: mockOrderFn });
-    mockSelect.mockReturnValue({ eq: mockEqFn });
+    mockSelect.mockReturnValue({ match: mockEqFn });
     mockInsert.mockResolvedValue({ data: null, error: null });
   });
 
@@ -265,7 +304,7 @@ describe("2. POST — creates root version (parent_version_id = null)", () => {
     mockFrom.mockReturnValue({ select: mockSelect, insert: mockInsert });
     const mockOrderFn = vi.fn().mockResolvedValue({ data: [], error: null });
     const mockEqFn = vi.fn().mockReturnValue({ order: mockOrderFn });
-    mockSelect.mockReturnValue({ eq: mockEqFn });
+    mockSelect.mockReturnValue({ match: mockEqFn });
     mockInsert.mockResolvedValue({ data: null, error: null });
   });
 
@@ -291,6 +330,30 @@ describe("2. POST — creates root version (parent_version_id = null)", () => {
     expect(json.dimension_scores.specificity).toBe(80);
     expect(typeof json.id).toBe("string");
     expect(typeof json.created_at).toBe("string");
+  });
+
+  it("binds reads and writes to the verified user and ignores caller user_id", async () => {
+    const match = vi.fn().mockReturnValue({
+      order: vi.fn().mockResolvedValue({ data: [], error: null }),
+    });
+    mockSelect.mockReturnValue({ match });
+
+    const res = await POST(
+      makePostRequest(CHAIN_ID, {
+        raw_prompt: RICH_PROMPT,
+        parent_version_id: null,
+        user_id: "attacker-selected-user",
+      }),
+      { params: Promise.resolve({ prompt_id: CHAIN_ID }) }
+    );
+
+    expect(res.status).toBe(201);
+    expect(match).toHaveBeenCalledWith({
+      prompt_chain_id: CHAIN_ID,
+      user_id: USER_ID,
+    });
+    expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({ user_id: USER_ID }));
+    expect((await res.json()).user_id).toBe(USER_ID);
   });
 
   it("diff_summary.length_delta equals prompt length for root", async () => {
@@ -335,7 +398,7 @@ describe("3. POST — creates child version with diff computed", () => {
 
     const mockOrderFn = vi.fn().mockResolvedValue({ data: [v1], error: null });
     const mockEqFn = vi.fn().mockReturnValue({ order: mockOrderFn });
-    mockSelect.mockReturnValue({ eq: mockEqFn });
+    mockSelect.mockReturnValue({ match: mockEqFn });
     mockFrom.mockReturnValue({ select: mockSelect, insert: mockInsert });
     mockInsert.mockResolvedValue({ data: null, error: null });
   });
@@ -396,7 +459,7 @@ describe("4. POST — rejects second root version", () => {
     const v1: PromptVersion = makeVersion({ id: VERSION_1_ID });
     const mockOrderFn = vi.fn().mockResolvedValue({ data: [v1], error: null });
     const mockEqFn = vi.fn().mockReturnValue({ order: mockOrderFn });
-    mockSelect.mockReturnValue({ eq: mockEqFn });
+    mockSelect.mockReturnValue({ match: mockEqFn });
     mockFrom.mockReturnValue({ select: mockSelect, insert: mockInsert });
     mockInsert.mockResolvedValue({ data: null, error: null });
   });
@@ -443,7 +506,7 @@ describe("5. POST — circular reference detection", () => {
 
     const mockOrderFn = vi.fn().mockResolvedValue({ data: [v1, v2, v3], error: null });
     const mockEqFn = vi.fn().mockReturnValue({ order: mockOrderFn });
-    mockSelect.mockReturnValue({ eq: mockEqFn });
+    mockSelect.mockReturnValue({ match: mockEqFn });
     mockFrom.mockReturnValue({ select: mockSelect, insert: mockInsert });
 
     // wouldCreateCycle should catch if v3's parent would be its own descendant
@@ -473,7 +536,7 @@ describe("6. POST — rejects unknown parent_version_id", () => {
     const v1: PromptVersion = makeVersion({ id: VERSION_1_ID });
     const mockOrderFn = vi.fn().mockResolvedValue({ data: [v1], error: null });
     const mockEqFn = vi.fn().mockReturnValue({ order: mockOrderFn });
-    mockSelect.mockReturnValue({ eq: mockEqFn });
+    mockSelect.mockReturnValue({ match: mockEqFn });
     mockFrom.mockReturnValue({ select: mockSelect, insert: mockInsert });
     mockInsert.mockResolvedValue({ data: null, error: null });
   });
@@ -501,7 +564,7 @@ describe("7. POST — rate limiting", () => {
     vi.clearAllMocks();
     const mockOrderFn = vi.fn().mockResolvedValue({ data: [], error: null });
     const mockEqFn = vi.fn().mockReturnValue({ order: mockOrderFn });
-    mockSelect.mockReturnValue({ eq: mockEqFn });
+    mockSelect.mockReturnValue({ match: mockEqFn });
     mockFrom.mockReturnValue({ select: mockSelect, insert: mockInsert });
     mockInsert.mockResolvedValue({ data: null, error: null });
   });
@@ -528,7 +591,7 @@ describe("8. POST — invalid edit_source", () => {
     vi.mocked(rateLimitDb).mockResolvedValue({ success: true, remaining: 19 });
     const mockOrderFn = vi.fn().mockResolvedValue({ data: [], error: null });
     const mockEqFn = vi.fn().mockReturnValue({ order: mockOrderFn });
-    mockSelect.mockReturnValue({ eq: mockEqFn });
+    mockSelect.mockReturnValue({ match: mockEqFn });
     mockFrom.mockReturnValue({ select: mockSelect, insert: mockInsert });
     mockInsert.mockResolvedValue({ data: null, error: null });
   });
@@ -552,7 +615,7 @@ describe("8. POST — invalid edit_source", () => {
     for (const source of validSources) {
       const mockOrderFn = vi.fn().mockResolvedValue({ data: [], error: null });
       const mockEqFn = vi.fn().mockReturnValue({ order: mockOrderFn });
-      mockSelect.mockReturnValue({ eq: mockEqFn });
+      mockSelect.mockReturnValue({ match: mockEqFn });
       mockFrom.mockReturnValue({ select: mockSelect, insert: mockInsert });
 
       const res = await POST(
@@ -578,7 +641,7 @@ describe("9. POST — dimension_scores validation", () => {
     vi.mocked(rateLimitDb).mockResolvedValue({ success: true, remaining: 19 });
     const mockOrderFn = vi.fn().mockResolvedValue({ data: [], error: null });
     const mockEqFn = vi.fn().mockReturnValue({ order: mockOrderFn });
-    mockSelect.mockReturnValue({ eq: mockEqFn });
+    mockSelect.mockReturnValue({ match: mockEqFn });
     mockFrom.mockReturnValue({ select: mockSelect, insert: mockInsert });
     mockInsert.mockResolvedValue({ data: null, error: null });
   });
@@ -631,7 +694,7 @@ describe("10. GET — 404 when chain not found", () => {
     vi.clearAllMocks();
     const mockOrderFn = vi.fn().mockResolvedValue({ data: [], error: null });
     const mockEqFn = vi.fn().mockReturnValue({ order: mockOrderFn });
-    mockSelect.mockReturnValue({ eq: mockEqFn });
+    mockSelect.mockReturnValue({ match: mockEqFn });
     mockFrom.mockReturnValue({ select: mockSelect, insert: mockInsert });
   });
 
@@ -688,7 +751,7 @@ describe("11. GET — full efficacy report structure", () => {
 
     const mockOrderFn = vi.fn().mockResolvedValue({ data: [v1, v2], error: null });
     const mockEqFn = vi.fn().mockReturnValue({ order: mockOrderFn });
-    mockSelect.mockReturnValue({ eq: mockEqFn });
+    mockSelect.mockReturnValue({ match: mockEqFn });
     mockFrom.mockReturnValue({ select: mockSelect, insert: mockInsert });
   });
 
@@ -771,7 +834,7 @@ describe("12. GET — pareto_frontier and improvement_velocity", () => {
 
     const mockOrderFn = vi.fn().mockResolvedValue({ data: [v1, v2, v3], error: null });
     const mockEqFn = vi.fn().mockReturnValue({ order: mockOrderFn });
-    mockSelect.mockReturnValue({ eq: mockEqFn });
+    mockSelect.mockReturnValue({ match: mockEqFn });
     mockFrom.mockReturnValue({ select: mockSelect, insert: mockInsert });
   });
 

@@ -26,6 +26,8 @@ use zeroize::Zeroize;
 
 mod composer_overlay;
 mod local_model;
+mod prompt_vault;
+mod prompt_vault_path;
 mod voice_runtime;
 
 const SNAPSHOT_SCHEMA_VERSION: &str = "desktop.snapshot.1";
@@ -692,6 +694,7 @@ fn open_prompt_coach(app: &tauri::AppHandle) {
 fn main() {
     tauri::Builder::default()
         .manage(local_model::LocalModelState::default())
+        .manage(prompt_vault::PromptVaultRuntime::default())
         .manage(CompanionRuntimeState::default())
         .manage(composer_overlay::ComposerOverlayRuntime::new())
         .setup(|app| {
@@ -763,7 +766,17 @@ fn main() {
             desktop_snapshot,
             desktop_setup_status,
             local_model::local_model_rewrite,
+            local_model::local_model_embed,
             local_model::local_model_cancel,
+            local_model::local_model_set_enabled,
+            prompt_vault::prompt_vault_status,
+            prompt_vault::prompt_vault_list,
+            prompt_vault::prompt_vault_get,
+            prompt_vault::prompt_vault_save,
+            prompt_vault::prompt_vault_delete,
+            prompt_vault::prompt_vault_delete_all,
+            prompt_vault::prompt_vault_search,
+            prompt_vault::prompt_vault_open_library,
             composer_overlay::composer_overlay_status,
             composer_overlay::composer_overlay_request_access,
             composer_overlay::composer_overlay_set_enabled,

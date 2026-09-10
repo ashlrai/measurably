@@ -715,6 +715,9 @@ pub struct UnknownAdapterIdentity;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SecretPurpose {
     SqlCipher,
+    /// Encryption key for the physically separate, user-enabled prompt vault.
+    /// This key is never part of automatic measurement provisioning.
+    PromptVaultSqlCipher,
     MeasurementIdentity,
     /// Windows IPC discovery capability. This is not an authentication or
     /// encryption key.
@@ -729,6 +732,7 @@ impl SecretPurpose {
     fn account(self) -> &'static str {
         match self {
             Self::SqlCipher => "sqlcipher-v1",
+            Self::PromptVaultSqlCipher => "prompt-vault-sqlcipher-v1",
             Self::MeasurementIdentity => "measurement-identity-v1",
             Self::IpcEndpointCapability => "ipc-endpoint-capability-v2",
             Self::IpcServiceLease => "ipc-service-lease-v2",
@@ -990,6 +994,9 @@ pub enum KeyStoreError {
 pub trait KeyStore: Send + Sync {
     fn load(&self, purpose: SecretPurpose) -> Result<Option<KeyMaterial>, KeyStoreError>;
     fn store(&self, purpose: SecretPurpose, material: &KeyMaterial) -> Result<(), KeyStoreError>;
+    fn delete(&self, _purpose: SecretPurpose) -> Result<(), KeyStoreError> {
+        Err(KeyStoreError::Unavailable)
+    }
 }
 
 pub fn credential_status<K: KeyStore + ?Sized>(
@@ -1233,6 +1240,13 @@ impl KeyStore for OsKeyStore {
             .expose(|bytes| entry.set_secret(bytes))
             .map_err(map_keyring_error)
     }
+
+    fn delete(&self, purpose: SecretPurpose) -> Result<(), KeyStoreError> {
+        match Self::entry(purpose)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(error) => Err(map_keyring_error(error)),
+        }
+    }
 }
 
 fn load_entry(entry: keyring::Entry) -> Result<Option<KeyMaterial>, KeyStoreError> {
@@ -1383,6 +1397,14 @@ impl KeyStore for MemoryKeyStore {
         let mut bytes = [0_u8; KEY_MATERIAL_BYTES];
         material.expose(|secret| bytes.copy_from_slice(secret));
         values.insert(purpose, Zeroizing::new(bytes));
+        Ok(())
+    }
+
+    fn delete(&self, purpose: SecretPurpose) -> Result<(), KeyStoreError> {
+        self.values
+            .lock()
+            .map_err(|_| KeyStoreError::Unavailable)?
+            .remove(&purpose);
         Ok(())
     }
 }
@@ -1539,6 +1561,30 @@ mod tests {
     fn missing_material_is_not_an_error() {
         let store = MemoryKeyStore::default();
         assert!(store.load(SecretPurpose::SqlCipher).unwrap().is_none());
+    }
+
+    #[test]
+    fn deletion_revokes_only_the_requested_credential() {
+        let store = MemoryKeyStore::default();
+        let vault = KeyMaterial::from_bytes([13_u8; KEY_MATERIAL_BYTES]);
+        let measurements = KeyMaterial::from_bytes([14_u8; KEY_MATERIAL_BYTES]);
+        store
+            .store(SecretPurpose::PromptVaultSqlCipher, &vault)
+            .unwrap();
+        store
+            .store(SecretPurpose::SqlCipher, &measurements)
+            .unwrap();
+
+        store.delete(SecretPurpose::PromptVaultSqlCipher).unwrap();
+
+        assert!(
+            store
+                .load(SecretPurpose::PromptVaultSqlCipher)
+                .unwrap()
+                .is_none()
+        );
+        assert!(store.load(SecretPurpose::SqlCipher).unwrap().is_some());
+        store.delete(SecretPurpose::PromptVaultSqlCipher).unwrap();
     }
 
     #[test]
@@ -1974,6 +2020,10 @@ mod tests {
         assert!(!accounts.contains(&"adapter-auth-v1"));
         assert_eq!(SecretPurpose::SqlCipher.account(), "sqlcipher-v1");
         assert_eq!(
+            SecretPurpose::PromptVaultSqlCipher.account(),
+            "prompt-vault-sqlcipher-v1"
+        );
+        assert_eq!(
             SecretPurpose::MeasurementIdentity.account(),
             "measurement-identity-v1"
         );
@@ -1992,6 +2042,10 @@ mod tests {
         assert_ne!(
             SecretPurpose::SqlCipher.account(),
             SecretPurpose::MeasurementIdentity.account()
+        );
+        assert_ne!(
+            SecretPurpose::SqlCipher.account(),
+            SecretPurpose::PromptVaultSqlCipher.account()
         );
     }
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { rateLimitDb } from "@/lib/rate-limit-db";
-import { createServerClient } from "@/lib/supabase/server";
+import { verifyApiUser } from "@/lib/supabase/api-auth";
 import {
   computeDiff,
   validateNewVersion,
@@ -24,7 +24,6 @@ import {
 //     edit_source?:      EditSource      // optional, default 'manual'
 //     overall_score?:    number          // optional, 0–100
 //     dimension_scores?: Partial<DimensionScores>  // optional
-//     user_id?:          string          // optional
 //   }
 //
 // Returns: the created PromptVersion object
@@ -71,6 +70,17 @@ export async function POST(
   if (!promptChainId || promptChainId.trim().length === 0) {
     return NextResponse.json({ error: "prompt_id is required" }, { status: 400 });
   }
+
+  // Raw prompts are private content. Authenticate before reading the body and
+  // derive ownership only from the verified token, never from caller input.
+  const auth = await verifyApiUser(request.headers.get("authorization"));
+  if (!auth.ok) {
+    return NextResponse.json(
+      { error: auth.error },
+      { status: auth.error === "unauthorized" ? 401 : 503 }
+    );
+  }
+  const { db, user } = auth.value;
 
   // --- Parse body ---
   let body: Record<string, unknown>;
@@ -195,33 +205,24 @@ export async function POST(
     dimensionScores = ds as Partial<DimensionScores>;
   }
 
-  // --- Validate optional user_id ---
-  const userId = body.user_id;
-  if (userId !== undefined && typeof userId !== "string") {
-    return NextResponse.json(
-      { error: "user_id must be a string if provided" },
-      { status: 400 }
-    );
-  }
-
-  // --- Load existing chain from DB (best-effort — no chain = root version) ---
+  // --- Load only this user's chain from DB ---
   let existingChain: PromptVersion[] = [];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let db: any;
   try {
-    const supabase = createServerClient();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    db = supabase as any;
-    const { data } = await db
+    const promptDb = db as any;
+    const { data, error } = await promptDb
       .from("prompt_versions")
       .select("*")
-      .eq("prompt_chain_id", promptChainId)
+      .match({ prompt_chain_id: promptChainId, user_id: user.id })
       .order("version_number", { ascending: true });
+    if (error) {
+      return NextResponse.json({ error: "db_error" }, { status: 500 });
+    }
     if (Array.isArray(data)) {
       existingChain = data as PromptVersion[];
     }
   } catch {
-    // DB unavailable — proceed with empty chain for new chains
+    return NextResponse.json({ error: "service_unavailable" }, { status: 503 });
   }
 
   // --- Validate the proposed version against chain rules ---
@@ -269,12 +270,14 @@ export async function POST(
     dimension_scores: dimensionScores,
     diff_summary: diffSummary,
     created_at: now,
-    user_id: typeof userId === "string" ? userId : undefined,
+    user_id: user.id,
   };
 
-  // --- Persist to DB (best-effort) ---
+  // --- Persist to DB ---
   try {
-    await db.from("prompt_versions").insert({
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const promptDb = db as any;
+    const { error } = await promptDb.from("prompt_versions").insert({
       id: newVersionId,
       prompt_chain_id: promptChainId,
       parent_version_id: pvId,
@@ -284,11 +287,14 @@ export async function POST(
       overall_score: overallScore,
       dimension_scores: dimensionScores,
       diff_summary: diffSummary,
-      user_id: typeof userId === "string" ? userId : null,
+      user_id: user.id,
       created_at: now,
     });
+    if (error) {
+      return NextResponse.json({ error: "db_error" }, { status: 500 });
+    }
   } catch {
-    // Non-critical — return the computed result even if DB write fails
+    return NextResponse.json({ error: "service_unavailable" }, { status: 503 });
   }
 
   return NextResponse.json(newVersion, { status: 201 });

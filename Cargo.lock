@@ -2371,6 +2371,7 @@ dependencies = [
  "measurably-ipc",
  "measurably-keystore",
  "measurably-platform",
+ "measurably-vault",
  "objc2-app-kit",
  "objc2-application-services",
  "objc2-core-foundation",
@@ -2384,6 +2385,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-global-shortcut",
  "tokio",
+ "windows-sys 0.61.2",
  "zeroize",
 ]
 
@@ -2451,6 +2453,16 @@ version = "0.2.0"
 dependencies = [
  "measurably-contracts",
  "measurably-core",
+ "rusqlite",
+ "serde_json",
+ "thiserror 2.0.20",
+ "zeroize",
+]
+
+[[package]]
+name = "measurably-vault"
+version = "0.2.0"
+dependencies = [
  "rusqlite",
  "serde_json",
  "thiserror 2.0.20",
