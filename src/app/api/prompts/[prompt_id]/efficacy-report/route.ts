@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerClient } from "@/lib/supabase/server";
+import { verifyApiUser } from "@/lib/supabase/api-auth";
 import {
   buildEfficacyReport,
   type PromptVersion,
@@ -27,7 +27,7 @@ import {
 // ---------------------------------------------------------------------------
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ prompt_id: string }> }
 ): Promise<NextResponse> {
   // --- Resolve route params ---
@@ -36,16 +36,23 @@ export async function GET(
     return NextResponse.json({ error: "prompt_id is required" }, { status: 400 });
   }
 
+  const auth = await verifyApiUser(request.headers.get("authorization"));
+  if (!auth.ok) {
+    return NextResponse.json(
+      { error: auth.error },
+      { status: auth.error === "unauthorized" ? 401 : 503 }
+    );
+  }
+
   // --- Load chain from DB ---
   let chain: PromptVersion[] = [];
   try {
-    const supabase = createServerClient();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const db = supabase as any;
+    const db = auth.value.db as any;
     const { data, error } = await db
       .from("prompt_versions")
       .select("*")
-      .eq("prompt_chain_id", promptChainId)
+      .match({ prompt_chain_id: promptChainId, user_id: auth.value.user.id })
       .order("version_number", { ascending: true });
 
     if (error) {
