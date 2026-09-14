@@ -18,9 +18,9 @@
   },
   "dependencies": {
     "@supabase/auth-helpers-nextjs": "^0.15.0",
-    "@supabase/ssr": "^0.12.5",
+    "@supabase/ssr": "^0.12.6",
     "@supabase/supabase-js": "^2.112.2",
-    "html2canvas-pro": "^2.4.0",
+    "html2canvas-pro": "^2.4.2",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.577.0",
     "motion": "^12.43.0",
