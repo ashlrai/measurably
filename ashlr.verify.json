@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "contract": "merge-grade-verification",
+  "description": "Declares the merge-grade verification contract for this repository. The `merge` profile lists the required checks a change must pass before it may be merged. All commands run from the repository root and must not require modifying package scripts, lockfiles, or CI.",
+  "cwd": ".",
+  "profiles": {
+    "merge": {
+      "required": true,
+      "on": ["push", "pull_request"],
+      "commands": [
+        { "id": "typecheck", "command": "npm run typecheck" },
+        { "id": "test", "command": "npm test" },
+        { "id": "test-native-validation", "command": "npm run test:native-validation" }
+      ]
+    }
+  }
+}
