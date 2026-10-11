@@ -104,8 +104,8 @@ jobs:
             }
           done
           manifest_count="$(find crates apps/desktop/src-tauri -name Cargo.toml -type f | wc -l | tr -d '[:space:]')"
-          test "$manifest_count" = "10" || {
-            echo "native validation source is incomplete: expected 10 Cargo manifests, found $manifest_count" >&2
+          test "$manifest_count" = "11" || {
+            echo "native validation source is incomplete: expected 11 Cargo manifests, found $manifest_count" >&2
             exit 1
           }
 

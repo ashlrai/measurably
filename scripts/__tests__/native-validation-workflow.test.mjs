@@ -329,7 +329,7 @@ test("workflow fails closed when the native source closure is incomplete", () =>
       new RegExp(requiredPath.replaceAll(".", "\\."), "u"),
     );
   }
-  assert.match(workflow, /expected 10 Cargo manifests/u);
+  assert.match(workflow, /expected 11 Cargo manifests/u);
   assert.match(
     workflow,
     /find crates apps\/desktop\/src-tauri -name Cargo\.toml/u,
