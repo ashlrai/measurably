@@ -12,6 +12,8 @@
     "cli/package.json",
     "cli/package-lock.json",
     "cli/build.js",
+    "cli/lib/__tests__/hooks.test.js",
+    "cli/lib/__tests__/mcp.test.js",
     "scripts/__tests__/native-validation-workflow.test.mjs",
     "Cargo.toml",
     "Cargo.lock",
