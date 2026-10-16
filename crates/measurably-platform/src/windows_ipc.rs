@@ -347,8 +347,11 @@ pub struct CredentialProvisioningLease {
 
 impl CredentialProvisioningLease {
     pub fn acquire() -> Result<Self, LocalIpcError> {
-        let logon_sid = current_logon_sid()?;
-        let descriptor = SecurityDescriptor::for_logon_sid(&logon_sid)?;
+        current_logon_sid()?;
+        // The pipe DACL grants only data access, while CreateEventW requests
+        // event rights when the name already exists. An empty DACL lets the
+        // creator keep its handle and makes every later open fail closed.
+        let descriptor = SecurityDescriptor::for_service_lease()?;
         let attributes = SECURITY_ATTRIBUTES {
             nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
             lpSecurityDescriptor: descriptor.0,
@@ -357,7 +360,11 @@ impl CredentialProvisioningLease {
         let name = wide_null(CREDENTIAL_PROVISIONING_LEASE_NAME);
         let raw = unsafe { CreateEventW(&attributes, TRUE, FALSE, name.as_ptr()) };
         if raw.is_null() {
-            return Err(LocalIpcError::EndpointUnavailable);
+            return if unsafe { GetLastError() } == ERROR_ACCESS_DENIED {
+                Err(LocalIpcError::AlreadyRunning)
+            } else {
+                Err(LocalIpcError::EndpointUnavailable)
+            };
         }
         let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
         if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
@@ -1001,14 +1008,18 @@ mod tests {
         ));
         listener.set_nonblocking(true).unwrap();
         assert!(listener.try_accept().unwrap().is_none());
-        let client = std::thread::spawn(|| connect_default(&ENDPOINT_CAPABILITY));
-        let mut server = loop {
-            if let Some(stream) = listener.try_accept().unwrap() {
-                break stream;
-            }
-            std::thread::yield_now();
-        };
-        let mut client = client.join().unwrap().unwrap();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(connect_default(&ENDPOINT_CAPABILITY));
+        });
+        let mut client = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("client connection did not finish")
+            .unwrap();
+        let mut server = listener
+            .accept_with_timeout(5_000)
+            .unwrap()
+            .expect("server did not observe the connected client");
         client.write_all(b"c").unwrap();
         let mut byte = [0; 1];
         server.read_exact(&mut byte).unwrap();
@@ -1016,14 +1027,19 @@ mod tests {
 
         drop(client);
         drop(server);
-        let second_client = std::thread::spawn(|| connect_default(&ENDPOINT_CAPABILITY));
-        let second_server = loop {
-            if let Some(stream) = listener.try_accept().unwrap() {
-                break stream;
-            }
-            std::thread::yield_now();
-        };
-        drop(second_client.join().unwrap().unwrap());
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(connect_default(&ENDPOINT_CAPABILITY));
+        });
+        let second_client = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("second client connection did not finish")
+            .unwrap();
+        let second_server = listener
+            .accept_with_timeout(5_000)
+            .unwrap()
+            .expect("server did not observe the second client");
+        drop(second_client);
         drop(second_server);
     }
 

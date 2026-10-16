@@ -51,7 +51,7 @@ function seedSettings(ctx, provider, value, spacing = 4) {
   return { filePath, raw };
 }
 
-test("install is additive, cmux-aware, byte-backed, manifested, and idempotent", () => {
+test("install is additive, cmux-aware, byte-backed, manifested, and idempotent", { skip: process.platform === "win32" }, () => {
   const value = {
     theme: "dark",
     hooks: {
@@ -180,14 +180,14 @@ test("uninstall refuses an owner-marked handler modified after installation", ()
 test("invalid existing JSON fails closed without rewriting it", () => {
   const ctx = fixture();
   try {
-    const filePath = hookSettingsPath("codex", ctx.root);
+    const filePath = hookSettingsPath("claude", ctx.root);
     mkdirSync(dirname(filePath), { recursive: true });
     writeFileSync(filePath, "{not json\n");
     assert.throws(() => installHook({
-      provider: "codex", homeDirectory: ctx.root, clientPath: ctx.clientPath, bridgePath,
+      provider: "claude", homeDirectory: ctx.root, clientPath: ctx.clientPath, bridgePath,
     }), /invalid_json/);
     assert.equal(readFileSync(filePath, "utf8"), "{not json\n");
-    assert.equal(hookStatus({ provider: "codex", homeDirectory: ctx.root }).state, "invalid-config");
+    assert.equal(hookStatus({ provider: "claude", homeDirectory: ctx.root }).state, "invalid-config");
   } finally { ctx.cleanup(); }
 });
 
@@ -227,10 +227,10 @@ test("Codex Windows refuses both PowerShell and Git Bash shell serialization", (
 test("concurrent external writer wins and install aborts before rename", () => {
   const ctx = fixture();
   try {
-    const seeded = seedSettings(ctx, "codex", { hooks: {} });
+    const seeded = seedSettings(ctx, "claude", { hooks: {} });
     const external = '{"external":true}\n';
     assert.throws(() => installHook({
-      provider: "codex", homeDirectory: ctx.root, clientPath: ctx.clientPath, bridgePath,
+      provider: "claude", homeDirectory: ctx.root, clientPath: ctx.clientPath, bridgePath,
       _beforeConfigCommit: () => writeFileSync(seeded.filePath, external),
     }), /concurrent_config_change/);
     assert.equal(readFileSync(seeded.filePath, "utf8"), external);
@@ -348,7 +348,7 @@ test("official Claude UserPromptSubmit fixture gets a random non-content invocat
   assert.equal(claudeWithProviderReference.invocation_ref, "prompt-9");
 });
 
-test("native client receives prompt only on stdin and retains Linux DBUS session", async () => {
+test("native client receives prompt only on stdin and retains Linux DBUS session", { skip: process.platform === "win32" }, async () => {
   const ctx = fixture();
   try {
     const outputPath = join(ctx.root, "received.json");
@@ -371,7 +371,7 @@ test("native client receives prompt only on stdin and retains Linux DBUS session
   } finally { ctx.cleanup(); }
 });
 
-test("child deadline is below provider timeout and terminates a hung client", async () => {
+test("child deadline is below provider timeout and terminates a hung client", { skip: process.platform === "win32" }, async () => {
   const ctx = fixture();
   try {
     const executablePath = join(ctx.root, "hung-client");

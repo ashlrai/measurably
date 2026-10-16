@@ -19,8 +19,12 @@ pub mod macos_enrollment {
         string::{CFString, CFStringRef},
     };
     use hmac::{Hmac, Mac};
-    use security_framework::os::macos::code_signing::{Flags, GuestAttributes, SecCode};
-    use security_framework_sys::code_signing::{SecCSFlags, SecCodeCheckValidity, SecCodeRef};
+    use security_framework::os::macos::code_signing::{
+        Flags, GuestAttributes, SecCode, SecStaticCode,
+    };
+    use security_framework_sys::code_signing::{
+        SecCSFlags, SecCodeCheckValidity, SecCodeRef, SecStaticCodeCheckValidity,
+    };
     use sha2::Sha256;
     use zeroize::Zeroizing;
 
@@ -66,8 +70,7 @@ pub mod macos_enrollment {
         // A CodeDirectory hash identifies signature metadata; it does not by
         // itself prove the executable pages still match that metadata. Ask the
         // kernel-backed dynamic code object to validate first, without network
-        // trust lookups. A patched Mach-O retaining the expected CodeDirectory
-        // must fail here before its hash can authorize secret transfer.
+        // trust lookups. The static check below covers pages not yet mapped.
         let validation_flags = Flags::STRICT_VALIDATE | Flags::NO_NETWORK_ACCESS;
         let validation_status = unsafe {
             SecCodeCheckValidity(
@@ -77,6 +80,51 @@ pub mod macos_enrollment {
             )
         };
         if validation_status != 0 {
+            return Err(KeyStoreError::Denied);
+        }
+        // Dynamic validity establishes the running identity, but can leave
+        // an as-yet-unmapped corrupted signed page unread. proc_pidpath
+        // follows the process's executable vnode across a rename; use that
+        // location to check every signed architecture on disk as well.
+        // This is supplementary: the enrollment transcript also binds the
+        // exact executable SHA-256, since a path alone is replaceable.
+        use core_foundation::url::CFURL;
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::PathBuf};
+        let mut path_buffer = Zeroizing::new(vec![0_u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize]);
+        let path_length = unsafe {
+            libc::proc_pidpath(
+                pid,
+                path_buffer.as_mut_ptr().cast(),
+                path_buffer.len() as u32,
+            )
+        };
+        if path_length <= 0 {
+            return Err(KeyStoreError::Denied);
+        }
+        let path_bytes = path_buffer
+            .get(..path_length as usize)
+            .ok_or(KeyStoreError::Denied)?;
+        let end = path_bytes
+            .iter()
+            .position(|byte| *byte == 0)
+            .unwrap_or(path_bytes.len());
+        if end == 0 {
+            return Err(KeyStoreError::Denied);
+        }
+        let path_bytes = &path_bytes[..end];
+        let path = PathBuf::from(OsStr::from_bytes(path_bytes));
+        let url = CFURL::from_path(&path, false).ok_or(KeyStoreError::Denied)?;
+        let static_code =
+            SecStaticCode::from_path(&url, Flags::NONE).map_err(|_| KeyStoreError::Denied)?;
+        let static_flags = validation_flags | Flags::CHECK_ALL_ARCHITECTURES;
+        let static_status = unsafe {
+            SecStaticCodeCheckValidity(
+                static_code.as_concrete_TypeRef(),
+                static_flags.bits(),
+                std::ptr::null_mut(),
+            )
+        };
+        if static_status != 0 {
             return Err(KeyStoreError::Denied);
         }
         let mut information = std::ptr::null();

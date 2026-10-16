@@ -1252,10 +1252,11 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let endpoint = endpoint_for(&listener);
         drop(listener);
+        // Leave room for the client's two-second connect deadline on slow CI runners.
         let unavailable = tauri::async_runtime::block_on(execute_request(
             rewrite_request(endpoint, LocalModelRuntime::Ollama),
             Cancellation::default(),
-            Duration::from_millis(200),
+            Duration::from_secs(5),
         ));
         assert_eq!(unavailable.err(), Some(LocalModelError::RuntimeUnavailable));
 

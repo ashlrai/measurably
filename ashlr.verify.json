@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "mode": "replace-detected",
+  "authorityFiles": [
+    ".github/workflows/ci.yml",
+    ".github/workflows/native-validation.yml",
+    "package.json",
+    "package-lock.json",
+    "sdk/package.json",
+    "sdk/package-lock.json",
+    "sdk/build.mjs",
+    "cli/package.json",
+    "cli/package-lock.json",
+    "cli/build.js",
+    "cli/lib/__tests__/hooks.test.js",
+    "cli/lib/__tests__/mcp.test.js",
+    "scripts/__tests__/native-validation-workflow.test.mjs",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "crates/measurably-agent/src/lib.rs"
+  ],
+  "commands": [
+    {
+      "id": "web-typecheck",
+      "kind": "typecheck",
+      "cmd": ["npm", "run", "typecheck"],
+      "cwd": ".",
+      "timeoutMs": 300000,
+      "required": true,
+      "profiles": ["quick", "merge", "deep"]
+    },
+    {
+      "id": "web-tests",
+      "kind": "test",
+      "cmd": ["npm", "test"],
+      "cwd": ".",
+      "timeoutMs": 600000,
+      "required": true,
+      "profiles": ["merge", "deep"]
+    },
+    {
+      "id": "native-validation-contract-tests",
+      "kind": "test",
+      "cmd": ["npm", "run", "test:native-validation"],
+      "cwd": ".",
+      "timeoutMs": 300000,
+      "required": true,
+      "profiles": ["merge", "deep"]
+    },
+    {
+      "id": "sdk-tests",
+      "kind": "test",
+      "cmd": ["npm", "test"],
+      "cwd": "sdk",
+      "timeoutMs": 300000,
+      "required": true,
+      "profiles": ["merge", "deep"]
+    },
+    {
+      "id": "sdk-build",
+      "kind": "build",
+      "cmd": ["npm", "run", "build"],
+      "cwd": "sdk",
+      "timeoutMs": 300000,
+      "required": true,
+      "profiles": ["merge", "deep"]
+    },
+    {
+      "id": "cli-generated-files",
+      "kind": "build",
+      "cmd": ["npm", "--prefix", "cli", "run", "build:check"],
+      "cwd": ".",
+      "timeoutMs": 120000,
+      "required": true,
+      "profiles": ["quick", "merge", "deep"]
+    },
+    {
+      "id": "cli-tests",
+      "kind": "test",
+      "cmd": ["npm", "--prefix", "cli", "test"],
+      "cwd": ".",
+      "timeoutMs": 300000,
+      "required": true,
+      "profiles": ["merge", "deep"]
+    },
+    {
+      "id": "rust-format",
+      "kind": "lint",
+      "cmd": ["cargo", "fmt", "--all", "--", "--check"],
+      "cwd": ".",
+      "timeoutMs": 120000,
+      "required": true,
+      "profiles": ["merge", "deep"]
+    },
+    {
+      "id": "rust-workspace-tests",
+      "kind": "test",
+      "cmd": ["cargo", "test", "--workspace", "--locked"],
+      "cwd": ".",
+      "timeoutMs": 900000,
+      "required": true,
+      "profiles": ["merge", "deep"]
+    }
+  ]
+}

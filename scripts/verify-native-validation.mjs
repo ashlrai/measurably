@@ -165,7 +165,7 @@ function verifyToolchain(provenance) {
     [actual.cargo, new RegExp(`^cargo ${expected.rust.replaceAll(".", "\\.")} \\([0-9a-f]+ [0-9]{4}-[0-9]{2}-[0-9]{2}\\)$`, "u"), "cargo"],
     [actual.node, new RegExp(`^v${expected.node.replaceAll(".", "\\.")}$`, "u"), "Node.js"],
     [actual.npm, new RegExp(`^${expected.npm.replaceAll(".", "\\.")}$`, "u"), "npm"],
-    [actual.cargoCyclonedx, new RegExp(`^cargo-cyclonedx ${expected.cargoCyclonedx.replaceAll(".", "\\.")}$`, "u"), "cargo-cyclonedx"],
+    [actual.cargoCyclonedx, new RegExp(`^cargo-cyclonedx-cyclonedx ${expected.cargoCyclonedx.replaceAll(".", "\\.")}$`, "u"), "cargo-cyclonedx"],
   ];
   for (const [value, pattern, name] of checks) {
     if (typeof value !== "string" || !pattern.test(value)) {
