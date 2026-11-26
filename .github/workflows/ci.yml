@@ -29,6 +29,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install desktop test dependencies
+        run: npm ci --prefix apps/desktop
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -81,6 +84,9 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: "22.22.3"
+
+      - name: Install CLI test dependencies
+        run: npm ci --prefix cli
 
       - name: Verify generated CLI files
         run: npm --prefix cli run build:check

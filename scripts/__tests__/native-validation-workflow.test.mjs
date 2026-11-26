@@ -251,7 +251,7 @@ test("agent database tests use the default test runtime", () => {
     "v2_desktop_evaluates_retries_and_reads_content_free_history",
     "v2_replayed_sealed_evaluate_is_rejected_before_a_second_open",
     "v2_hook_role_is_denied_history_server_side",
-    "v2_hook_role_fails_before_prototype_scoring_or_persistence",
+    "v2_hook_roles_persist_exact_canonical_aes_without_private_content",
     "authenticated_health_consumes_sequence_and_replay_closes_session",
     "authenticated_session_has_a_hard_request_cap",
     "rejects_wrong_proof_and_consumes_challenge",
