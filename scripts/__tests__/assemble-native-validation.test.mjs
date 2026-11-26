@@ -148,7 +148,7 @@ function fixture(target = "x86_64-unknown-linux-gnu") {
         cargoVersion: "cargo 1.95.0 (f2d3ce0bd 2026-03-21)",
         nodeVersion: "v22.22.3",
         npmVersion: "10.9.8",
-        cargoCyclonedxVersion: "cargo-cyclonedx 0.5.9",
+        cargoCyclonedxVersion: "cargo-cyclonedx-cyclonedx 0.5.9",
       },
     },
   };

@@ -87,7 +87,18 @@ jobs:
             packaging/native-validation.json
             scripts/assemble-native-validation.mjs
             scripts/verify-native-validation.mjs
+            crates/measurably-agent/Cargo.toml
+            crates/measurably-cli/Cargo.toml
+            crates/measurably-contracts/Cargo.toml
+            crates/measurably-core/Cargo.toml
+            crates/measurably-ipc/Cargo.toml
+            crates/measurably-keystore/Cargo.toml
+            crates/measurably-native-host/Cargo.toml
+            crates/measurably-platform/Cargo.toml
+            crates/measurably-store/Cargo.toml
+            crates/measurably-vault/Cargo.toml
             apps/desktop/package-lock.json
+            apps/desktop/src-tauri/Cargo.toml
             apps/desktop/src-tauri/tauri.conf.json
             apps/desktop/src-tauri/icons/32x32.png
             apps/desktop/src-tauri/icons/128x128.png
@@ -103,11 +114,6 @@ jobs:
               exit 1
             }
           done
-          manifest_count="$(find crates apps/desktop/src-tauri -name Cargo.toml -type f | wc -l | tr -d '[:space:]')"
-          test "$manifest_count" = "10" || {
-            echo "native validation source is incomplete: expected 10 Cargo manifests, found $manifest_count" >&2
-            exit 1
-          }
 
       - name: Set up exact Node.js toolchain
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
