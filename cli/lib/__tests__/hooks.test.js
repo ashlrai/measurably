@@ -101,7 +101,7 @@ test("install is additive, cmux-aware, byte-backed, manifested, and idempotent",
     assert.equal(second.changed, false);
     assert.equal(second.backupPath, null);
     const status = hookStatus({ provider: supportedProvider, homeDirectory: ctx.root });
-    assert.equal(status.state, "trust-required");
+    assert.equal(status.state, supportedProvider === "codex" ? "trust-required" : "configured");
     assert.equal(status.configured, true);
     assert.equal(status.filesValid, true);
     assert.equal(status.healthy, false);
