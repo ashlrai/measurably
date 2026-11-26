@@ -18,16 +18,16 @@
   },
   "dependencies": {
     "@supabase/auth-helpers-nextjs": "^0.15.0",
-    "@supabase/ssr": "^0.12.5",
+    "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.112.2",
-    "html2canvas-pro": "^2.4.0",
+    "html2canvas-pro": "^2.6.4",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.577.0",
     "motion": "^12.43.0",
-    "next": "16.3.4",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
-    "recharts": "^3.10.1",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "recharts": "^3.11.0",
     "stripe": "^20.4.1"
   },
   "devDependencies": {
@@ -38,7 +38,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.3.4",
+    "eslint-config-next": "16.4.6",
     "tailwindcss": "^4",
     "typescript": "^6",
     "vitest": "^4.1.11"
