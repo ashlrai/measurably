@@ -286,6 +286,7 @@ test("workflow fails closed when the native source closure is incomplete", () =>
     "crates/measurably-native-host/Cargo.toml",
     "crates/measurably-platform/Cargo.toml",
     "crates/measurably-store/Cargo.toml",
+    "crates/measurably-vault/Cargo.toml",
     "apps/desktop/package-lock.json",
     "apps/desktop/src-tauri/Cargo.toml",
     "apps/desktop/src-tauri/tauri.conf.json",
@@ -304,35 +305,14 @@ test("workflow fails closed when the native source closure is incomplete", () =>
       true,
       `missing native source input: ${requiredPath}`,
     );
-  }
-
-  for (const requiredPath of [
-    "Cargo.toml",
-    "Cargo.lock",
-    ".node-version",
-    "rust-toolchain.toml",
-    "packaging/native-validation.json",
-    "scripts/assemble-native-validation.mjs",
-    "scripts/verify-native-validation.mjs",
-    "apps/desktop/package-lock.json",
-    "apps/desktop/src-tauri/tauri.conf.json",
-    "apps/desktop/src-tauri/icons/32x32.png",
-    "apps/desktop/src-tauri/icons/128x128.png",
-    "apps/desktop/src-tauri/icons/128x128@2x.png",
-    "apps/desktop/src-tauri/icons/icon.icns",
-    "apps/desktop/src-tauri/icons/icon.ico",
-    "fixtures/everywhere/scoring-golden-v1.json",
-    "fixtures/everywhere/local-rewrite-contract-v1.json",
-  ]) {
     assert.match(
       workflow,
       new RegExp(requiredPath.replaceAll(".", "\\."), "u"),
     );
   }
-  assert.match(workflow, /expected 10 Cargo manifests/u);
   assert.match(
     workflow,
-    /find crates apps\/desktop\/src-tauri -name Cargo\.toml/u,
+    /for path in "\$\{required\[@\]\}"; do\s+test -f "\$path" \|\| \{/u,
   );
 });
 

@@ -31,6 +31,8 @@ import { adaptOfficialHookInput, sendToClient } from "../hook-bridge.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const bridgePath = join(here, "..", "hook-bridge.js");
 const cliPath = join(here, "..", "..", "bin", "measurably.js");
+const supportedProvider = process.platform === "win32" ? "claude" : "codex";
+const shebangFixtureSkip = process.platform === "win32" && "Fixture uses a POSIX executable script";
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "measurably-hooks-"));
@@ -63,9 +65,9 @@ test("install is additive, cmux-aware, byte-backed, manifested, and idempotent",
   };
   const ctx = fixture();
   try {
-    const seeded = seedSettings(ctx, "codex", value);
+    const seeded = seedSettings(ctx, supportedProvider, value);
     const result = installHook({
-      provider: "codex", homeDirectory: ctx.root, clientPath: ctx.clientPath,
+      provider: supportedProvider, homeDirectory: ctx.root, clientPath: ctx.clientPath,
       bridgePath, now: () => 1_700_000_000_000,
     });
     assert.equal(result.changed, true);
@@ -80,22 +82,25 @@ test("install is additive, cmux-aware, byte-backed, manifested, and idempotent",
     assert.equal(updated.theme, "dark");
     assert.deepEqual(updated.hooks.Stop, value.hooks.Stop);
     assert.deepEqual(updated.hooks.UserPromptSubmit[0], value.hooks.UserPromptSubmit[0]);
-    const command = updated.hooks.UserPromptSubmit[1].hooks[0].command;
+    const handler = updated.hooks.UserPromptSubmit[1].hooks[0];
+    const command = [handler.command, ...(handler.args ?? [])].join(" ");
     assert.match(command, new RegExp(`--managed-by=${HOOK_OWNER}`));
-    assert.match(command, /--provider=codex/);
+    assert.ok(command.includes(`--provider=${supportedProvider}`));
 
     const manifestPath = hookManifestPath(ctx.root);
-    assert.equal(lstatSync(manifestPath).mode & 0o777, 0o600);
+    if (process.platform !== "win32") {
+      assert.equal(lstatSync(manifestPath).mode & 0o777, 0o600);
+    }
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    assert.equal(manifest.installations.codex.settings_path, seeded.filePath);
+    assert.equal(manifest.installations[supportedProvider].settings_path, seeded.filePath);
     assert.doesNotMatch(readFileSync(manifestPath, "utf8"), /Summarize|Repeatable|never expose/);
 
     const second = installHook({
-      provider: "codex", homeDirectory: ctx.root, clientPath: ctx.clientPath, bridgePath,
+      provider: supportedProvider, homeDirectory: ctx.root, clientPath: ctx.clientPath, bridgePath,
     });
     assert.equal(second.changed, false);
     assert.equal(second.backupPath, null);
-    const status = hookStatus({ provider: "codex", homeDirectory: ctx.root });
+    const status = hookStatus({ provider: supportedProvider, homeDirectory: ctx.root });
     assert.equal(status.state, "trust-required");
     assert.equal(status.configured, true);
     assert.equal(status.filesValid, true);
@@ -180,14 +185,14 @@ test("uninstall refuses an owner-marked handler modified after installation", ()
 test("invalid existing JSON fails closed without rewriting it", () => {
   const ctx = fixture();
   try {
-    const filePath = hookSettingsPath("codex", ctx.root);
+    const filePath = hookSettingsPath(supportedProvider, ctx.root);
     mkdirSync(dirname(filePath), { recursive: true });
     writeFileSync(filePath, "{not json\n");
     assert.throws(() => installHook({
-      provider: "codex", homeDirectory: ctx.root, clientPath: ctx.clientPath, bridgePath,
+      provider: supportedProvider, homeDirectory: ctx.root, clientPath: ctx.clientPath, bridgePath,
     }), /invalid_json/);
     assert.equal(readFileSync(filePath, "utf8"), "{not json\n");
-    assert.equal(hookStatus({ provider: "codex", homeDirectory: ctx.root }).state, "invalid-config");
+    assert.equal(hookStatus({ provider: supportedProvider, homeDirectory: ctx.root }).state, "invalid-config");
   } finally { ctx.cleanup(); }
 });
 
@@ -227,10 +232,10 @@ test("Codex Windows refuses both PowerShell and Git Bash shell serialization", (
 test("concurrent external writer wins and install aborts before rename", () => {
   const ctx = fixture();
   try {
-    const seeded = seedSettings(ctx, "codex", { hooks: {} });
+    const seeded = seedSettings(ctx, supportedProvider, { hooks: {} });
     const external = '{"external":true}\n';
     assert.throws(() => installHook({
-      provider: "codex", homeDirectory: ctx.root, clientPath: ctx.clientPath, bridgePath,
+      provider: supportedProvider, homeDirectory: ctx.root, clientPath: ctx.clientPath, bridgePath,
       _beforeConfigCommit: () => writeFileSync(seeded.filePath, external),
     }), /concurrent_config_change/);
     assert.equal(readFileSync(seeded.filePath, "utf8"), external);
@@ -348,7 +353,7 @@ test("official Claude UserPromptSubmit fixture gets a random non-content invocat
   assert.equal(claudeWithProviderReference.invocation_ref, "prompt-9");
 });
 
-test("native client receives prompt only on stdin and retains Linux DBUS session", async () => {
+test("native client receives prompt only on stdin and retains Linux DBUS session", { skip: shebangFixtureSkip }, async () => {
   const ctx = fixture();
   try {
     const outputPath = join(ctx.root, "received.json");
@@ -371,7 +376,7 @@ test("native client receives prompt only on stdin and retains Linux DBUS session
   } finally { ctx.cleanup(); }
 });
 
-test("child deadline is below provider timeout and terminates a hung client", async () => {
+test("child deadline is below provider timeout and terminates a hung client", { skip: shebangFixtureSkip }, async () => {
   const ctx = fixture();
   try {
     const executablePath = join(ctx.root, "hung-client");

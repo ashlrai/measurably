@@ -196,10 +196,10 @@ test("stdio MCP normalizes Windows CRLF but rejects lone carriage returns", asyn
 
 test("CLI package excludes legacy capture sources and test files", () => {
   const cliDirectory = join(testDirectory, "..", "..");
-  const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-  const packed = spawnSync(npmCommand, ["pack", "--dry-run", "--json"], {
+  const packed = spawnSync("npm pack --dry-run --json", {
     cwd: cliDirectory,
     encoding: "utf8",
+    shell: true,
   });
   assert.equal(packed.status, 0, packed.stderr);
   const packageReceipt = JSON.parse(packed.stdout)[0];
