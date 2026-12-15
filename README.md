@@ -18,7 +18,7 @@ structure across six dimensions without sending the prompt to a model provider.
 | Terminal and agent hooks | Source preview | Official Codex and Claude Code `UserPromptSubmit` hooks can feed the local agent on macOS and Linux after explicit source setup. Windows setup, signed installers, and broad desktop-app capture are not available. |
 | Local MCP bridge | Downloadable source preview | A checksummed CLI archive exposes deterministic scoring, rewriting, and next-prompt suggestions to local MCP hosts. macOS is the only host targeted for local acceptance in this release; Windows and Linux remain packaged-source designs pending host and device acceptance. Host configuration remains separate from successful tool invocation. |
 | Native desktop | Source candidate | The owned prompt editor now includes an explicitly saved SQLCipher prompt library, keyword recall, optional local vector recall through Ollama or an OpenAI-compatible loopback runtime, tray access, and a global shortcut on macOS, Windows, and Linux. macOS source also contains an opt-in Accessibility overlay candidate for signed Claude and Codex apps; its full physical acceptance matrix is incomplete and it is not released. Windows and Linux use the owned-editor fallback because no native focused-composer adapter is available there. No trusted publisher-signed, notarized, or device-accepted package has shipped. |
-| Community source release | In preparation | This repository is private and has no approved root license yet. |
+| Community source release | MIT licensed | Source is licensed under the [MIT License](LICENSE); see [Contributing](CONTRIBUTING.md). |
 | Enterprise and public sector | Exploration | Possible deployment, identity, support, and evidence needs would be scoped per engagement; this is not a current offering or certification claim. |
 
 Source code, passing tests, a built artifact, a deployed web application, and a
@@ -528,19 +528,53 @@ notarized macOS package, or evidence of physical-device acceptance. Follow the
 [native acceptance runbook](docs/release/native-acceptance.md) before making any
 broader availability claim.
 
-## Open-source release and contributions
+## Ecosystem
 
-Measurably is being prepared for a possible public source release. This private
-repository already includes security reporting, support, issue, and pull-request
-guidance, but it does not yet contain the approved root `LICENSE`, contribution
-policy, code of conduct, governance, trademark policy, or reproducible native
-package and public community-release evidence. The browser and CLI previews do
-have deterministic package tests and checksummed receipts; that narrower
-evidence does not grant redistribution rights or prove a native release.
+Measurably is part of the [AshlrAI open-source ecosystem](https://github.com/ashlrai).
+It complements the other projects by focusing on the quality of the prompts that
+people and agents send to AI systems:
 
-Public contributions and redistribution will open only after the license and
-governance package is published together. No license family has been approved,
-and no selection should be inferred from package metadata.
+- [Phantom](https://github.com/ashlrai/phantom) coordinates coding agents and a
+  fleet. Measurably's local scoring, prompt actions, and next-prompt suggestions
+  can help check and improve the instructions those agents receive before they run.
+- [Phantom Secrets](https://github.com/ashlrai/phantom-secrets) manages secrets.
+  Measurably follows the same local-first posture: baseline scoring never sends
+  prompt text to a model provider, so prompts that contain sensitive material
+  stay on the device.
+- [Ashlr Plugin](https://github.com/ashlrai/ashlr-plugin), [Locus](https://github.com/ashlrai/locus),
+  and [Lexicon](https://github.com/ashlrai/lexicon) extend agent workflows.
+  Measurably exposes deterministic scoring and rewriting to local tools through
+  its CLI, its local [MCP bridge](docs/everywhere/local-mcp.md), and the
+  official Codex and Claude Code `UserPromptSubmit` hooks.
+
+## Quickstart
+
+```bash
+git clone https://github.com/ashlrai/measurably.git
+cd measurably
+npm ci
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) and try the local scorer.
+No provider credentials are needed for the landing page and local scorer.
+
+Score a prompt from the terminal with the source-preview CLI:
+
+```bash
+node cli/bin/measurably.js doctor
+```
+
+See [Run the web application locally](#run-the-web-application-locally) and
+[Verify a change](#verify-a-change) for more.
+
+## Contributing and license
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md) before opening an issue or pull request.
+Security reports go through the private process in [SECURITY.md](SECURITY.md).
+
+Measurably is released under the [MIT License](LICENSE).
 
 For a launch notice, security report, or design-partner discussion, email
 `support@ashlr.ai` with a descriptive subject. Do not include secrets, private
