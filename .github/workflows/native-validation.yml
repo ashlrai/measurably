@@ -5,23 +5,8 @@ name: Native validation artifacts (no trusted publisher signature)
 # publisher signing, notarization, production release, installer, or publish path.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "crates/**"
-      - "apps/desktop/**"
-      - "fixtures/everywhere/scoring-golden-v1.json"
-      - "fixtures/everywhere/local-rewrite-contract-v1.json"
-      - ".github/workflows/native-validation.yml"
-      - "packaging/native-validation.json"
-      - ".node-version"
-      - "rust-toolchain.toml"
-      - "scripts/assemble-native-validation.mjs"
-      - "scripts/verify-native-validation.mjs"
-      - "scripts/__tests__/assemble-native-validation.test.mjs"
-      - "scripts/__tests__/native-validation-workflow.test.mjs"
-
+  # pull_request trigger removed to save billed minutes (hosted macOS is 10x, Windows 2x).
+  # Run via workflow_dispatch before a native release.
 permissions:
   contents: read
 

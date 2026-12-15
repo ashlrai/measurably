@@ -6,6 +6,7 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -15,7 +16,7 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, ashlr-private]
     permissions:
       contents: read
     steps:
@@ -42,7 +43,7 @@ jobs:
         run: npm run test:native-validation
 
   sdk:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, ashlr-private]
     permissions:
       contents: read
     steps:
@@ -68,16 +69,16 @@ jobs:
 
   cli:
     name: CLI (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    # PRs run the CLI suite on the org's self-hosted Macs only (no billed minutes);
+    # main pushes and manual runs add hosted Windows (2x minutes). Hosted macOS (10x) is dropped:
+    # the self-hosted runners are macOS arm64.
+    runs-on: ${{ matrix.os == 'self-hosted' && fromJSON('["self-hosted","ashlr-private"]') || matrix.os }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - macos-15
-          - ubuntu-24.04
-          - windows-2025
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["self-hosted"]' || '["self-hosted","windows-2025"]') }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
