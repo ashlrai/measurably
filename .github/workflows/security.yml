@@ -14,5 +14,4 @@ jobs:
       security-events: write
     uses: ashlrai/.github/.github/workflows/reusable-security.yml@87c315a2196c606789fac28f0c9a54a98037e4da
     with:
-      runs-on: '["self-hosted","ashlr-private"]'
-      public: false
+      public: true
