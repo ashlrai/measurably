@@ -62,3 +62,5 @@ measurably-extension-*.zip
 /apps/desktop/node_modules/
 /apps/desktop/dist/
 /apps/desktop/src-tauri/gen/
+/cli/node_modules/
+/sdk/node_modules/
