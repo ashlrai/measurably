@@ -151,7 +151,7 @@ const jsonLd = {
           name: "Is Measurably open source?",
           acceptedAnswer: {
             "@type": "Answer",
-            text: "Measurably is evaluating a community source release. The repository is private and unlicensed today. Any future public release remains gated on an approved license, governance, reproducible packages, and release evidence.",
+            text: "Measurably is open source under the MIT License. Source releases for the browser, terminal, and native surfaces remain gated on reproducible packages and release evidence.",
           },
         },
       ],
@@ -366,7 +366,7 @@ export default async function LandingPage() {
               <div>
                 <p className="text-sm font-medium text-teal-300">Community release under evaluation</p>
                 <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Trust belongs in the source, the tests, and the release evidence.</h2>
-                <p className="mt-5 max-w-xl text-base leading-7 text-slate-400">Measurably is private and has no approved root license today. Any future public release remains gated on an approved license, governance, reproducible packages, and verified release evidence.</p>
+                <p className="mt-5 max-w-xl text-base leading-7 text-slate-400">Measurably is open source under the MIT License. Packaged releases for the browser, terminal, and native surfaces remain gated on reproducible packages and verified release evidence.</p>
                 <a href="mailto:support@ashlr.ai?subject=Measurably%20community%20release" className="mt-8 inline-flex items-center gap-2 rounded-xl bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-950 transition-transform hover:-translate-y-0.5">Request a launch notice <ArrowRight className="h-4 w-4" /></a>
               </div>
               <div className="divide-y divide-white/10 rounded-2xl border border-white/10 bg-white/[0.035]">
@@ -386,23 +386,23 @@ export default async function LandingPage() {
             <div className="mx-auto max-w-3xl text-center">
               <p className="text-sm font-medium text-[var(--primary-dark)]">Enterprise and public-sector design partners</p>
               <h2 className="mt-3 font-display text-4xl font-semibold tracking-[-0.035em] sm:text-5xl">Measure prompt structure with explicit data boundaries.</h2>
-              <p className="mt-5 text-base leading-7 text-[var(--muted-foreground)]">We are evaluating possible controlled pilots for organizations that need local processing and reviewable data boundaries. No certified or production organization deployment is offered today.</p>
+              <p className="mt-5 text-base leading-7 text-[var(--muted-foreground)]">We are evaluating possible controlled design-partner engagements for organizations that need local processing and reviewable data boundaries. No certified or production organization deployment is offered today.</p>
             </div>
             <div className="mt-12 grid gap-5 lg:grid-cols-2">
               <article className="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-7 sm:p-9">
                 <Building2 className="h-6 w-6 text-[var(--primary-dark)]" />
-                <p className="mt-6 text-xs font-medium text-[var(--primary-dark)]">Possible pilot scope</p>
+                <p className="mt-6 text-xs font-medium text-[var(--primary-dark)]">Possible design-partner scope</p>
                 <h3 className="mt-2 text-2xl font-semibold">Enterprise</h3>
                 <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">Evaluate a measurement policy, retention boundary, rollout plan, and support model. This is not a current production deployment offering.</p>
                 <ul className="mt-7 space-y-3 text-sm text-[var(--muted-foreground)]">
                   <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary-dark)]" />Organization-level derived metrics and controls</li>
                   <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary-dark)]" />Deployment and identity architecture review</li>
-                  <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary-dark)]" />Commercial support and pilot terms</li>
+                  <li className="flex gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--primary-dark)]" />Commercial support and engagement terms</li>
                 </ul>
               </article>
               <article className="rounded-3xl border border-[var(--border)] bg-[var(--card)] p-7 sm:p-9">
                 <Landmark className="h-6 w-6 text-[#8b5cf6]" />
-                <p className="mt-6 text-xs font-medium text-[#8b5cf6]">Possible pilot scope</p>
+                <p className="mt-6 text-xs font-medium text-[#8b5cf6]">Possible design-partner scope</p>
                 <h3 className="mt-2 text-2xl font-semibold">Government</h3>
                 <p className="mt-3 text-sm leading-6 text-[var(--muted-foreground)]">Evaluate mission constraints, local operation, auditability, and evidence needs. This is not a certified or authorized government deployment.</p>
                 <ul className="mt-7 space-y-3 text-sm text-[var(--muted-foreground)]">
@@ -412,7 +412,7 @@ export default async function LandingPage() {
                 </ul>
               </article>
             </div>
-            <div className="mt-8 text-center"><a href="mailto:support@ashlr.ai?subject=Measurably%20design%20partner" className="inline-flex items-center gap-2 text-sm font-medium text-[var(--primary-dark)] hover:underline">Discuss a design-partner pilot <ArrowUpRight className="h-4 w-4" /></a></div>
+            <div className="mt-8 text-center"><a href="mailto:support@ashlr.ai?subject=Measurably%20design%20partner" className="inline-flex items-center gap-2 text-sm font-medium text-[var(--primary-dark)] hover:underline">Discuss a design-partner engagement <ArrowUpRight className="h-4 w-4" /></a></div>
           </div>
         </section>
 
@@ -438,8 +438,8 @@ export default async function LandingPage() {
                 ["Can I use Codex, Claude Code, or cmux today?", "Yes on the locally accepted macOS path. Install the checksummed CLI, explicitly configure its local MCP server for Codex or Claude Code, restart the host, and invoke a tool to prove execution. Windows and Linux are packaged source-preview targets pending native host acceptance. cmux inherits host configuration; Measurably does not automatically read chat history, inspect panes, or submit prompts."],
                 ["Can I download the desktop app today?", "Not yet. The macOS, Windows, and Linux architecture is in active engineering validation. We will not call it released until trusted publisher-signed packages, macOS notarization, and physical platform acceptance are complete."],
                 ["Can Measurably remember useful prompts?", "The desktop source candidate now has an explicit encrypted prompt library with keyword recall and optional semantic recall through a user-configured local Ollama or OpenAI-compatible embedding model. It never indexes prompts automatically, and it is not yet a trusted signed public download."],
-                ["Is the project open source?", "Not today. The repository is private and unlicensed. Any future community release remains gated on an approved license, governance, reproducible packages, and verified release artifacts."],
-                ["Do you offer enterprise or government licensing?", "We are evaluating possible design-partner pilots. No production organization deployment, government authorization, or compliance certification is offered today; possible scope and terms would be agreed per engagement."],
+                ["Is the project open source?", "Yes. The source is available under the MIT License. Packaged community releases remain gated on reproducible packages and verified release artifacts."],
+                ["Do you offer enterprise or government licensing?", "We are evaluating possible design-partner engagements. No production organization deployment, government authorization, or compliance certification is offered today; possible scope and terms would be agreed per engagement."],
               ].map(([question, answer]) => (
                 <details key={question} className="group overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)]">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 text-sm font-medium transition-colors hover:text-[var(--primary-dark)]">

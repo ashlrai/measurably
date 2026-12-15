@@ -12,7 +12,7 @@
     "typescript"
   ],
   "author": "Measurably",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "exports": {
     ".": {

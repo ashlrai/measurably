@@ -53,13 +53,13 @@ describe("public product truth", () => {
     expect(download).toContain("unsigned desktop source");
   });
 
-  it("labels the future source release without implying a present license", () => {
+  it("labels the source release as open source under the MIT License", () => {
     const landing = source("src/app/page.tsx");
     const mobileNav = source("src/components/mobile-nav.tsx");
 
     expect(landing).toContain('id="community-release"');
     expect(landing).toContain(
-      "Measurably is private and has no approved root license today.",
+      "Measurably is open source under the MIT License.",
     );
     expect(landing).not.toContain(">Open source</a>");
     expect(mobileNav).toContain('label: "Community release"');
@@ -93,7 +93,8 @@ describe("public product truth", () => {
     expect(landing).toContain(
       "No certified or production organization deployment is offered today.",
     );
-    expect(landing.match(/Possible pilot scope/g)).toHaveLength(2);
+    expect(landing.match(/Possible design-partner scope/g)).toHaveLength(2);
+    expect(landing).not.toMatch(/\bpilots?\b/i);
     expect(landing).not.toContain("Your prompts get better");
     expect(landing).not.toContain("prompt-quality dimensions");
     expect(metadata).not.toMatch(/productivity tracking|skill assessment|improve prompt quality/i);

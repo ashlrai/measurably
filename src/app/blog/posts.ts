@@ -163,7 +163,7 @@ In the hardened browser developer preview, only these derived fields are eligibl
 
 ## Verification
 
-The extension is available as a checksummed developer-preview archive loaded unpacked in Chromium browsers. The repository remains private and unlicensed; any future community source release is gated on an approved license, governance, and verified release artifacts.
+The extension is available as a checksummed developer-preview archive loaded unpacked in Chromium browsers. The repository is open source under the MIT License; packaged community releases remain gated on reproducible packages and verified release artifacts.
     `,
   },
   {
