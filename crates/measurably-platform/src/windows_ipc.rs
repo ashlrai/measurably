@@ -974,8 +974,44 @@ mod tests {
         assert!(!lease_descriptor.0.is_null());
     }
 
+
+    #[cfg(test)]
+    fn diag_token_groups() -> String {
+        let process = unsafe { GetCurrentProcess() };
+        let mut token = null_mut();
+        if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) } == FALSE {
+            return "open token failed".into();
+        }
+        let token = unsafe { OwnedHandle::from_raw_handle(token) };
+        let mut required = 0;
+        unsafe { GetTokenInformation(token.as_raw_handle(), TokenGroups, null_mut(), 0, &mut required); }
+        let groups_storage = SidBuffer::allocate(required as usize);
+        unsafe { GetTokenInformation(token.as_raw_handle(), TokenGroups, groups_storage.as_psid(), required, &mut required); }
+        let groups = unsafe { &*(groups_storage.as_psid().cast::<TOKEN_GROUPS>()) };
+        let first = groups.Groups.as_ptr();
+        let mut out = Vec::new();
+        for index in 0..groups.GroupCount as usize {
+            let group: SID_AND_ATTRIBUTES = unsafe { *first.add(index) };
+            let sid = sid_string_raw(group.Sid).unwrap_or_default();
+            out.push(format!("{sid}:{:#x}", group.Attributes));
+        }
+        out.join(" ")
+    }
+
+    #[cfg(test)]
+    fn sid_string_raw(sid: PSID) -> Option<String> {
+        let mut pointer = null_mut();
+        if unsafe { ConvertSidToStringSidW(sid, &mut pointer) } == FALSE { return None; }
+        let mut length = 0;
+        while unsafe { *pointer.add(length) } != 0 { length += 1; }
+        let value = String::from_utf16(unsafe { std::slice::from_raw_parts(pointer, length) }).ok();
+        unsafe { LocalFree(pointer.cast()); }
+        value
+    }
+
     #[test]
     fn credential_provisioning_is_serialized_per_logon_session() {
+        eprintln!("DIAG token groups {}", diag_token_groups());
         let first = CredentialProvisioningLease::acquire()
             .unwrap_or_else(|error| panic!("DIAG first acquire failed: {error:?}"));
         let second = CredentialProvisioningLease::acquire().map(|_| "ok");
