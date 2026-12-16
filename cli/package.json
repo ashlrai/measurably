@@ -23,10 +23,10 @@
     "lib/scoring-engine.js"
   ],
   "dependencies": {
-    "@modelcontextprotocol/server": "2.0.0"
+    "@modelcontextprotocol/server": "2.5.0"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "2.0.0"
+    "@modelcontextprotocol/client": "2.5.0"
   },
   "scripts": {
     "build": "node build.js",

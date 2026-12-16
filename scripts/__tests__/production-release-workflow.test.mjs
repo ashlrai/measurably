@@ -186,7 +186,7 @@ describe("production release workflow", () => {
     expect(releaseToolchain.packages["node_modules/vercel"].version).toBe(
       "59.11.7",
     );
-    expect(releaseToolchain.packages["node_modules/tar"].version).toBe("7.5.22");
+    expect(releaseToolchain.packages["node_modules/tar"].version).toBe("8.1.9");
     expect(workflow).toContain("VERCEL_TOKEN is not configured");
     expect(workflow).toContain("VERCEL_ORG_ID is not configured");
     expect(workflow).toContain("VERCEL_PROJECT_ID is not configured");
