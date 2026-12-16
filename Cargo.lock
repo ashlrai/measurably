@@ -2140,7 +2140,7 @@ dependencies = [
  "measurably-platform",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "zeroize",
 ]
 
@@ -2165,7 +2165,7 @@ dependencies = [
  "regex",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "thiserror 2.0.20",
  "zeroize",
 ]
@@ -2191,7 +2191,7 @@ dependencies = [
  "security-framework",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "tauri",
  "tauri-build",
  "tauri-plugin-global-shortcut",
@@ -2212,7 +2212,7 @@ dependencies = [
  "measurably-contracts",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "thiserror 2.0.20",
  "zeroize",
 ]
@@ -2228,7 +2228,7 @@ dependencies = [
  "libc",
  "security-framework",
  "security-framework-sys",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "thiserror 2.0.20",
  "zeroize",
 ]
@@ -2253,7 +2253,7 @@ dependencies = [
  "hmac 0.13.0",
  "libc",
  "serde",
- "sha2 0.10.9",
+ "sha2 0.11.0",
  "thiserror 2.0.20",
  "windows-sys 0.61.2",
 ]
