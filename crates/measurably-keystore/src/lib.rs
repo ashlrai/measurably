@@ -603,7 +603,42 @@ pub mod macos_enrollment {
                     break;
                 }
             }
-            let corrupt_offset = slice_offset.unwrap() + 4_096;
+            // Locate __TEXT,__text in this slice instead of assuming a fixed
+            // offset: on x86_64 the first page holds Mach-O headers and load
+            // commands, which the kernel does not re-verify as code pages.
+            let slice_offset = slice_offset.unwrap();
+            let read_u32 = |file: &mut std::fs::File, at: u64| {
+                let mut buf = [0_u8; 4];
+                file.seek(SeekFrom::Start(at)).unwrap();
+                file.read_exact(&mut buf).unwrap();
+                u32::from_le_bytes(buf)
+            };
+            assert_eq!(read_u32(&mut executable_file, slice_offset), 0xfeed_facf);
+            let command_count = read_u32(&mut executable_file, slice_offset + 16);
+            let mut command_offset = slice_offset + 32;
+            let mut text_offset = None;
+            for _ in 0..command_count {
+                let command = read_u32(&mut executable_file, command_offset);
+                let command_size = read_u32(&mut executable_file, command_offset + 4) as u64;
+                if command == 0x19 {
+                    // LC_SEGMENT_64: walk its sections.
+                    let section_count = read_u32(&mut executable_file, command_offset + 64);
+                    for section in 0..section_count as u64 {
+                        let section_offset = command_offset + 72 + section * 80;
+                        let mut names = [0_u8; 32];
+                        executable_file
+                            .seek(SeekFrom::Start(section_offset))
+                            .unwrap();
+                        executable_file.read_exact(&mut names).unwrap();
+                        if names[..6] == *b"__text" && names[16..22] == *b"__TEXT" {
+                            text_offset =
+                                Some(read_u32(&mut executable_file, section_offset + 48) as u64);
+                        }
+                    }
+                }
+                command_offset += command_size;
+            }
+            let corrupt_offset = slice_offset + text_offset.expect("__TEXT,__text section") + 16;
             executable_file
                 .seek(SeekFrom::Start(corrupt_offset))
                 .unwrap();

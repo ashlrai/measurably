@@ -1252,10 +1252,13 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let endpoint = endpoint_for(&listener);
         drop(listener);
+        // Windows delays a refused loopback connect by about one second (SYN
+        // retransmits), so allow more than that plus CONNECT_TIMEOUT; a refused
+        // connect still reports RuntimeUnavailable, never TimedOut.
         let unavailable = tauri::async_runtime::block_on(execute_request(
             rewrite_request(endpoint, LocalModelRuntime::Ollama),
             Cancellation::default(),
-            Duration::from_millis(200),
+            Duration::from_secs(5),
         ));
         assert_eq!(unavailable.err(), Some(LocalModelError::RuntimeUnavailable));
 
