@@ -36,8 +36,8 @@ use windows_sys::Win32::{
     },
     Storage::FileSystem::{
         CreateFileW, FILE_APPEND_DATA, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED,
-        FILE_READ_DATA, FILE_WRITE_DATA, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile,
-        SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, SYNCHRONIZE, WriteFile,
+        FILE_READ_ATTRIBUTES, FILE_READ_DATA, FILE_WRITE_DATA, OPEN_EXISTING, PIPE_ACCESS_DUPLEX,
+        ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, SYNCHRONIZE, WriteFile,
     },
     System::{
         IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED},
@@ -67,7 +67,11 @@ const SERVICE_LEASE_CONTEXT: &[u8] = b"dev.measurably.windows-ipc.service-lease.
 const CLIENT_DATA_ACCESS: u32 = FILE_READ_DATA | FILE_WRITE_DATA | SYNCHRONIZE;
 const CLIENT_OPEN_FLAGS: u32 =
     FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION;
-const CLIENT_DACL_ACCESS: u32 = 0x0012_0003;
+// READ_CONTROL | SYNCHRONIZE | FILE_READ_ATTRIBUTES | FILE_READ_DATA | FILE_WRITE_DATA.
+// Windows requires READ_ATTRIBUTES (plus SYNCHRONIZE) on the pipe before a client
+// may connect at all, even when it requests only data rights; without it every
+// same-logon client open fails with ERROR_ACCESS_DENIED.
+const CLIENT_DACL_ACCESS: u32 = 0x0012_0003 | FILE_READ_ATTRIBUTES;
 const _: () = assert!(CLIENT_DACL_ACCESS & FILE_APPEND_DATA == 0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -357,7 +361,15 @@ impl CredentialProvisioningLease {
         let name = wide_null(CREDENTIAL_PROVISIONING_LEASE_NAME);
         let raw = unsafe { CreateEventW(&attributes, TRUE, FALSE, name.as_ptr()) };
         if raw.is_null() {
-            return Err(LocalIpcError::EndpointUnavailable);
+            return if unsafe { GetLastError() } == ERROR_ACCESS_DENIED {
+                // CreateEventW opens an existing named event with full access, but
+                // the logon-scoped DACL grants only the limited client rights, so a
+                // second acquire while the lease is held fails with access denied
+                // instead of succeeding with ERROR_ALREADY_EXISTS.
+                Err(LocalIpcError::AlreadyRunning)
+            } else {
+                Err(LocalIpcError::EndpointUnavailable)
+            };
         }
         let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
         if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
@@ -652,7 +664,7 @@ impl SecurityDescriptor {
     fn for_logon_sid(logon_sid: &SidBuffer) -> Result<Self, LocalIpcError> {
         let sid = sid_string(logon_sid)?;
         // Protected DACL: deny Network SID first, then grant the current logon
-        // only data read/write, READ_CONTROL, and SYNCHRONIZE. Critically this
+        // only data read/write, FILE_READ_ATTRIBUTES, READ_CONTROL, and SYNCHRONIZE. Critically this
         // omits FILE_APPEND_DATA / FILE_CREATE_PIPE_INSTANCE.
         let sddl = wide_null(&security_descriptor_sddl(&sid));
         let mut descriptor = null_mut();
@@ -1002,10 +1014,15 @@ mod tests {
         listener.set_nonblocking(true).unwrap();
         assert!(listener.try_accept().unwrap().is_none());
         let client = std::thread::spawn(|| connect_default(&ENDPOINT_CAPABILITY));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         let mut server = loop {
             if let Some(stream) = listener.try_accept().unwrap() {
                 break stream;
             }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for the verified same-logon client"
+            );
             std::thread::yield_now();
         };
         let mut client = client.join().unwrap().unwrap();
@@ -1017,10 +1034,15 @@ mod tests {
         drop(client);
         drop(server);
         let second_client = std::thread::spawn(|| connect_default(&ENDPOINT_CAPABILITY));
+        let second_deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         let second_server = loop {
             if let Some(stream) = listener.try_accept().unwrap() {
                 break stream;
             }
+            assert!(
+                std::time::Instant::now() < second_deadline,
+                "timed out waiting for the second client after recycling"
+            );
             std::thread::yield_now();
         };
         drop(second_client.join().unwrap().unwrap());
@@ -1035,7 +1057,12 @@ mod tests {
         listener.set_nonblocking(true).unwrap();
         let rejected_client = std::thread::spawn(|| connect_default(&ENDPOINT_CAPABILITY));
         let mut did_reject = false;
+        let reject_deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         while !did_reject {
+            assert!(
+                std::time::Instant::now() < reject_deadline,
+                "timed out waiting for the rejected peer to connect"
+            );
             let outcome = listener.accept_with_verifier(0, |_| {
                 did_reject = true;
                 Err(LocalIpcError::PeerIdentityMismatch)
@@ -1043,13 +1070,28 @@ mod tests {
             assert!(matches!(outcome, Ok(None)));
             std::thread::yield_now();
         }
-        drop(rejected_client.join().unwrap().unwrap());
+        // The server disconnects and recycles the rejected connection as soon as
+        // the verifier refuses it. If that happens before the client queries the
+        // server process identity, the client observes the closed pipe and
+        // reports PeerIdentityMismatch (or EndpointUnavailable) instead of a
+        // stream; either outcome means the peer was rejected.
+        match rejected_client.join().unwrap() {
+            Ok(_)
+            | Err(LocalIpcError::PeerIdentityMismatch)
+            | Err(LocalIpcError::EndpointUnavailable) => {}
+            Err(other) => panic!("unexpected rejected client result: {other:?}"),
+        }
 
         let accepted_client = std::thread::spawn(|| connect_default(&ENDPOINT_CAPABILITY));
+        let accept_deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         let accepted_server = loop {
             if let Some(stream) = listener.try_accept().unwrap() {
                 break stream;
             }
+            assert!(
+                std::time::Instant::now() < accept_deadline,
+                "timed out waiting for a client after the rejected peer was recycled"
+            );
             std::thread::yield_now();
         };
         drop(accepted_client.join().unwrap().unwrap());
