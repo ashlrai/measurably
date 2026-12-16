@@ -1023,10 +1023,12 @@ mod tests {
         drop(client);
         drop(server);
         let second_client = std::thread::spawn(|| connect_default(&ENDPOINT_CAPABILITY));
+        let second_deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         let second_server = loop {
             if let Some(stream) = listener.try_accept().unwrap() {
                 break stream;
             }
+            assert!(std::time::Instant::now() < second_deadline, "DIAG second loop timed out");
             std::thread::yield_now();
         };
         drop(second_client.join().unwrap().unwrap());
@@ -1041,7 +1043,9 @@ mod tests {
         listener.set_nonblocking(true).unwrap();
         let rejected_client = std::thread::spawn(|| connect_default(&ENDPOINT_CAPABILITY));
         let mut did_reject = false;
+        let reject_deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         while !did_reject {
+            assert!(std::time::Instant::now() < reject_deadline, "DIAG reject loop timed out; client finished={}", rejected_client.is_finished());
             let outcome = listener.accept_with_verifier(0, |_| {
                 did_reject = true;
                 Err(LocalIpcError::PeerIdentityMismatch)
@@ -1052,10 +1056,12 @@ mod tests {
         drop(rejected_client.join().unwrap().unwrap());
 
         let accepted_client = std::thread::spawn(|| connect_default(&ENDPOINT_CAPABILITY));
+        let accept_deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         let accepted_server = loop {
             if let Some(stream) = listener.try_accept().unwrap() {
                 break stream;
             }
+            assert!(std::time::Instant::now() < accept_deadline, "DIAG accepted loop timed out; client finished={}", accepted_client.is_finished());
             std::thread::yield_now();
         };
         drop(accepted_client.join().unwrap().unwrap());
