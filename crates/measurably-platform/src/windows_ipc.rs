@@ -36,8 +36,8 @@ use windows_sys::Win32::{
     },
     Storage::FileSystem::{
         CreateFileW, FILE_APPEND_DATA, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED,
-        FILE_READ_DATA, FILE_WRITE_DATA, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile,
-        SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, SYNCHRONIZE, WriteFile,
+        FILE_READ_ATTRIBUTES, FILE_READ_DATA, FILE_WRITE_DATA, OPEN_EXISTING, PIPE_ACCESS_DUPLEX,
+        ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, SYNCHRONIZE, WriteFile,
     },
     System::{
         IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED},
@@ -67,7 +67,11 @@ const SERVICE_LEASE_CONTEXT: &[u8] = b"dev.measurably.windows-ipc.service-lease.
 const CLIENT_DATA_ACCESS: u32 = FILE_READ_DATA | FILE_WRITE_DATA | SYNCHRONIZE;
 const CLIENT_OPEN_FLAGS: u32 =
     FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION;
-const CLIENT_DACL_ACCESS: u32 = 0x0012_0003;
+// READ_CONTROL | SYNCHRONIZE | FILE_READ_ATTRIBUTES | FILE_READ_DATA | FILE_WRITE_DATA.
+// Windows requires READ_ATTRIBUTES (plus SYNCHRONIZE) on the pipe before a client
+// may connect at all, even when it requests only data rights; without it every
+// same-logon client open fails with ERROR_ACCESS_DENIED.
+const CLIENT_DACL_ACCESS: u32 = 0x0012_0003 | FILE_READ_ATTRIBUTES;
 const _: () = assert!(CLIENT_DACL_ACCESS & FILE_APPEND_DATA == 0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -357,7 +361,15 @@ impl CredentialProvisioningLease {
         let name = wide_null(CREDENTIAL_PROVISIONING_LEASE_NAME);
         let raw = unsafe { CreateEventW(&attributes, TRUE, FALSE, name.as_ptr()) };
         if raw.is_null() {
-            return Err(LocalIpcError::EndpointUnavailable);
+            return if unsafe { GetLastError() } == ERROR_ACCESS_DENIED {
+                // CreateEventW opens an existing named event with full access, but
+                // the logon-scoped DACL grants only the limited client rights, so a
+                // second acquire while the lease is held fails with access denied
+                // instead of succeeding with ERROR_ALREADY_EXISTS.
+                Err(LocalIpcError::AlreadyRunning)
+            } else {
+                Err(LocalIpcError::EndpointUnavailable)
+            };
         }
         let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
         if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
@@ -652,7 +664,7 @@ impl SecurityDescriptor {
     fn for_logon_sid(logon_sid: &SidBuffer) -> Result<Self, LocalIpcError> {
         let sid = sid_string(logon_sid)?;
         // Protected DACL: deny Network SID first, then grant the current logon
-        // only data read/write, READ_CONTROL, and SYNCHRONIZE. Critically this
+        // only data read/write, FILE_READ_ATTRIBUTES, READ_CONTROL, and SYNCHRONIZE. Critically this
         // omits FILE_APPEND_DATA / FILE_CREATE_PIPE_INSTANCE.
         let sddl = wide_null(&security_descriptor_sddl(&sid));
         let mut descriptor = null_mut();
@@ -779,8 +791,6 @@ fn open_pipe(pipe_name: &[u16]) -> Result<OwnedHandle, LocalIpcError> {
             return Ok(unsafe { OwnedHandle::from_raw_handle(raw) });
         }
         let error = unsafe { GetLastError() };
-        #[cfg(test)]
-        eprintln!("DIAG open_pipe attempt={attempt} win32_error={error}");
         if attempt == 0
             && error == ERROR_PIPE_BUSY
             && unsafe { WaitNamedPipeW(pipe_name.as_ptr(), CONNECTION_IO_TIMEOUT_MS) } != FALSE
@@ -974,54 +984,15 @@ mod tests {
         assert!(!lease_descriptor.0.is_null());
     }
 
-
-    #[cfg(test)]
-    fn diag_token_groups() -> String {
-        let process = unsafe { GetCurrentProcess() };
-        let mut token = null_mut();
-        if unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) } == FALSE {
-            return "open token failed".into();
-        }
-        let token = unsafe { OwnedHandle::from_raw_handle(token) };
-        let mut required = 0;
-        unsafe { GetTokenInformation(token.as_raw_handle(), TokenGroups, null_mut(), 0, &mut required); }
-        let groups_storage = SidBuffer::allocate(required as usize);
-        unsafe { GetTokenInformation(token.as_raw_handle(), TokenGroups, groups_storage.as_psid(), required, &mut required); }
-        let groups = unsafe { &*(groups_storage.as_psid().cast::<TOKEN_GROUPS>()) };
-        let first = groups.Groups.as_ptr();
-        let mut out = Vec::new();
-        for index in 0..groups.GroupCount as usize {
-            let group: SID_AND_ATTRIBUTES = unsafe { *first.add(index) };
-            let sid = sid_string_raw(group.Sid).unwrap_or_default();
-            out.push(format!("{sid}:{:#x}", group.Attributes));
-        }
-        out.join(" ")
-    }
-
-    #[cfg(test)]
-    fn sid_string_raw(sid: PSID) -> Option<String> {
-        let mut pointer = null_mut();
-        if unsafe { ConvertSidToStringSidW(sid, &mut pointer) } == FALSE { return None; }
-        let mut length = 0;
-        while unsafe { *pointer.add(length) } != 0 { length += 1; }
-        let value = String::from_utf16(unsafe { std::slice::from_raw_parts(pointer, length) }).ok();
-        unsafe { LocalFree(pointer.cast()); }
-        value
-    }
-
     #[test]
     fn credential_provisioning_is_serialized_per_logon_session() {
-        eprintln!("DIAG token groups {}", diag_token_groups());
-        let first = CredentialProvisioningLease::acquire()
-            .unwrap_or_else(|error| panic!("DIAG first acquire failed: {error:?}"));
-        let second = CredentialProvisioningLease::acquire().map(|_| "ok");
+        let first = CredentialProvisioningLease::acquire().unwrap();
         assert!(matches!(
-            second,
+            CredentialProvisioningLease::acquire(),
             Err(LocalIpcError::AlreadyRunning)
-        ), "DIAG second acquire was not AlreadyRunning: {second:?}");
+        ));
         drop(first);
-        CredentialProvisioningLease::acquire()
-            .unwrap_or_else(|error| panic!("DIAG third acquire failed: {error:?}"));
+        CredentialProvisioningLease::acquire().unwrap();
     }
 
     #[test]
@@ -1048,9 +1019,10 @@ mod tests {
             if let Some(stream) = listener.try_accept().unwrap() {
                 break stream;
             }
-            if std::time::Instant::now() > deadline {
-                panic!("DIAG accept timed out; client finished={} result={:?}", client.is_finished(), if client.is_finished() { Some(client.join().map(|r| r.map(|_| "stream").map_err(|e| e))) } else { None });
-            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for the verified same-logon client"
+            );
             std::thread::yield_now();
         };
         let mut client = client.join().unwrap().unwrap();
@@ -1067,7 +1039,10 @@ mod tests {
             if let Some(stream) = listener.try_accept().unwrap() {
                 break stream;
             }
-            assert!(std::time::Instant::now() < second_deadline, "DIAG second loop timed out");
+            assert!(
+                std::time::Instant::now() < second_deadline,
+                "timed out waiting for the second client after recycling"
+            );
             std::thread::yield_now();
         };
         drop(second_client.join().unwrap().unwrap());
@@ -1084,7 +1059,10 @@ mod tests {
         let mut did_reject = false;
         let reject_deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         while !did_reject {
-            assert!(std::time::Instant::now() < reject_deadline, "DIAG reject loop timed out; client finished={}", rejected_client.is_finished());
+            assert!(
+                std::time::Instant::now() < reject_deadline,
+                "timed out waiting for the rejected peer to connect"
+            );
             let outcome = listener.accept_with_verifier(0, |_| {
                 did_reject = true;
                 Err(LocalIpcError::PeerIdentityMismatch)
@@ -1100,7 +1078,10 @@ mod tests {
             if let Some(stream) = listener.try_accept().unwrap() {
                 break stream;
             }
-            assert!(std::time::Instant::now() < accept_deadline, "DIAG accepted loop timed out; client finished={}", accepted_client.is_finished());
+            assert!(
+                std::time::Instant::now() < accept_deadline,
+                "timed out waiting for a client after the rejected peer was recycled"
+            );
             std::thread::yield_now();
         };
         drop(accepted_client.join().unwrap().unwrap());
