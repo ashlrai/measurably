@@ -974,13 +974,15 @@ mod tests {
 
     #[test]
     fn credential_provisioning_is_serialized_per_logon_session() {
-        let first = CredentialProvisioningLease::acquire().unwrap();
+        let first = CredentialProvisioningLease::acquire()
+            .unwrap_or_else(|error| panic!("DIAG first acquire failed: {error:?}"));
         assert!(matches!(
             CredentialProvisioningLease::acquire(),
             Err(LocalIpcError::AlreadyRunning)
-        ));
+        ), "DIAG second acquire was not AlreadyRunning");
         drop(first);
-        CredentialProvisioningLease::acquire().unwrap();
+        CredentialProvisioningLease::acquire()
+            .unwrap_or_else(|error| panic!("DIAG third acquire failed: {error:?}"));
     }
 
     #[test]
@@ -1002,9 +1004,13 @@ mod tests {
         listener.set_nonblocking(true).unwrap();
         assert!(listener.try_accept().unwrap().is_none());
         let client = std::thread::spawn(|| connect_default(&ENDPOINT_CAPABILITY));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         let mut server = loop {
             if let Some(stream) = listener.try_accept().unwrap() {
                 break stream;
+            }
+            if std::time::Instant::now() > deadline {
+                panic!("DIAG accept timed out; client finished={} result={:?}", client.is_finished(), if client.is_finished() { Some(client.join().map(|r| r.map(|_| "stream").map_err(|e| e))) } else { None });
             }
             std::thread::yield_now();
         };
