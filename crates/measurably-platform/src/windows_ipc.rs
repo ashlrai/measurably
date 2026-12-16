@@ -1070,7 +1070,17 @@ mod tests {
             assert!(matches!(outcome, Ok(None)));
             std::thread::yield_now();
         }
-        drop(rejected_client.join().unwrap().unwrap());
+        // The server disconnects and recycles the rejected connection as soon as
+        // the verifier refuses it. If that happens before the client queries the
+        // server process identity, the client observes the closed pipe and
+        // reports PeerIdentityMismatch (or EndpointUnavailable) instead of a
+        // stream; either outcome means the peer was rejected.
+        match rejected_client.join().unwrap() {
+            Ok(_)
+            | Err(LocalIpcError::PeerIdentityMismatch)
+            | Err(LocalIpcError::EndpointUnavailable) => {}
+            Err(other) => panic!("unexpected rejected client result: {other:?}"),
+        }
 
         let accepted_client = std::thread::spawn(|| connect_default(&ENDPOINT_CAPABILITY));
         let accept_deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
