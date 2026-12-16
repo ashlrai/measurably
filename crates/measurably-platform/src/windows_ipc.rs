@@ -779,6 +779,8 @@ fn open_pipe(pipe_name: &[u16]) -> Result<OwnedHandle, LocalIpcError> {
             return Ok(unsafe { OwnedHandle::from_raw_handle(raw) });
         }
         let error = unsafe { GetLastError() };
+        #[cfg(test)]
+        eprintln!("DIAG open_pipe attempt={attempt} win32_error={error}");
         if attempt == 0
             && error == ERROR_PIPE_BUSY
             && unsafe { WaitNamedPipeW(pipe_name.as_ptr(), CONNECTION_IO_TIMEOUT_MS) } != FALSE
@@ -976,10 +978,11 @@ mod tests {
     fn credential_provisioning_is_serialized_per_logon_session() {
         let first = CredentialProvisioningLease::acquire()
             .unwrap_or_else(|error| panic!("DIAG first acquire failed: {error:?}"));
+        let second = CredentialProvisioningLease::acquire().map(|_| "ok");
         assert!(matches!(
-            CredentialProvisioningLease::acquire(),
+            second,
             Err(LocalIpcError::AlreadyRunning)
-        ), "DIAG second acquire was not AlreadyRunning");
+        ), "DIAG second acquire was not AlreadyRunning: {second:?}");
         drop(first);
         CredentialProvisioningLease::acquire()
             .unwrap_or_else(|error| panic!("DIAG third acquire failed: {error:?}"));
